@@ -51,11 +51,25 @@ La primera compilación fija la versión de PDFium en `native\pdfium\pdfium.lock
 | `docs/adr/` | Decisiones de arquitectura |
 | `docs/pruebas/` | Guion de verificación manual y registros |
 
-## Firma de código
+## Descargar
 
-Las versiones oficiales se firmarán con Authenticode mediante el programa gratuito para código abierto de SignPath Foundation, para que el Control de aplicaciones inteligentes de Windows 11 no las bloquee. Ver [la política de firma de código](docs/politica-de-firma.md).
+Las versiones de prueba están en [Releases](https://github.com/franciscojfuentesa-coder/thor-pdf/releases): descargue el ZIP, descomprímalo y abra `ThorPdf.exe`. Mientras no estén firmadas, Windows 11 puede bloquearlas; se pueden probar en Windows Sandbox.
+
+**Cambios que hace en el sistema:** al abrir el primer documento, THOR PDF crea un perfil de aislamiento de Windows (AppContainer) llamado `ThorPdf.Worker.Render` y concede a ese perfil permiso de solo lectura sobre su propia carpeta. No instala servicios, no se inicia con Windows y no modifica la configuración de seguridad.
+
+**Desinstalar:** cierre THOR PDF y borre su carpeta. Para quitar también el perfil de aislamiento, borre `%LOCALAPPDATA%\Packages\thorpdf.worker.render`.
+
+## Code signing policy
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Las versiones oficiales se firmarán con Authenticode mediante el programa gratuito para código abierto de SignPath Foundation. Roles, alcance y proceso: [Code signing policy](docs/politica-de-firma.md).
+
+## Privacidad
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+THOR PDF no envía documentos ni datos a ningún servidor, no tiene telemetría ni publicidad y no requiere cuenta.
 
 ## Seguridad
 

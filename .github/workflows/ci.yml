@@ -86,4 +86,8 @@ jobs:
           gh release create "$tag" "$zip" "$sums" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "THOR PDF $version" \
-            --notes "Versión de prueba **sin firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearla; se puede probar en Windows Sandbox. Descomprima el ZIP y abra ThorPdf.exe. Cambios: ver CHANGELOG.md."
+            --notes "THOR PDF: lector de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado: abrir varios PDF en pestañas, zoom, búsqueda con resaltado, miniaturas, índice, rotación, propiedades e impresión.
+
+          Versión de prueba **sin firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearla; se puede probar en Windows Sandbox. Descomprima el ZIP y abra ThorPdf.exe. Cambios: ver CHANGELOG.md.
+
+          [Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/politica-de-firma.md) · Free code signing provided by SignPath.io, certificate by SignPath Foundation (pendiente de aprobación)."
