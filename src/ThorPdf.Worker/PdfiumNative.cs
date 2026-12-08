@@ -52,8 +52,11 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFBitmap_Create(int width, int height, int alpha);
 
-    /// <summary>Formato BGRx de 32 bits (fpdfview.h: FPDFBitmap_BGRx).</summary>
-    public const int FPDFBitmap_BGRx = 2;
+    /// <summary>
+    /// Formato BGRx de 32 bits (fpdfview.h: Unknown=0, Gray=1, BGR=2, BGRx=3, BGRA=4).
+    /// Con 2 (BGR, 3 bytes por píxel) cada fila ocupaba el 75 % del ancho: alfas 7 a 12.
+    /// </summary>
+    public const int FPDFBitmap_BGRx = 3;
 
     /// <summary>Crea un mapa de bits sobre un búfer externo: PDFium dibuja directamente en él y no lo libera.</summary>
     [DllImport(Lib, ExactSpelling = true)]

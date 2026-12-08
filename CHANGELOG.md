@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.13] — 2026-12-08
+
+### Corregido
+
+- **Las páginas se dibujaban comprimidas al 75 % del ancho, con una franja negra a la derecha** (visible en las miniaturas) desde la alfa 7. Causa: código de formato de PDFium equivocado (2 = BGR de 3 bytes en lugar de 3 = BGRx de 4 bytes) al dibujar directamente en el búfer. Esto también desalineaba la selección de texto y su resaltado respecto de lo que se veía. Verificado con PDFium 156: 150 de 200 píxeles por fila con el valor erróneo, 200 de 200 con el correcto.
+
 ## [0.1.0-alpha.12] — 2026-12-08
 
 ### Corregido

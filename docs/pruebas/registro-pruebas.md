@@ -31,6 +31,7 @@
 | G1 Selección y copia (alfa 10) | 2026-12-08 | Windows Sandbox | — | **falla** | Se pegó el texto completo de la página en vez de la selección. Causa probable: foco del teclado fuera del visor o uso del botón «Copiar texto» (página completa). Corregido en alfa 11 |
 | Ícono (alfa 11) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | G1 Selección y copia (alfa 11) | 2026-12-08 | Windows Sandbox | — | **falla** | PDF de CertiProf: resaltado «propósito, términos y definicione», copiado «ance, propósito, términos». Discrepancia de numeración entre texto y rectángulos; corregido en alfa 12 |
+| G1 Selección y copia (alfa 12) | 2026-12-08 | Windows Sandbox | — | **falla** | Resaltado «un equipo internacional», copiado «Con un equipo inte». Causa raíz: páginas dibujadas al 75 % del ancho (miniaturas con franja negra) por formato de mapa de bits erróneo desde alfa 7. Corregido en alfa 13 |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
