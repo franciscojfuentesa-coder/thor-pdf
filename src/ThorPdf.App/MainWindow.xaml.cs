@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -351,7 +351,8 @@ public partial class MainWindow : Window
             ViewMode.TwoPage => "Vista de dos páginas.",
             _ => "Vista continua.",
         };
-        Dispatcher.InvokeAsync(() => GoToPage(page), DispatcherPriority.Loaded);
+        // Al cambiar de vista se ajusta al ancho automáticamente (en «Dos páginas», el par completo cabe en pantalla).
+        Dispatcher.InvokeAsync(() => { doc.CurrentPage = page; FitWidth(doc); }, DispatcherPriority.Loaded);
     }
 
     // ---------------------------------------------------------------- Navegación

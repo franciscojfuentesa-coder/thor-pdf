@@ -2,6 +2,10 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## 0.1.0-alpha.16
+- Al cambiar de vista (continua, una página, dos páginas) el zoom se ajusta al ancho automáticamente.
+- PDFium fijado (chromium/8193) con hashes SHA-256 en `native/pdfium/pdfium.lock.json`.
+
 ## [0.1.0-alpha.15] — 2026-12-08
 
 ### Cambiado
