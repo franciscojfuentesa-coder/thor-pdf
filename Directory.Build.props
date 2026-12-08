@@ -1,10 +1,11 @@
 <Project>
   <!-- Configuración común para todos los proyectos de THOR PDF. -->
   <PropertyGroup>
-    <Version>0.1.0-alpha.5</Version>
+    <Version>0.1.0-alpha.6</Version>
     <Product>THOR PDF</Product>
-    <Company>Proyecto THOR PDF</Company>
-    <Copyright>Copyright (c) 2026 Proyecto THOR PDF. Licencia Apache-2.0.</Copyright>
+    <Company>Francisco Caudillo Fuentes</Company>
+    <Authors>Francisco Caudillo Fuentes</Authors>
+    <Copyright>© 2026 Francisco Caudillo Fuentes. Licencia Apache-2.0.</Copyright>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

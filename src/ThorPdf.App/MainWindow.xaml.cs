@@ -434,6 +434,8 @@ public partial class MainWindow : Window
 
     private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
 
+    private void About_Executed(object sender, ExecutedRoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
+
     // ---------------------------------------------------------------- Rotación, panel lateral, propiedades
 
     private void RotateRight_Executed(object sender, ExecutedRoutedEventArgs e) => RotateView(1);

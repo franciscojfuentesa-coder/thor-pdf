@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.6] — 2026-12-08
+
+### Añadido
+
+- Ventana **Acerca de** (F1) con autor, versión, licencia, avisos de terceros y nota de firma de SignPath.
+- Autor y copyright en las propiedades de los archivos: Francisco Caudillo Fuentes.
+- Política de firma de código (`docs/politica-de-firma.md`) para postular al programa de SignPath Foundation.
+
 ## [0.1.0-alpha.5] — 2026-12-08
 
 ### Añadido

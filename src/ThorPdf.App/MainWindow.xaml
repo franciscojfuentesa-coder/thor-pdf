@@ -21,6 +21,7 @@
         <CommandBinding Command="NavigationCommands.LastPage" Executed="LastPage_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.CopyPageText" Executed="CopyPageText_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.Security" Executed="Security_Executed" />
+        <CommandBinding Command="local:AppCommands.About" Executed="About_Executed" />
         <CommandBinding Command="local:AppCommands.RotateRight" Executed="RotateRight_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.RotateLeft" Executed="RotateLeft_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.Properties" Executed="Properties_Executed" CanExecute="HasDocument_CanExecute" />
@@ -74,6 +75,7 @@
                 <Button Command="local:AppCommands.FullScreen" Content="Pantalla completa" ToolTip="Pantalla completa (F11)" />
                 <Separator />
                 <Button Command="local:AppCommands.Security" Content="Seguridad" ToolTip="Estado del aislamiento y autoprueba" />
+                <Button Command="local:AppCommands.About" Content="Acerca de" ToolTip="Acerca de THOR PDF (F1)" />
             </ToolBar>
         </ToolBarTray>
 

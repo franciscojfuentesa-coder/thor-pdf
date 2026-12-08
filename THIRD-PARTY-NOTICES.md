@@ -1,4 +1,4 @@
-# Avisos de terceros — THOR PDF 0.1.0-alpha.5
+# Avisos de terceros — THOR PDF 0.1.0-alpha.6
 
 THOR PDF se distribuye bajo la licencia Apache-2.0 (archivo `LICENSE`). Incluye o usa los siguientes componentes:
 

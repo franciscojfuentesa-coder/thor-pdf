@@ -1,8 +1,10 @@
 # THOR PDF
 
+Creado por **Francisco Caudillo Fuentes**.
+
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 0.1.0-alpha.5 (fase 1: visor).** Versión de prueba. No usar todavía con documentos críticos.
+> **Estado: 0.1.0-alpha.6 (fase 1: visor).** Versión de prueba. No usar todavía con documentos críticos.
 
 ## Qué hace esta alfa
 
@@ -48,6 +50,12 @@ La primera compilación fija la versión de PDFium en `native\pdfium\pdfium.lock
 | `native/` | Descarga verificada de dependencias nativas |
 | `docs/adr/` | Decisiones de arquitectura |
 | `docs/pruebas/` | Guion de verificación manual y registros |
+
+## Firma de código
+
+Las versiones oficiales se firmarán con Authenticode mediante el programa gratuito para código abierto de SignPath Foundation, para que el Control de aplicaciones inteligentes de Windows 11 no las bloquee. Ver [la política de firma de código](docs/politica-de-firma.md).
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 ## Seguridad
 
