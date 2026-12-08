@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.12] — 2026-12-08
+
+### Corregido
+
+- En algunos PDF (por ejemplo, material exportado desde presentaciones) el resaltado de la selección no coincidía con el texto copiado: se calculaba con FPDFText_CountRects, que puede usar otra numeración de caracteres. Ahora el resaltado se construye con las cajas de los mismos caracteres que forman el texto, unidas por línea. Algoritmo validado con PDFium 156 sobre PDF de prueba con acentos y negrita simulada.
+
 ## [0.1.0-alpha.11] — 2026-12-08
 
 ### Añadido

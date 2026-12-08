@@ -163,6 +163,10 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern uint FPDFText_GetUnicode(IntPtr textPage, int index);
 
+    /// <summary>Caja «holgada» del carácter (altura de línea completa), en coordenadas de página.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetLooseCharBox(IntPtr textPage, int index, out FS_RECTF rect);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, out double left, out double right, out double bottom, out double top);
 

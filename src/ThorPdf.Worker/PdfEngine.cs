@@ -354,14 +354,38 @@ internal sealed class PdfEngine : IDisposable
             }
             string selected = sb.ToString();
 
-            var rects = new List<HitRect>();
-            int nr = FPDFText_CountRects(text, start, count);
-            for (int i = 0; i < nr && rects.Count < Limits.MaxSearchRectsPerPage; i++)
+            // Resaltado calculado con las cajas de los mismos caracteres que forman el texto
+            // (no con FPDFText_CountRects, que en algunos PDF usa otra numeración y desalineaba
+            // lo resaltado respecto de lo copiado). Caracteres consecutivos de una línea se unen.
+            var lines = new List<(double L, double T, double R, double B)>();
+            for (int i = start; i < start + count && lines.Count < Limits.MaxSearchRectsPerPage; i++)
             {
-                if (FPDFText_GetRect(text, i, out double l, out double t, out double r, out double b) == 0) continue;
-                rects.Add(Normalize(page, l, t, r, b, 0));
+                double l, t, r, b;
+                if (FPDFText_GetLooseCharBox(text, i, out FS_RECTF rc) != 0)
+                {
+                    (l, t, r, b) = (rc.Left, rc.Top, rc.Right, rc.Bottom);
+                }
+                else if (FPDFText_GetCharBox(text, i, out l, out r, out b, out t) == 0)
+                {
+                    continue;
+                }
+                if (r <= l || t <= b) continue;
+
+                if (lines.Count > 0)
+                {
+                    var (L, T, R, B) = lines[^1];
+                    double h = T - B;
+                    bool sameLine = Math.Abs((t + b) / 2 - (T + B) / 2) < h * 0.5 && l >= L - h;
+                    if (sameLine)
+                    {
+                        lines[^1] = (Math.Min(L, l), Math.Max(T, t), Math.Max(R, r), Math.Min(B, b));
+                        continue;
+                    }
+                }
+                lines.Add((l, t, r, b));
             }
-            return new TextSelection(selected, rects.ToArray());
+            var rects = lines.Select(x => Normalize(page, x.L, x.T, x.R, x.B, 0)).ToArray();
+            return new TextSelection(selected, rects);
         }
         finally
         {
