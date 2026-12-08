@@ -9,6 +9,9 @@ El Control de aplicaciones inteligentes de Windows 11 bloquea binarios sin firma
 - Alfa 5: bloqueo parcial de la aplicación sin firma.
 - Alfa 6 (ensamblados .NET solo con código intermedio): se ejecutó correctamente.
 - Alfa 7 (ensamblados precompilados ReadyToRun, con código nativo): `ThorPdf.Sandbox.dll` bloqueada con 0x800711C7.
+- Alfa 8 (sin ReadyToRun): `ThorPdf.dll` bloqueada con 0x800711C7 y la aplicación no arranca (visor de eventos, .NET Runtime 1026).
+
+Conclusión: el bloqueo no depende de ReadyToRun. Cada compilación nueva produce archivos sin reputación en la nube y, sin firma, Windows puede bloquear cualquiera de ellos. Que la alfa 6 se ejecutara no es reproducible. Ningún cambio de código lo evita: el bloqueo ocurre antes de que se ejecute código de THOR PDF.
 
 ## Decisión
 

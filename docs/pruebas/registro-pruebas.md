@@ -26,6 +26,7 @@
 | F8 Impresión (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | PDF de prueba generado |
 | C2 Documento grande (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **observación** | PDF de 100 páginas (8 MB) tarda bastante en abrir. Mejoras de rendimiento y medición de tiempos en alfa 7 |
 | Apertura con Smart App Control (alfa 7) | 2026-12-08 | Windows 11, equipo real | Francisco | **falla** | `ThorPdf.Sandbox.dll` bloqueada (0x800711C7) por ser imagen ReadyToRun sin firma. ReadyToRun desactivado en alfa 8 |
+| Arranque con Smart App Control (alfa 8) | 2026-12-08 | Windows 11 (10.0.26300), equipo real | Francisco | **falla** | Visor de eventos: .NET Runtime 1026, FileLoadException 0x800711C7 al cargar `ThorPdf.dll` (sin ReadyToRun) y cierre de ThorPdf.exe (Application Error 1000, 0xE0434352). Confirma que el bloqueo afecta a cualquier compilación nueva sin firma, no solo a ReadyToRun |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
 | C1–C13 Visor | | | | no ejecutada | |
