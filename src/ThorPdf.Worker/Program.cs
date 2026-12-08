@@ -6,16 +6,19 @@ using ThorPdf.Worker;
 // Uso: ThorPdf.Worker.exe --in <handle> --out <handle> [--probe <carpeta>]
 // Los handles son extremos de tuberías anónimas heredados del broker.
 
-var (applied, failed) = Mitigations.Apply();
+// --no-self-mitigations solo lo usa el diagnóstico del panel Seguridad.
+var (applied, failed) = args.Contains("--no-self-mitigations")
+    ? (Array.Empty<string>(), new[] { "Automitigaciones omitidas (modo diagnóstico)" })
+    : Mitigations.Apply();
 
 string? inHandle = null, outHandle = null, probe = null;
-for (int i = 0; i + 1 < args.Length; i += 2)
+for (int i = 0; i + 1 < args.Length; i++)
 {
     switch (args[i])
     {
-        case "--in": inHandle = args[i + 1]; break;
-        case "--out": outHandle = args[i + 1]; break;
-        case "--probe": probe = args[i + 1]; break;
+        case "--in": inHandle = args[++i]; break;
+        case "--out": outHandle = args[++i]; break;
+        case "--probe": probe = args[++i]; break;
     }
 }
 if (inHandle is null || outHandle is null)

@@ -13,7 +13,6 @@ internal static class Mitigations
 {
     private enum Policy
     {
-        StrictHandleCheck = 3,
         ExtensionPointDisable = 6,
         FontDisable = 9,
         ImageLoad = 10,
@@ -54,9 +53,6 @@ internal static class Mitigations
 
         // Puntos de extensión heredados (AppInit_DLLs, hooks globales, IME heredados).
         Try("Puntos de extensión desactivados", () => Set(Policy.ExtensionPointDisable, 0b1));
-
-        // Usar un handle inválido termina el proceso en vez de continuar.
-        Try("Comprobación estricta de handles", () => Set(Policy.StrictHandleCheck, 0b11));
 
         // Sin imágenes remotas ni de etiqueta de integridad baja; preferir System32.
         Try("Carga de imágenes restringida", () => Set(Policy.ImageLoad, 0b111));

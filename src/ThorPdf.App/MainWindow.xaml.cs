@@ -228,7 +228,7 @@ public partial class MainWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
-        foreach (var d in _documents.ToList()) _ = d.DisposeAsync();
+        foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();
     }
 
     private void Window_DpiChanged(object sender, DpiChangedEventArgs e)

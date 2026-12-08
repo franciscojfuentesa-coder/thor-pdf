@@ -36,17 +36,23 @@ public sealed class RenderClient : IAsyncDisposable
         Hello = hello;
     }
 
-    public static async Task<RenderClient> StartAsync(string? probeDirectory, CancellationToken ct)
+    /// <summary>Configuración normal: aislamiento completo.</summary>
+    public static SandboxOptions DefaultOptions() => new()
+    {
+        UseAppContainer = Environment.GetEnvironmentVariable("THORPDF_UNSAFE_NO_APPCONTAINER") != "1",
+        LessPrivileged = Environment.GetEnvironmentVariable("THORPDF_LPAC") == "1",
+        MemoryLimitBytes = Limits.WorkerMemoryLimitBytes,
+    };
+
+    public static Task<RenderClient> StartAsync(string? probeDirectory, CancellationToken ct) =>
+        StartAsync(probeDirectory, DefaultOptions(), selfMitigations: true, ct);
+
+    public static async Task<RenderClient> StartAsync(string? probeDirectory, SandboxOptions options, bool selfMitigations, CancellationToken ct)
     {
         string exe = Path.Combine(AppContext.BaseDirectory, "ThorPdf.Worker.exe");
-        bool unsafeMode = Environment.GetEnvironmentVariable("THORPDF_UNSAFE_NO_APPCONTAINER") == "1";
-        var options = new SandboxOptions
-        {
-            UseAppContainer = !unsafeMode,
-            LessPrivileged = Environment.GetEnvironmentVariable("THORPDF_LPAC") == "1",
-            MemoryLimitBytes = Limits.WorkerMemoryLimitBytes,
-        };
-        var args = probeDirectory is null ? Array.Empty<string>() : new[] { "--probe", probeDirectory };
+        var args = new List<string>();
+        if (probeDirectory is not null) { args.Add("--probe"); args.Add(probeDirectory); }
+        if (!selfMitigations) args.Add("--no-self-mitigations");
 
         var process = await Task.Run(() => SandboxedProcess.Start(exe, args, options), ct).ConfigureAwait(false);
         try
@@ -56,7 +62,9 @@ public sealed class RenderClient : IAsyncDisposable
             var received = await FrameIO.ReadAsync(process.FromWorker, Limits.MaxResponsePayloadBytes, timeout.Token).ConfigureAwait(false);
             if (received is not { } frame)
             {
-                throw new EngineFaultedException("El motor de render terminó al iniciar. Consulte docs/pruebas/verificacion-alfa.md.");
+                string code = process.TryGetExitCode(2000) is { } c ? SandboxedProcess.DescribeExitCode(c) : "desconocido";
+                throw new EngineFaultedException(
+                    $"El motor de render terminó al iniciar (código de salida {code}). Use Seguridad → Diagnóstico para identificar la causa.");
             }
             if (frame.Type != MessageType.Hello)
             {
@@ -66,8 +74,9 @@ public sealed class RenderClient : IAsyncDisposable
         }
         catch (Exception ex) when (ex is OperationCanceledException or ProtocolException or IOException)
         {
+            string code = process.TryGetExitCode(2000) is { } c ? SandboxedProcess.DescribeExitCode(c) : "sigue en ejecución";
             process.Dispose();
-            throw new EngineFaultedException("El motor de render no respondió al iniciar.", ex);
+            throw new EngineFaultedException($"El motor de render no respondió al iniciar (código de salida {code}).", ex);
         }
         catch
         {

@@ -108,6 +108,14 @@ internal static class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
     public static extern bool CloseHandle(IntPtr handle);
 
+    [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
+    public static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
+    public static extern bool GetExitCodeProcess(IntPtr hProcess, out uint exitCode);
+
+    public const uint STILL_ACTIVE = 259;
+
     // ---- Job Objects ----
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateJobObjectW", ExactSpelling = true)]

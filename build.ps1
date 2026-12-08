@@ -72,7 +72,10 @@ Copy-Item (Join-Path $root 'native\pdfium\win-x64\LICENSE-pdfium.txt') $out -Err
 Step 'Empaquetando y calculando hashes'
 $zip = Join-Path $root "artifacts\$name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip
+# Se usa .NET directamente: el módulo Compress-Archive no siempre carga (p. ej. en Windows Sandbox).
+# La carpeta raíz del ZIP se llama como el paquete, para descomprimir y abrir ThorPdf.exe sin pasos extra.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $name.zip" | Set-Content (Join-Path $root 'artifacts\SHA256SUMS.txt') -Encoding ASCII
 

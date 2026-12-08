@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Reflection;
 using System.Text;
+using ThorPdf.Sandbox;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -22,6 +25,12 @@ public sealed class SecurityWindow : Window
     };
 
     private readonly Button _run = new() { Content = "Ejecutar autoprueba del aislamiento", Padding = new Thickness(12, 4, 12, 4) };
+    private readonly Button _diagnose = new() { Content = "Diagnóstico", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _copy = new() { Content = "Copiar informe", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+
+    private static string AppVersion =>
+        typeof(SecurityWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        ?? typeof(SecurityWindow).Assembly.GetName().Version?.ToString() ?? "?";
 
     public SecurityWindow()
     {
@@ -33,8 +42,16 @@ public sealed class SecurityWindow : Window
 
         var close = new Button { Content = "Cerrar", IsCancel = true, MinWidth = 88, Margin = new Thickness(8, 0, 0, 0) };
         _run.Click += async (_, _) => await RunAsync();
+        _diagnose.Click += async (_, _) => await DiagnoseAsync();
+        _copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(_report.Text); _copy.Content = "Copiado"; }
+            catch (System.Runtime.InteropServices.ExternalException) { _copy.Content = "No se pudo copiar"; }
+        };
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(_copy);
+        buttons.Children.Add(_diagnose);
         buttons.Children.Add(_run);
         buttons.Children.Add(close);
 
@@ -55,12 +72,73 @@ public sealed class SecurityWindow : Window
             "No se envía ningún dato fuera del equipo.";
     }
 
+    private static void AppendHeader(StringBuilder sb, string title)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        sb.AppendLine(inv, $"{title} — {DateTime.Now:yyyy-MM-dd HH:mm:ss}  ·  THOR PDF {AppVersion}");
+        sb.AppendLine(inv, $"Windows {Environment.OSVersion.Version}  ·  {(Environment.Is64BitProcess ? "x64" : "x86")}  ·  usuario {Environment.UserName}");
+    }
+
+    /// <summary>
+    /// Arranca el motor con distintas capas de aislamiento, de menos a más, para identificar cuál impide
+    /// que inicie. Las configuraciones reducidas solo se usan aquí, sin abrir ningún documento.
+    /// </summary>
+    private async Task DiagnoseAsync()
+    {
+        _run.IsEnabled = _diagnose.IsEnabled = false;
+        var sb = new StringBuilder();
+        AppendHeader(sb, "Diagnóstico del motor");
+        sb.AppendLine("Se inicia el motor sin documento con distintas capas de aislamiento:");
+        sb.AppendLine();
+        _report.Text = sb.ToString();
+
+        var steps = new (string Name, bool AppContainer, bool Creation, bool Self)[]
+        {
+            ("1. Sin AppContainer, sin mitigaciones (solo Job Object)", false, false, false),
+            ("2. Sin AppContainer, con mitigaciones de creación", false, true, false),
+            ("3. Sin AppContainer, con automitigaciones del motor", false, false, true),
+            ("4. AppContainer, sin mitigaciones", true, false, false),
+            ("5. Configuración completa (la normal)", true, true, true),
+        };
+
+        foreach (var step in steps)
+        {
+            var options = new SandboxOptions
+            {
+                UseAppContainer = step.AppContainer,
+                CreationMitigations = step.Creation,
+                MemoryLimitBytes = ThorPdf.Core.Limits.WorkerMemoryLimitBytes,
+            };
+            RenderClient? client = null;
+            try
+            {
+                client = await RenderClient.StartAsync(null, options, step.Self, CancellationToken.None);
+                sb.AppendLine("  OK    " + step.Name);
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine("  FALLA " + step.Name);
+                sb.AppendLine("        " + ex.GetType().Name + ": " + ex.Message);
+                if (ex.InnerException is { } inner) sb.AppendLine("        causa: " + inner.GetType().Name + ": " + inner.Message);
+            }
+            finally
+            {
+                if (client is not null) await client.DisposeAsync();
+            }
+            _report.Text = sb.ToString();
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("Pulse «Copiar informe» y péguelo en la conversación de desarrollo.");
+        _report.Text = sb.ToString();
+        _run.IsEnabled = _diagnose.IsEnabled = true;
+    }
+
     private async Task RunAsync()
     {
         _run.IsEnabled = false;
         var sb = new StringBuilder();
-        sb.AppendLine($"Autoprueba — {DateTime.Now:yyyy-MM-dd HH:mm:ss}  ·  THOR PDF {typeof(SecurityWindow).Assembly.GetName().Version}");
-        sb.AppendLine($"Windows {Environment.OSVersion.Version}  ·  {(Environment.Is64BitProcess ? "x64" : "x86")}");
+        AppendHeader(sb, "Autoprueba");
         sb.AppendLine();
         _report.Text = sb + "Iniciando motor…";
 
@@ -85,7 +163,7 @@ public sealed class SecurityWindow : Window
             sb.AppendLine(failures == 0
                 ? $"RESULTADO: {checks.Length} de {checks.Length} pruebas superadas."
                 : $"RESULTADO: {failures} prueba(s) FALLARON. El aislamiento no es efectivo en este equipo.");
-            sb.AppendLine("Copie este informe en docs/pruebas/registro-alfa2.md para dejar constancia.");
+            sb.AppendLine("Copie este informe en docs/pruebas/registro-pruebas.md para dejar constancia.");
         }
         catch (Exception ex)
         {

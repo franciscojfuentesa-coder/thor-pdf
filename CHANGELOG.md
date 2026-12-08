@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.3] — 2026-12-08
+
+### Corregido
+
+- El motor aislado se cerraba al iniciar ("El motor de render terminó al iniciar"). Causas probables corregidas: el permiso de lectura del contenedor no llegaba a los archivos ya existentes de la carpeta (ahora se aplica a cada archivo) y la comprobación estricta de handles, incompatible con el runtime de .NET (retirada).
+- El empaquetado ZIP fallaba en Windows Sandbox porque el módulo `Compress-Archive` no cargaba; ahora se usa .NET directamente.
+
+### Añadido
+
+- Panel Seguridad → **Diagnóstico**: arranca el motor con cinco combinaciones de aislamiento para identificar cuál lo impide, y **Copiar informe**.
+- Los errores del motor indican su código de salida explicado.
+
 ## [0.1.0-alpha.2] — 2026-12-08
 
 ### Corregido

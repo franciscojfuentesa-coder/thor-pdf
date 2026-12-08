@@ -15,3 +15,7 @@ dotnet_sort_system_directives_first = true
 csharp_style_namespace_declarations = file_scoped:warning
 # El código de interfaz WPF debe continuar en el hilo de UI: no se exige ConfigureAwait allí.
 dotnet_diagnostic.CA2007.severity = none
+
+[tests/**.cs]
+# Los nombres de prueba usan guiones bajos (Metodo_Condicion_Resultado).
+dotnet_diagnostic.CA1707.severity = none

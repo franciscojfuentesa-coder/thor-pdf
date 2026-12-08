@@ -19,6 +19,9 @@ public sealed class SandboxOptions
     /// <summary>Less Privileged AppContainer (LPAC). Experimental en la alfa: desactivado por defecto.</summary>
     public bool LessPrivileged { get; init; }
 
+    /// <summary>Fijar mitigaciones al crear el proceso. Solo se desactiva en el diagnóstico del panel Seguridad.</summary>
+    public bool CreationMitigations { get; init; } = true;
+
     public long MemoryLimitBytes { get; init; } = 2L * 1024 * 1024 * 1024;
 }
 
@@ -93,9 +96,9 @@ public sealed class SandboxedProcess : IDisposable
             IntPtr[] inherit = [toWorker.ClientSafePipeHandle.DangerousGetHandle(), fromWorker.ClientSafePipeHandle.DangerousGetHandle()];
 
             PROCESS_INFORMATION pi;
-            if (!TryCreate(workerExe, cmd, appDir, inherit, sid, options, withMitigations: true, out pi, out int error))
+            if (!TryCreate(workerExe, cmd, appDir, inherit, sid, options, withMitigations: options.CreationMitigations, out pi, out int error))
             {
-                if (error is 50 or 87) // ERROR_NOT_SUPPORTED / ERROR_INVALID_PARAMETER: alguna mitigación no admitida.
+                if (options.CreationMitigations && error is 50 or 87) // ERROR_NOT_SUPPORTED / ERROR_INVALID_PARAMETER: alguna mitigación no admitida.
                 {
                     notes.Add($"Mitigaciones de creación rechazadas por el sistema (error {error}); se aplican solo las del propio trabajador.");
                     if (!TryCreate(workerExe, cmd, appDir, inherit, sid, options, withMitigations: false, out pi, out error))
@@ -108,9 +111,9 @@ public sealed class SandboxedProcess : IDisposable
                     throw new Win32Exception(error, "No se pudo iniciar el motor aislado.");
                 }
             }
-            else
+            else if (options.CreationMitigations)
             {
-                notes.Add("Mitigaciones fijadas al crear el proceso: ASLR alta entropía, terminación ante corrupción de heap, handles estrictos, sin puntos de extensión, sin fuentes ni imágenes remotas.");
+                notes.Add("Mitigaciones fijadas al crear el proceso: ASLR alta entropía, terminación ante corrupción de heap, sin puntos de extensión, sin fuentes no del sistema ni imágenes remotas.");
             }
             notes.Add("Creación de procesos hijo prohibida.");
 
@@ -151,6 +154,37 @@ public sealed class SandboxedProcess : IDisposable
             if (sid != IntPtr.Zero) FreeSid(sid);
         }
     }
+
+    /// <summary>
+    /// Espera a que el proceso termine (hasta el tiempo indicado) y devuelve su código de salida,
+    /// o null si sigue en ejecución. Sirve para diagnosticar un motor que se cerró al iniciar.
+    /// </summary>
+    public uint? TryGetExitCode(int waitMilliseconds)
+    {
+        if (_process == IntPtr.Zero) return null;
+        WaitForSingleObject(_process, (uint)Math.Max(0, waitMilliseconds));
+        return GetExitCodeProcess(_process, out uint code) && code != STILL_ACTIVE ? code : null;
+    }
+
+    /// <summary>Traduce los códigos de salida más habituales a una explicación.</summary>
+    public static string DescribeExitCode(uint code) => code switch
+    {
+        0 => "0 (salida normal)",
+        2 => "2 (argumentos inválidos)",
+        3 => "3 (protocolo inválido)",
+        0xC0000022 => "0xC0000022 (acceso denegado: el contenedor no puede leer los archivos de la aplicación)",
+        0xC0000135 => "0xC0000135 (no se encontró una DLL)",
+        0xC0000142 => "0xC0000142 (falló la inicialización de una DLL)",
+        0xC0000005 => "0xC0000005 (violación de acceso)",
+        0xC0000409 => "0xC0000409 (terminación rápida por comprobación de seguridad)",
+        0xC0000602 => "0xC0000602 (terminación rápida)",
+        0xC0000008 => "0xC0000008 (handle inválido)",
+        0xC0000374 => "0xC0000374 (corrupción del heap)",
+        0xC0000417 => "0xC0000417 (parámetro inválido en el runtime de C)",
+        0xE0434352 => "0xE0434352 (excepción .NET no controlada)",
+        0x80131506 => "0x80131506 (error interno del runtime .NET)",
+        _ => $"0x{code:X8}",
+    };
 
     public void Dispose()
     {
@@ -208,7 +242,7 @@ public sealed class SandboxedProcess : IDisposable
             if (withMitigations)
             {
                 ulong policy = MITIGATION_HEAP_TERMINATE_ALWAYS_ON | MITIGATION_BOTTOM_UP_ASLR_ALWAYS_ON |
-                               MITIGATION_HIGH_ENTROPY_ASLR_ALWAYS_ON | MITIGATION_STRICT_HANDLE_CHECKS_ALWAYS_ON |
+                               MITIGATION_HIGH_ENTROPY_ASLR_ALWAYS_ON |
                                MITIGATION_EXTENSION_POINT_DISABLE_ALWAYS_ON | MITIGATION_FONT_DISABLE_ALWAYS_ON |
                                MITIGATION_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON | MITIGATION_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON;
                 IntPtr mit = Alloc(sizeof(ulong));
@@ -279,32 +313,57 @@ public sealed class SandboxedProcess : IDisposable
     /// </summary>
     private static void EnsureDirectoryAccess(string directory, IntPtr sid, List<string> notes)
     {
-        var dir = new DirectoryInfo(directory);
-        var acl = dir.GetAccessControl(AccessControlSections.Access);
         var container = new SecurityIdentifier(sid);
+        var dir = new DirectoryInfo(directory);
 
-        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        // Comprobación rápida: si el propio motor ya es legible por el contenedor, no hay nada que hacer.
+        string probe = Path.Combine(directory, "ThorPdf.Worker.exe");
+        if (File.Exists(probe) && HasReadExecute(new FileInfo(probe).GetAccessControl(AccessControlSections.Access), container))
         {
-            if (rule.AccessControlType == AccessControlType.Allow &&
-                rule.IdentityReference.Equals(container) &&
-                (rule.FileSystemRights & FileSystemRights.ReadAndExecute) == FileSystemRights.ReadAndExecute)
-            {
-                return;
-            }
+            return;
         }
 
-        acl.AddAccessRule(new FileSystemAccessRule(container, FileSystemRights.ReadAndExecute,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        int changed = 0;
         try
         {
-            dir.SetAccessControl(acl);
-            notes.Add("Permiso de solo lectura concedido al contenedor sobre la carpeta de la aplicación.");
+            var dirAcl = dir.GetAccessControl(AccessControlSections.Access);
+            if (!HasReadExecute(dirAcl, container))
+            {
+                dirAcl.AddAccessRule(new FileSystemAccessRule(container, FileSystemRights.ReadAndExecute,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+                dir.SetAccessControl(dirAcl);
+                changed++;
+            }
+
+            // La regla heredable no siempre llega a los archivos ya existentes: se aplica a cada uno.
+            foreach (var file in dir.EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                var acl = file.GetAccessControl(AccessControlSections.Access);
+                if (HasReadExecute(acl, container)) continue;
+                acl.AddAccessRule(new FileSystemAccessRule(container, FileSystemRights.ReadAndExecute, AccessControlType.Allow));
+                file.SetAccessControl(acl);
+                changed++;
+            }
+            notes.Add($"Permiso de solo lectura concedido al contenedor en la carpeta de la aplicación ({changed} elementos).");
         }
         catch (UnauthorizedAccessException)
         {
             // Carpeta protegida (p. ej. Program Files): Windows ya concede lectura a ALL APPLICATION PACKAGES.
             notes.Add("Carpeta de la aplicación protegida: se usa el permiso de lectura de ALL APPLICATION PACKAGES.");
         }
+    }
+
+    private static bool HasReadExecute(FileSystemSecurity acl, SecurityIdentifier sid)
+    {
+        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        {
+            if (rule.AccessControlType == AccessControlType.Allow && rule.IdentityReference.Equals(sid) &&
+                (rule.FileSystemRights & FileSystemRights.ReadAndExecute) == FileSystemRights.ReadAndExecute)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static IntPtr CreateLimitedJob(long memoryLimit)
