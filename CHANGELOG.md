@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.11] — 2026-12-08
+
+### Añadido
+
+- Ícono de la aplicación: martillo nórdico sobre documento azul, aportado por Francisco Caudillo Fuentes (16 a 256 píxeles).
+
+### Corregido
+
+- Ctrl+C no copiaba la selección cuando el foco del teclado había quedado en otro control (por ejemplo, el número de página): el portapapeles conservaba lo anterior. Al pulsar sobre una página, el foco pasa al visor.
+- El botón «Copiar» (antes «Copiar texto») copia la selección si existe; sin selección, el texto de la página.
+
 ## [0.1.0-alpha.10] — 2026-12-08
 
 ### Corregido

@@ -14,6 +14,8 @@
     <AssemblyName>ThorPdf</AssemblyName>
     <RootNamespace>ThorPdf.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Ícono: martillo nórdico sobre documento (assets/thor-pdf-icon-original.png). Las ventanas lo heredan del ejecutable. -->
+    <ApplicationIcon>Assets\thor-pdf.ico</ApplicationIcon>
     <AssemblyTitle>THOR PDF</AssemblyTitle>
     <!-- El tema Fluent (ThemeMode) está marcado como experimental en WPF. -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>

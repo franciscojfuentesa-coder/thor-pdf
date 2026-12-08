@@ -410,6 +410,12 @@ public partial class MainWindow : Window
     private async void CopyPageText_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc) return;
+        // Con texto seleccionado, el botón copia la selección; sin selección, la página completa.
+        if (doc.SelectedText.Length > 0 || doc.IsSelecting)
+        {
+            Copy_Executed(sender, e);
+            return;
+        }
         try
         {
             string text = await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None);
@@ -462,6 +468,9 @@ public partial class MainWindow : Window
         doc.ClearSelection();
         _dragBorder = border;
         _dragStart = e.GetPosition(border);
+        // El teclado pasa al visor: si se quedara en otro control (p. ej. el número de página),
+        // Ctrl+C copiaría ese control y no la selección.
+        GetPagesHost()?.Focus();
         border.CaptureMouse();
         e.Handled = true;
     }
