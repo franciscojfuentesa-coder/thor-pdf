@@ -299,3 +299,67 @@ public class BitmapPayloadTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageBitmap(new byte[5], new RenderPageRequest(0, 1, 1, 0)));
     }
 }
+
+public class InteractionMessagesTests
+{
+    [Fact]
+    public void SelectText_RoundTrip()
+    {
+        var m = new SelectTextRequest(1, 0.1f, 0.2f, 0.8f, 0.3f);
+        Assert.Equal(m, MessageCodec.DecodeSelectText(MessageCodec.Encode(m)));
+    }
+
+    [Fact]
+    public void SelectText_PointOutsidePage_IsRejected()
+    {
+        var payload = MessageCodec.Encode(new SelectTextRequest(0, 1.5f, 0.2f, 0.8f, 0.3f));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSelectText(payload));
+    }
+
+    [Fact]
+    public void TextSelection_RoundTrip()
+    {
+        var m = new TextSelection("Hola", [new HitRect(0, 0.1f, 0.1f, 0.2f, 0.02f)]);
+        var back = MessageCodec.DecodeTextSelection(MessageCodec.Encode(m));
+        Assert.Equal("Hola", back.Text);
+        Assert.Equal(m.Rects, back.Rects);
+    }
+
+    [Fact]
+    public void Links_RoundTrip()
+    {
+        var r = new HitRect(0, 0.1f, 0.1f, 0.2f, 0.05f);
+        var m = new PageLinks([new PageLink(LinkKind.Internal, r, 2, ""), new PageLink(LinkKind.Uri, r, -1, "https://example.org/")]);
+        var back = MessageCodec.DecodePageLinks(MessageCodec.Encode(m), pageCount: 5);
+        Assert.Equal(m.Links, back.Links);
+    }
+
+    [Fact]
+    public void Links_InternalToMissingPage_IsRejected()
+    {
+        var r = new HitRect(0, 0.1f, 0.1f, 0.2f, 0.05f);
+        var payload = MessageCodec.Encode(new PageLinks([new PageLink(LinkKind.Internal, r, 9, "")]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageLinks(payload, pageCount: 5));
+    }
+
+    [Fact]
+    public void Attachments_RoundTrip()
+    {
+        var m = new AttachmentList([new AttachmentInfo(0, "factura.xml", 1234)]);
+        Assert.Equal(m.Items, MessageCodec.DecodeAttachments(MessageCodec.Encode(m)).Items);
+    }
+
+    [Fact]
+    public void Attachments_NegativeHugeSize_IsRejected()
+    {
+        var payload = MessageCodec.Encode(new AttachmentList([new AttachmentInfo(0, "x", -5)]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAttachments(payload));
+    }
+
+    [Fact]
+    public void Index_OutOfRange_IsRejected()
+    {
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeIndex(MessageCodec.EncodeIndex(7), max: 5));
+        Assert.Equal(3, MessageCodec.DecodeIndex(MessageCodec.EncodeIndex(3), max: 5));
+    }
+}

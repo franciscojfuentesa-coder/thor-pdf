@@ -267,8 +267,6 @@ internal sealed class PdfEngine : IDisposable
             }
             if (find == IntPtr.Zero) return new SearchHits(0, []);
 
-            // Rectángulos en coordenadas de página -> normalizados (0..1) con FPDF_PageToDevice.
-            const int Scale = 100_000;
             var rects = new List<HitRect>();
             int matches = 0;
             while (FPDFText_FindNext(find) != 0 && matches < Limits.MaxSearchRectsPerPage && rects.Count < Limits.MaxSearchRectsPerPage)
@@ -279,13 +277,7 @@ internal sealed class PdfEngine : IDisposable
                 for (int i = 0; i < n && rects.Count < Limits.MaxSearchRectsPerPage; i++)
                 {
                     if (FPDFText_GetRect(text, i, out double l, out double t, out double r, out double b) == 0) continue;
-                    FPDF_PageToDevice(page, 0, 0, Scale, Scale, 0, l, t, out int x1, out int y1);
-                    FPDF_PageToDevice(page, 0, 0, Scale, Scale, 0, r, b, out int x2, out int y2);
-                    float x = Math.Clamp(Math.Min(x1, x2) / (float)Scale, 0f, 1f);
-                    float y = Math.Clamp(Math.Min(y1, y2) / (float)Scale, 0f, 1f);
-                    float w = Math.Clamp(Math.Abs(x2 - x1) / (float)Scale, 0f, 1f - x);
-                    float h = Math.Clamp(Math.Abs(y2 - y1) / (float)Scale, 0f, 1f - y);
-                    rects.Add(new HitRect(matches, x, y, w, h));
+                    rects.Add(Normalize(page, l, t, r, b, matches));
                 }
                 matches++;
             }
@@ -297,6 +289,209 @@ internal sealed class PdfEngine : IDisposable
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
         }
+    }
+
+    private const int NormScale = 100_000;
+
+    /// <summary>Convierte un rectángulo en coordenadas de página PDF a uno normalizado (0..1, arriba-izquierda, sin rotar).</summary>
+    private static HitRect Normalize(IntPtr page, double l, double t, double r, double b, int match)
+    {
+        FPDF_PageToDevice(page, 0, 0, NormScale, NormScale, 0, l, t, out int x1, out int y1);
+        FPDF_PageToDevice(page, 0, 0, NormScale, NormScale, 0, r, b, out int x2, out int y2);
+        float x = Math.Clamp(Math.Min(x1, x2) / (float)NormScale, 0f, 1f);
+        float y = Math.Clamp(Math.Min(y1, y2) / (float)NormScale, 0f, 1f);
+        float w = Math.Clamp(Math.Abs(x2 - x1) / (float)NormScale, 0f, 1f - x);
+        float h = Math.Clamp(Math.Abs(y2 - y1) / (float)NormScale, 0f, 1f - y);
+        return new HitRect(match, x, y, w, h);
+    }
+
+    /// <summary>
+    /// Selección por arrastre: toma el carácter más cercano a cada punto y devuelve el texto
+    /// entre ambos en orden de lectura, con sus rectángulos.
+    /// </summary>
+    public unsafe TextSelection SelectText(SelectTextRequest request)
+    {
+        RequireDocument();
+        RequirePage(request.PageIndex);
+        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
+        if (page == IntPtr.Zero) return new TextSelection(string.Empty, []);
+        IntPtr text = IntPtr.Zero;
+        try
+        {
+            text = FPDFText_LoadPage(page);
+            if (text == IntPtr.Zero) return new TextSelection(string.Empty, []);
+            int n = Math.Min(FPDFText_CountChars(text), Limits.MaxPageTextChars);
+            if (n <= 0) return new TextSelection(string.Empty, []);
+
+            FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)(request.X1 * NormScale), (int)(request.Y1 * NormScale), out double px1, out double py1);
+            FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)(request.X2 * NormScale), (int)(request.Y2 * NormScale), out double px2, out double py2);
+
+            int i1 = -1, i2 = -1;
+            double d1 = double.MaxValue, d2 = double.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                if (FPDFText_GetCharBox(text, i, out double l, out double r, out double b, out double t) == 0) continue;
+                if (r <= l && t <= b) continue; // espacios y caracteres sin caja
+                double a = BoxDistance(px1, py1, l, r, b, t);
+                if (a < d1) { d1 = a; i1 = i; }
+                double c = BoxDistance(px2, py2, l, r, b, t);
+                if (c < d2) { d2 = c; i2 = i; }
+            }
+            if (i1 < 0 || i2 < 0) return new TextSelection(string.Empty, []);
+
+            int start = Math.Min(i1, i2);
+            int count = Math.Max(i1, i2) - start + 1;
+
+            var buffer = new char[count + 1];
+            int written;
+            fixed (char* p = buffer)
+            {
+                written = FPDFText_GetText(text, start, count, p);
+            }
+            string selected = new(buffer, 0, Math.Clamp(written - 1, 0, count));
+
+            var rects = new List<HitRect>();
+            int nr = FPDFText_CountRects(text, start, count);
+            for (int i = 0; i < nr && rects.Count < Limits.MaxSearchRectsPerPage; i++)
+            {
+                if (FPDFText_GetRect(text, i, out double l, out double t, out double r, out double b) == 0) continue;
+                rects.Add(Normalize(page, l, t, r, b, 0));
+            }
+            return new TextSelection(selected, rects.ToArray());
+        }
+        finally
+        {
+            if (text != IntPtr.Zero) FPDFText_ClosePage(text);
+            FPDF_ClosePage(page);
+        }
+    }
+
+    private static double BoxDistance(double x, double y, double l, double r, double b, double t)
+    {
+        double dx = x < l ? l - x : x > r ? x - r : 0;
+        double dy = y < b ? b - y : y > t ? y - t : 0;
+        return dx * dx + dy * dy;
+    }
+
+    /// <summary>
+    /// Enlaces de una página. Solo se leen: los internos dan su página destino, las URI su dirección,
+    /// y las acciones de lanzamiento o a otros documentos se marcan como bloqueadas.
+    /// </summary>
+    public PageLinks GetLinks(int pageIndex)
+    {
+        RequireDocument();
+        RequirePage(pageIndex);
+        IntPtr page = FPDF_LoadPage(_document, pageIndex);
+        if (page == IntPtr.Zero) return new PageLinks([]);
+        try
+        {
+            var links = new List<PageLink>();
+            int pos = 0;
+            while (links.Count < Limits.MaxLinksPerPage && FPDFLink_Enumerate(page, ref pos, out IntPtr link) != 0)
+            {
+                if (link == IntPtr.Zero || FPDFLink_GetAnnotRect(link, out FS_RECTF rc) == 0) continue;
+                var rect = Normalize(page, rc.Left, rc.Top, rc.Right, rc.Bottom, 0);
+                if (rect.Width <= 0 || rect.Height <= 0) continue;
+
+                IntPtr dest = FPDFLink_GetDest(_document, link);
+                if (dest != IntPtr.Zero)
+                {
+                    AddInternal(links, rect, FPDFDest_GetDestPageIndex(_document, dest));
+                    continue;
+                }
+                IntPtr action = FPDFLink_GetAction(link);
+                if (action == IntPtr.Zero) continue;
+                switch (FPDFAction_GetType(action))
+                {
+                    case PDFACTION_GOTO:
+                        IntPtr d = FPDFAction_GetDest(_document, action);
+                        if (d != IntPtr.Zero) AddInternal(links, rect, FPDFDest_GetDestPageIndex(_document, d));
+                        break;
+                    case PDFACTION_URI:
+                        string uri = ReadAscii((buf, len) => FPDFAction_GetURIPath(_document, action, buf, len));
+                        if (uri.Length > 0) links.Add(new PageLink(LinkKind.Uri, rect, -1, uri));
+                        break;
+                    case PDFACTION_LAUNCH:
+                        links.Add(new PageLink(LinkKind.Blocked, rect, -1, "abrir un archivo o programa del equipo"));
+                        break;
+                    case PDFACTION_REMOTEGOTO:
+                    case PDFACTION_EMBEDDEDGOTO:
+                        links.Add(new PageLink(LinkKind.Blocked, rect, -1, "abrir otro documento PDF"));
+                        break;
+                }
+            }
+            return new PageLinks(links.ToArray());
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    private void AddInternal(List<PageLink> links, HitRect rect, int target)
+    {
+        if (target >= 0 && target < _pageCount) links.Add(new PageLink(LinkKind.Internal, rect, target, string.Empty));
+    }
+
+    private static string ReadAscii(Func<IntPtr, uint, uint> call)
+    {
+        uint bytes = call(IntPtr.Zero, 0);
+        if (bytes <= 1 || bytes > Limits.MaxUriChars + 1) return string.Empty;
+        IntPtr buffer = Marshal.AllocHGlobal((int)bytes);
+        try
+        {
+            call(buffer, bytes);
+            string s = Marshal.PtrToStringAnsi(buffer, (int)bytes - 1) ?? string.Empty;
+            // Solo caracteres imprimibles de 7 bits, como exige la especificación PDF para URI.
+            return s.All(ch => ch >= 0x21 && ch < 0x7F) ? s : string.Empty;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    public AttachmentList ListAttachments()
+    {
+        RequireDocument();
+        int count = Math.Min(FPDFDoc_GetAttachmentCount(_document), Limits.MaxAttachments);
+        var items = new List<AttachmentInfo>();
+        for (int i = 0; i < count; i++)
+        {
+            IntPtr att = FPDFDoc_GetAttachment(_document, i);
+            if (att == IntPtr.Zero) continue;
+            string name = ReadUtf16((buf, len) => FPDFAttachment_GetName(att, buf, len));
+            long size = FPDFAttachment_GetFile(att, IntPtr.Zero, 0, out uint len) != 0 ? len : -1;
+            items.Add(new AttachmentInfo(i, string.IsNullOrWhiteSpace(name) ? $"adjunto-{i + 1}" : name, size));
+        }
+        return new AttachmentList(items.ToArray());
+    }
+
+    /// <summary>Devuelve el contenido de un adjunto. Nunca se abre ni se interpreta aquí.</summary>
+    public byte[] GetAttachment(int index)
+    {
+        RequireDocument();
+        IntPtr att = FPDFDoc_GetAttachment(_document, index);
+        if (att == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "Adjunto inexistente.");
+        if (FPDFAttachment_GetFile(att, IntPtr.Zero, 0, out uint len) == 0)
+            throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo leer el adjunto.");
+        if (len > Limits.MaxAttachmentBytes)
+            throw new EngineException(WorkerErrorCode.InvalidRequest, "El adjunto supera el tamaño máximo admitido.");
+        var data = new byte[len];
+        var handle = GCHandle.Alloc(data, GCHandleType.Pinned);
+        try
+        {
+            if (len > 0)
+            {
+                bool ok = FPDFAttachment_GetFile(att, handle.AddrOfPinnedObject(), len, out uint written) != 0;
+                if (!ok || written != len) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo leer el adjunto.");
+            }
+        }
+        finally
+        {
+            handle.Free();
+        }
+        return data;
     }
 
     /// <summary>Lee una cadena UTF-16LE con el patrón de PDFium: primero la longitud en bytes, luego el contenido.</summary>

@@ -154,6 +154,7 @@ public partial class MainWindow : Window
             };
             doc.Load(client, opened);
             _ = doc.LoadOutlineAsync();
+            _ = doc.LoadAttachmentsAsync();
             client = null; // ahora pertenece al documento
             StatusText.Text = openSummary;
             await Dispatcher.InvokeAsync(() => FitWidth(doc), DispatcherPriority.Loaded);
@@ -268,6 +269,7 @@ public partial class MainWindow : Window
         {
             page.IsRealized = true;
             doc.RequestRender(page);
+            doc.RequestLinks(page);
         }
     }
 
@@ -447,6 +449,190 @@ public partial class MainWindow : Window
     }
 
     private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
+
+    // ---------------------------------------------------------------- Selección de texto
+
+    private Border? _dragBorder;
+    private Point _dragStart;
+
+    private void Page_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is FrameworkElement { DataContext: LinkOverlay }) return; // clic en un enlace
+        if (sender is not Border { DataContext: PageViewModel { Owner: { } doc } } border) return;
+        doc.ClearSelection();
+        _dragBorder = border;
+        _dragStart = e.GetPosition(border);
+        border.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void Page_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragBorder is null || sender != _dragBorder || !_dragBorder.IsMouseCaptured) return;
+        var p = e.GetPosition(_dragBorder);
+        if (Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) < 4) return;
+        UpdateSelectionFromDrag(p);
+    }
+
+    private void Page_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragBorder is null || sender != _dragBorder) return;
+        var p = e.GetPosition(_dragBorder);
+        bool moved = Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) >= 4;
+        _dragBorder.ReleaseMouseCapture();
+        if (moved)
+        {
+            UpdateSelectionFromDrag(p);
+            StatusText.Text = "Texto seleccionado: Ctrl+C para copiar, Esc para quitar la selección.";
+        }
+        _dragBorder = null;
+        e.Handled = true;
+    }
+
+    private void UpdateSelectionFromDrag(Point p)
+    {
+        if (_dragBorder is not { DataContext: PageViewModel { Owner: { } doc } page } b || b.ActualWidth <= 0 || b.ActualHeight <= 0) return;
+        doc.UpdateSelection(page,
+            _dragStart.X / b.ActualWidth, _dragStart.Y / b.ActualHeight,
+            p.X / b.ActualWidth, p.Y / b.ActualHeight);
+    }
+
+    private void Copy_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = Current is { SelectedText.Length: > 0 };
+
+    private void Copy_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { SelectedText.Length: > 0 } doc) return;
+        try
+        {
+            Clipboard.SetText(doc.SelectedText);
+            StatusText.Text = $"Copiados {doc.SelectedText.Length} caracteres.";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            StatusText.Text = "No se pudo acceder al portapapeles; inténtelo de nuevo.";
+        }
+    }
+
+    private void Window_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && Current is { } doc && doc.SelectedText.Length > 0)
+        {
+            doc.ClearSelection();
+            StatusText.Text = "Selección quitada.";
+            e.Handled = true;
+        }
+    }
+
+    // ---------------------------------------------------------------- Enlaces
+
+    private void Link_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LinkOverlay overlay }) OpenLink(overlay.Link);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Los enlaces nunca se siguen automáticamente: los internos saltan de página; los web y de correo se abren solo
+    /// tras confirmar viendo la dirección completa; cualquier otro esquema o acción se bloquea.
+    /// </summary>
+    private void OpenLink(PageLink link)
+    {
+        switch (link.Kind)
+        {
+            case LinkKind.Internal:
+                GoToPage(link.TargetPage + 1);
+                break;
+
+            case LinkKind.Uri:
+                if (!Uri.TryCreate(link.Target, UriKind.Absolute, out var uri) ||
+                    !(uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeMailto))
+                {
+                    MessageBox.Show(this,
+                        $"El documento contiene un enlace de un tipo que THOR PDF no abre por seguridad:\n\n{link.Target}",
+                        "Enlace bloqueado", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                string warning = uri.Scheme == Uri.UriSchemeHttp ? "\n\nAtención: la conexión no está cifrada (http)." : "";
+                string host = uri.Scheme == Uri.UriSchemeMailto ? "" : $"\nSitio: {uri.IdnHost}";
+                var answer = MessageBox.Show(this,
+                    $"Este documento quiere abrir un enlace externo en su navegador:\n\n{uri.AbsoluteUri}{host}{warning}\n\n¿Desea abrirlo?",
+                    "Abrir enlace externo", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                if (answer == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+                    }
+                    catch (Win32Exception ex)
+                    {
+                        StatusText.Text = "No se pudo abrir el enlace: " + ex.Message;
+                    }
+                }
+                break;
+
+            default:
+                MessageBox.Show(this,
+                    $"Este enlace intenta {link.Target}. THOR PDF bloquea este tipo de acciones por seguridad.",
+                    "Acción bloqueada", MessageBoxButton.OK, MessageBoxImage.Warning);
+                break;
+        }
+    }
+
+    // ---------------------------------------------------------------- Adjuntos
+
+    private static readonly HashSet<string> RiskyExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".com", ".scr", ".pif", ".cpl", ".msi", ".msp", ".msix", ".appx", ".bat", ".cmd", ".ps1", ".psm1",
+        ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".url", ".reg", ".jar", ".iso", ".img", ".vhd", ".vhdx",
+        ".docm", ".xlsm", ".pptm", ".dotm", ".xlam", ".chm", ".scf", ".inf", ".sys",
+    };
+
+    private async void AttachmentSave_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: AttachmentEntry entry } || Current is not { IsLoaded: true, Client: { } client }) return;
+
+        string safeName = SafeFileName(entry.Name);
+        string ext = Path.GetExtension(safeName);
+        if (RiskyExtensions.Contains(ext))
+        {
+            var answer = MessageBox.Show(this,
+                $"«{safeName}» es un tipo de archivo que puede ejecutar programas o macros ({ext}).\n\n" +
+                "THOR PDF no lo abrirá. Guárdelo solo si confía en quien le envió el documento. ¿Desea guardarlo?",
+                "Adjunto potencialmente peligroso", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            FileName = safeName,
+            Filter = "Todos los archivos (*.*)|*.*",
+            Title = "Guardar adjunto",
+            OverwritePrompt = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            StatusText.Text = $"Extrayendo «{safeName}»…";
+            byte[] data = await client.GetAttachmentAsync(entry.Index, CancellationToken.None);
+            await File.WriteAllBytesAsync(dialog.FileName, data);
+            StatusText.Text = $"Adjunto guardado en {dialog.FileName} ({data.Length:N0} bytes). No se ha abierto.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
+        {
+            ErrorDialog.Show(this, "No se pudo guardar el adjunto.", ex);
+        }
+    }
+
+    /// <summary>Nombre de archivo sin rutas ni caracteres no válidos: un adjunto no decide dónde se guarda.</summary>
+    private static string SafeFileName(string name)
+    {
+        string n = Path.GetFileName(name.Replace('/', '\\'));
+        foreach (char c in Path.GetInvalidFileNameChars()) n = n.Replace(c, '_');
+        n = n.Trim().TrimEnd('.', ' ');
+        return n.Length == 0 ? "adjunto" : n;
+    }
 
     private void About_Executed(object sender, ExecutedRoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 

@@ -156,4 +156,56 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFDoc_GetAttachmentCount(IntPtr document);
+
+    // ---- Selección de texto ----
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, out double left, out double right, out double bottom, out double top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_DeviceToPage(IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate,
+        int deviceX, int deviceY, out double pageX, out double pageY);
+
+    // ---- Enlaces (fpdf_doc.h) ----
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FS_RECTF
+    {
+        public float Left, Top, Right, Bottom;
+    }
+
+    public const uint PDFACTION_GOTO = 1;
+    public const uint PDFACTION_REMOTEGOTO = 2;
+    public const uint PDFACTION_URI = 3;
+    public const uint PDFACTION_LAUNCH = 4;
+    public const uint PDFACTION_EMBEDDEDGOTO = 5;
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFLink_Enumerate(IntPtr page, ref int startPos, out IntPtr link);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFLink_GetAnnotRect(IntPtr link, out FS_RECTF rect);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFLink_GetDest(IntPtr document, IntPtr link);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFLink_GetAction(IntPtr link);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAction_GetType(IntPtr action);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAction_GetURIPath(IntPtr document, IntPtr action, IntPtr buffer, uint bufferLength);
+
+    // ---- Adjuntos (fpdf_attachment.h) ----
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFDoc_GetAttachment(IntPtr document, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAttachment_GetName(IntPtr attachment, IntPtr buffer, uint bufferLength);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAttachment_GetFile(IntPtr attachment, IntPtr buffer, uint bufferLength, out uint outLength);
 }

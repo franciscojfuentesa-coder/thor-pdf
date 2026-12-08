@@ -51,6 +51,18 @@ public static class Limits
     /// <summary>Propiedades de documento máximas por respuesta.</summary>
     public const int MaxProperties = 64;
 
+    /// <summary>Enlaces máximos por página.</summary>
+    public const int MaxLinksPerPage = 2_000;
+
+    /// <summary>Longitud máxima de una URL de enlace.</summary>
+    public const int MaxUriChars = 4_096;
+
+    /// <summary>Adjuntos máximos listados por documento.</summary>
+    public const int MaxAttachments = 1_000;
+
+    /// <summary>Tamaño máximo de un adjunto que se puede extraer (200 MiB, dentro de la trama máxima de respuesta).</summary>
+    public const int MaxAttachmentBytes = 200 * 1024 * 1024;
+
     /// <summary>Memoria máxima del proceso trabajador (Job Object).</summary>
     public const long WorkerMemoryLimitBytes = 2L * 1024 * 1024 * 1024;
 

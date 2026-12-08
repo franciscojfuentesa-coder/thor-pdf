@@ -84,6 +84,28 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.SearchHits, MessageCodec.Encode(hits), ct);
                 break;
             }
+            case MessageType.SelectText:
+            {
+                var sel = engine.SelectText(MessageCodec.DecodeSelectText(payload));
+                await FrameIO.WriteAsync(output, MessageType.TextSelection, MessageCodec.Encode(sel), ct);
+                break;
+            }
+            case MessageType.GetLinks:
+            {
+                var links = engine.GetLinks(MessageCodec.DecodeIndex(payload, Limits.MaxPages));
+                await FrameIO.WriteAsync(output, MessageType.PageLinks, MessageCodec.Encode(links), ct);
+                break;
+            }
+            case MessageType.ListAttachments:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.Attachments, MessageCodec.Encode(engine.ListAttachments()), ct);
+                break;
+            case MessageType.GetAttachment:
+            {
+                var data = engine.GetAttachment(MessageCodec.DecodeIndex(payload, Limits.MaxAttachments));
+                await FrameIO.WriteAsync(output, MessageType.AttachmentData, data, ct);
+                break;
+            }
             case MessageType.CloseDocument:
                 MessageCodec.RequireEmpty(payload);
                 engine.CloseDocument();

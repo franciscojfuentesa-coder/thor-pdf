@@ -10,6 +10,12 @@ using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App.ViewModels;
 
+public sealed record AttachmentEntry(int Index, string Name, long Size)
+{
+    public string SizeText => Size < 0 ? "tamaño desconocido" : Size < 1024 ? $"{Size} bytes" :
+        Size < 1024 * 1024 ? $"{Size / 1024.0:0.#} KB" : $"{Size / (1024.0 * 1024.0):0.##} MB";
+}
+
 public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 {
     public Thickness Indent => new(Level * 14, 2, 4, 2);
@@ -64,6 +70,16 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public string Title { get; }
     public ObservableCollection<PageViewModel> Pages { get; } = [];
     public ObservableCollection<OutlineEntry> Outline { get; } = [];
+    public ObservableCollection<AttachmentEntry> Attachments { get; } = [];
+
+    private bool _hasAttachments;
+    public bool HasAttachments { get => _hasAttachments; private set => Set(ref _hasAttachments, value); }
+
+    /// <summary>Texto seleccionado con el ratón (vacío si no hay selección).</summary>
+    public string SelectedText { get; private set; } = string.Empty;
+    private PageViewModel? _selectionPage;
+    private (PageViewModel Page, double X1, double Y1, double X2, double Y2)? _pendingSelection;
+    private bool _selecting;
 
     /// <summary>Factor de escala de píxeles físicos por DIP del monitor actual.</summary>
     public double DpiScale { get; set; } = 1.0;
@@ -148,6 +164,89 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    public async Task LoadAttachmentsAsync()
+    {
+        if (_client is null) return;
+        try
+        {
+            var list = await _client.ListAttachmentsAsync(_lifetime.Token);
+            Attachments.Clear();
+            foreach (var a in list.Items) Attachments.Add(new AttachmentEntry(a.Index, a.Name, a.Size));
+            HasAttachments = Attachments.Count > 0;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or OperationCanceledException)
+        {
+            HasAttachments = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- Enlaces
+
+    /// <summary>Pide los enlaces de una página una sola vez, cuando aparece en pantalla.</summary>
+    public async void RequestLinks(PageViewModel page)
+    {
+        if (page.LinksRequested || _client is not { IsFaulted: false } client) return;
+        page.LinksRequested = true;
+        try
+        {
+            var links = await client.GetLinksAsync(page.Index, PageCount, _lifetime.Token);
+            page.RawLinks = links.Links;
+            page.RefreshLinks(_rotation);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Sin enlaces para esta página: no impide leerla.
+        }
+    }
+
+    // ---------------------------------------------------------------- Selección de texto
+
+    /// <summary>
+    /// Actualiza la selección entre dos puntos relativos de la vista rotada. Si hay una solicitud en curso,
+    /// solo se guarda la última y se envía al terminar (no se acumulan peticiones al arrastrar).
+    /// </summary>
+    public async void UpdateSelection(PageViewModel page, double u1, double v1, double u2, double v2)
+    {
+        var (x1, y1) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
+        var (x2, y2) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
+        _pendingSelection = (page, x1, y1, x2, y2);
+        if (_selecting) return;
+        _selecting = true;
+        try
+        {
+            while (_pendingSelection is { } req)
+            {
+                _pendingSelection = null;
+                if (_client is not { IsFaulted: false } client) return;
+                var sel = await client.SelectTextAsync(new SelectTextRequest(req.Page.Index,
+                    (float)req.X1, (float)req.Y1, (float)req.X2, (float)req.Y2), _lifetime.Token);
+                if (_selectionPage is not null && _selectionPage != req.Page) ClearSelection();
+                _selectionPage = req.Page;
+                req.Page.SelectionHits = sel.Rects;
+                req.Page.RefreshSelection(_rotation);
+                SelectedText = sel.Text;
+            }
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            _selecting = false;
+        }
+    }
+
+    public void ClearSelection()
+    {
+        if (_selectionPage is { } p)
+        {
+            p.SelectionHits = null;
+            p.SelectionRects.Clear();
+        }
+        _selectionPage = null;
+        SelectedText = string.Empty;
+    }
+
     // ---------------------------------------------------------------- Zoom y rotación
 
     public void SetZoom(double zoom)
@@ -175,6 +274,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             p.ApplyZoom(_zoom, _rotation);
             p.Thumb = null;
             if (p.SearchHits is not null) p.RefreshHighlights(_rotation, p.Index == currentPage ? current : -1);
+            if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
+            if (p.RawLinks is not null) p.RefreshLinks(_rotation);
             if (p.IsRealized) RequestRender(p);
             if (p.IsThumbRealized) RequestThumbnail(p);
         }

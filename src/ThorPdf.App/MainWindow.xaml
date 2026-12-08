@@ -5,7 +5,7 @@
         Title="THOR PDF" Width="1200" Height="820" MinWidth="640" MinHeight="420"
         WindowStartupLocation="CenterScreen"
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
-        Closing="Window_Closing" DpiChanged="Window_DpiChanged">
+        Closing="Window_Closing" DpiChanged="Window_DpiChanged" KeyDown="Window_KeyDown">
 
     <Window.CommandBindings>
         <CommandBinding Command="ApplicationCommands.Open" Executed="Open_Executed" />
@@ -30,6 +30,7 @@
         <CommandBinding Command="local:AppCommands.FindNext" Executed="FindNext_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.FindPrevious" Executed="FindPrevious_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Print" Executed="Print_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Copy" Executed="Copy_Executed" CanExecute="Copy_CanExecute" />
         <CommandBinding Command="local:AppCommands.FullScreen" Executed="FullScreen_Executed" />
     </Window.CommandBindings>
 
@@ -151,6 +152,27 @@
                                                        Visibility="{Binding HasOutline, Converter={StaticResource InverseBoolToVisibility}}" />
                                         </Grid>
                                     </TabItem>
+                                    <TabItem Header="Adjuntos">
+                                        <Grid>
+                                            <ListBox ItemsSource="{Binding Attachments}" BorderThickness="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     AutomationProperties.Name="Archivos adjuntos del documento">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="4,4">
+                                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding SizeText}" FontSize="12" Opacity="0.75" />
+                                                            <Button Content="Guardar como…" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="8,2"
+                                                                    Click="AttachmentSave_Click" Tag="{Binding}"
+                                                                    ToolTip="Guarda una copia. THOR PDF nunca abre ni ejecuta adjuntos." />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                            <TextBlock Text="Este documento no tiene archivos adjuntos." Margin="12" TextWrapping="Wrap" Opacity="0.7"
+                                                       Visibility="{Binding HasAttachments, Converter={StaticResource InverseBoolToVisibility}}" />
+                                        </Grid>
+                                    </TabItem>
                                 </TabControl>
                             </Border>
 
@@ -203,12 +225,54 @@
                                                     Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
                                                     BorderBrush="#33000000" BorderThickness="1"
                                                     AutomationProperties.Name="{Binding AccessibleName}"
-                                                    Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+                                                    Loaded="Page_Loaded" Unloaded="Page_Unloaded" Cursor="IBeam"
+                                                    MouseLeftButtonDown="Page_MouseDown" MouseMove="Page_MouseMove" MouseLeftButtonUp="Page_MouseUp">
                                                 <Grid>
                                                     <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                    <!-- Resaltados de búsqueda en un lienzo de 1000 x 1000 estirado sobre la página -->
+                                                    <!-- Resaltados de búsqueda y selección en un lienzo de 1000 x 1000 estirado sobre la página -->
                                                     <Viewbox Stretch="Fill" IsHitTestVisible="False">
-                                                        <ItemsControl ItemsSource="{Binding Highlights}" Width="1000" Height="1000">
+                                                        <Grid Width="1000" Height="1000">
+                                                            <ItemsControl ItemsSource="{Binding Highlights}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <Canvas />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemContainerStyle>
+                                                                    <Style TargetType="ContentPresenter">
+                                                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                                                    </Style>
+                                                                </ItemsControl.ItemContainerStyle>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="{Binding Brush}" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                            <ItemsControl ItemsSource="{Binding SelectionRects}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <Canvas />
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemContainerStyle>
+                                                                    <Style TargetType="ContentPresenter">
+                                                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                                                    </Style>
+                                                                </ItemsControl.ItemContainerStyle>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="#553399FF" />
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </Grid>
+                                                    </Viewbox>
+                                                    <!-- Enlaces: zonas activas transparentes. Los externos piden confirmación. -->
+                                                    <Viewbox Stretch="Fill">
+                                                        <ItemsControl ItemsSource="{Binding Links}" Width="1000" Height="1000">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate>
                                                                     <Canvas />
@@ -222,7 +286,8 @@
                                                             </ItemsControl.ItemContainerStyle>
                                                             <ItemsControl.ItemTemplate>
                                                                 <DataTemplate>
-                                                                    <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="{Binding Brush}" />
+                                                                    <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="Transparent" Cursor="Hand"
+                                                                               ToolTip="{Binding ToolTip}" MouseLeftButtonUp="Link_MouseUp" />
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>

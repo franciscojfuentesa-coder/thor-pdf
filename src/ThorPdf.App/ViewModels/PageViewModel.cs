@@ -19,6 +19,20 @@ public sealed record HighlightRect(double X, double Y, double W, double H, bool 
     }
 }
 
+/// <summary>Rectángulo de selección de texto (lienzo 1000 x 1000).</summary>
+public sealed record SelectionRect(double X, double Y, double W, double H);
+
+/// <summary>Zona activa de un enlace (lienzo 1000 x 1000).</summary>
+public sealed record LinkOverlay(double X, double Y, double W, double H, PageLink Link)
+{
+    public string ToolTip => Link.Kind switch
+    {
+        LinkKind.Internal => $"Ir a la página {Link.TargetPage + 1}",
+        LinkKind.Uri => $"Enlace externo: {Link.Target}\n(se pedirá confirmación antes de abrirlo)",
+        _ => $"Acción bloqueada: intenta {Link.Target}",
+    };
+}
+
 public sealed class PageViewModel : ObservableObject
 {
     /// <summary>Margen vertical entre páginas, en DIP (Margin 6 arriba + 6 abajo).</summary>
@@ -84,6 +98,46 @@ public sealed class PageViewModel : ObservableObject
 
     public ObservableCollection<HighlightRect> Highlights { get; } = [];
 
+    /// <summary>Selección de texto actual en esta página (normalizada a la página sin rotar).</summary>
+    public HitRect[]? SelectionHits { get; set; }
+    public ObservableCollection<SelectionRect> SelectionRects { get; } = [];
+
+    /// <summary>Enlaces de la página (normalizados a la página sin rotar); null si aún no se pidieron.</summary>
+    public PageLink[]? RawLinks { get; set; }
+    public bool LinksRequested { get; set; }
+    public ObservableCollection<LinkOverlay> Links { get; } = [];
+
+    public void RefreshSelection(int rotation)
+    {
+        SelectionRects.Clear();
+        if (SelectionHits is null) return;
+        foreach (var r in SelectionHits)
+        {
+            var (x, y, w, h) = Rotate(r.X, r.Y, r.Width, r.Height, rotation);
+            SelectionRects.Add(new SelectionRect(x * 1000, y * 1000, Math.Max(w * 1000, 2), Math.Max(h * 1000, 2)));
+        }
+    }
+
+    public void RefreshLinks(int rotation)
+    {
+        Links.Clear();
+        if (RawLinks is null) return;
+        foreach (var l in RawLinks)
+        {
+            var (x, y, w, h) = Rotate(l.Rect.X, l.Rect.Y, l.Rect.Width, l.Rect.Height, rotation);
+            Links.Add(new LinkOverlay(x * 1000, y * 1000, w * 1000, h * 1000, l));
+        }
+    }
+
+    /// <summary>Convierte un punto relativo de la vista rotada (0..1) a la página sin rotar.</summary>
+    public static (double X, double Y) Unrotate(double u, double v, int rotation) => rotation switch
+    {
+        1 => (v, 1 - u),
+        2 => (1 - u, 1 - v),
+        3 => (1 - v, u),
+        _ => (u, v),
+    };
+
     /// <summary>Puntos PDF (1/72") a DIP de WPF (1/96") con el zoom y la rotación (cuartos de vuelta) indicados.</summary>
     public void ApplyZoom(double zoom, int rotation)
     {
@@ -120,7 +174,7 @@ public sealed class PageViewModel : ObservableObject
         return 0;
     }
 
-    private static (double X, double Y, double W, double H) Rotate(double x, double y, double w, double h, int rotation) => rotation switch
+    internal static (double X, double Y, double W, double H) Rotate(double x, double y, double w, double h, int rotation) => rotation switch
     {
         1 => (1 - y - h, x, h, w),          // 90° en sentido horario
         2 => (1 - x - w, 1 - y - h, w, h),  // 180°

@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.9] — 2026-12-08
+
+### Añadido
+
+- Selección de texto arrastrando con el ratón sobre la página, resaltada en azul; Ctrl+C copia y Esc quita la selección. Funciona con la vista girada.
+- Enlaces: los internos saltan a su página; los externos (http, https, mailto) solo se abren tras confirmar viendo la dirección completa y el sitio; cualquier otro esquema y las acciones de lanzamiento o a otros documentos se bloquean.
+- Panel «Adjuntos»: lista de archivos incrustados con su tamaño y «Guardar como…». THOR PDF nunca los abre; los tipos ejecutables o con macros piden confirmación y el nombre se limpia de rutas.
+- 9 casos de prueba nuevos (53 en total).
+
+### Cambiado
+
+- Compilación y publicación automáticas en GitHub Actions; cada versión nueva aparece en Releases.
+
 ## [0.1.0-alpha.8] — 2026-12-08
 
 ### Corregido

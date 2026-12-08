@@ -55,6 +55,30 @@ public readonly record struct HitRect(int Match, float X, float Y, float Width, 
 
 public sealed record SearchHits(int MatchCount, HitRect[] Rects);
 
+/// <summary>Selección por arrastre: dos puntos normalizados (0..1) sobre la página sin rotar.</summary>
+public sealed record SelectTextRequest(int PageIndex, float X1, float Y1, float X2, float Y2);
+
+public sealed record TextSelection(string Text, HitRect[] Rects);
+
+public enum LinkKind
+{
+    /// <summary>Salto a una página de este documento.</summary>
+    Internal = 0,
+    /// <summary>Dirección web u otra URI. Solo se abre tras confirmación.</summary>
+    Uri = 1,
+    /// <summary>Acción que lanzaría un archivo o programa, o apunta a otro documento. Nunca se ejecuta.</summary>
+    Blocked = 2,
+}
+
+/// <summary>Enlace de una página. Rect normalizado a la página sin rotar.</summary>
+public sealed record PageLink(LinkKind Kind, HitRect Rect, int TargetPage, string Target);
+
+public sealed record PageLinks(PageLink[] Links);
+
+public sealed record AttachmentInfo(int Index, string Name, long Size);
+
+public sealed record AttachmentList(AttachmentInfo[] Items);
+
 /// <summary>Saludo del trabajador: informa qué mitigaciones logró aplicar sobre sí mismo.</summary>
 public sealed record WorkerHello(int ProtocolVersion, string[] AppliedMitigations, string[] FailedMitigations);
 
@@ -194,6 +218,54 @@ public static class MessageCodec
             w.Write(r.Height);
         }
     });
+
+    public static byte[] Encode(SelectTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X1); w.Write(m.Y1); w.Write(m.X2); w.Write(m.Y2);
+    });
+
+    public static byte[] Encode(TextSelection m) => Write(w =>
+    {
+        WriteString(w, m.Text);
+        WriteRects(w, m.Rects);
+    });
+
+    public static byte[] Encode(PageLinks m) => Write(w =>
+    {
+        w.Write(m.Links.Length);
+        foreach (var l in m.Links)
+        {
+            w.Write((int)l.Kind);
+            WriteRect(w, l.Rect);
+            w.Write(l.TargetPage);
+            WriteString(w, Truncate(l.Target, Limits.MaxUriChars));
+        }
+    });
+
+    public static byte[] Encode(AttachmentList m) => Write(w =>
+    {
+        w.Write(m.Items.Length);
+        foreach (var a in m.Items)
+        {
+            w.Write(a.Index);
+            WriteString(w, Truncate(a.Name, Limits.MaxMessageChars));
+            w.Write(a.Size);
+        }
+    });
+
+    public static byte[] EncodeIndex(int index) => Write(w => w.Write(index));
+
+    private static void WriteRect(BinaryWriter w, HitRect r)
+    {
+        w.Write(r.Match); w.Write(r.X); w.Write(r.Y); w.Write(r.Width); w.Write(r.Height);
+    }
+
+    private static void WriteRects(BinaryWriter w, HitRect[] rects)
+    {
+        w.Write(rects.Length);
+        foreach (var r in rects) WriteRect(w, r);
+    }
 
     // ---------- Decodificación ----------
 
@@ -339,6 +411,74 @@ public static class MessageCodec
     });
 
     private static bool IsUnit(float v) => float.IsFinite(v) && v >= 0f && v <= 1f;
+
+    private static HitRect ReadRect(BinaryReader r)
+    {
+        var h = new HitRect(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(IsUnit(h.X) && IsUnit(h.Y) && IsUnit(h.Width) && IsUnit(h.Height) &&
+                h.X + h.Width <= 1.001f && h.Y + h.Height <= 1.001f, "Rectángulo fuera de la página.");
+        return h;
+    }
+
+    private static HitRect[] ReadRects(BinaryReader r)
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxSearchRectsPerPage, "Demasiados rectángulos.");
+        var rects = new HitRect[count];
+        for (int i = 0; i < count; i++) rects[i] = ReadRect(r);
+        return rects;
+    }
+
+    public static SelectTextRequest DecodeSelectText(byte[] payload) => Read(payload, r =>
+    {
+        var m = new SelectTextRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
+        Require(IsUnit(m.X1) && IsUnit(m.Y1) && IsUnit(m.X2) && IsUnit(m.Y2), "Punto de selección fuera de la página.");
+        return m;
+    });
+
+    public static TextSelection DecodeTextSelection(byte[] payload) => Read(payload, r =>
+        new TextSelection(ReadString(r, Limits.MaxPageTextChars), ReadRects(r)));
+
+    public static PageLinks DecodePageLinks(byte[] payload, int pageCount) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxLinksPerPage, "Demasiados enlaces.");
+        var links = new PageLink[count];
+        for (int i = 0; i < count; i++)
+        {
+            int kind = r.ReadInt32();
+            Require(Enum.IsDefined((LinkKind)kind), "Tipo de enlace desconocido.");
+            var rect = ReadRect(r);
+            int page = r.ReadInt32();
+            string target = ReadString(r, Limits.MaxUriChars);
+            if ((LinkKind)kind == LinkKind.Internal) Require(page >= 0 && page < pageCount, "Enlace a una página inexistente.");
+            links[i] = new PageLink((LinkKind)kind, rect, page, target);
+        }
+        return new PageLinks(links);
+    });
+
+    public static AttachmentList DecodeAttachments(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxAttachments, "Demasiados adjuntos.");
+        var items = new AttachmentInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            var a = new AttachmentInfo(r.ReadInt32(), ReadString(r, Limits.MaxMessageChars), r.ReadInt64());
+            Require(a.Index >= 0 && a.Index < Limits.MaxAttachments, "Índice de adjunto fuera de rango.");
+            Require(a.Size >= -1 && a.Size <= Limits.MaxDocumentBytes, "Tamaño de adjunto fuera de rango.");
+            items[i] = a;
+        }
+        return new AttachmentList(items);
+    });
+
+    public static int DecodeIndex(byte[] payload, int max) => Read(payload, r =>
+    {
+        int index = r.ReadInt32();
+        Require(index >= 0 && index < max, "Índice fuera de rango.");
+        return index;
+    });
 
     public static void RequireEmpty(byte[] payload) => Require(payload.Length == 0, "Se esperaba un mensaje vacío.");
 

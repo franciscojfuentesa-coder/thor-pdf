@@ -129,6 +129,36 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeSearchHits(payload);
     }
 
+    public async Task<TextSelection> SelectTextAsync(SelectTextRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.SelectText, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.TextSelection);
+        return MessageCodec.DecodeTextSelection(payload);
+    }
+
+    public async Task<PageLinks> GetLinksAsync(int pageIndex, int pageCount, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetLinks, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageLinks);
+        return MessageCodec.DecodePageLinks(payload, pageCount);
+    }
+
+    public async Task<AttachmentList> ListAttachmentsAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ListAttachments, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Attachments);
+        return MessageCodec.DecodeAttachments(payload);
+    }
+
+    /// <summary>Contenido de un adjunto como bytes opacos: el broker solo lo guarda donde el usuario elija.</summary>
+    public async Task<byte[]> GetAttachmentAsync(int index, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetAttachment, MessageCodec.EncodeIndex(index), Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.AttachmentData);
+        if (payload.Length > Limits.MaxAttachmentBytes) throw new EngineFaultedException("El motor devolvió un adjunto demasiado grande.");
+        return payload;
+    }
+
     public async Task<string[]> RunSelfTestAsync(CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.SelfTest, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);

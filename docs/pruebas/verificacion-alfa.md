@@ -1,4 +1,4 @@
-# Verificación de la alfa 0.1.0-alpha.8 en Windows 11
+# Verificación de la alfa 0.1.0-alpha.9 en Windows 11
 
 Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows y resultado. Una prueba no ejecutada se marca como **no ejecutada**, nunca como superada.
 
@@ -6,7 +6,7 @@ Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows 
 
 1. Instalar el SDK: `winget install Microsoft.DotNet.SDK.10`.
 2. En la carpeta del proyecto: `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
-3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.8-win-x64-portable\ThorPdf.exe` creado.
+3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.9-win-x64-portable\ThorPdf.exe` creado.
 
 ## B. Aislamiento (historia E0-2)
 
@@ -45,6 +45,17 @@ Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows 
 | F6 | Ctrl+R cuatro veces | La vista gira 90° cada vez y vuelve al inicio; miniaturas y resaltados giran también |
 | F7 | Ctrl+D | Propiedades: título, autor, versión PDF, cifrado, adjuntos |
 | F8 | Ctrl+P → «Microsoft Print to PDF», páginas 2 a 3 | Se genera un PDF de 2 páginas con el contenido correcto y bien orientado |
+
+## G. Funciones nuevas de la alfa 9
+
+| # | Acción | Esperado |
+| --- | --- | --- |
+| G1 | Arrastrar con el ratón sobre una línea de texto | Se resalta en azul; Ctrl+C y pegar en el Bloc de notas da ese texto |
+| G2 | Esc | Desaparece la selección |
+| G3 | Ctrl+R y volver a seleccionar | La selección coincide con el texto girado |
+| G4 | Pasar el ratón sobre un enlace del índice de un manual | Cursor de mano y «Ir a la página N»; al pulsar, salta |
+| G5 | Pulsar un enlace web | Diálogo con la dirección completa y el sitio; «No» no abre nada; «Sí» abre el navegador |
+| G6 | Panel → Adjuntos en un PDF con adjuntos (por ejemplo una factura electrónica con XML) | Lista con nombre y tamaño; «Guardar como…» guarda una copia sin abrirla |
 
 ## D. Privacidad
 
