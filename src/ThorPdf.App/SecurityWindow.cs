@@ -85,7 +85,7 @@ public sealed class SecurityWindow : Window
             sb.AppendLine(failures == 0
                 ? $"RESULTADO: {checks.Length} de {checks.Length} pruebas superadas."
                 : $"RESULTADO: {failures} prueba(s) FALLARON. El aislamiento no es efectivo en este equipo.");
-            sb.AppendLine("Copie este informe en docs/pruebas/registro-alfa1.md para dejar constancia.");
+            sb.AppendLine("Copie este informe en docs/pruebas/registro-alfa2.md para dejar constancia.");
         }
         catch (Exception ex)
         {

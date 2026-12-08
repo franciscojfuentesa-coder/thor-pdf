@@ -39,13 +39,26 @@ public partial class MainWindow : Window
         }
     }
 
-    private DocumentViewModel? Current => Tabs.SelectedItem as DocumentViewModel;
+    // Tabs puede ser null mientras InitializeComponent conecta comandos y eventos.
+    private DocumentViewModel? Current => Tabs?.SelectedItem as DocumentViewModel;
 
     private double DpiScale => VisualTreeHelper.GetDpi(this).DpiScaleX;
 
     // ---------------------------------------------------------------- Apertura
 
     public async Task OpenFileAsync(string path)
+    {
+        try
+        {
+            await OpenFileCoreAsync(path);
+        }
+        catch (Exception ex)
+        {
+            ErrorDialog.Show(this, "No se pudo abrir el documento.", ex);
+        }
+    }
+
+    private async Task OpenFileCoreAsync(string path)
     {
         string fullPath;
         try
@@ -209,7 +222,7 @@ public partial class MainWindow : Window
 
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.OriginalSource == Tabs) UpdateToolbar();
+        if (Tabs is not null && e.OriginalSource == Tabs) UpdateToolbar();
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
@@ -262,7 +275,7 @@ public partial class MainWindow : Window
         {
             if (host.ItemContainerGenerator.ContainerFromItem(page) is FrameworkElement c && c.IsVisible)
             {
-                double top = c.TransformToAncestor(scroller).Transform(new Point(0, 0)).Y;
+                if (TopWithin(c, scroller) is not { } top) continue;
                 if (top + c.ActualHeight > threshold)
                 {
                     doc.CurrentPage = page.Index + 1;
@@ -287,21 +300,38 @@ public partial class MainWindow : Window
 
     private void GoToPage(int pageNumber)
     {
-        if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host) return;
+        if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
         int index = Math.Clamp(pageNumber, 1, doc.PageCount) - 1;
         doc.CurrentPage = index + 1;
 
-        var panel = FindDescendant<VirtualizingStackPanel>(host);
-        panel?.BringIndexIntoViewPublic(index);
+        // Posición estimada a partir de los tamaños conocidos (márgenes de 6 + 6 DIP por página y 8 arriba).
+        double offset = 8;
+        for (int i = 0; i < index; i++) offset += doc.Pages[i].DisplayHeight + PageViewModel.Gap;
+        scroller.ScrollToVerticalOffset(offset);
+
+        // Tras el diseño, alinear con precisión si la página ya tiene contenedor.
         Dispatcher.InvokeAsync(() =>
         {
-            if (host.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement c && GetScroller() is { } scroller)
+            if (host.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement c && TopWithin(c, scroller) is { } top)
             {
-                double top = c.TransformToAncestor(scroller).Transform(new Point(0, 0)).Y;
                 scroller.ScrollToVerticalOffset(scroller.VerticalOffset + top - 8);
             }
             UpdatePageBox();
         }, DispatcherPriority.Loaded);
+    }
+
+    private static double? TopWithin(FrameworkElement element, ScrollViewer scroller)
+    {
+        try
+        {
+            return element.IsVisible && scroller.IsAncestorOf(element)
+                ? element.TransformToAncestor(scroller).Transform(new Point(0, 0)).Y
+                : null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private void NextPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage((Current?.CurrentPage ?? 0) + 1);
@@ -402,6 +432,7 @@ public partial class MainWindow : Window
 
     private void UpdateToolbar()
     {
+        if (ZoomText is null || PageCountText is null || PageBox is null) return;
         var doc = Current;
         ZoomText.Text = doc?.ZoomText ?? "";
         PageCountText.Text = doc is { IsLoaded: true } ? $"de {doc.PageCount}" : "";
@@ -412,7 +443,7 @@ public partial class MainWindow : Window
 
     private void UpdatePageBox()
     {
-        if (!PageBox.IsKeyboardFocused)
+        if (PageBox is not null && !PageBox.IsKeyboardFocused)
         {
             PageBox.Text = Current is { IsLoaded: true } d ? d.CurrentPage.ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
         }

@@ -123,10 +123,10 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 try
                 {
                     // La comprobación se repite tras esperar el turno: la página pudo salir de pantalla.
-                    if (!page.IsRealized) break;
+                    if (!page.IsRealized || _client is not { IsFaulted: false } client) break;
                     double zoom = _zoom;
                     var (w, h) = PixelSize(page, zoom);
-                    var bitmap = await _client.RenderAsync(new RenderPageRequest(page.Index, w, h, 0), _lifetime.Token);
+                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, 0), _lifetime.Token);
                     var source = BitmapSource.Create(bitmap.Width, bitmap.Height, 96 * DpiScale, 96 * DpiScale,
                         PixelFormats.Bgr32, null, bitmap.Pixels, bitmap.Width * 4);
                     source.Freeze();
@@ -140,9 +140,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
-            // Documento cerrado.
+            // Documento cerrado mientras se dibujaba.
         }
         catch (EngineErrorException ex)
         {

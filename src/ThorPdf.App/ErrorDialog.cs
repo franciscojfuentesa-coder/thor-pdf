@@ -1,0 +1,69 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace ThorPdf.App;
+
+/// <summary>
+/// Muestra un error con su detalle técnico para que el usuario pueda copiarlo.
+/// Nada se envía fuera del equipo ni se escribe a disco.
+/// </summary>
+public static class ErrorDialog
+{
+    public static void Show(Window? owner, string summary, Exception ex)
+    {
+        string details =
+            $"THOR PDF {typeof(ErrorDialog).Assembly.GetName().Version} · Windows {Environment.OSVersion.Version}\n\n{ex}";
+
+        var text = new TextBox
+        {
+            Text = details,
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.NoWrap,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FontFamily = new FontFamily("Consolas, Cascadia Mono, Courier New"),
+            Height = 260,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        var copy = new Button { Content = "Copiar detalle", MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
+        var close = new Button { Content = "Cerrar", MinWidth = 88, IsCancel = true, IsDefault = true };
+
+        var window = new Window
+        {
+            Title = "THOR PDF — Error",
+            Width = 720,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = owner is { IsVisible: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+            ShowInTaskbar = owner is not { IsVisible: true },
+            ResizeMode = ResizeMode.CanResize,
+        };
+        if (owner is { IsVisible: true }) window.Owner = owner;
+
+        copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(details); copy.Content = "Copiado"; }
+            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "No se pudo copiar"; }
+        };
+        close.Click += (_, _) => window.Close();
+
+        window.Content = new StackPanel
+        {
+            Margin = new Thickness(16),
+            Children =
+            {
+                new TextBlock { Text = summary + " El documento original no se ha modificado.", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = ex.GetType().Name + ": " + ex.Message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
+                text,
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, 12, 0, 0),
+                    Children = { copy, close },
+                },
+            },
+        };
+        window.ShowDialog();
+    }
+}

@@ -12,7 +12,17 @@ public partial class App : Application
         // Sin informes automáticos: los errores no controlados se muestran al usuario y no salen del equipo.
         DispatcherUnhandledException += OnUnhandled;
 
-        var window = new MainWindow();
+        MainWindow window;
+        try
+        {
+            window = new MainWindow();
+        }
+        catch (Exception ex)
+        {
+            ErrorDialog.Show(null, "THOR PDF no pudo iniciar la ventana principal.", ex);
+            Shutdown(1);
+            return;
+        }
         MainWindow = window;
         window.Show();
 
@@ -27,9 +37,7 @@ public partial class App : Application
 
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        MessageBox.Show(MainWindow,
-            "Se produjo un error inesperado. El documento original no se ha modificado.\n\n" + e.Exception.Message,
-            "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
+        ErrorDialog.Show(MainWindow, "Se produjo un error inesperado.", e.Exception);
     }
 }

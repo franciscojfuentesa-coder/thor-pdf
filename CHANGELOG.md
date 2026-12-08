@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.2] — 2026-12-08
+
+### Corregido
+
+- Error "Object reference not set to an instance of an object" informado al ejecutar la alfa 1 en Windows Sandbox. Se protegieron los accesos a las pestañas y la barra de herramientas antes de que la ventana termine de crearse, y se reescribió el salto de página sin `BringIndexIntoViewPublic`.
+- Una pestaña cerrada mientras se dibujaba una página ya no puede provocar un error.
+
+### Cambiado
+
+- Los errores muestran el detalle técnico completo con un botón **Copiar detalle**, para poder informarlos con precisión. Nada se envía fuera del equipo.
+- Los errores al abrir un documento se muestran al usuario en lugar de perderse.
+
 ## [0.1.0-alpha.1] — 2026-12-07
 
 ### Añadido

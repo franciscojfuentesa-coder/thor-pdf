@@ -1,7 +1,7 @@
 <Project>
   <!-- Configuración común para todos los proyectos de THOR PDF. -->
   <PropertyGroup>
-    <Version>0.1.0-alpha.1</Version>
+    <Version>0.1.0-alpha.2</Version>
     <Product>THOR PDF</Product>
     <Company>Proyecto THOR PDF</Company>
     <Copyright>Copyright (c) 2026 Proyecto THOR PDF. Licencia Apache-2.0.</Copyright>
