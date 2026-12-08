@@ -38,7 +38,8 @@ jobs:
             Write-Output "::error title=Compilación fallida::$($_.Exception.Message)"
             if (Test-Path build.log) {
               Get-Content build.log |
-                Select-String -Pattern 'error|Error|falló|Failed|FAIL|\[FAIL\]|no superad' |
+                Where-Object { $_ -notmatch 'warning' } |
+                Select-String -Pattern 'error [A-Z]+[0-9]+|: error|Error:|Falló|\[FAIL\]|Failed ' |
                 Select-Object -Last 25 |
                 ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             }
