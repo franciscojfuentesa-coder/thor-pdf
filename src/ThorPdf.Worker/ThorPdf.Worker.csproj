@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Proceso trabajador de render. Corre dentro de un AppContainer sin red, con
+    token restringido y Job Object. Recibe bytes del documento por una tubería
+    anónima heredada y nunca abre archivos del usuario.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>ThorPdf.Worker</AssemblyName>
+    <RootNamespace>ThorPdf.Worker</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
+  </ItemGroup>
+
+  <!-- pdfium.dll lo descarga y verifica native/fetch-pdfium.ps1 (variante sin motor JavaScript). -->
+  <ItemGroup Condition="Exists('..\..\native\pdfium\win-x64\pdfium.dll')">
+    <None Include="..\..\native\pdfium\win-x64\pdfium.dll" Link="pdfium.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

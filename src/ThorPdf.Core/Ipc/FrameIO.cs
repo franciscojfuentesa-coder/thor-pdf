@@ -1,0 +1,82 @@
+using System.Buffers.Binary;
+
+namespace ThorPdf.Core.Ipc;
+
+/// <summary>Tipos de mensaje del protocolo broker ↔ trabajador.</summary>
+public enum MessageType : byte
+{
+    Hello = 1,
+    OpenDocument = 10,
+    DocumentInfo = 11,
+    RenderPage = 20,
+    PageBitmap = 21,
+    ExtractText = 30,
+    PageText = 31,
+    CloseDocument = 40,
+    SelfTest = 50,
+    SelfTestResult = 51,
+    Ok = 90,
+    Error = 99,
+    Shutdown = 100,
+}
+
+/// <summary>Error de protocolo: la otra parte envió datos inválidos. Se trata como hostil.</summary>
+public sealed class ProtocolException(string message) : Exception(message);
+
+/// <summary>
+/// Tramas binarias: [longitud uint32 LE][tipo byte][carga]. La longitud se valida
+/// contra un máximo antes de reservar memoria.
+/// </summary>
+public static class FrameIO
+{
+    public const int HeaderSize = 5;
+
+    public static async Task WriteAsync(Stream stream, MessageType type, ReadOnlyMemory<byte> payload, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var header = new byte[HeaderSize];
+        BinaryPrimitives.WriteUInt32LittleEndian(header, checked((uint)payload.Length));
+        header[4] = (byte)type;
+        await stream.WriteAsync(header, ct).ConfigureAwait(false);
+        if (!payload.IsEmpty)
+        {
+            await stream.WriteAsync(payload, ct).ConfigureAwait(false);
+        }
+        await stream.FlushAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Lee una trama. Devuelve null si el otro extremo cerró la conexión limpiamente antes de la cabecera.</summary>
+    public static async Task<(MessageType Type, byte[] Payload)?> ReadAsync(Stream stream, int maxPayloadBytes, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var header = new byte[HeaderSize];
+        int read = await stream.ReadAtLeastAsync(header, HeaderSize, throwOnEndOfStream: false, ct).ConfigureAwait(false);
+        if (read == 0)
+        {
+            return null;
+        }
+        if (read < HeaderSize)
+        {
+            throw new ProtocolException("Trama truncada.");
+        }
+
+        uint length = BinaryPrimitives.ReadUInt32LittleEndian(header);
+        if (length > (uint)maxPayloadBytes)
+        {
+            throw new ProtocolException($"Trama de {length} bytes supera el máximo permitido.");
+        }
+
+        var type = (MessageType)header[4];
+        if (!Enum.IsDefined(type))
+        {
+            throw new ProtocolException($"Tipo de mensaje desconocido: {header[4]}.");
+        }
+
+        var payload = length == 0 ? Array.Empty<byte>() : new byte[length];
+        if (length > 0)
+        {
+            await stream.ReadExactlyAsync(payload, ct).ConfigureAwait(false);
+        }
+        return (type, payload);
+    }
+}

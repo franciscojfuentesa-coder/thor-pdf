@@ -1,0 +1,353 @@
+using System.ComponentModel;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using static ThorPdf.Sandbox.NativeMethods;
+
+namespace ThorPdf.Sandbox;
+
+public sealed class SandboxOptions
+{
+    /// <summary>Nombre del perfil AppContainer. Uno por tipo de motor.</summary>
+    public string ContainerName { get; init; } = "ThorPdf.Worker.Render";
+
+    /// <summary>Lanzar en AppContainer. Solo se desactiva con la variable de desarrollo THORPDF_UNSAFE_NO_APPCONTAINER=1.</summary>
+    public bool UseAppContainer { get; init; } = true;
+
+    /// <summary>Less Privileged AppContainer (LPAC). Experimental en la alfa: desactivado por defecto.</summary>
+    public bool LessPrivileged { get; init; }
+
+    public long MemoryLimitBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+}
+
+/// <summary>
+/// Proceso trabajador aislado: AppContainer sin capacidades (sin red), Job Object con
+/// límites, sin procesos hijo, mitigaciones fijadas al crear el proceso y comunicación
+/// solo por tuberías anónimas heredadas explícitamente (no hay nombre que otro proceso pueda abrir).
+/// </summary>
+public sealed class SandboxedProcess : IDisposable
+{
+    private readonly AnonymousPipeServerStream _toWorker;
+    private readonly AnonymousPipeServerStream _fromWorker;
+    private IntPtr _process;
+    private IntPtr _job;
+    private bool _disposed;
+
+    public Stream ToWorker => _toWorker;
+    public Stream FromWorker => _fromWorker;
+    public int ProcessId { get; }
+    public bool IsAppContainer { get; }
+    public IReadOnlyList<string> Notes { get; }
+
+    private SandboxedProcess(AnonymousPipeServerStream toWorker, AnonymousPipeServerStream fromWorker,
+        PROCESS_INFORMATION pi, IntPtr job, bool appContainer, List<string> notes)
+    {
+        _toWorker = toWorker;
+        _fromWorker = fromWorker;
+        _process = pi.hProcess;
+        _job = job;
+        ProcessId = pi.dwProcessId;
+        IsAppContainer = appContainer;
+        Notes = notes;
+    }
+
+    public static SandboxedProcess Start(string workerExe, IReadOnlyList<string> extraArgs, SandboxOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(workerExe);
+        ArgumentNullException.ThrowIfNull(extraArgs);
+        ArgumentNullException.ThrowIfNull(options);
+        if (!Path.IsPathFullyQualified(workerExe) || !File.Exists(workerExe))
+        {
+            throw new FileNotFoundException("No se encontró el motor de render.", workerExe);
+        }
+
+        var notes = new List<string>();
+        string appDir = Path.GetDirectoryName(workerExe)!;
+        IntPtr sid = IntPtr.Zero;
+        var toWorker = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+        var fromWorker = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        IntPtr job = IntPtr.Zero;
+
+        try
+        {
+            if (options.UseAppContainer)
+            {
+                sid = GetOrCreateAppContainerSid(options.ContainerName);
+                EnsureDirectoryAccess(appDir, sid, notes);
+                notes.Add($"AppContainer \"{options.ContainerName}\" sin capacidades (sin acceso a red).");
+                if (options.LessPrivileged) notes.Add("Less Privileged AppContainer (LPAC) activado.");
+            }
+            else
+            {
+                notes.Add("ADVERTENCIA: AppContainer desactivado por variable de desarrollo. El motor NO está aislado del sistema de archivos ni de la red.");
+            }
+
+            var cmd = new StringBuilder();
+            cmd.Append(Quote(workerExe))
+               .Append(" --in ").Append(toWorker.GetClientHandleAsString())
+               .Append(" --out ").Append(fromWorker.GetClientHandleAsString());
+            foreach (var a in extraArgs) cmd.Append(' ').Append(Quote(a));
+
+            IntPtr[] inherit = [toWorker.ClientSafePipeHandle.DangerousGetHandle(), fromWorker.ClientSafePipeHandle.DangerousGetHandle()];
+
+            PROCESS_INFORMATION pi;
+            if (!TryCreate(workerExe, cmd, appDir, inherit, sid, options, withMitigations: true, out pi, out int error))
+            {
+                if (error is 50 or 87) // ERROR_NOT_SUPPORTED / ERROR_INVALID_PARAMETER: alguna mitigación no admitida.
+                {
+                    notes.Add($"Mitigaciones de creación rechazadas por el sistema (error {error}); se aplican solo las del propio trabajador.");
+                    if (!TryCreate(workerExe, cmd, appDir, inherit, sid, options, withMitigations: false, out pi, out error))
+                    {
+                        throw new Win32Exception(error, "No se pudo iniciar el motor aislado.");
+                    }
+                }
+                else
+                {
+                    throw new Win32Exception(error, "No se pudo iniciar el motor aislado.");
+                }
+            }
+            else
+            {
+                notes.Add("Mitigaciones fijadas al crear el proceso: ASLR alta entropía, terminación ante corrupción de heap, handles estrictos, sin puntos de extensión, sin fuentes ni imágenes remotas.");
+            }
+            notes.Add("Creación de procesos hijo prohibida.");
+
+            try
+            {
+                job = CreateLimitedJob(options.MemoryLimitBytes);
+                if (!AssignProcessToJobObject(job, pi.hProcess))
+                {
+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "No se pudo asignar el motor al Job Object.");
+                }
+                notes.Add($"Job Object: 1 proceso, memoria máxima {options.MemoryLimitBytes / (1024 * 1024)} MiB, sin acceso a escritorio ni portapapeles, se termina al cerrar THOR PDF.");
+                ResumeThread(pi.hThread);
+            }
+            catch
+            {
+                TerminateProcess(pi.hProcess, 1);
+                CloseHandle(pi.hProcess);
+                throw;
+            }
+            finally
+            {
+                CloseHandle(pi.hThread);
+            }
+
+            toWorker.DisposeLocalCopyOfClientHandle();
+            fromWorker.DisposeLocalCopyOfClientHandle();
+            return new SandboxedProcess(toWorker, fromWorker, pi, job, options.UseAppContainer, notes);
+        }
+        catch
+        {
+            if (job != IntPtr.Zero) CloseHandle(job);
+            toWorker.Dispose();
+            fromWorker.Dispose();
+            throw;
+        }
+        finally
+        {
+            if (sid != IntPtr.Zero) FreeSid(sid);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { _toWorker.Dispose(); } catch (IOException) { }
+        try { _fromWorker.Dispose(); } catch (IOException) { }
+        if (_job != IntPtr.Zero)
+        {
+            TerminateJobObject(_job, 0);
+            CloseHandle(_job);
+            _job = IntPtr.Zero;
+        }
+        if (_process != IntPtr.Zero)
+        {
+            CloseHandle(_process);
+            _process = IntPtr.Zero;
+        }
+    }
+
+    private static bool TryCreate(string exe, StringBuilder cmd, string cwd, IntPtr[] inherit, IntPtr sid,
+        SandboxOptions options, bool withMitigations, out PROCESS_INFORMATION pi, out int error)
+    {
+        var allocations = new List<IntPtr>();
+        IntPtr Alloc(int size)
+        {
+            IntPtr p = Marshal.AllocHGlobal(size);
+            allocations.Add(p);
+            return p;
+        }
+
+        int count = 2 + (withMitigations ? 1 : 0) + (sid != IntPtr.Zero ? 1 : 0) + (sid != IntPtr.Zero && options.LessPrivileged ? 1 : 0);
+        IntPtr size = IntPtr.Zero;
+        InitializeProcThreadAttributeList(IntPtr.Zero, count, 0, ref size);
+        IntPtr list = Alloc((int)size);
+        bool listInitialized = false;
+        try
+        {
+            if (!InitializeProcThreadAttributeList(list, count, 0, ref size)) return Fail(out pi, out error);
+            listInitialized = true;
+
+            // 1. Solo estos dos handles se heredan.
+            IntPtr handles = Alloc(IntPtr.Size * inherit.Length);
+            Marshal.Copy(inherit, 0, handles, inherit.Length);
+            if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles, IntPtr.Size * inherit.Length, IntPtr.Zero, IntPtr.Zero))
+                return Fail(out pi, out error);
+
+            // 2. Sin procesos hijo.
+            IntPtr child = Alloc(sizeof(uint));
+            Marshal.WriteInt32(child, (int)PROCESS_CREATION_CHILD_PROCESS_RESTRICTED);
+            if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, child, sizeof(uint), IntPtr.Zero, IntPtr.Zero))
+                return Fail(out pi, out error);
+
+            // 3. Mitigaciones fijadas antes de que corra la primera instrucción.
+            if (withMitigations)
+            {
+                ulong policy = MITIGATION_HEAP_TERMINATE_ALWAYS_ON | MITIGATION_BOTTOM_UP_ASLR_ALWAYS_ON |
+                               MITIGATION_HIGH_ENTROPY_ASLR_ALWAYS_ON | MITIGATION_STRICT_HANDLE_CHECKS_ALWAYS_ON |
+                               MITIGATION_EXTENSION_POINT_DISABLE_ALWAYS_ON | MITIGATION_FONT_DISABLE_ALWAYS_ON |
+                               MITIGATION_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON | MITIGATION_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON;
+                IntPtr mit = Alloc(sizeof(ulong));
+                Marshal.WriteInt64(mit, unchecked((long)policy));
+                if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_MITIGATION_POLICY, mit, sizeof(ulong), IntPtr.Zero, IntPtr.Zero))
+                    return Fail(out pi, out error);
+            }
+
+            // 4. AppContainer sin capacidades.
+            if (sid != IntPtr.Zero)
+            {
+                var caps = new SECURITY_CAPABILITIES { AppContainerSid = sid, Capabilities = IntPtr.Zero, CapabilityCount = 0 };
+                IntPtr capsPtr = Alloc(Marshal.SizeOf<SECURITY_CAPABILITIES>());
+                Marshal.StructureToPtr(caps, capsPtr, false);
+                if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, capsPtr, Marshal.SizeOf<SECURITY_CAPABILITIES>(), IntPtr.Zero, IntPtr.Zero))
+                    return Fail(out pi, out error);
+
+                if (options.LessPrivileged)
+                {
+                    IntPtr lpac = Alloc(sizeof(uint));
+                    Marshal.WriteInt32(lpac, (int)PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT);
+                    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_ALL_APPLICATION_PACKAGES_POLICY, lpac, sizeof(uint), IntPtr.Zero, IntPtr.Zero))
+                        return Fail(out pi, out error);
+                }
+            }
+
+            var si = new STARTUPINFOEX { lpAttributeList = list };
+            si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
+            uint flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED;
+            if (!CreateProcess(exe, cmd, IntPtr.Zero, IntPtr.Zero, true, flags, IntPtr.Zero, cwd, ref si, out pi))
+            {
+                error = Marshal.GetLastPInvokeError();
+                return false;
+            }
+            error = 0;
+            return true;
+        }
+        finally
+        {
+            if (listInitialized) DeleteProcThreadAttributeList(list);
+            foreach (var p in allocations) Marshal.FreeHGlobal(p);
+        }
+    }
+
+    private static bool Fail(out PROCESS_INFORMATION pi, out int error)
+    {
+        error = Marshal.GetLastPInvokeError();
+        pi = default;
+        return false;
+    }
+
+    private static IntPtr GetOrCreateAppContainerSid(string name)
+    {
+        int hr = CreateAppContainerProfile(name, "THOR PDF - motor aislado",
+            "Perfil de aislamiento de los motores documentales de THOR PDF", IntPtr.Zero, 0, out IntPtr sid);
+        if (hr == HRESULT_ALREADY_EXISTS)
+        {
+            hr = DeriveAppContainerSidFromAppContainerName(name, out sid);
+        }
+        Marshal.ThrowExceptionForHR(hr);
+        return sid;
+    }
+
+    /// <summary>
+    /// Concede lectura y ejecución sobre la carpeta de la aplicación al SID del contenedor,
+    /// que de otro modo no podría cargar sus propias DLL. No concede escritura.
+    /// En instalaciones bajo Program Files ya existe el permiso para ALL APPLICATION PACKAGES.
+    /// </summary>
+    private static void EnsureDirectoryAccess(string directory, IntPtr sid, List<string> notes)
+    {
+        var dir = new DirectoryInfo(directory);
+        var acl = dir.GetAccessControl(AccessControlSections.Access);
+        var container = new SecurityIdentifier(sid);
+
+        foreach (FileSystemAccessRule rule in acl.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+        {
+            if (rule.AccessControlType == AccessControlType.Allow &&
+                rule.IdentityReference.Equals(container) &&
+                (rule.FileSystemRights & FileSystemRights.ReadAndExecute) == FileSystemRights.ReadAndExecute)
+            {
+                return;
+            }
+        }
+
+        acl.AddAccessRule(new FileSystemAccessRule(container, FileSystemRights.ReadAndExecute,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        try
+        {
+            dir.SetAccessControl(acl);
+            notes.Add("Permiso de solo lectura concedido al contenedor sobre la carpeta de la aplicación.");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Carpeta protegida (p. ej. Program Files): Windows ya concede lectura a ALL APPLICATION PACKAGES.
+            notes.Add("Carpeta de la aplicación protegida: se usa el permiso de lectura de ALL APPLICATION PACKAGES.");
+        }
+    }
+
+    private static IntPtr CreateLimitedJob(long memoryLimit)
+    {
+        IntPtr job = CreateJobObject(IntPtr.Zero, null);
+        if (job == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "No se pudo crear el Job Object.");
+
+        try
+        {
+            var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS | JOB_OBJECT_LIMIT_PROCESS_MEMORY |
+                                                   JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION | JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            info.BasicLimitInformation.ActiveProcessLimit = 1;
+            info.ProcessMemoryLimit = (UIntPtr)(ulong)memoryLimit;
+            SetJobInfo(job, JobObjectExtendedLimitInformation, info);
+            SetJobInfo(job, JobObjectBasicUIRestrictions, new JOBOBJECT_BASIC_UI_RESTRICTIONS { UIRestrictionsClass = JOB_OBJECT_UILIMIT_ALL });
+            return job;
+        }
+        catch
+        {
+            CloseHandle(job);
+            throw;
+        }
+    }
+
+    private static void SetJobInfo<T>(IntPtr job, int infoClass, T value) where T : struct
+    {
+        int size = Marshal.SizeOf<T>();
+        IntPtr p = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(value, p, false);
+            if (!SetInformationJobObject(job, infoClass, p, (uint)size))
+            {
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "No se pudieron fijar los límites del Job Object.");
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(p);
+        }
+    }
+
+    private static string Quote(string arg) =>
+        arg.Length > 0 && arg.IndexOfAny([' ', '\t', '"']) < 0 ? arg : "\"" + arg.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+}

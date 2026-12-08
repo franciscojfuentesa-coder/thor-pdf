@@ -1,0 +1,82 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Compila, prueba y empaqueta THOR PDF (versión portable win-x64).
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\build.ps1
+  powershell -ExecutionPolicy Bypass -File .\build.ps1 -SkipTests
+#>
+[CmdletBinding()]
+param(
+    [switch]$SkipTests,
+    [string]$Configuration = 'Release'
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $root
+
+function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
+function Run([string]$exe, [string[]]$argList) {
+    & $exe @argList
+    if ($LASTEXITCODE -ne 0) { throw "Falló: $exe $($argList -join ' ') (código $LASTEXITCODE)" }
+}
+
+Step 'Comprobando el SDK de .NET 10'
+$dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+$sdks = if ($dotnet) { & dotnet --list-sdks } else { @() }
+if (-not ($sdks | Where-Object { $_ -match '^10\.' })) {
+    Write-Host 'No se encontró el SDK de .NET 10. Instálelo con:' -ForegroundColor Yellow
+    Write-Host '  winget install Microsoft.DotNet.SDK.10' -ForegroundColor Yellow
+    exit 1
+}
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+
+Step 'Obteniendo y verificando PDFium'
+& (Join-Path $root 'native\fetch-pdfium.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar PDFium.' }
+
+Step 'Restaurando paquetes'
+Run dotnet @('restore', 'ThorPdf.slnx')
+
+Step 'Compilando'
+Run dotnet @('build', 'ThorPdf.slnx', '-c', $Configuration, '--no-restore')
+
+if (-not $SkipTests) {
+    Step 'Ejecutando pruebas'
+    $results = Join-Path $root 'artifacts\test-results'
+    Run dotnet @('test', 'ThorPdf.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $results)
+}
+
+Step 'Publicando versión portable'
+[xml]$props = Get-Content (Join-Path $root 'Directory.Build.props')
+$version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+$name = "THOR-PDF-$version-win-x64-portable"
+$out = Join-Path $root "artifacts\$name"
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+
+foreach ($proj in @('src\ThorPdf.App\ThorPdf.App.csproj', 'src\ThorPdf.Worker\ThorPdf.Worker.csproj')) {
+    Run dotnet @('publish', $proj, '-c', $Configuration, '-r', 'win-x64', '--self-contained', 'true',
+        '-p:PublishReadyToRun=false', '-p:DebugType=none', '-o', $out)
+}
+
+if (-not (Test-Path (Join-Path $out 'pdfium.dll'))) { throw 'pdfium.dll no quedó en la publicación.' }
+
+# Avisos legales junto a los binarios.
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $out 'LICENSE.txt')
+Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') $out
+Copy-Item (Join-Path $root 'native\pdfium\win-x64\LICENSE-pdfium.txt') $out -ErrorAction SilentlyContinue
+
+Step 'Empaquetando y calculando hashes'
+$zip = Join-Path $root "artifacts\$name.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Compress-Archive -Path (Join-Path $out '*') -DestinationPath $zip
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+"$hash  $name.zip" | Set-Content (Join-Path $root 'artifacts\SHA256SUMS.txt') -Encoding ASCII
+
+Write-Host "`nListo:" -ForegroundColor Green
+Write-Host "  Ejecutable: $out\ThorPdf.exe"
+Write-Host "  Paquete:    $zip"
+Write-Host "  SHA-256:    $hash"

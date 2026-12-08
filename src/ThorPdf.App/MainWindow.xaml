@@ -1,0 +1,146 @@
+<Window x:Class="ThorPdf.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ThorPdf.App"
+        Title="THOR PDF" Width="1200" Height="820" MinWidth="640" MinHeight="420"
+        WindowStartupLocation="CenterScreen"
+        AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
+        Closing="Window_Closing" DpiChanged="Window_DpiChanged">
+
+    <Window.CommandBindings>
+        <CommandBinding Command="ApplicationCommands.Open" Executed="Open_Executed" />
+        <CommandBinding Command="local:AppCommands.CloseTab" Executed="CloseTab_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.IncreaseZoom" Executed="ZoomIn_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.DecreaseZoom" Executed="ZoomOut_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FitWidth" Executed="FitWidth_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FitPage" Executed="FitPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.ActualSize" Executed="ActualSize_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.NextPage" Executed="NextPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.PreviousPage" Executed="PreviousPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.FirstPage" Executed="FirstPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="NavigationCommands.LastPage" Executed="LastPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.CopyPageText" Executed="CopyPageText_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Security" Executed="Security_Executed" />
+        <CommandBinding Command="local:AppCommands.FullScreen" Executed="FullScreen_Executed" />
+    </Window.CommandBindings>
+
+    <Window.InputBindings>
+        <KeyBinding Command="NavigationCommands.IncreaseZoom" Key="OemPlus" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.IncreaseZoom" Key="Add" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.DecreaseZoom" Key="OemMinus" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.DecreaseZoom" Key="Subtract" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.NextPage" Key="PageDown" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.PreviousPage" Key="PageUp" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.FirstPage" Key="Home" Modifiers="Ctrl" />
+        <KeyBinding Command="NavigationCommands.LastPage" Key="End" Modifiers="Ctrl" />
+    </Window.InputBindings>
+
+    <DockPanel>
+        <ToolBarTray DockPanel.Dock="Top" x:Name="ToolBars">
+            <ToolBar Band="0" KeyboardNavigation.TabNavigation="Continue">
+                <Button Command="ApplicationCommands.Open" Content="Abrir…" ToolTip="Abrir un PDF (Ctrl+O)" AutomationProperties.Name="Abrir documento" />
+                <Button Command="local:AppCommands.CloseTab" Content="Cerrar" ToolTip="Cerrar pestaña (Ctrl+W)" />
+                <Separator />
+                <Button Command="NavigationCommands.PreviousPage" Content="◀" ToolTip="Página anterior (Ctrl+RePág)" AutomationProperties.Name="Página anterior" />
+                <TextBox x:Name="PageBox" Width="56" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                         KeyDown="PageBox_KeyDown" GotKeyboardFocus="PageBox_GotKeyboardFocus"
+                         ToolTip="Número de página; Enter para ir" AutomationProperties.Name="Número de página" />
+                <TextBlock x:Name="PageCountText" VerticalAlignment="Center" Margin="6,0" MinWidth="48" />
+                <Button Command="NavigationCommands.NextPage" Content="▶" ToolTip="Página siguiente (Ctrl+AvPág)" AutomationProperties.Name="Página siguiente" />
+                <Separator />
+                <Button Command="NavigationCommands.DecreaseZoom" Content="−" ToolTip="Reducir (Ctrl+−)" AutomationProperties.Name="Reducir zoom" />
+                <TextBlock x:Name="ZoomText" VerticalAlignment="Center" Width="56" TextAlignment="Center" AutomationProperties.Name="Nivel de zoom" />
+                <Button Command="NavigationCommands.IncreaseZoom" Content="+" ToolTip="Ampliar (Ctrl++)" AutomationProperties.Name="Ampliar zoom" />
+                <Button Command="local:AppCommands.FitWidth" Content="Ancho" ToolTip="Ajustar al ancho (Ctrl+2)" />
+                <Button Command="local:AppCommands.FitPage" Content="Página" ToolTip="Ajustar a la página (Ctrl+0)" />
+                <Button Command="local:AppCommands.ActualSize" Content="100 %" ToolTip="Tamaño real (Ctrl+1)" />
+                <Separator />
+                <Button Command="local:AppCommands.CopyPageText" Content="Copiar texto" ToolTip="Copiar el texto de la página actual (Ctrl+Mayús+C)" />
+                <Button Command="local:AppCommands.FullScreen" Content="Pantalla completa" ToolTip="Pantalla completa (F11)" />
+                <Separator />
+                <Button Command="local:AppCommands.Security" Content="Seguridad" ToolTip="Estado del aislamiento y autoprueba" />
+            </ToolBar>
+        </ToolBarTray>
+
+        <StatusBar DockPanel.Dock="Bottom" x:Name="StatusBarArea">
+            <StatusBarItem>
+                <TextBlock x:Name="StatusText" Text="Listo. Abra un PDF con Ctrl+O o arrástrelo a la ventana." />
+            </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right">
+                <TextBlock x:Name="IsolationText" />
+            </StatusBarItem>
+        </StatusBar>
+
+        <Grid>
+            <TextBlock x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                       FontSize="16" Opacity="0.7"
+                       Text="THOR PDF&#x0a;Abra un documento con Ctrl+O o arrástrelo aquí.&#x0a;Los documentos se procesan solo en este equipo, en un motor aislado." />
+
+            <TabControl x:Name="Tabs" SelectionChanged="Tabs_SelectionChanged" Visibility="Collapsed">
+                <TabControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding FilePath}" />
+                            <Button Content="✕" Margin="8,0,0,0" Padding="4,0" Click="TabCloseButton_Click" Tag="{Binding}"
+                                    ToolTip="Cerrar" AutomationProperties.Name="Cerrar pestaña" Focusable="False" />
+                        </StackPanel>
+                    </DataTemplate>
+                </TabControl.ItemTemplate>
+                <TabControl.ContentTemplate>
+                    <DataTemplate>
+                        <Grid>
+                            <ItemsControl x:Name="PagesHost" ItemsSource="{Binding Pages}"
+                                          VirtualizingPanel.IsVirtualizing="True"
+                                          VirtualizingPanel.VirtualizationMode="Standard"
+                                          VirtualizingPanel.ScrollUnit="Pixel"
+                                          ScrollViewer.CanContentScroll="True"
+                                          ScrollViewer.ScrollChanged="Pages_ScrollChanged"
+                                          PreviewMouseWheel="Pages_PreviewMouseWheel"
+                                          Focusable="True" KeyboardNavigation.IsTabStop="True"
+                                          AutomationProperties.Name="Páginas del documento">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="True"
+                                                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                      Background="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
+                                            <ItemsPresenter Margin="0,8" />
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="16,6" HorizontalAlignment="Center" Background="White"
+                                                Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
+                                                BorderBrush="#33000000" BorderThickness="1"
+                                                AutomationProperties.Name="{Binding AccessibleName}"
+                                                Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+                                            <Grid>
+                                                <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                <TextBlock Text="{Binding Error}" Foreground="#B00020" TextWrapping="Wrap" Margin="16"
+                                                           VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                           Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Border Background="#E6FFF4E5" BorderBrush="#FFB74D" BorderThickness="1" Padding="12"
+                                    VerticalAlignment="Top" Margin="16"
+                                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="Black" />
+                            </Border>
+                            <TextBlock Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
+                                       Visibility="{Binding IsLoaded, Converter={StaticResource InverseBoolToVisibility}}" />
+                        </Grid>
+                    </DataTemplate>
+                </TabControl.ContentTemplate>
+            </TabControl>
+        </Grid>
+    </DockPanel>
+</Window>

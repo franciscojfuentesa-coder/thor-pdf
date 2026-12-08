@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ThorPdf.App/ThorPdf.App.csproj" />
+    <Project Path="src/ThorPdf.Core/ThorPdf.Core.csproj" />
+    <Project Path="src/ThorPdf.Sandbox/ThorPdf.Sandbox.csproj" />
+    <Project Path="src/ThorPdf.Worker/ThorPdf.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ThorPdf.Core.Tests/ThorPdf.Core.Tests.csproj" />
+  </Folder>
+</Solution>

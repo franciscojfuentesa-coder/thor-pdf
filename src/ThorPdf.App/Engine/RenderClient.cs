@@ -1,0 +1,197 @@
+using System.IO;
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+using ThorPdf.Sandbox;
+
+namespace ThorPdf.App.Engine;
+
+/// <summary>El motor aislado terminó, se colgó o respondió algo inválido. El documento debe reabrirse.</summary>
+public sealed class EngineFaultedException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Error que el motor informó de forma controlada.</summary>
+public sealed class EngineErrorException(WorkerErrorCode code, string message) : Exception(message)
+{
+    public WorkerErrorCode Code { get; } = code;
+}
+
+/// <summary>
+/// Lado broker de un trabajador de render. Un cliente = un documento = un proceso aislado,
+/// de modo que un PDF malicioso que tumbe su motor no afecta a las demás pestañas.
+/// Todas las respuestas se validan como entrada no confiable.
+/// </summary>
+public sealed class RenderClient : IAsyncDisposable
+{
+    private readonly SandboxedProcess _process;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private bool _faulted;
+
+    public WorkerHello Hello { get; }
+    public IReadOnlyList<string> IsolationNotes => _process.Notes;
+    public bool IsAppContainer => _process.IsAppContainer;
+    public bool IsFaulted => _faulted;
+
+    private RenderClient(SandboxedProcess process, WorkerHello hello)
+    {
+        _process = process;
+        Hello = hello;
+    }
+
+    public static async Task<RenderClient> StartAsync(string? probeDirectory, CancellationToken ct)
+    {
+        string exe = Path.Combine(AppContext.BaseDirectory, "ThorPdf.Worker.exe");
+        bool unsafeMode = Environment.GetEnvironmentVariable("THORPDF_UNSAFE_NO_APPCONTAINER") == "1";
+        var options = new SandboxOptions
+        {
+            UseAppContainer = !unsafeMode,
+            LessPrivileged = Environment.GetEnvironmentVariable("THORPDF_LPAC") == "1",
+            MemoryLimitBytes = Limits.WorkerMemoryLimitBytes,
+        };
+        var args = probeDirectory is null ? Array.Empty<string>() : new[] { "--probe", probeDirectory };
+
+        var process = await Task.Run(() => SandboxedProcess.Start(exe, args, options), ct).ConfigureAwait(false);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            var received = await FrameIO.ReadAsync(process.FromWorker, Limits.MaxResponsePayloadBytes, timeout.Token).ConfigureAwait(false);
+            if (received is not { } frame)
+            {
+                throw new EngineFaultedException("El motor de render terminó al iniciar. Consulte docs/pruebas/verificacion-alfa.md.");
+            }
+            if (frame.Type != MessageType.Hello)
+            {
+                throw new EngineFaultedException("El motor de render envió un saludo inesperado.");
+            }
+            return new RenderClient(process, MessageCodec.DecodeHello(frame.Payload));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ProtocolException or IOException)
+        {
+            process.Dispose();
+            throw new EngineFaultedException("El motor de render no respondió al iniciar.", ex);
+        }
+        catch
+        {
+            process.Dispose();
+            throw;
+        }
+    }
+
+    public async Task<DocumentInfo> OpenAsync(byte[] data, string? password, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.OpenDocument,
+            MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.DocumentInfo);
+        return MessageCodec.DecodeDocumentInfo(payload);
+    }
+
+    public async Task<PageBitmap> RenderAsync(RenderPageRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.RenderPage, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageBitmap);
+        return MessageCodec.DecodePageBitmap(payload, request);
+    }
+
+    public async Task<string> ExtractTextAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ExtractText,
+            MessageCodec.Encode(new ExtractTextRequest(pageIndex)), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageText);
+        return MessageCodec.DecodePageText(payload).Text;
+    }
+
+    public async Task<string[]> RunSelfTestAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.SelfTest, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.SelfTestResult);
+        return MessageCodec.DecodeSelfTest(payload).Checks;
+    }
+
+    private async Task<(MessageType Type, byte[] Payload)> RequestAsync(MessageType type, ReadOnlyMemory<byte> payload, TimeSpan timeout, CancellationToken ct)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_faulted) throw new EngineFaultedException("El motor de este documento se detuvo. Reabra el documento.");
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(timeout);
+            try
+            {
+                await FrameIO.WriteAsync(_process.ToWorker, type, payload, cts.Token).ConfigureAwait(false);
+                var received = await FrameIO.ReadAsync(_process.FromWorker, Limits.MaxResponsePayloadBytes, cts.Token).ConfigureAwait(false);
+                if (received is not { } frame)
+                {
+                    Fault();
+                    throw new EngineFaultedException("El motor de render se cerró inesperadamente.");
+                }
+                if (frame.Type == MessageType.Error)
+                {
+                    var err = MessageCodec.DecodeError(frame.Payload);
+                    throw new EngineErrorException(err.Code, err.Message);
+                }
+                return frame;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                Fault();
+                throw new EngineFaultedException("El motor de render superó el tiempo máximo y fue detenido.");
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelación del usuario a mitad de una trama: el canal queda desincronizado.
+                Fault();
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or ProtocolException)
+            {
+                Fault();
+                throw new EngineFaultedException("Comunicación inválida con el motor de render; se detuvo por seguridad.", ex);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private void Expect(MessageType actual, MessageType expected)
+    {
+        if (actual != expected)
+        {
+            Fault();
+            throw new EngineFaultedException($"Respuesta inesperada del motor: {actual}.");
+        }
+    }
+
+    private void Fault()
+    {
+        _faulted = true;
+        _process.Dispose();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_faulted)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await _gate.WaitAsync(cts.Token).ConfigureAwait(false);
+                try
+                {
+                    await FrameIO.WriteAsync(_process.ToWorker, MessageType.Shutdown, ReadOnlyMemory<byte>.Empty, cts.Token).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _gate.Release();
+                }
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // El Job Object termina el proceso igualmente.
+            }
+        }
+        _process.Dispose();
+        _gate.Dispose();
+    }
+}

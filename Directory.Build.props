@@ -1,0 +1,24 @@
+<Project>
+  <!-- Configuración común para todos los proyectos de THOR PDF. -->
+  <PropertyGroup>
+    <Version>0.1.0-alpha.1</Version>
+    <Product>THOR PDF</Product>
+    <Company>Proyecto THOR PDF</Company>
+    <Copyright>Copyright (c) 2026 Proyecto THOR PDF. Licencia Apache-2.0.</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <!-- Archivos de bloqueo de NuGet: versiones exactas y hashes de contenido. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Mitigaciones del ejecutable (.NET ya activa ASLR/DEP; CET se pide explícitamente). -->
+    <CetCompat>true</CetCompat>
+    <!-- Sin telemetría de la propia compilación en los binarios. -->
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+</Project>

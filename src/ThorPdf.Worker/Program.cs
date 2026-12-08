@@ -1,0 +1,100 @@
+using System.IO.Pipes;
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+using ThorPdf.Worker;
+
+// Uso: ThorPdf.Worker.exe --in <handle> --out <handle> [--probe <carpeta>]
+// Los handles son extremos de tuberías anónimas heredados del broker.
+
+var (applied, failed) = Mitigations.Apply();
+
+string? inHandle = null, outHandle = null, probe = null;
+for (int i = 0; i + 1 < args.Length; i += 2)
+{
+    switch (args[i])
+    {
+        case "--in": inHandle = args[i + 1]; break;
+        case "--out": outHandle = args[i + 1]; break;
+        case "--probe": probe = args[i + 1]; break;
+    }
+}
+if (inHandle is null || outHandle is null)
+{
+    return 2;
+}
+
+using var input = new AnonymousPipeClientStream(PipeDirection.In, inHandle);
+using var output = new AnonymousPipeClientStream(PipeDirection.Out, outHandle);
+using var engine = new PdfEngine();
+var ct = CancellationToken.None;
+
+await FrameIO.WriteAsync(output, MessageType.Hello,
+    MessageCodec.Encode(new WorkerHello(MessageCodec.ProtocolVersion, applied, failed)), ct);
+
+while (true)
+{
+    (MessageType Type, byte[] Payload)? frame;
+    try
+    {
+        frame = await FrameIO.ReadAsync(input, Limits.MaxFramePayloadBytes, ct);
+    }
+    catch (ProtocolException)
+    {
+        return 3; // El broker nunca envía tramas inválidas: algo va mal, terminar.
+    }
+    if (frame is null) return 0; // Broker cerró la tubería.
+
+    var (type, payload) = frame.Value;
+    try
+    {
+        switch (type)
+        {
+            case MessageType.OpenDocument:
+            {
+                var info = engine.Open(MessageCodec.DecodeOpenDocument(payload));
+                await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(info), ct);
+                break;
+            }
+            case MessageType.RenderPage:
+            {
+                var bitmap = engine.Render(MessageCodec.DecodeRenderPage(payload));
+                await FrameIO.WriteAsync(output, MessageType.PageBitmap, MessageCodec.Encode(bitmap), ct);
+                break;
+            }
+            case MessageType.ExtractText:
+            {
+                var text = engine.ExtractText(MessageCodec.DecodeExtractText(payload));
+                await FrameIO.WriteAsync(output, MessageType.PageText, MessageCodec.Encode(text), ct);
+                break;
+            }
+            case MessageType.CloseDocument:
+                MessageCodec.RequireEmpty(payload);
+                engine.CloseDocument();
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.SelfTest:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.SelfTestResult,
+                    MessageCodec.Encode(new SelfTestResult(SandboxSelfTest.Run(probe))), ct);
+                break;
+            case MessageType.Shutdown:
+                return 0;
+            default:
+                throw new ProtocolException($"Mensaje no admitido por el trabajador: {type}.");
+        }
+    }
+    catch (EngineException ex)
+    {
+        await FrameIO.WriteAsync(output, MessageType.Error, MessageCodec.Encode(new WorkerError(ex.Code, ex.Message)), ct);
+    }
+    catch (ProtocolException ex)
+    {
+        await FrameIO.WriteAsync(output, MessageType.Error,
+            MessageCodec.Encode(new WorkerError(WorkerErrorCode.InvalidRequest, ex.Message)), ct);
+    }
+    catch (OutOfMemoryException)
+    {
+        await FrameIO.WriteAsync(output, MessageType.Error,
+            MessageCodec.Encode(new WorkerError(WorkerErrorCode.OutOfMemory, "Memoria insuficiente.")), ct);
+    }
+}

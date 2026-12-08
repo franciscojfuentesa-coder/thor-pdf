@@ -1,0 +1,439 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using ThorPdf.App.Engine;
+using ThorPdf.App.ViewModels;
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+
+namespace ThorPdf.App;
+
+public partial class MainWindow : Window
+{
+    private readonly ObservableCollection<DocumentViewModel> _documents = [];
+    private WindowState _stateBeforeFullScreen;
+    private WindowStyle _styleBeforeFullScreen;
+    private bool _fullScreen;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Tabs.ItemsSource = _documents;
+        _documents.CollectionChanged += (_, _) =>
+        {
+            bool any = _documents.Count > 0;
+            Tabs.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+            EmptyState.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+            UpdateToolbar();
+        };
+        if (Environment.GetEnvironmentVariable("THORPDF_UNSAFE_NO_APPCONTAINER") == "1")
+        {
+            IsolationText.Text = "⚠ MODO DE DESARROLLO SIN AISLAMIENTO";
+            IsolationText.Foreground = Brushes.Red;
+        }
+    }
+
+    private DocumentViewModel? Current => Tabs.SelectedItem as DocumentViewModel;
+
+    private double DpiScale => VisualTreeHelper.GetDpi(this).DpiScaleX;
+
+    // ---------------------------------------------------------------- Apertura
+
+    public async Task OpenFileAsync(string path)
+    {
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(path);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            ShowError($"La ruta no es válida: {path}");
+            return;
+        }
+
+        var existing = _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            Tabs.SelectedItem = existing;
+            return;
+        }
+
+        byte[] data;
+        try
+        {
+            var info = new FileInfo(fullPath);
+            if (!info.Exists) { ShowError($"No se encontró el archivo:\n{fullPath}"); return; }
+            if (info.Length == 0) { ShowError("El archivo está vacío."); return; }
+            if (info.Length > Limits.MaxDocumentBytes)
+            {
+                ShowError($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB).");
+                return;
+            }
+            data = await File.ReadAllBytesAsync(fullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowError($"No se pudo leer el archivo: {ex.Message}");
+            return;
+        }
+
+        if (!LooksLikePdf(data))
+        {
+            ShowError("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá.");
+            return;
+        }
+
+        var doc = new DocumentViewModel(fullPath) { DpiScale = DpiScale };
+        _documents.Add(doc);
+        Tabs.SelectedItem = doc;
+        StatusText.Text = $"Abriendo {doc.Title}…";
+
+        RenderClient? client = null;
+        try
+        {
+            client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
+            IsolationText.Text = client.IsAppContainer ? "Motor aislado (AppContainer, sin red)" : "⚠ Motor SIN aislamiento";
+
+            string? password = null;
+            DocumentInfo? opened = null;
+            for (int attempt = 0; attempt < 5 && opened is null; attempt++)
+            {
+                try
+                {
+                    opened = await client.OpenAsync(data, password, CancellationToken.None);
+                }
+                catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
+                {
+                    password = PasswordDialog.Ask(this, doc.Title, wrongPassword: password is not null);
+                    if (password is null) break;
+                }
+            }
+
+            if (opened is null)
+            {
+                await client.DisposeAsync();
+                await CloseDocumentAsync(doc);
+                StatusText.Text = "Apertura cancelada.";
+                return;
+            }
+
+            doc.Load(client, opened);
+            client = null; // ahora pertenece al documento
+            StatusText.Text = $"{doc.Title}: {doc.PageCount} páginas.";
+            await Dispatcher.InvokeAsync(() => FitWidth(doc), DispatcherPriority.Loaded);
+            UpdateToolbar();
+        }
+        catch (EngineErrorException ex)
+        {
+            doc.Error = ex.Message;
+            doc.Status = "No se pudo abrir el documento.";
+            StatusText.Text = ex.Message;
+        }
+        catch (Exception ex) when (ex is EngineFaultedException or Win32Exception or FileNotFoundException or UnauthorizedAccessException)
+        {
+            doc.Error = "No se pudo iniciar el motor aislado: " + ex.Message;
+            doc.Status = "Error del motor.";
+            StatusText.Text = doc.Error;
+        }
+        finally
+        {
+            if (client is not null) await client.DisposeAsync();
+            // El broker no conserva una copia del contenido una vez entregado al motor.
+            Array.Clear(data);
+        }
+    }
+
+    private static bool LooksLikePdf(byte[] data)
+    {
+        // La especificación permite basura antes de la cabecera; se busca en el primer KiB.
+        ReadOnlySpan<byte> header = "%PDF-"u8;
+        int limit = Math.Min(data.Length, 1024);
+        return data.AsSpan(0, limit).IndexOf(header) >= 0;
+    }
+
+    private void Open_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Documentos PDF (*.pdf)|*.pdf",
+            Multiselect = true,
+            Title = "Abrir PDF",
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            foreach (string file in dialog.FileNames) _ = OpenFileAsync(file);
+        }
+    }
+
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            foreach (string f in files.Where(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
+            {
+                _ = OpenFileAsync(f);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- Pestañas
+
+    private async Task CloseDocumentAsync(DocumentViewModel doc)
+    {
+        _documents.Remove(doc);
+        await doc.DisposeAsync();
+    }
+
+    private void CloseTab_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is { } doc) _ = CloseDocumentAsync(doc);
+    }
+
+    private void TabCloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is DocumentViewModel doc) _ = CloseDocumentAsync(doc);
+    }
+
+    private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource == Tabs) UpdateToolbar();
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        // Los Job Objects terminan los motores aunque esto no llegue a completarse.
+        foreach (var d in _documents.ToList()) _ = d.DisposeAsync();
+    }
+
+    private void Window_DpiChanged(object sender, DpiChangedEventArgs e)
+    {
+        foreach (var d in _documents)
+        {
+            d.DpiScale = e.NewDpi.DpiScaleX;
+            foreach (var p in d.Pages) p.RenderedZoom = 0; // forzar nueva imagen nítida
+            foreach (var p in d.Pages.Where(p => p.IsRealized)) d.RequestRender(p);
+        }
+    }
+
+    private void HasDocument_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = Current is { IsLoaded: true };
+
+    // ---------------------------------------------------------------- Páginas visibles
+
+    private void Page_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: PageViewModel page } && Current is { } doc)
+        {
+            page.IsRealized = true;
+            doc.RequestRender(page);
+        }
+    }
+
+    private void Page_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: PageViewModel page })
+        {
+            page.IsRealized = false;
+            // Liberar memoria de páginas lejanas; se vuelven a pedir al reaparecer.
+            page.Image = null;
+        }
+    }
+
+    private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller || GetPagesHost() is not { } host) return;
+
+        // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
+        double threshold = scroller.ViewportHeight / 3;
+        foreach (var page in doc.Pages.Where(p => p.IsRealized).OrderBy(p => p.Index))
+        {
+            if (host.ItemContainerGenerator.ContainerFromItem(page) is FrameworkElement c && c.IsVisible)
+            {
+                double top = c.TransformToAncestor(scroller).Transform(new Point(0, 0)).Y;
+                if (top + c.ActualHeight > threshold)
+                {
+                    doc.CurrentPage = page.Index + 1;
+                    break;
+                }
+            }
+        }
+        UpdatePageBox();
+    }
+
+    private void Pages_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Keyboard.Modifiers == ModifierKeys.Control && Current is { IsLoaded: true } doc)
+        {
+            doc.SetZoom(doc.NextZoomStep(e.Delta > 0));
+            UpdateToolbar();
+            e.Handled = true;
+        }
+    }
+
+    // ---------------------------------------------------------------- Navegación
+
+    private void GoToPage(int pageNumber)
+    {
+        if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host) return;
+        int index = Math.Clamp(pageNumber, 1, doc.PageCount) - 1;
+        doc.CurrentPage = index + 1;
+
+        var panel = FindDescendant<VirtualizingStackPanel>(host);
+        panel?.BringIndexIntoViewPublic(index);
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (host.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement c && GetScroller() is { } scroller)
+            {
+                double top = c.TransformToAncestor(scroller).Transform(new Point(0, 0)).Y;
+                scroller.ScrollToVerticalOffset(scroller.VerticalOffset + top - 8);
+            }
+            UpdatePageBox();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void NextPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage((Current?.CurrentPage ?? 0) + 1);
+    private void PreviousPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage((Current?.CurrentPage ?? 2) - 1);
+    private void FirstPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(1);
+    private void LastPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(Current?.PageCount ?? 1);
+
+    private void PageBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        if (int.TryParse(PageBox.Text.Trim(), out int n)) GoToPage(n);
+        else UpdatePageBox();
+        e.Handled = true;
+    }
+
+    private void PageBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => PageBox.SelectAll();
+
+    // ---------------------------------------------------------------- Zoom
+
+    private void ZoomIn_Executed(object sender, ExecutedRoutedEventArgs e) => SetZoom(d => d.NextZoomStep(true));
+    private void ZoomOut_Executed(object sender, ExecutedRoutedEventArgs e) => SetZoom(d => d.NextZoomStep(false));
+    private void ActualSize_Executed(object sender, ExecutedRoutedEventArgs e) => SetZoom(_ => 1.0);
+    private void FitWidth_Executed(object sender, ExecutedRoutedEventArgs e) { if (Current is { } d) FitWidth(d); }
+
+    private void FitPage_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller || doc.PageCount == 0) return;
+        var page = doc.Pages[doc.CurrentPage - 1];
+        double byWidth = (scroller.ViewportWidth - 48) / (page.WidthPt * 96.0 / 72.0);
+        double byHeight = (scroller.ViewportHeight - 32) / (page.HeightPt * 96.0 / 72.0);
+        int current = doc.CurrentPage;
+        SetZoom(_ => Math.Min(byWidth, byHeight));
+        GoToPage(current);
+    }
+
+    private void FitWidth(DocumentViewModel doc)
+    {
+        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
+        double widest = doc.Pages.Max(p => p.WidthPt) * 96.0 / 72.0;
+        int current = doc.CurrentPage;
+        SetZoom(_ => (scroller.ViewportWidth - 48) / widest);
+        GoToPage(current);
+    }
+
+    private void SetZoom(Func<DocumentViewModel, double> zoom)
+    {
+        if (Current is not { IsLoaded: true } doc) return;
+        doc.SetZoom(zoom(doc));
+        UpdateToolbar();
+    }
+
+    // ---------------------------------------------------------------- Texto, pantalla completa, seguridad
+
+    private async void CopyPageText_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc) return;
+        try
+        {
+            string text = await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                StatusText.Text = $"La página {doc.CurrentPage} no tiene texto seleccionable (puede ser una imagen escaneada; el OCR llega en la fase 4).";
+                return;
+            }
+            Clipboard.SetText(text);
+            StatusText.Text = $"Texto de la página {doc.CurrentPage} copiado ({text.Length} caracteres).";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException)
+        {
+            StatusText.Text = ex.Message;
+        }
+    }
+
+    private void FullScreen_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (!_fullScreen)
+        {
+            _stateBeforeFullScreen = WindowState;
+            _styleBeforeFullScreen = WindowStyle;
+            WindowStyle = WindowStyle.None;
+            WindowState = WindowState.Normal; // necesario para cubrir la barra de tareas
+            WindowState = WindowState.Maximized;
+            ToolBars.Visibility = StatusBarArea.Visibility = Visibility.Collapsed;
+            StatusText.Text = "Pantalla completa: F11 para salir.";
+        }
+        else
+        {
+            WindowStyle = _styleBeforeFullScreen;
+            WindowState = _stateBeforeFullScreen;
+            ToolBars.Visibility = StatusBarArea.Visibility = Visibility.Visible;
+        }
+        _fullScreen = !_fullScreen;
+    }
+
+    private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
+
+    // ---------------------------------------------------------------- Utilidades
+
+    private void UpdateToolbar()
+    {
+        var doc = Current;
+        ZoomText.Text = doc?.ZoomText ?? "";
+        PageCountText.Text = doc is { IsLoaded: true } ? $"de {doc.PageCount}" : "";
+        Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";
+        UpdatePageBox();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void UpdatePageBox()
+    {
+        if (!PageBox.IsKeyboardFocused)
+        {
+            PageBox.Text = Current is { IsLoaded: true } d ? d.CurrentPage.ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
+        }
+    }
+
+    private ItemsControl? GetPagesHost() => FindDescendant<ItemsControl>(Tabs, "PagesHost");
+
+    private ScrollViewer? GetScroller() => GetPagesHost() is { } host ? FindDescendant<ScrollViewer>(host, "Scroller") : null;
+
+    private static T? FindDescendant<T>(DependencyObject root, string? name = null) where T : FrameworkElement
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T t && (name is null || t.Name == name)) return t;
+            if (FindDescendant<T>(child, name) is { } found) return found;
+        }
+        return null;
+    }
+
+    private void ShowError(string message) =>
+        MessageBox.Show(this, message, "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+}

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Protocolo IPC y límites compartidos entre el broker y los trabajadores. Sin dependencias externas. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ThorPdf.Core</RootNamespace>
+  </PropertyGroup>
+</Project>
