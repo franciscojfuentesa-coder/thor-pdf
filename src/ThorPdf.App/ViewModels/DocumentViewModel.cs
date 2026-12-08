@@ -1,11 +1,19 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ThorPdf.App.Engine;
+using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App.ViewModels;
+
+public sealed record OutlineEntry(string Title, int PageIndex, int Level)
+{
+    public Thickness Indent => new(Level * 14, 2, 4, 2);
+    public string ToolTipText => PageIndex >= 0 ? $"{Title} — página {PageIndex + 1}" : Title;
+}
 
 /// <summary>Un documento abierto en una pestaña, con su propio motor aislado.</summary>
 public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
@@ -16,22 +24,34 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     private readonly SemaphoreSlim _renderGate = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly List<(int Page, int Match)> _matches = [];
+    private CancellationTokenSource? _searchCts;
     private RenderClient? _client;
     private double _zoom = 1.0;
+    private int _rotation;
     private int _currentPage = 1;
+    private int _currentMatch = -1;
     private string _status = "Abriendo…";
     private string? _error;
     private bool _isLoaded;
+    private bool _isSidePanelOpen = true;
+    private bool _isSearchOpen;
+    private bool _matchCase;
+    private string _searchStatus = "";
+    private bool _hasOutline;
 
-    public DocumentViewModel(string filePath)
+    public DocumentViewModel(string filePath, long fileSize)
     {
         FilePath = filePath;
+        FileSize = fileSize;
         Title = Path.GetFileName(filePath);
     }
 
     public string FilePath { get; }
+    public long FileSize { get; }
     public string Title { get; }
     public ObservableCollection<PageViewModel> Pages { get; } = [];
+    public ObservableCollection<OutlineEntry> Outline { get; } = [];
 
     /// <summary>Factor de escala de píxeles físicos por DIP del monitor actual.</summary>
     public double DpiScale { get; set; } = 1.0;
@@ -39,6 +59,13 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public int PageCount => Pages.Count;
 
     public bool IsLoaded { get => _isLoaded; private set => Set(ref _isLoaded, value); }
+    public bool HasOutline { get => _hasOutline; private set => Set(ref _hasOutline, value); }
+    public bool IsSidePanelOpen { get => _isSidePanelOpen; set => Set(ref _isSidePanelOpen, value); }
+    public bool IsSearchOpen { get => _isSearchOpen; set => Set(ref _isSearchOpen, value); }
+    public bool MatchCase { get => _matchCase; set => Set(ref _matchCase, value); }
+    public string SearchStatus { get => _searchStatus; private set => Set(ref _searchStatus, value); }
+    public string? SearchQuery { get; private set; }
+    public bool SearchMatchCase { get; private set; }
 
     public double Zoom
     {
@@ -50,6 +77,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     }
 
     public string ZoomText => $"{Math.Round(_zoom * 100)} %";
+
+    /// <summary>Rotación de la vista en cuartos de vuelta horarios. No modifica el documento.</summary>
+    public int Rotation => _rotation;
 
     public int CurrentPage { get => _currentPage; set => Set(ref _currentPage, Math.Clamp(value, 1, Math.Max(1, PageCount))); }
 
@@ -72,13 +102,32 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         for (int i = 0; i < info.PageCount; i++)
         {
             var p = new PageViewModel(i, info.PageCount, info.Pages[i].WidthPt, info.Pages[i].HeightPt);
-            p.ApplyZoom(_zoom);
+            p.ApplyZoom(_zoom, _rotation);
             Pages.Add(p);
         }
         OnPropertyChanged(nameof(PageCount));
         Status = $"{info.PageCount} páginas";
         IsLoaded = true;
     }
+
+    /// <summary>Carga el índice. Un fallo aquí no impide leer el documento.</summary>
+    public async Task LoadOutlineAsync()
+    {
+        if (_client is null) return;
+        try
+        {
+            var outline = await _client.GetOutlineAsync(PageCount, _lifetime.Token);
+            Outline.Clear();
+            foreach (var item in outline.Items) Outline.Add(new OutlineEntry(item.Title, item.PageIndex, item.Level));
+            HasOutline = Outline.Count > 0;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or OperationCanceledException)
+        {
+            HasOutline = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- Zoom y rotación
 
     public void SetZoom(double zoom)
     {
@@ -87,8 +136,24 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         Zoom = zoom;
         foreach (var p in Pages)
         {
-            p.ApplyZoom(zoom);
+            p.ApplyZoom(zoom, _rotation);
             if (p.IsRealized) RequestRender(p);
+        }
+    }
+
+    public void Rotate(int quarterTurns)
+    {
+        _rotation = ((_rotation + quarterTurns) % 4 + 4) % 4;
+        OnPropertyChanged(nameof(Rotation));
+        int current = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Match : -1;
+        int currentPage = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Page : -1;
+        foreach (var p in Pages)
+        {
+            p.ApplyZoom(_zoom, _rotation);
+            p.Thumb = null;
+            if (p.SearchHits is not null) p.RefreshHighlights(_rotation, p.Index == currentPage ? current : -1);
+            if (p.IsRealized) RequestRender(p);
+            if (p.IsThumbRealized) RequestThumbnail(p);
         }
     }
 
@@ -103,21 +168,24 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         return _zoom;
     }
 
-    /// <summary>Pide la imagen de una página si falta o si cambió el zoom. No bloquea la interfaz.</summary>
+    // ---------------------------------------------------------------- Render de páginas y miniaturas
+
+    /// <summary>Pide la imagen de una página si falta o si cambió el zoom o la rotación. No bloquea la interfaz.</summary>
     public void RequestRender(PageViewModel page)
     {
-        if (_client is null || page.IsRendering) return;
-        if (page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001) return;
+        if (_client is null || page.IsRendering || IsCurrentImage(page)) return;
         _ = RenderLoopAsync(page);
     }
+
+    private bool IsCurrentImage(PageViewModel page) =>
+        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation;
 
     private async Task RenderLoopAsync(PageViewModel page)
     {
         page.IsRendering = true;
         try
         {
-            while (page.IsRealized && _client is not null && !_client.IsFaulted &&
-                   (page.Image is null || Math.Abs(page.RenderedZoom - _zoom) >= 0.001))
+            while (page.IsRealized && !IsCurrentImage(page))
             {
                 await _renderGate.WaitAsync(_lifetime.Token);
                 try
@@ -125,13 +193,12 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     // La comprobación se repite tras esperar el turno: la página pudo salir de pantalla.
                     if (!page.IsRealized || _client is not { IsFaulted: false } client) break;
                     double zoom = _zoom;
-                    var (w, h) = PixelSize(page, zoom);
-                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, 0), _lifetime.Token);
-                    var source = BitmapSource.Create(bitmap.Width, bitmap.Height, 96 * DpiScale, 96 * DpiScale,
-                        PixelFormats.Bgr32, null, bitmap.Pixels, bitmap.Width * 4);
-                    source.Freeze();
-                    page.Image = source;
+                    int rotation = _rotation;
+                    var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
+                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation), _lifetime.Token);
+                    page.Image = ToBitmapSource(bitmap);
                     page.RenderedZoom = zoom;
+                    page.RenderedRotation = rotation;
                     page.Error = null;
                 }
                 finally
@@ -147,7 +214,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         catch (EngineErrorException ex)
         {
             page.Error = ex.Message;
-            page.RenderedZoom = _zoom;
         }
         catch (EngineFaultedException ex)
         {
@@ -159,26 +225,173 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    /// <summary>Tamaño en píxeles físicos, reducido si excede los límites del motor.</summary>
-    private (int Width, int Height) PixelSize(PageViewModel page, double zoom)
+    public void RequestThumbnail(PageViewModel page)
     {
-        double w = page.WidthPt * 96.0 / 72.0 * zoom * DpiScale;
-        double h = page.HeightPt * 96.0 / 72.0 * zoom * DpiScale;
+        if (_client is null || page.IsThumbRendering || page.Thumb is not null) return;
+        _ = ThumbnailAsync(page);
+    }
+
+    private async Task ThumbnailAsync(PageViewModel page)
+    {
+        page.IsThumbRendering = true;
+        try
+        {
+            await _renderGate.WaitAsync(_lifetime.Token);
+            try
+            {
+                if (!page.IsThumbRealized || _client is not { IsFaulted: false } client) return;
+                double s = PageViewModel.ThumbBox * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
+                var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
+                var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation), _lifetime.Token);
+                page.Thumb = ToBitmapSource(bitmap);
+            }
+            finally
+            {
+                _renderGate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or EngineErrorException or EngineFaultedException)
+        {
+            // Una miniatura que falla no es crítica: la página principal informa del error.
+        }
+        finally
+        {
+            page.IsThumbRendering = false;
+        }
+    }
+
+    private BitmapSource ToBitmapSource(PageBitmap bitmap)
+    {
+        var source = BitmapSource.Create(bitmap.Width, bitmap.Height, 96 * DpiScale, 96 * DpiScale,
+            PixelFormats.Bgr32, null, bitmap.Pixels, bitmap.Width * 4);
+        source.Freeze();
+        return source;
+    }
+
+    /// <summary>Tamaño en píxeles (sin rotar), reducido si excede los límites del motor.</summary>
+    private static (int Width, int Height) PixelSize(PageViewModel page, double w, double h)
+    {
+        _ = page;
         double scale = 1.0;
-        scale = Math.Min(scale, Core.Limits.MaxBitmapDimension / Math.Max(w, h));
-        scale = Math.Min(scale, Math.Sqrt(Core.Limits.MaxBitmapPixels / (w * h)));
+        scale = Math.Min(scale, Limits.MaxBitmapDimension / Math.Max(w, h));
+        scale = Math.Min(scale, Math.Sqrt(Limits.MaxBitmapPixels / (w * h)));
         return (Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
+    }
+
+    // ---------------------------------------------------------------- Búsqueda
+
+    /// <summary>
+    /// Busca página por página sin bloquear la interfaz. <paramref name="firstHit"/> se llama con la primera coincidencia.
+    /// Cancelar una búsqueda no cancela la solicitud en curso al motor (eso desincronizaría el canal): se detiene entre páginas.
+    /// </summary>
+    public async Task SearchAsync(string query, bool matchCase, Action firstHit)
+    {
+        ClearSearch();
+        query = query.Trim();
+        if (query.Length == 0 || _client is null) return;
+        if (query.Length > Limits.MaxSearchQueryChars) query = query[..Limits.MaxSearchQueryChars];
+
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _searchCts = cts;
+        SearchQuery = query;
+        SearchMatchCase = matchCase;
+
+        try
+        {
+            for (int i = 0; i < Pages.Count; i++)
+            {
+                if (cts.IsCancellationRequested) return;
+                SearchStatus = $"Buscando… página {i + 1} de {Pages.Count} · {_matches.Count} coincidencias";
+                if (_client is not { IsFaulted: false } client) return;
+                var hits = await client.SearchPageAsync(new SearchPageRequest(i, query, matchCase, false), _lifetime.Token);
+                if (cts.IsCancellationRequested) return;
+                if (hits.MatchCount == 0) continue;
+
+                var page = Pages[i];
+                page.SearchHits = hits.Rects;
+                for (int m = 0; m < hits.MatchCount; m++) _matches.Add((i, m));
+                page.RefreshHighlights(_rotation, -1);
+                if (_currentMatch < 0)
+                {
+                    SetCurrentMatch(0);
+                    firstHit();
+                }
+            }
+            SearchStatus = _matches.Count == 0 ? "Sin coincidencias" : $"{_currentMatch + 1} de {_matches.Count}";
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+        }
+        catch (EngineErrorException ex)
+        {
+            SearchStatus = "Error en la búsqueda: " + ex.Message;
+        }
+        catch (EngineFaultedException ex)
+        {
+            Error = ex.Message + " Cierre la pestaña y vuelva a abrir el documento.";
+        }
+    }
+
+    /// <summary>Avanza o retrocede entre coincidencias. Devuelve la página (base 0) y la posición vertical relativa, o null.</summary>
+    public (int Page, double Top)? NavigateMatch(int delta)
+    {
+        if (_matches.Count == 0) return null;
+        SetCurrentMatch(((_currentMatch + delta) % _matches.Count + _matches.Count) % _matches.Count);
+        if (_searchCts is null || _searchCts.IsCancellationRequested || !SearchStatus.StartsWith("Buscando", StringComparison.Ordinal))
+        {
+            SearchStatus = $"{_currentMatch + 1} de {_matches.Count}";
+        }
+        return CurrentMatchLocation();
+    }
+
+    public (int Page, double Top)? CurrentMatchLocation()
+    {
+        if (_currentMatch < 0 || _currentMatch >= _matches.Count) return null;
+        var (page, match) = _matches[_currentMatch];
+        return (page, Pages[page].MatchTop(match, _rotation));
+    }
+
+    private void SetCurrentMatch(int index)
+    {
+        if (_currentMatch >= 0 && _currentMatch < _matches.Count)
+        {
+            Pages[_matches[_currentMatch].Page].RefreshHighlights(_rotation, -1);
+        }
+        _currentMatch = index;
+        var (page, match) = _matches[index];
+        Pages[page].RefreshHighlights(_rotation, match);
+    }
+
+    public void ClearSearch()
+    {
+        _searchCts?.Cancel();
+        _searchCts = null;
+        _matches.Clear();
+        _currentMatch = -1;
+        SearchQuery = null;
+        SearchStatus = "";
+        foreach (var p in Pages)
+        {
+            if (p.SearchHits is null) continue;
+            p.SearchHits = null;
+            p.Highlights.Clear();
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
+        _searchCts?.Cancel();
         await _lifetime.CancelAsync();
         if (_client is not null)
         {
             await _client.DisposeAsync();
             _client = null;
         }
-        foreach (var p in Pages) p.Image = null;
+        foreach (var p in Pages)
+        {
+            p.Image = null;
+            p.Thumb = null;
+        }
         // _lifetime no se libera: tareas de render pendientes aún pueden consultar su token cancelado.
     }
 }

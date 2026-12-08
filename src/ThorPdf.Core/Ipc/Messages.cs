@@ -32,6 +32,22 @@ public enum WorkerErrorCode
     OutOfMemory = 7,
 }
 
+/// <summary>Entrada del índice. PageIndex = -1 si no apunta a una página del documento.</summary>
+public sealed record OutlineItem(int Level, string Title, int PageIndex);
+
+public sealed record DocumentOutline(OutlineItem[] Items);
+
+public sealed record PropertyEntry(string Name, string Value);
+
+public sealed record DocumentProperties(PropertyEntry[] Entries);
+
+public sealed record SearchPageRequest(int PageIndex, string Query, bool MatchCase, bool WholeWord);
+
+/// <summary>Rectángulo de una coincidencia, normalizado a la página sin rotar (0..1, origen arriba a la izquierda).</summary>
+public readonly record struct HitRect(int Match, float X, float Y, float Width, float Height);
+
+public sealed record SearchHits(int MatchCount, HitRect[] Rects);
+
 /// <summary>Saludo del trabajador: informa qué mitigaciones logró aplicar sobre sí mismo.</summary>
 public sealed record WorkerHello(int ProtocolVersion, string[] AppliedMitigations, string[] FailedMitigations);
 
@@ -116,6 +132,49 @@ public static class MessageCodec
 
     public static byte[] Encode(SelfTestResult m) => Write(w => WriteStrings(w, m.Checks));
 
+    public static byte[] Encode(DocumentOutline m) => Write(w =>
+    {
+        w.Write(m.Items.Length);
+        foreach (var i in m.Items)
+        {
+            w.Write(i.Level);
+            WriteString(w, Truncate(i.Title, Limits.MaxMessageChars));
+            w.Write(i.PageIndex);
+        }
+    });
+
+    public static byte[] Encode(DocumentProperties m) => Write(w =>
+    {
+        w.Write(m.Entries.Length);
+        foreach (var e in m.Entries)
+        {
+            WriteString(w, Truncate(e.Name, Limits.MaxMessageChars));
+            WriteString(w, Truncate(e.Value, Limits.MaxMessageChars));
+        }
+    });
+
+    public static byte[] Encode(SearchPageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        WriteString(w, m.Query);
+        w.Write(m.MatchCase);
+        w.Write(m.WholeWord);
+    });
+
+    public static byte[] Encode(SearchHits m) => Write(w =>
+    {
+        w.Write(m.MatchCount);
+        w.Write(m.Rects.Length);
+        foreach (var r in m.Rects)
+        {
+            w.Write(r.Match);
+            w.Write(r.X);
+            w.Write(r.Y);
+            w.Write(r.Width);
+            w.Write(r.Height);
+        }
+    });
+
     // ---------- Decodificación ----------
 
     public static OpenDocumentRequest DecodeOpenDocument(byte[] payload) => Read(payload, r =>
@@ -197,6 +256,65 @@ public static class MessageCodec
     });
 
     public static SelfTestResult DecodeSelfTest(byte[] payload) => Read(payload, r => new SelfTestResult(ReadStrings(r)));
+
+    public static DocumentOutline DecodeOutline(byte[] payload, int pageCount) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxOutlineItems, "Índice demasiado grande.");
+        var items = new OutlineItem[count];
+        for (int i = 0; i < count; i++)
+        {
+            int level = r.ReadInt32();
+            Require(level >= 0 && level < Limits.MaxOutlineDepth, "Nivel de índice fuera de rango.");
+            string title = ReadString(r, Limits.MaxMessageChars);
+            int page = r.ReadInt32();
+            Require(page >= -1 && page < pageCount, "Entrada de índice con página fuera de rango.");
+            items[i] = new OutlineItem(level, title, page);
+        }
+        return new DocumentOutline(items);
+    });
+
+    public static DocumentProperties DecodeProperties(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxProperties, "Demasiadas propiedades.");
+        var entries = new PropertyEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            entries[i] = new PropertyEntry(ReadString(r, Limits.MaxMessageChars), ReadString(r, Limits.MaxMessageChars));
+        }
+        return new DocumentProperties(entries);
+    });
+
+    public static SearchPageRequest DecodeSearchPage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        Require(page >= 0 && page < Limits.MaxPages, "Índice de página fuera de rango.");
+        string query = ReadString(r, Limits.MaxSearchQueryChars);
+        Require(query.Length > 0, "Texto de búsqueda vacío.");
+        return new SearchPageRequest(page, query, r.ReadBoolean(), r.ReadBoolean());
+    });
+
+    public static SearchHits DecodeSearchHits(byte[] payload) => Read(payload, r =>
+    {
+        int matches = r.ReadInt32();
+        int count = r.ReadInt32();
+        Require(matches >= 0 && matches <= Limits.MaxSearchRectsPerPage, "Número de coincidencias fuera de rango.");
+        Require(count >= 0 && count <= Limits.MaxSearchRectsPerPage, "Demasiados rectángulos de resaltado.");
+        Require((long)count * 20 == r.BaseStream.Length - r.BaseStream.Position, "Lista de rectángulos con tamaño incorrecto.");
+        var rects = new HitRect[count];
+        for (int i = 0; i < count; i++)
+        {
+            var h = new HitRect(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(h.Match >= 0 && h.Match < matches, "Rectángulo asociado a una coincidencia inexistente.");
+            Require(IsUnit(h.X) && IsUnit(h.Y) && IsUnit(h.Width) && IsUnit(h.Height) &&
+                    h.X + h.Width <= 1.001f && h.Y + h.Height <= 1.001f, "Rectángulo de resaltado fuera de la página.");
+            rects[i] = h;
+        }
+        return new SearchHits(matches, rects);
+    });
+
+    private static bool IsUnit(float v) => float.IsFinite(v) && v >= 0f && v <= 1f;
 
     public static void RequireEmpty(byte[] payload) => Require(payload.Length == 0, "Se esperaba un mensaje vacío.");
 

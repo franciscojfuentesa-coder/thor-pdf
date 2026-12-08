@@ -195,3 +195,75 @@ public class CodecTests
         Assert.False(MessageCodec.IsValidBitmapSize(8001, 8000));
     }
 }
+
+public class NavigationMessagesTests
+{
+    [Fact]
+    public void Outline_RoundTrip()
+    {
+        var m = new DocumentOutline([new OutlineItem(0, "Capítulo 1", 0), new OutlineItem(1, "Sección", -1)]);
+        var back = MessageCodec.DecodeOutline(MessageCodec.Encode(m), pageCount: 3);
+        Assert.Equal(m.Items, back.Items);
+    }
+
+    [Fact]
+    public void Outline_PageBeyondDocument_IsRejected()
+    {
+        var payload = MessageCodec.Encode(new DocumentOutline([new OutlineItem(0, "x", 5)]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOutline(payload, pageCount: 3));
+    }
+
+    [Fact]
+    public void Outline_TooDeep_IsRejected()
+    {
+        var payload = MessageCodec.Encode(new DocumentOutline([new OutlineItem(Limits.MaxOutlineDepth, "x", 0)]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOutline(payload, pageCount: 3));
+    }
+
+    [Fact]
+    public void Properties_RoundTrip()
+    {
+        var m = new DocumentProperties([new PropertyEntry("Título", "Informe"), new PropertyEntry("Páginas", "3")]);
+        Assert.Equal(m.Entries, MessageCodec.DecodeProperties(MessageCodec.Encode(m)).Entries);
+    }
+
+    [Fact]
+    public void SearchRequest_RoundTrip()
+    {
+        var m = new SearchPageRequest(2, "cuota", true, false);
+        Assert.Equal(m, MessageCodec.DecodeSearchPage(MessageCodec.Encode(m)));
+    }
+
+    [Fact]
+    public void SearchRequest_EmptyQuery_IsRejected()
+    {
+        var payload = MessageCodec.Encode(new SearchPageRequest(0, "", false, false));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchPage(payload));
+    }
+
+    [Fact]
+    public void SearchHits_RoundTrip()
+    {
+        var m = new SearchHits(2, [new HitRect(0, 0.1f, 0.2f, 0.3f, 0.05f), new HitRect(1, 0.5f, 0.5f, 0.2f, 0.05f)]);
+        var back = MessageCodec.DecodeSearchHits(MessageCodec.Encode(m));
+        Assert.Equal(m.Rects, back.Rects);
+        Assert.Equal(2, back.MatchCount);
+    }
+
+    [Theory]
+    [InlineData(0.9f, 0.1f, 0.2f, 0.05f)]   // se sale por la derecha
+    [InlineData(-0.1f, 0.1f, 0.2f, 0.05f)]  // negativo
+    [InlineData(0.1f, float.NaN, 0.2f, 0.05f)]
+    public void SearchHits_OutsidePage_IsRejected(float x, float y, float w, float h)
+    {
+        var payload = MessageCodec.Encode(new SearchHits(1, [new HitRect(0, x, y, w, h)]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchHits(payload));
+    }
+
+    [Fact]
+    public void SearchHits_RectForUnknownMatch_IsRejected()
+    {
+        var payload = MessageCodec.Encode(new SearchHits(1, [new HitRect(3, 0.1f, 0.1f, 0.1f, 0.1f)]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchHits(payload));
+    }
+}

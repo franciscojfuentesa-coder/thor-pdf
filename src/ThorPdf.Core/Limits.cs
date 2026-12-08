@@ -36,6 +36,21 @@ public static class Limits
     /// <summary>Tamaño máximo de página aceptado, en puntos (200 pulgadas, límite de ISO 32000).</summary>
     public const float MaxPageSizePoints = 14_400f;
 
+    /// <summary>Entradas máximas del índice (marcadores) de un documento.</summary>
+    public const int MaxOutlineItems = 10_000;
+
+    /// <summary>Profundidad máxima del índice; protege frente a estructuras cíclicas.</summary>
+    public const int MaxOutlineDepth = 32;
+
+    /// <summary>Longitud máxima de un texto de búsqueda.</summary>
+    public const int MaxSearchQueryChars = 256;
+
+    /// <summary>Rectángulos de resaltado máximos por página.</summary>
+    public const int MaxSearchRectsPerPage = 20_000;
+
+    /// <summary>Propiedades de documento máximas por respuesta.</summary>
+    public const int MaxProperties = 64;
+
     /// <summary>Memoria máxima del proceso trabajador (Job Object).</summary>
     public const long WorkerMemoryLimitBytes = 2L * 1024 * 1024 * 1024;
 

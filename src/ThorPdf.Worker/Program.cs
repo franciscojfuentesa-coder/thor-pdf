@@ -70,6 +70,20 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.PageText, MessageCodec.Encode(text), ct);
                 break;
             }
+            case MessageType.GetOutline:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.Outline, MessageCodec.Encode(engine.GetOutline()), ct);
+                break;
+            case MessageType.GetProperties:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.Properties, MessageCodec.Encode(engine.GetProperties()), ct);
+                break;
+            case MessageType.SearchPage:
+            {
+                var hits = engine.Search(MessageCodec.DecodeSearchPage(payload));
+                await FrameIO.WriteAsync(output, MessageType.SearchHits, MessageCodec.Encode(hits), ct);
+                break;
+            }
             case MessageType.CloseDocument:
                 MessageCodec.RequireEmpty(payload);
                 engine.CloseDocument();

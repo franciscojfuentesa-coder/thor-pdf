@@ -79,6 +79,7 @@ public partial class MainWindow : Window
         }
 
         byte[] data;
+        long fileSize;
         try
         {
             var info = new FileInfo(fullPath);
@@ -89,6 +90,7 @@ public partial class MainWindow : Window
                 ShowError($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB).");
                 return;
             }
+            fileSize = info.Length;
             data = await File.ReadAllBytesAsync(fullPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -103,7 +105,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var doc = new DocumentViewModel(fullPath) { DpiScale = DpiScale };
+        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
         _documents.Add(doc);
         Tabs.SelectedItem = doc;
         StatusText.Text = $"Abriendo {doc.Title}…";
@@ -138,6 +140,7 @@ public partial class MainWindow : Window
             }
 
             doc.Load(client, opened);
+            _ = doc.LoadOutlineAsync();
             client = null; // ahora pertenece al documento
             StatusText.Text = $"{doc.Title}: {doc.PageCount} páginas.";
             await Dispatcher.InvokeAsync(() => FitWidth(doc), DispatcherPriority.Loaded);
@@ -298,23 +301,25 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Navegación
 
-    private void GoToPage(int pageNumber)
+    /// <param name="top">Posición vertical relativa dentro de la página (0 = borde superior). Si es mayor que 0, se deja a un tercio de la vista.</param>
+    private void GoToPage(int pageNumber, double top = 0)
     {
         if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
         int index = Math.Clamp(pageNumber, 1, doc.PageCount) - 1;
         doc.CurrentPage = index + 1;
+        double inside = top * doc.Pages[index].DisplayHeight - (top > 0 ? scroller.ViewportHeight / 3 : 0);
 
         // Posición estimada a partir de los tamaños conocidos (márgenes de 6 + 6 DIP por página y 8 arriba).
-        double offset = 8;
+        double offset = 8 + 6;
         for (int i = 0; i < index; i++) offset += doc.Pages[i].DisplayHeight + PageViewModel.Gap;
-        scroller.ScrollToVerticalOffset(offset);
+        scroller.ScrollToVerticalOffset(Math.Max(0, offset + inside - 8));
 
         // Tras el diseño, alinear con precisión si la página ya tiene contenedor.
         Dispatcher.InvokeAsync(() =>
         {
-            if (host.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement c && TopWithin(c, scroller) is { } top)
+            if (host.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement c && TopWithin(c, scroller) is { } y)
             {
-                scroller.ScrollToVerticalOffset(scroller.VerticalOffset + top - 8);
+                scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + y + 6 + inside - 8));
             }
             UpdatePageBox();
         }, DispatcherPriority.Loaded);
@@ -360,8 +365,9 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller || doc.PageCount == 0) return;
         var page = doc.Pages[doc.CurrentPage - 1];
-        double byWidth = (scroller.ViewportWidth - 48) / (page.WidthPt * 96.0 / 72.0);
-        double byHeight = (scroller.ViewportHeight - 32) / (page.HeightPt * 96.0 / 72.0);
+        // Tamaños a zoom 1 con la rotación actual.
+        double byWidth = (scroller.ViewportWidth - 48) / (page.DisplayWidth / doc.Zoom);
+        double byHeight = (scroller.ViewportHeight - 32) / (page.DisplayHeight / doc.Zoom);
         int current = doc.CurrentPage;
         SetZoom(_ => Math.Min(byWidth, byHeight));
         GoToPage(current);
@@ -370,7 +376,7 @@ public partial class MainWindow : Window
     private void FitWidth(DocumentViewModel doc)
     {
         if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
-        double widest = doc.Pages.Max(p => p.WidthPt) * 96.0 / 72.0;
+        double widest = doc.Pages.Max(p => p.DisplayWidth) / doc.Zoom;
         int current = doc.CurrentPage;
         SetZoom(_ => (scroller.ViewportWidth - 48) / widest);
         GoToPage(current);
@@ -427,6 +433,179 @@ public partial class MainWindow : Window
     }
 
     private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
+
+    // ---------------------------------------------------------------- Rotación, panel lateral, propiedades
+
+    private void RotateRight_Executed(object sender, ExecutedRoutedEventArgs e) => RotateView(1);
+    private void RotateLeft_Executed(object sender, ExecutedRoutedEventArgs e) => RotateView(-1);
+
+    private void RotateView(int quarterTurns)
+    {
+        if (Current is not { IsLoaded: true } doc) return;
+        int page = doc.CurrentPage;
+        doc.Rotate(quarterTurns);
+        StatusText.Text = doc.Rotation == 0 ? "Vista sin girar." : $"Vista girada {doc.Rotation * 90}° (el documento no se modifica).";
+        GoToPage(page);
+    }
+
+    private void ToggleSidePanel_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is { } doc) doc.IsSidePanelOpen = !doc.IsSidePanelOpen;
+    }
+
+    private void Thumb_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: PageViewModel page } && Current is { } doc)
+        {
+            page.IsThumbRealized = true;
+            doc.RequestThumbnail(page);
+        }
+    }
+
+    private void Thumb_Unloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: PageViewModel page })
+        {
+            page.IsThumbRealized = false;
+            page.Thumb = null;
+        }
+    }
+
+    private void ThumbList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: PageViewModel page }) GoToPage(page.Number);
+        e.Handled = true;
+    }
+
+    private void OutlineList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: OutlineEntry entry } list)
+        {
+            if (entry.PageIndex >= 0) GoToPage(entry.PageIndex + 1);
+            else StatusText.Text = $"La entrada «{entry.Title}» no apunta a una página de este documento.";
+            // Permite volver a pulsar la misma entrada.
+            list.SelectedItem = null;
+        }
+        e.Handled = true;
+    }
+
+    private async void Properties_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc) return;
+        try
+        {
+            var props = await client.GetPropertiesAsync(CancellationToken.None);
+            new PropertiesWindow(doc, props) { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException)
+        {
+            StatusText.Text = ex.Message;
+        }
+    }
+
+    // ---------------------------------------------------------------- Búsqueda
+
+    private void Find_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc) return;
+        doc.IsSearchOpen = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (FindDescendant<TextBox>(Tabs, "SearchBox") is { } box)
+            {
+                box.Focus();
+                box.SelectAll();
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc || sender is not TextBox box) return;
+        if (e.Key == Key.Escape)
+        {
+            CloseSearch(doc);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            bool backwards = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+            string query = box.Text.Trim();
+            if (query.Length > 0 && (query != doc.SearchQuery || doc.MatchCase != doc.SearchMatchCase))
+            {
+                StatusText.Text = $"Buscando «{query}»…";
+                _ = doc.SearchAsync(query, doc.MatchCase, () => GoToMatch(doc.CurrentMatchLocation()));
+            }
+            else
+            {
+                GoToMatch(doc.NavigateMatch(backwards ? -1 : 1));
+            }
+            e.Handled = true;
+        }
+    }
+
+    private void FindNext_Executed(object sender, ExecutedRoutedEventArgs e) => GoToMatch(Current?.NavigateMatch(1));
+    private void FindPrevious_Executed(object sender, ExecutedRoutedEventArgs e) => GoToMatch(Current?.NavigateMatch(-1));
+
+    private void GoToMatch((int Page, double Top)? location)
+    {
+        if (location is { } l) GoToPage(l.Page + 1, Math.Max(l.Top, 0.0001));
+    }
+
+    private void SearchClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is { } doc) CloseSearch(doc);
+    }
+
+    private void CloseSearch(DocumentViewModel doc)
+    {
+        doc.ClearSearch();
+        doc.IsSearchOpen = false;
+        GetPagesHost()?.Focus();
+    }
+
+    // ---------------------------------------------------------------- Impresión
+
+    private void Print_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc) return;
+        var dialog = new PrintDialog
+        {
+            UserPageRangeEnabled = true,
+            CurrentPageEnabled = true,
+            MinPage = 1,
+            MaxPage = (uint)doc.PageCount,
+            PageRange = new PageRange(1, doc.PageCount),
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        IReadOnlyList<int> indices = dialog.PageRangeSelection switch
+        {
+            PageRangeSelection.CurrentPage => [doc.CurrentPage - 1],
+            PageRangeSelection.UserPages => Enumerable.Range(
+                Math.Clamp(dialog.PageRange.PageFrom, 1, doc.PageCount) - 1,
+                Math.Max(1, Math.Clamp(dialog.PageRange.PageTo, 1, doc.PageCount) - Math.Clamp(dialog.PageRange.PageFrom, 1, doc.PageCount) + 1)).ToList(),
+            _ => Enumerable.Range(0, doc.PageCount).ToList(),
+        };
+
+        var paper = new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
+        var paginator = new Printing.PdfPaginator(client, doc.Pages, indices, paper,
+            (n, total) => StatusText.Text = $"Preparando página {n} de {total} para imprimir…");
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            dialog.PrintDocument(paginator, $"THOR PDF — {doc.Title}");
+            StatusText.Text = $"Enviadas {indices.Count} páginas a la impresora.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or System.Printing.PrintSystemException or InvalidOperationException)
+        {
+            ErrorDialog.Show(this, "No se pudo imprimir el documento.", ex);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
+    }
 
     // ---------------------------------------------------------------- Utilidades
 

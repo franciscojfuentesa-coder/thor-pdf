@@ -21,6 +21,14 @@
         <CommandBinding Command="NavigationCommands.LastPage" Executed="LastPage_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.CopyPageText" Executed="CopyPageText_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.Security" Executed="Security_Executed" />
+        <CommandBinding Command="local:AppCommands.RotateRight" Executed="RotateRight_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.RotateLeft" Executed="RotateLeft_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Properties" Executed="Properties_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.ToggleSidePanel" Executed="ToggleSidePanel_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Find" Executed="Find_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FindNext" Executed="FindNext_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.FindPrevious" Executed="FindPrevious_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Print" Executed="Print_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.FullScreen" Executed="FullScreen_Executed" />
     </Window.CommandBindings>
 
@@ -40,6 +48,11 @@
             <ToolBar Band="0" KeyboardNavigation.TabNavigation="Continue">
                 <Button Command="ApplicationCommands.Open" Content="Abrir…" ToolTip="Abrir un PDF (Ctrl+O)" AutomationProperties.Name="Abrir documento" />
                 <Button Command="local:AppCommands.CloseTab" Content="Cerrar" ToolTip="Cerrar pestaña (Ctrl+W)" />
+                <Button Command="ApplicationCommands.Print" Content="Imprimir…" ToolTip="Imprimir (Ctrl+P)" />
+                <Button Command="local:AppCommands.Properties" Content="Propiedades" ToolTip="Propiedades y metadatos del documento (Ctrl+D)" />
+                <Separator />
+                <Button Command="local:AppCommands.ToggleSidePanel" Content="Panel" ToolTip="Mostrar u ocultar miniaturas e índice (F4)" />
+                <Button Command="ApplicationCommands.Find" Content="Buscar" ToolTip="Buscar texto (Ctrl+F)" />
                 <Separator />
                 <Button Command="NavigationCommands.PreviousPage" Content="◀" ToolTip="Página anterior (Ctrl+RePág)" AutomationProperties.Name="Página anterior" />
                 <TextBox x:Name="PageBox" Width="56" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
@@ -54,6 +67,8 @@
                 <Button Command="local:AppCommands.FitWidth" Content="Ancho" ToolTip="Ajustar al ancho (Ctrl+2)" />
                 <Button Command="local:AppCommands.FitPage" Content="Página" ToolTip="Ajustar a la página (Ctrl+0)" />
                 <Button Command="local:AppCommands.ActualSize" Content="100 %" ToolTip="Tamaño real (Ctrl+1)" />
+                <Button Command="local:AppCommands.RotateLeft" Content="↺" ToolTip="Girar la vista a la izquierda (Ctrl+Mayús+R)" AutomationProperties.Name="Girar a la izquierda" />
+                <Button Command="local:AppCommands.RotateRight" Content="↻" ToolTip="Girar la vista a la derecha (Ctrl+R)" AutomationProperties.Name="Girar a la derecha" />
                 <Separator />
                 <Button Command="local:AppCommands.CopyPageText" Content="Copiar texto" ToolTip="Copiar el texto de la página actual (Ctrl+Mayús+C)" />
                 <Button Command="local:AppCommands.FullScreen" Content="Pantalla completa" ToolTip="Pantalla completa (F11)" />
@@ -89,54 +104,144 @@
                 <TabControl.ContentTemplate>
                     <DataTemplate>
                         <Grid>
-                            <ItemsControl x:Name="PagesHost" ItemsSource="{Binding Pages}"
-                                          VirtualizingPanel.IsVirtualizing="True"
-                                          VirtualizingPanel.VirtualizationMode="Standard"
-                                          VirtualizingPanel.ScrollUnit="Pixel"
-                                          ScrollViewer.CanContentScroll="True"
-                                          ScrollViewer.ScrollChanged="Pages_ScrollChanged"
-                                          PreviewMouseWheel="Pages_PreviewMouseWheel"
-                                          Focusable="True" KeyboardNavigation.IsTabStop="True"
-                                          AutomationProperties.Name="Páginas del documento">
-                                <ItemsControl.Template>
-                                    <ControlTemplate TargetType="ItemsControl">
-                                        <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="True"
-                                                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                                                      Background="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
-                                            <ItemsPresenter Margin="0,8" />
-                                        </ScrollViewer>
-                                    </ControlTemplate>
-                                </ItemsControl.Template>
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <VirtualizingStackPanel />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="16,6" HorizontalAlignment="Center" Background="White"
-                                                Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
-                                                BorderBrush="#33000000" BorderThickness="1"
-                                                AutomationProperties.Name="{Binding AccessibleName}"
-                                                Loaded="Page_Loaded" Unloaded="Page_Unloaded">
-                                            <Grid>
-                                                <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                <TextBlock Text="{Binding Error}" Foreground="#B00020" TextWrapping="Wrap" Margin="16"
-                                                           VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                           Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                            <Border Background="#E6FFF4E5" BorderBrush="#FFB74D" BorderThickness="1" Padding="12"
-                                    VerticalAlignment="Top" Margin="16"
-                                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="Black" />
+                            <!-- Panel lateral: miniaturas e índice -->
+                            <Border Grid.Column="0" Width="190" BorderThickness="0,0,1,0" BorderBrush="#22000000"
+                                    Visibility="{Binding IsSidePanelOpen, Converter={StaticResource BoolToVisibility}}">
+                                <TabControl>
+                                    <TabItem Header="Páginas">
+                                        <ListBox x:Name="ThumbList" ItemsSource="{Binding Pages}" BorderThickness="0"
+                                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 SelectionChanged="ThumbList_SelectionChanged"
+                                                 AutomationProperties.Name="Miniaturas de páginas">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="4,6" HorizontalAlignment="Center" Loaded="Thumb_Loaded" Unloaded="Thumb_Unloaded"
+                                                                AutomationProperties.Name="{Binding AccessibleName}">
+                                                        <Border Background="White" BorderBrush="#33000000" BorderThickness="1"
+                                                                Width="{Binding ThumbWidth}" Height="{Binding ThumbHeight}">
+                                                            <Image Source="{Binding Thumb}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding Number}" HorizontalAlignment="Center" Margin="0,2,0,0" FontSize="12" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                    </TabItem>
+                                    <TabItem Header="Índice">
+                                        <Grid>
+                                            <ListBox x:Name="OutlineList" ItemsSource="{Binding Outline}" BorderThickness="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     SelectionChanged="OutlineList_SelectionChanged"
+                                                     AutomationProperties.Name="Índice del documento">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Title}" Margin="{Binding Indent}" TextWrapping="Wrap" ToolTip="{Binding ToolTipText}" />
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                            <TextBlock Text="Este documento no tiene índice." Margin="12" TextWrapping="Wrap" Opacity="0.7"
+                                                       Visibility="{Binding HasOutline, Converter={StaticResource InverseBoolToVisibility}}" />
+                                        </Grid>
+                                    </TabItem>
+                                </TabControl>
                             </Border>
-                            <TextBlock Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
-                                       Visibility="{Binding IsLoaded, Converter={StaticResource InverseBoolToVisibility}}" />
+
+                            <Grid Grid.Column="1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Barra de búsqueda -->
+                                <Border Grid.Row="0" Padding="8,6" BorderThickness="0,0,0,1" BorderBrush="#22000000"
+                                        Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="SearchBox" Width="280" VerticalContentAlignment="Center" KeyDown="SearchBox_KeyDown"
+                                                 MaxLength="256" AutomationProperties.Name="Texto a buscar" ToolTip="Enter: buscar o siguiente · Mayús+Enter: anterior · Esc: cerrar" />
+                                        <Button Content="▲" Margin="6,0,0,0" Command="local:AppCommands.FindPrevious" ToolTip="Anterior (Mayús+F3)" AutomationProperties.Name="Coincidencia anterior" />
+                                        <Button Content="▼" Margin="4,0,0,0" Command="local:AppCommands.FindNext" ToolTip="Siguiente (F3)" AutomationProperties.Name="Siguiente coincidencia" />
+                                        <CheckBox Content="Coincidir mayúsculas" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding MatchCase}" />
+                                        <TextBlock Text="{Binding SearchStatus}" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="160" />
+                                        <Button Content="✕" Margin="8,0,0,0" Click="SearchClose_Click" ToolTip="Cerrar búsqueda (Esc)" AutomationProperties.Name="Cerrar búsqueda" />
+                                    </StackPanel>
+                                </Border>
+
+                                <ItemsControl Grid.Row="1" x:Name="PagesHost" ItemsSource="{Binding Pages}"
+                                              VirtualizingPanel.IsVirtualizing="True"
+                                              VirtualizingPanel.VirtualizationMode="Standard"
+                                              VirtualizingPanel.ScrollUnit="Pixel"
+                                              ScrollViewer.CanContentScroll="True"
+                                              ScrollViewer.ScrollChanged="Pages_ScrollChanged"
+                                              PreviewMouseWheel="Pages_PreviewMouseWheel"
+                                              Focusable="True" KeyboardNavigation.IsTabStop="True"
+                                              AutomationProperties.Name="Páginas del documento">
+                                    <ItemsControl.Template>
+                                        <ControlTemplate TargetType="ItemsControl">
+                                            <ScrollViewer x:Name="Scroller" CanContentScroll="True" Focusable="True"
+                                                          HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                                          Background="{DynamicResource {x:Static SystemColors.ControlDarkBrushKey}}">
+                                                <ItemsPresenter Margin="0,8" />
+                                            </ScrollViewer>
+                                        </ControlTemplate>
+                                    </ItemsControl.Template>
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <VirtualizingStackPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="16,6" HorizontalAlignment="Center" Background="White"
+                                                    Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
+                                                    BorderBrush="#33000000" BorderThickness="1"
+                                                    AutomationProperties.Name="{Binding AccessibleName}"
+                                                    Loaded="Page_Loaded" Unloaded="Page_Unloaded">
+                                                <Grid>
+                                                    <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    <!-- Resaltados de búsqueda en un lienzo de 1000 x 1000 estirado sobre la página -->
+                                                    <Viewbox Stretch="Fill" IsHitTestVisible="False">
+                                                        <ItemsControl ItemsSource="{Binding Highlights}" Width="1000" Height="1000">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <Canvas />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemContainerStyle>
+                                                                <Style TargetType="ContentPresenter">
+                                                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                                                </Style>
+                                                            </ItemsControl.ItemContainerStyle>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="{Binding Brush}" />
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                    </Viewbox>
+                                                    <TextBlock Text="{Binding Error}" Foreground="#B00020" TextWrapping="Wrap" Margin="16"
+                                                               VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                               Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Border Grid.Row="1" Background="#E6FFF4E5" BorderBrush="#FFB74D" BorderThickness="1" Padding="12"
+                                        VerticalAlignment="Top" Margin="16"
+                                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="Black" />
+                                </Border>
+                                <TextBlock Grid.Row="1" Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
+                                           Visibility="{Binding IsLoaded, Converter={StaticResource InverseBoolToVisibility}}" />
+                            </Grid>
                         </Grid>
                     </DataTemplate>
                 </TabControl.ContentTemplate>

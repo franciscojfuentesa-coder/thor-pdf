@@ -79,4 +79,74 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern unsafe int FPDFText_GetText(IntPtr textPage, int startIndex, int count, char* result);
+
+    // ---- Búsqueda (fpdf_text.h) ----
+
+    public const uint FPDF_MATCHCASE = 0x00000001;
+    public const uint FPDF_MATCHWHOLEWORD = 0x00000002;
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe IntPtr FPDFText_FindStart(IntPtr textPage, char* findWhat, uint flags, int startIndex);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_FindNext(IntPtr handle);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetSchResultIndex(IntPtr handle);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetSchCount(IntPtr handle);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFText_FindClose(IntPtr handle);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_CountRects(IntPtr textPage, int startIndex, int count);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetRect(IntPtr textPage, int rectIndex, out double left, out double top, out double right, out double bottom);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_PageToDevice(IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate,
+        double pageX, double pageY, out int deviceX, out int deviceY);
+
+    // ---- Índice (fpdf_doc.h) ----
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFBookmark_GetFirstChild(IntPtr document, IntPtr bookmark);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFBookmark_GetNextSibling(IntPtr document, IntPtr bookmark);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFBookmark_GetTitle(IntPtr bookmark, IntPtr buffer, uint bufferLength);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFBookmark_GetDest(IntPtr document, IntPtr bookmark);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFBookmark_GetAction(IntPtr bookmark);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFAction_GetDest(IntPtr document, IntPtr action);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFDest_GetDestPageIndex(IntPtr document, IntPtr dest);
+
+    // ---- Metadatos ----
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDF_GetMetaText(IntPtr document, [MarshalAs(UnmanagedType.LPStr)] string tag, IntPtr buffer, uint bufferLength);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_GetFileVersion(IntPtr document, out int fileVersion);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_GetSecurityHandlerRevision(IntPtr document);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDF_GetDocPermissions(IntPtr document);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFDoc_GetAttachmentCount(IntPtr document);
 }

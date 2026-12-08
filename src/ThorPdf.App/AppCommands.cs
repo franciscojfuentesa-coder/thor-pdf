@@ -19,6 +19,24 @@ public static class AppCommands
     public static readonly RoutedUICommand CopyPageText = new("Copiar texto de la página", nameof(CopyPageText), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.C, ModifierKeys.Control | ModifierKeys.Shift) });
 
+    public static readonly RoutedUICommand RotateRight = new("Girar a la derecha", nameof(RotateRight), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.R, ModifierKeys.Control) });
+
+    public static readonly RoutedUICommand RotateLeft = new("Girar a la izquierda", nameof(RotateLeft), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.R, ModifierKeys.Control | ModifierKeys.Shift) });
+
+    public static readonly RoutedUICommand Properties = new("Propiedades", nameof(Properties), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.D, ModifierKeys.Control) });
+
+    public static readonly RoutedUICommand ToggleSidePanel = new("Panel lateral", nameof(ToggleSidePanel), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.F4) });
+
+    public static readonly RoutedUICommand FindNext = new("Siguiente coincidencia", nameof(FindNext), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.F3) });
+
+    public static readonly RoutedUICommand FindPrevious = new("Coincidencia anterior", nameof(FindPrevious), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.F3, ModifierKeys.Shift) });
+
     public static readonly RoutedUICommand Security = new("Seguridad", nameof(Security), typeof(AppCommands));
 
     public static readonly RoutedUICommand FullScreen = new("Pantalla completa", nameof(FullScreen), typeof(AppCommands),

@@ -2,7 +2,7 @@
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 0.1.0-alpha.4 (fase 0 y comienzo de fase 1).** Versión de prueba. No usar todavía con documentos críticos.
+> **Estado: 0.1.0-alpha.5 (fase 1: visor).** Versión de prueba. No usar todavía con documentos críticos.
 
 ## Qué hace esta alfa
 
@@ -11,10 +11,15 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 - Desplazamiento continuo con carga diferida de páginas, zoom (Ctrl+rueda, Ctrl++ / Ctrl+−), ajustar al ancho, ajustar a la página, tamaño real.
 - Ir a página, primera y última página, pantalla completa (F11).
 - Copiar el texto de la página actual (Ctrl+Mayús+C).
+- Buscar texto con resaltado de coincidencias (Ctrl+F, F3 / Mayús+F3).
+- Panel lateral con miniaturas e índice (marcadores) del documento (F4).
+- Girar la vista (Ctrl+R / Ctrl+Mayús+R) sin modificar el archivo.
+- Propiedades y metadatos, incluido cifrado y restricciones declaradas (Ctrl+D).
+- Imprimir con selección de páginas (Ctrl+P). Se imprimen imágenes de las páginas, nunca el PDF original.
 - Tema claro u oscuro según Windows.
 - Panel **Seguridad** con autoprueba del aislamiento.
 
-Todavía no: búsqueda, miniaturas, índice, impresión, edición, anotaciones, conversión, OCR, firma, instalador. Ver el roadmap en el documento de arquitectura.
+Todavía no: selección de texto con el ratón, vista de doble página, enlaces, adjuntos, edición, anotaciones, conversión, OCR, firma, instalador. Ver el roadmap en el documento de arquitectura.
 
 ## Compilar en Windows 11
 

@@ -108,6 +108,27 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageText(payload).Text;
     }
 
+    public async Task<DocumentOutline> GetOutlineAsync(int pageCount, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetOutline, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Outline);
+        return MessageCodec.DecodeOutline(payload, pageCount);
+    }
+
+    public async Task<DocumentProperties> GetPropertiesAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetProperties, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Properties);
+        return MessageCodec.DecodeProperties(payload);
+    }
+
+    public async Task<SearchHits> SearchPageAsync(SearchPageRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.SearchPage, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.SearchHits);
+        return MessageCodec.DecodeSearchHits(payload);
+    }
+
     public async Task<string[]> RunSelfTestAsync(CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.SelfTest, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);

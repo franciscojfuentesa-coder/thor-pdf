@@ -2,6 +2,21 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.5] — 2026-12-08
+
+### Añadido
+
+- Búsqueda de texto en todo el documento con resaltado, coincidencia actual destacada, navegación con F3 / Mayús+F3 y opción de mayúsculas. La búsqueda corre página a página sin bloquear la interfaz.
+- Panel lateral (F4) con miniaturas de páginas y el índice del documento (marcadores). Las acciones de los marcadores solo se leen para saber a qué página apuntan; nunca se ejecutan.
+- Rotación de la vista (Ctrl+R, Ctrl+Mayús+R); también gira miniaturas y resaltados.
+- Ventana de propiedades (Ctrl+D): metadatos, versión PDF, cifrado, restricciones declaradas (indicadas como de cortesía) y número de adjuntos.
+- Impresión (Ctrl+P) con todas las páginas, la actual o un intervalo, ajuste al papel y giro automático. Se rasteriza a 300 ppp en el motor aislado.
+- 11 casos de prueba nuevos para los mensajes de índice, propiedades y búsqueda (41 en total).
+
+### Cambiado
+
+- Ajustar al ancho y a la página tienen en cuenta la rotación.
+
 ## [0.1.0-alpha.4] — 2026-12-08
 
 ### Corregido

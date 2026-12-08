@@ -1,4 +1,4 @@
-# Verificación de la alfa 0.1.0-alpha.4 en Windows 11
+# Verificación de la alfa 0.1.0-alpha.5 en Windows 11
 
 Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows y resultado. Una prueba no ejecutada se marca como **no ejecutada**, nunca como superada.
 
@@ -6,7 +6,7 @@ Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows 
 
 1. Instalar el SDK: `winget install Microsoft.DotNet.SDK.10`.
 2. En la carpeta del proyecto: `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
-3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.4-win-x64-portable\ThorPdf.exe` creado.
+3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.5-win-x64-portable\ThorPdf.exe` creado.
 
 ## B. Aislamiento (historia E0-2)
 
@@ -32,6 +32,19 @@ Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows 
 | C11 | Arrastrar un PDF a la ventana | Se abre |
 | C12 | Abrir un archivo `.pdf` que en realidad es otra cosa (renombrar un .txt) | Mensaje de que no es un PDF; no se abre |
 | C13 | Abrir un PDF truncado (copiar los primeros 2 KB de uno real) | Mensaje de archivo dañado o páginas en blanco; la aplicación no se cierra |
+
+## F. Funciones nuevas de la alfa 5
+
+| # | Acción | Esperado |
+| --- | --- | --- |
+| F1 | Ctrl+F, escribir una palabra que aparece varias veces y Enter | Coincidencias resaltadas en amarillo; la actual en naranja; contador «1 de N» |
+| F2 | F3 y Mayús+F3 | Avanza y retrocede entre coincidencias, cambiando de página cuando corresponde |
+| F3 | Esc en la barra de búsqueda | Se cierra y desaparecen los resaltados |
+| F4 | F4; pulsar miniaturas | Panel con miniaturas; al pulsar una, salta a esa página |
+| F5 | Pestaña Índice con un PDF que tenga marcadores | Lista jerárquica; al pulsar, salta a la página |
+| F6 | Ctrl+R cuatro veces | La vista gira 90° cada vez y vuelve al inicio; miniaturas y resaltados giran también |
+| F7 | Ctrl+D | Propiedades: título, autor, versión PDF, cifrado, adjuntos |
+| F8 | Ctrl+P → «Microsoft Print to PDF», páginas 2 a 3 | Se genera un PDF de 2 páginas con el contenido correcto y bien orientado |
 
 ## D. Privacidad
 
