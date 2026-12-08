@@ -342,13 +342,17 @@ internal sealed class PdfEngine : IDisposable
             int start = Math.Min(i1, i2);
             int count = Math.Max(i1, i2) - start + 1;
 
-            var buffer = new char[count + 1];
-            int written;
-            fixed (char* p = buffer)
+            // El texto se arma carácter a carácter con los mismos índices que los rectángulos,
+            // para que lo copiado coincida siempre con lo resaltado.
+            var sb = new System.Text.StringBuilder(count);
+            for (int i = start; i < start + count; i++)
             {
-                written = FPDFText_GetText(text, start, count, p);
+                uint cp = FPDFText_GetUnicode(text, i);
+                if (cp == 0 || cp == 0xFFFE || cp == 0xFFFF) continue;
+                if (cp is >= 0xD800 and <= 0xDFFF) sb.Append((char)cp);          // mitad de un par sustituto
+                else if (cp <= 0x10FFFF) sb.Append(char.ConvertFromUtf32((int)cp));
             }
-            string selected = new(buffer, 0, Math.Clamp(written - 1, 0, count));
+            string selected = sb.ToString();
 
             var rects = new List<HitRect>();
             int nr = FPDFText_CountRects(text, start, count);

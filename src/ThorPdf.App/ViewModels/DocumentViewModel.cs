@@ -236,6 +236,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>Hay un cálculo de selección en curso o pendiente.</summary>
+    public bool IsSelecting => _selecting || _pendingSelection is not null;
+
     public void ClearSelection()
     {
         if (_selectionPage is { } p)

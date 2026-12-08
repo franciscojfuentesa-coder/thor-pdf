@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.10] — 2026-12-08
+
+### Corregido
+
+- El texto copiado no coincidía con la selección resaltada (por ejemplo «Master RTX 40» en vez de «Master RTX 4090 D-RGB»). El texto ahora se arma carácter a carácter con los mismos índices que el resaltado, y Ctrl+C espera a que termine el último cálculo de la selección.
+
 ## [0.1.0-alpha.9] — 2026-12-08
 
 ### Añadido

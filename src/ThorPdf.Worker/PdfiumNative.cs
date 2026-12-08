@@ -159,6 +159,10 @@ internal static class PdfiumNative
 
     // ---- Selección de texto ----
 
+    /// <summary>Unicode del carácter en la posición indicada (0 si no tiene).</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFText_GetUnicode(IntPtr textPage, int index);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, out double left, out double right, out double bottom, out double top);
 

@@ -500,9 +500,11 @@ public partial class MainWindow : Window
     private void Copy_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
         e.CanExecute = Current is { SelectedText.Length: > 0 };
 
-    private void Copy_Executed(object sender, ExecutedRoutedEventArgs e)
+    private async void Copy_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (Current is not { SelectedText.Length: > 0 } doc) return;
+        // Esperar a que termine el último cálculo de la selección (máx. 3 s) para copiar exactamente lo resaltado.
+        for (int waited = 0; doc.IsSelecting && waited < 3000; waited += 25) await Task.Delay(25);
         try
         {
             Clipboard.SetText(doc.SelectedText);
