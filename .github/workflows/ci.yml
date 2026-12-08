@@ -57,8 +57,9 @@ jobs:
             native/pdfium/pdfium.lock.json
 
   release:
-    # Al etiquetar una versión (por ejemplo v0.1.0-alpha.8), publica el ZIP listo para abrir.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publica cada versión nueva (según Directory.Build.props) como descarga lista para abrir.
+    # GitHub crea la etiqueta v<versión> si aún no existe; si ya existe, no hace nada.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -68,11 +69,19 @@ jobs:
         with:
           name: thor-pdf-portable
           path: dist
-      - name: Publicar versión
+      - name: Publicar versión si es nueva
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" --prerelease --title "THOR PDF $TAG" \
-            --notes "Versión de prueba sin firma digital. Descomprima el ZIP y abra ThorPdf.exe. Ver CHANGELOG.md."
+          set -euo pipefail
+          zip=$(ls dist/THOR-PDF-*-win-x64-portable.zip | head -n1)
+          version=$(basename "$zip" | sed -E 's/^THOR-PDF-(.+)-win-x64-portable\.zip$/\1/')
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "La versión $tag ya está publicada; no se modifica."
+            exit 0
+          fi
+          gh release create "$tag" "$zip" dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "THOR PDF $version" \
+            --notes "Versión de prueba **sin firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearla; se puede probar en Windows Sandbox. Descomprima el ZIP y abra ThorPdf.exe. Cambios: ver CHANGELOG.md."
