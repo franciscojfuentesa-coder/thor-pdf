@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.14] — 2026-12-08
+
+### Añadido
+
+- Modos de vista en la barra de herramientas: **Continua**, **Una página** (la rueda del ratón pasa de página al llegar al borde) y **Dos páginas** (pares lado a lado). Ajustar al ancho y a la página consideran la fila completa. Cada pestaña recuerda su modo.
+
+Con esto se completan las funciones de lectura de la fase 1.
+
 ## [0.1.0-alpha.13] — 2026-12-08
 
 ### Corregido

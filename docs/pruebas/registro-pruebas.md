@@ -32,6 +32,8 @@
 | Ícono (alfa 11) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | G1 Selección y copia (alfa 11) | 2026-12-08 | Windows Sandbox | — | **falla** | PDF de CertiProf: resaltado «propósito, términos y definicione», copiado «ance, propósito, términos». Discrepancia de numeración entre texto y rectángulos; corregido en alfa 12 |
 | G1 Selección y copia (alfa 12) | 2026-12-08 | Windows Sandbox | — | **falla** | Resaltado «un equipo internacional», copiado «Con un equipo inte». Causa raíz: páginas dibujadas al 75 % del ancho (miniaturas con franja negra) por formato de mapa de bits erróneo desde alfa 7. Corregido en alfa 13 |
+| G1 Selección y copia (alfa 13) | 2026-12-08 | Windows Sandbox | — | **pasa** | CertiProf: «Un conjunto cohesivo de responsabilid» y «l Scrum Team» copiados igual que lo resaltado |
+| Miniaturas a ancho completo (alfa 13) | 2026-12-08 | Windows Sandbox | — | **pasa** | Sin franja negra |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

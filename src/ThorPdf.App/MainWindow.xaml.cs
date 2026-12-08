@@ -263,10 +263,14 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Páginas visibles
 
+    /// <summary>Borde visible de cada página realizada: sirve para saber su posición en cualquier modo de vista.</summary>
+    private readonly Dictionary<PageViewModel, FrameworkElement> _pageElements = [];
+
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page })
+        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page } element)
         {
+            _pageElements[page] = element;
             page.IsRealized = true;
             doc.RequestRender(page);
             doc.RequestLinks(page);
@@ -275,8 +279,9 @@ public partial class MainWindow : Window
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel page })
+        if (sender is FrameworkElement { DataContext: PageViewModel page } element)
         {
+            if (_pageElements.TryGetValue(page, out var known) && known == element) _pageElements.Remove(page);
             page.IsRealized = false;
             // La imagen pasa a una caché limitada; si se vuelve a la página no hay que dibujarla otra vez.
             if (page.Owner is { } doc) doc.ReleaseImage(page);
@@ -286,13 +291,14 @@ public partial class MainWindow : Window
 
     private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller || GetPagesHost() is not { } host) return;
+        if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller) return;
+        if (doc.Mode == ViewMode.SinglePage) { UpdatePageBox(); return; }
 
         // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
         double threshold = scroller.ViewportHeight / 3;
         foreach (var page in doc.Pages.Where(p => p.IsRealized).OrderBy(p => p.Index))
         {
-            if (host.ItemContainerGenerator.ContainerFromItem(page) is FrameworkElement c && c.IsVisible)
+            if (_pageElements.TryGetValue(page, out var c) && c.IsVisible)
             {
                 if (TopWithin(c, scroller) is not { } top) continue;
                 if (top + c.ActualHeight > threshold)
@@ -312,7 +318,40 @@ public partial class MainWindow : Window
             doc.SetZoom(doc.NextZoomStep(e.Delta > 0));
             UpdateToolbar();
             e.Handled = true;
+            return;
         }
+
+        // Página individual: la rueda al llegar al borde pasa a la página siguiente o anterior.
+        if (Current is { IsLoaded: true, Mode: ViewMode.SinglePage } single && GetScroller() is { } scroller)
+        {
+            if (e.Delta < 0 && scroller.VerticalOffset >= scroller.ScrollableHeight - 1 && single.CurrentPage < single.PageCount)
+            {
+                GoToPage(single.CurrentPage + 1);
+                e.Handled = true;
+            }
+            else if (e.Delta > 0 && scroller.VerticalOffset <= 1 && single.CurrentPage > 1)
+            {
+                GoToPage(single.CurrentPage - 1);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private bool _syncingMode;
+
+    private void ViewModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        e.Handled = true;
+        if (_syncingMode || ViewModeBox is null || Current is not { IsLoaded: true } doc) return;
+        int page = doc.CurrentPage;
+        doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 2));
+        StatusText.Text = doc.Mode switch
+        {
+            ViewMode.SinglePage => "Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con Ctrl+AvPág / Ctrl+RePág.",
+            ViewMode.TwoPage => "Vista de dos páginas.",
+            _ => "Vista continua.",
+        };
+        Dispatcher.InvokeAsync(() => GoToPage(page), DispatcherPriority.Loaded);
     }
 
     // ---------------------------------------------------------------- Navegación
@@ -325,17 +364,31 @@ public partial class MainWindow : Window
         doc.CurrentPage = index + 1;
         double inside = top * doc.Pages[index].DisplayHeight - (top > 0 ? scroller.ViewportHeight / 3 : 0);
 
-        // Posición estimada a partir de los tamaños conocidos (márgenes de 6 + 6 DIP por página y 8 arriba).
+        if (doc.Mode == ViewMode.SinglePage)
+        {
+            doc.ShowSinglePage(index);
+            scroller.ScrollToVerticalOffset(Math.Max(0, inside));
+            Dispatcher.InvokeAsync(UpdatePageBox, DispatcherPriority.Loaded);
+            return;
+        }
+
+        // Posición estimada a partir de los tamaños conocidos de las filas (márgenes de 6 + 6 DIP y 8 arriba).
+        int row = doc.RowIndexOf(index);
         double offset = 8 + 6;
-        for (int i = 0; i < index; i++) offset += doc.Pages[i].DisplayHeight + PageViewModel.Gap;
+        for (int i = 0; i < row && i < doc.Rows.Count; i++) offset += doc.Rows[i].Height + PageViewModel.Gap;
         scroller.ScrollToVerticalOffset(Math.Max(0, offset + inside - 8));
 
-        // Tras el diseño, alinear con precisión si la página ya tiene contenedor.
+        // Tras el diseño, alinear con precisión con la posición real de la página.
         Dispatcher.InvokeAsync(() =>
         {
-            if (host.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement c && TopWithin(c, scroller) is { } y)
+            FrameworkElement? target = _pageElements.TryGetValue(doc.Pages[index], out var el) ? el : null;
+            if (target is not null && TopWithin(target, scroller) is { } y)
             {
-                scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + y + 6 + inside - 8));
+                scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + y + inside - 8));
+            }
+            else if (host.ItemContainerGenerator.ContainerFromIndex(row) is FrameworkElement c && TopWithin(c, scroller) is { } y2)
+            {
+                scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + y2 + 6 + inside - 8));
             }
             UpdatePageBox();
         }, DispatcherPriority.Loaded);
@@ -380,10 +433,14 @@ public partial class MainWindow : Window
     private void FitPage_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller || doc.PageCount == 0) return;
-        var page = doc.Pages[doc.CurrentPage - 1];
-        // Tamaños a zoom 1 con la rotación actual.
-        double byWidth = (scroller.ViewportWidth - 48) / (page.DisplayWidth / doc.Zoom);
-        double byHeight = (scroller.ViewportHeight - 32) / (page.DisplayHeight / doc.Zoom);
+        // Fila de la página actual (una o dos páginas), con tamaños a zoom 1 y la rotación actual.
+        var rowPages = doc.Mode == ViewMode.TwoPage
+            ? doc.Rows[Math.Clamp(doc.RowIndexOf(doc.CurrentPage - 1), 0, doc.Rows.Count - 1)].Pages
+            : [doc.Pages[doc.CurrentPage - 1]];
+        double width1 = rowPages.Sum(p => p.DisplayWidth) / doc.Zoom;
+        double height1 = rowPages.Max(p => p.DisplayHeight) / doc.Zoom;
+        double byWidth = (scroller.ViewportWidth - 16 - PageRow.PageMargin * rowPages.Count) / width1;
+        double byHeight = (scroller.ViewportHeight - 32) / height1;
         int current = doc.CurrentPage;
         SetZoom(_ => Math.Min(byWidth, byHeight));
         GoToPage(current);
@@ -392,9 +449,13 @@ public partial class MainWindow : Window
     private void FitWidth(DocumentViewModel doc)
     {
         if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
-        double widest = doc.Pages.Max(p => p.DisplayWidth) / doc.Zoom;
+        // Fila más ancha a zoom 1: en doble página, la suma de las dos páginas más sus márgenes.
+        int perRow = doc.Mode == ViewMode.TwoPage ? 2 : 1;
+        double widest = doc.Mode == ViewMode.TwoPage
+            ? doc.Rows.Max(r => r.Pages.Sum(p => p.DisplayWidth)) / doc.Zoom
+            : doc.Pages.Max(p => p.DisplayWidth) / doc.Zoom;
         int current = doc.CurrentPage;
-        SetZoom(_ => (scroller.ViewportWidth - 48) / widest);
+        SetZoom(_ => (scroller.ViewportWidth - 16 - PageRow.PageMargin * perRow) / widest);
         GoToPage(current);
     }
 
@@ -824,8 +885,11 @@ public partial class MainWindow : Window
 
     private void UpdateToolbar()
     {
-        if (ZoomText is null || PageCountText is null || PageBox is null) return;
+        if (ZoomText is null || PageCountText is null || PageBox is null || ViewModeBox is null) return;
         var doc = Current;
+        _syncingMode = true;
+        ViewModeBox.SelectedIndex = (int)(doc?.Mode ?? ViewMode.Continuous);
+        _syncingMode = false;
         ZoomText.Text = doc?.ZoomText ?? "";
         PageCountText.Text = doc is { IsLoaded: true } ? $"de {doc.PageCount}" : "";
         Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";

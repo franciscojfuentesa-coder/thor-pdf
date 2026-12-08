@@ -45,6 +45,88 @@
         <KeyBinding Command="NavigationCommands.LastPage" Key="End" Modifiers="Ctrl" />
     </Window.InputBindings>
 
+    <Window.Resources>
+        <!-- Plantilla de una página: imagen, resaltados, selección y enlaces -->
+        <DataTemplate x:Key="PageTemplate">
+            <Border Margin="16,6" HorizontalAlignment="Center" Background="White"
+                    Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
+                    BorderBrush="#33000000" BorderThickness="1"
+                    AutomationProperties.Name="{Binding AccessibleName}"
+                    Loaded="Page_Loaded" Unloaded="Page_Unloaded" Cursor="IBeam"
+                    MouseLeftButtonDown="Page_MouseDown" MouseMove="Page_MouseMove" MouseLeftButtonUp="Page_MouseUp">
+                <Grid>
+                    <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <!-- Resaltados de búsqueda y selección en un lienzo de 1000 x 1000 estirado sobre la página -->
+                    <Viewbox Stretch="Fill" IsHitTestVisible="False">
+                        <Grid Width="1000" Height="1000">
+                            <ItemsControl ItemsSource="{Binding Highlights}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="{Binding Brush}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding SelectionRects}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="#553399FF" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Viewbox>
+                    <!-- Enlaces: zonas activas transparentes. Los externos piden confirmación. -->
+                    <Viewbox Stretch="Fill">
+                        <ItemsControl ItemsSource="{Binding Links}" Width="1000" Height="1000">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <Canvas />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="Transparent" Cursor="Hand"
+                                               ToolTip="{Binding ToolTip}" MouseLeftButtonUp="Link_MouseUp" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Viewbox>
+                    <TextBlock Text="{Binding Error}" Foreground="#B00020" TextWrapping="Wrap" Margin="16"
+                               VerticalAlignment="Center" HorizontalAlignment="Center"
+                               Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
     <DockPanel>
         <ToolBarTray DockPanel.Dock="Top" x:Name="ToolBars">
             <ToolBar Band="0" KeyboardNavigation.TabNavigation="Continue">
@@ -66,6 +148,12 @@
                 <Button Command="NavigationCommands.DecreaseZoom" Content="−" ToolTip="Reducir (Ctrl+−)" AutomationProperties.Name="Reducir zoom" />
                 <TextBlock x:Name="ZoomText" VerticalAlignment="Center" Width="56" TextAlignment="Center" AutomationProperties.Name="Nivel de zoom" />
                 <Button Command="NavigationCommands.IncreaseZoom" Content="+" ToolTip="Ampliar (Ctrl++)" AutomationProperties.Name="Ampliar zoom" />
+                <ComboBox x:Name="ViewModeBox" Width="130" SelectedIndex="0" SelectionChanged="ViewModeBox_SelectionChanged"
+                          AutomationProperties.Name="Modo de vista" ToolTip="Modo de vista">
+                    <ComboBoxItem Content="Continua" />
+                    <ComboBoxItem Content="Una página" />
+                    <ComboBoxItem Content="Dos páginas" />
+                </ComboBox>
                 <Button Command="local:AppCommands.FitWidth" Content="Ancho" ToolTip="Ajustar al ancho (Ctrl+2)" />
                 <Button Command="local:AppCommands.FitPage" Content="Página" ToolTip="Ajustar a la página (Ctrl+0)" />
                 <Button Command="local:AppCommands.ActualSize" Content="100 %" ToolTip="Tamaño real (Ctrl+1)" />
@@ -196,7 +284,7 @@
                                     </StackPanel>
                                 </Border>
 
-                                <ItemsControl Grid.Row="1" x:Name="PagesHost" ItemsSource="{Binding Pages}"
+                                <ItemsControl Grid.Row="1" x:Name="PagesHost" ItemsSource="{Binding Rows}"
                                               VirtualizingPanel.IsVirtualizing="True"
                                               VirtualizingPanel.VirtualizationMode="Standard"
                                               VirtualizingPanel.ScrollUnit="Pixel"
@@ -220,83 +308,16 @@
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
+                                        <!-- Una fila: una página (continua o individual) o dos (doble página) -->
                                         <DataTemplate>
-                                            <Border Margin="16,6" HorizontalAlignment="Center" Background="White"
-                                                    Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
-                                                    BorderBrush="#33000000" BorderThickness="1"
-                                                    AutomationProperties.Name="{Binding AccessibleName}"
-                                                    Loaded="Page_Loaded" Unloaded="Page_Unloaded" Cursor="IBeam"
-                                                    MouseLeftButtonDown="Page_MouseDown" MouseMove="Page_MouseMove" MouseLeftButtonUp="Page_MouseUp">
-                                                <Grid>
-                                                    <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
-                                                    <!-- Resaltados de búsqueda y selección en un lienzo de 1000 x 1000 estirado sobre la página -->
-                                                    <Viewbox Stretch="Fill" IsHitTestVisible="False">
-                                                        <Grid Width="1000" Height="1000">
-                                                            <ItemsControl ItemsSource="{Binding Highlights}">
-                                                                <ItemsControl.ItemsPanel>
-                                                                    <ItemsPanelTemplate>
-                                                                        <Canvas />
-                                                                    </ItemsPanelTemplate>
-                                                                </ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemContainerStyle>
-                                                                    <Style TargetType="ContentPresenter">
-                                                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
-                                                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
-                                                                    </Style>
-                                                                </ItemsControl.ItemContainerStyle>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="{Binding Brush}" />
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                            <ItemsControl ItemsSource="{Binding SelectionRects}">
-                                                                <ItemsControl.ItemsPanel>
-                                                                    <ItemsPanelTemplate>
-                                                                        <Canvas />
-                                                                    </ItemsPanelTemplate>
-                                                                </ItemsControl.ItemsPanel>
-                                                                <ItemsControl.ItemContainerStyle>
-                                                                    <Style TargetType="ContentPresenter">
-                                                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
-                                                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
-                                                                    </Style>
-                                                                </ItemsControl.ItemContainerStyle>
-                                                                <ItemsControl.ItemTemplate>
-                                                                    <DataTemplate>
-                                                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="#553399FF" />
-                                                                    </DataTemplate>
-                                                                </ItemsControl.ItemTemplate>
-                                                            </ItemsControl>
-                                                        </Grid>
-                                                    </Viewbox>
-                                                    <!-- Enlaces: zonas activas transparentes. Los externos piden confirmación. -->
-                                                    <Viewbox Stretch="Fill">
-                                                        <ItemsControl ItemsSource="{Binding Links}" Width="1000" Height="1000">
-                                                            <ItemsControl.ItemsPanel>
-                                                                <ItemsPanelTemplate>
-                                                                    <Canvas />
-                                                                </ItemsPanelTemplate>
-                                                            </ItemsControl.ItemsPanel>
-                                                            <ItemsControl.ItemContainerStyle>
-                                                                <Style TargetType="ContentPresenter">
-                                                                    <Setter Property="Canvas.Left" Value="{Binding X}" />
-                                                                    <Setter Property="Canvas.Top" Value="{Binding Y}" />
-                                                                </Style>
-                                                            </ItemsControl.ItemContainerStyle>
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="Transparent" Cursor="Hand"
-                                                                               ToolTip="{Binding ToolTip}" MouseLeftButtonUp="Link_MouseUp" />
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-                                                    </Viewbox>
-                                                    <TextBlock Text="{Binding Error}" Foreground="#B00020" TextWrapping="Wrap" Margin="16"
-                                                               VerticalAlignment="Center" HorizontalAlignment="Center"
-                                                               Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
-                                                </Grid>
-                                            </Border>
+                                            <ItemsControl ItemsSource="{Binding Pages}" ItemTemplate="{StaticResource PageTemplate}"
+                                                          HorizontalAlignment="Center" Focusable="False">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

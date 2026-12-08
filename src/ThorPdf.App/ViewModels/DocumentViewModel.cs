@@ -10,6 +10,23 @@ using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App.ViewModels;
 
+public enum ViewMode
+{
+    Continuous = 0,
+    SinglePage = 1,
+    TwoPage = 2,
+}
+
+/// <summary>Fila del visor: una página o, en doble página, dos lado a lado.</summary>
+public sealed class PageRow(IReadOnlyList<PageViewModel> pages)
+{
+    /// <summary>Margen horizontal de cada página en la plantilla (16 + 16 DIP).</summary>
+    public const double PageMargin = 32;
+
+    public IReadOnlyList<PageViewModel> Pages { get; } = pages;
+    public double Height => Pages.Max(p => p.DisplayHeight);
+}
+
 public sealed record AttachmentEntry(int Index, string Name, long Size)
 {
     public string SizeText => Size < 0 ? "tamaño desconocido" : Size < 1024 ? $"{Size} bytes" :
@@ -71,6 +88,55 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<PageViewModel> Pages { get; } = [];
     public ObservableCollection<OutlineEntry> Outline { get; } = [];
     public ObservableCollection<AttachmentEntry> Attachments { get; } = [];
+
+    /// <summary>Filas que muestra el visor según el modo de vista.</summary>
+    public ObservableCollection<PageRow> Rows { get; } = [];
+    public ViewMode Mode { get; private set; } = ViewMode.Continuous;
+
+    public void SetMode(ViewMode mode)
+    {
+        if (mode == Mode) return;
+        Mode = mode;
+        RebuildRows();
+    }
+
+    private void RebuildRows()
+    {
+        Rows.Clear();
+        if (Pages.Count == 0) return;
+        switch (Mode)
+        {
+            case ViewMode.SinglePage:
+                Rows.Add(new PageRow([Pages[Math.Clamp(CurrentPage - 1, 0, Pages.Count - 1)]]));
+                break;
+            case ViewMode.TwoPage:
+                for (int i = 0; i < Pages.Count; i += 2)
+                {
+                    Rows.Add(new PageRow(i + 1 < Pages.Count ? [Pages[i], Pages[i + 1]] : [Pages[i]]));
+                }
+                break;
+            default:
+                foreach (var p in Pages) Rows.Add(new PageRow([p]));
+                break;
+        }
+    }
+
+    /// <summary>Fila que contiene una página (en modo página individual siempre es la 0).</summary>
+    public int RowIndexOf(int pageIndex) => Mode switch
+    {
+        ViewMode.TwoPage => pageIndex / 2,
+        ViewMode.SinglePage => 0,
+        _ => pageIndex,
+    };
+
+    /// <summary>En modo página individual, cambia la página mostrada.</summary>
+    public void ShowSinglePage(int pageIndex)
+    {
+        if (Mode != ViewMode.SinglePage || pageIndex < 0 || pageIndex >= Pages.Count) return;
+        if (Rows.Count == 1 && Rows[0].Pages[0].Index == pageIndex) return;
+        Rows.Clear();
+        Rows.Add(new PageRow([Pages[pageIndex]]));
+    }
 
     private bool _hasAttachments;
     public bool HasAttachments { get => _hasAttachments; private set => Set(ref _hasAttachments, value); }
@@ -142,6 +208,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             Pages.Add(p);
         }
         OnPropertyChanged(nameof(PageCount));
+        RebuildRows();
         Status = $"{info.PageCount} páginas";
         IsLoaded = true;
         _sinceLoad.Restart();

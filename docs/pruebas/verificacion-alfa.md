@@ -1,4 +1,4 @@
-# Verificación de la alfa 0.1.0-alpha.13 en Windows 11
+# Verificación de la alfa 0.1.0-alpha.14 en Windows 11
 
 Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows y resultado. Una prueba no ejecutada se marca como **no ejecutada**, nunca como superada.
 
@@ -6,7 +6,7 @@ Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows 
 
 1. Instalar el SDK: `winget install Microsoft.DotNet.SDK.10`.
 2. En la carpeta del proyecto: `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
-3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.13-win-x64-portable\ThorPdf.exe` creado.
+3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.14-win-x64-portable\ThorPdf.exe` creado.
 
 ## B. Aislamiento (historia E0-2)
 
@@ -56,6 +56,16 @@ Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows 
 | G4 | Pasar el ratón sobre un enlace del índice de un manual | Cursor de mano y «Ir a la página N»; al pulsar, salta |
 | G5 | Pulsar un enlace web | Diálogo con la dirección completa y el sitio; «No» no abre nada; «Sí» abre el navegador |
 | G6 | Panel → Adjuntos en un PDF con adjuntos (por ejemplo una factura electrónica con XML) | Lista con nombre y tamaño; «Guardar como…» guarda una copia sin abrirla |
+
+## H. Modos de vista (alfa 14)
+
+| # | Acción | Esperado |
+| --- | --- | --- |
+| H1 | Elegir «Dos páginas» y pulsar «Ancho» | Pares de páginas lado a lado ocupando el ancho |
+| H2 | Escribir 7 en el número de página | Muestra la fila con las páginas 7 y 8 |
+| H3 | Elegir «Una página»; girar la rueda hacia abajo hasta el final | Pasa a la página siguiente |
+| H4 | Cambiar de pestaña con modos distintos | Cada documento conserva su modo |
+| H5 | Buscar una palabra en «Dos páginas» y usar F3 | Salta a la página de cada coincidencia |
 
 ## D. Privacidad
 

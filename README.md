@@ -4,7 +4,7 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 0.1.0-alpha.13 (fase 1: visor).** Versión de prueba. No usar todavía con documentos críticos.
+> **Estado: 0.1.0-alpha.14 (fase 1: visor).** Versión de prueba. No usar todavía con documentos críticos.
 
 ## Qué hace esta alfa
 
@@ -25,7 +25,9 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 - Enlaces: los internos saltan de página; los externos piden confirmación mostrando la dirección; las acciones que lanzan programas se bloquean.
 - Lista de archivos adjuntos y guardado de una copia (nunca se abren ni ejecutan).
 
-Todavía no: vista de doble página, edición, anotaciones, conversión, OCR, firma, instalador. Ver el roadmap en el documento de arquitectura.
+- Modos de vista: continua, una página y dos páginas.
+
+Todavía no: edición, anotaciones, conversión, OCR, firma, instalador. Ver el roadmap en el documento de arquitectura.
 
 ## Compilar en Windows 11
 
