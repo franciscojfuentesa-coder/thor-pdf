@@ -22,6 +22,12 @@ public sealed class SandboxOptions
     /// <summary>Fijar mitigaciones al crear el proceso. Solo se desactiva en el diagnóstico del panel Seguridad.</summary>
     public bool CreationMitigations { get; init; } = true;
 
+    /// <summary>Job Object con límites. Solo se desactiva en el diagnóstico.</summary>
+    public bool UseJob { get; init; } = true;
+
+    /// <summary>Prohibir procesos hijo. Solo se desactiva en el diagnóstico.</summary>
+    public bool RestrictChildProcesses { get; init; } = true;
+
     public long MemoryLimitBytes { get; init; } = 2L * 1024 * 1024 * 1024;
 }
 
@@ -115,17 +121,27 @@ public sealed class SandboxedProcess : IDisposable
             {
                 notes.Add("Mitigaciones fijadas al crear el proceso: ASLR alta entropía, terminación ante corrupción de heap, sin puntos de extensión, sin fuentes no del sistema ni imágenes remotas.");
             }
-            notes.Add("Creación de procesos hijo prohibida.");
+            if (options.RestrictChildProcesses) notes.Add("Creación de procesos hijo prohibida.");
 
             try
             {
-                job = CreateLimitedJob(options.MemoryLimitBytes);
-                if (!AssignProcessToJobObject(job, pi.hProcess))
+                if (options.UseJob)
                 {
-                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "No se pudo asignar el motor al Job Object.");
+                    job = CreateLimitedJob(options.MemoryLimitBytes);
+                    if (!AssignProcessToJobObject(job, pi.hProcess))
+                    {
+                        throw new Win32Exception(Marshal.GetLastPInvokeError(), "No se pudo asignar el motor al Job Object.");
+                    }
+                    notes.Add($"Job Object: 1 proceso, memoria máxima {options.MemoryLimitBytes / (1024 * 1024)} MiB, sin acceso a escritorio ni portapapeles, se termina al cerrar THOR PDF.");
                 }
-                notes.Add($"Job Object: 1 proceso, memoria máxima {options.MemoryLimitBytes / (1024 * 1024)} MiB, sin acceso a escritorio ni portapapeles, se termina al cerrar THOR PDF.");
-                ResumeThread(pi.hThread);
+                else
+                {
+                    notes.Add("ADVERTENCIA: sin Job Object (solo diagnóstico).");
+                }
+                if (ResumeThread(pi.hThread) == uint.MaxValue)
+                {
+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "No se pudo reanudar el motor.");
+                }
             }
             catch
             {
@@ -216,7 +232,7 @@ public sealed class SandboxedProcess : IDisposable
             return p;
         }
 
-        int count = 2 + (withMitigations ? 1 : 0) + (sid != IntPtr.Zero ? 1 : 0) + (sid != IntPtr.Zero && options.LessPrivileged ? 1 : 0);
+        int count = 1 + (options.RestrictChildProcesses ? 1 : 0) + (withMitigations ? 1 : 0) + (sid != IntPtr.Zero ? 1 : 0) + (sid != IntPtr.Zero && options.LessPrivileged ? 1 : 0);
         IntPtr size = IntPtr.Zero;
         InitializeProcThreadAttributeList(IntPtr.Zero, count, 0, ref size);
         IntPtr list = Alloc((int)size);
@@ -233,10 +249,13 @@ public sealed class SandboxedProcess : IDisposable
                 return Fail(out pi, out error);
 
             // 2. Sin procesos hijo.
-            IntPtr child = Alloc(sizeof(uint));
-            Marshal.WriteInt32(child, (int)PROCESS_CREATION_CHILD_PROCESS_RESTRICTED);
-            if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, child, sizeof(uint), IntPtr.Zero, IntPtr.Zero))
-                return Fail(out pi, out error);
+            if (options.RestrictChildProcesses)
+            {
+                IntPtr child = Alloc(sizeof(uint));
+                Marshal.WriteInt32(child, (int)PROCESS_CREATION_CHILD_PROCESS_RESTRICTED);
+                if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, child, sizeof(uint), IntPtr.Zero, IntPtr.Zero))
+                    return Fail(out pi, out error);
+            }
 
             // 3. Mitigaciones fijadas antes de que corra la primera instrucción.
             if (withMitigations)
@@ -271,7 +290,7 @@ public sealed class SandboxedProcess : IDisposable
 
             var si = new STARTUPINFOEX { lpAttributeList = list };
             si.StartupInfo.cb = Marshal.SizeOf<STARTUPINFOEX>();
-            uint flags = EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED;
+            uint flags = EXTENDED_STARTUPINFO_PRESENT | DETACHED_PROCESS | CREATE_SUSPENDED;
             if (!CreateProcess(exe, cmd, IntPtr.Zero, IntPtr.Zero, true, flags, IntPtr.Zero, cwd, ref si, out pi))
             {
                 error = Marshal.GetLastPInvokeError();

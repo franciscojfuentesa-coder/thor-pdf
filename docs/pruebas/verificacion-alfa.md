@@ -1,4 +1,4 @@
-# Verificación de la alfa 0.1.0-alpha.3 en Windows 11
+# Verificación de la alfa 0.1.0-alpha.4 en Windows 11
 
 Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows y resultado. Una prueba no ejecutada se marca como **no ejecutada**, nunca como superada.
 
@@ -6,7 +6,7 @@ Registre cada resultado en `registro-pruebas.md` con fecha, versión de Windows 
 
 1. Instalar el SDK: `winget install Microsoft.DotNet.SDK.10`.
 2. En la carpeta del proyecto: `powershell -ExecutionPolicy Bypass -File .\build.ps1`.
-3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.3-win-x64-portable\ThorPdf.exe` creado.
+3. Esperado: compilación sin errores, todas las pruebas superadas, `artifacts\THOR-PDF-0.1.0-alpha.4-win-x64-portable\ThorPdf.exe` creado.
 
 ## B. Aislamiento (historia E0-2)
 

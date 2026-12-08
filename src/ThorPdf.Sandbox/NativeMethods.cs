@@ -32,6 +32,8 @@ internal static class NativeMethods
 
     public const uint EXTENDED_STARTUPINFO_PRESENT = 0x00080000;
     public const uint CREATE_NO_WINDOW = 0x08000000;
+    /// <summary>Sin consola: evita que Windows lance conhost.exe para el motor.</summary>
+    public const uint DETACHED_PROCESS = 0x00000008;
     public const uint CREATE_SUSPENDED = 0x00000004;
     public const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
 

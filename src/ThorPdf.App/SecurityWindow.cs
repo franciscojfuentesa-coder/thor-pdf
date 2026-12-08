@@ -92,13 +92,14 @@ public sealed class SecurityWindow : Window
         sb.AppendLine();
         _report.Text = sb.ToString();
 
-        var steps = new (string Name, bool AppContainer, bool Creation, bool Self)[]
+        var steps = new (string Name, bool AppContainer, bool Creation, bool Self, bool Job, bool NoChildren)[]
         {
-            ("1. Sin AppContainer, sin mitigaciones (solo Job Object)", false, false, false),
-            ("2. Sin AppContainer, con mitigaciones de creación", false, true, false),
-            ("3. Sin AppContainer, con automitigaciones del motor", false, false, true),
-            ("4. AppContainer, sin mitigaciones", true, false, false),
-            ("5. Configuración completa (la normal)", true, true, true),
+            ("0. Proceso simple: sin ninguna restricción", false, false, false, false, false),
+            ("1. Solo Job Object y sin procesos hijo", false, false, false, true, true),
+            ("2. + mitigaciones de creación", false, true, false, true, true),
+            ("3. + automitigaciones del motor", false, true, true, true, true),
+            ("4. AppContainer, sin mitigaciones", true, false, false, true, true),
+            ("5. Configuración completa (la normal)", true, true, true, true, true),
         };
 
         foreach (var step in steps)
@@ -107,6 +108,8 @@ public sealed class SecurityWindow : Window
             {
                 UseAppContainer = step.AppContainer,
                 CreationMitigations = step.Creation,
+                UseJob = step.Job,
+                RestrictChildProcesses = step.NoChildren,
                 MemoryLimitBytes = ThorPdf.Core.Limits.WorkerMemoryLimitBytes,
             };
             RenderClient? client = null;

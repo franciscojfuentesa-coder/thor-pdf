@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.4] — 2026-12-08
+
+### Corregido
+
+- El motor terminaba con 0xC0000142 en todas las configuraciones (diagnóstico de la alfa 3). Causa: el motor era un programa de consola y Windows necesitaba crear `conhost.exe`, que el Job Object (1 proceso) y la prohibición de procesos hijo impiden. El motor ahora es una aplicación sin consola (`WinExe`) y se lanza con `DETACHED_PROCESS`.
+
+### Añadido
+
+- Diagnóstico con un paso 0 sin ninguna restricción y Job Object y procesos hijo como capas separadas.
+
 ## [0.1.0-alpha.3] — 2026-12-08
 
 ### Corregido

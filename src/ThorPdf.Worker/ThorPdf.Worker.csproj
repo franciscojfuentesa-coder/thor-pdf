@@ -5,7 +5,9 @@
     anónima heredada y nunca abre archivos del usuario.
   -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <!-- WinExe: sin consola. Un programa de consola necesita que Windows cree conhost.exe,
+         y el Job Object (1 proceso, sin hijos) lo impide: el motor fallaba con 0xC0000142. -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <AssemblyName>ThorPdf.Worker</AssemblyName>
