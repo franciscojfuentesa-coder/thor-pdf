@@ -408,8 +408,24 @@ public partial class MainWindow : Window
         }
     }
 
-    private void NextPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage((Current?.CurrentPage ?? 0) + 1);
-    private void PreviousPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage((Current?.CurrentPage ?? 2) - 1);
+    private void NextPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(StepTarget(1));
+    private void PreviousPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(StepTarget(-1));
+
+    /// <summary>Página destino al avanzar o retroceder: en «Dos páginas» se avanza de par en par.</summary>
+    private int StepTarget(int direction)
+    {
+        if (Current is not { } d) return 1;
+        if (d.Mode != ViewMode.TwoPage) return d.CurrentPage + direction;
+        int row = d.RowIndexOf(d.CurrentPage - 1) + direction;
+        return Math.Clamp(row * 2 + 1, 1, d.PageCount);
+    }
+
+    // ---------------------------------------------------------------- Menú
+
+    private void Exit_Click(object sender, RoutedEventArgs e) => Close();
+    private void ViewContinuous_Click(object sender, RoutedEventArgs e) => ViewModeBox.SelectedIndex = (int)ViewMode.Continuous;
+    private void ViewSingle_Click(object sender, RoutedEventArgs e) => ViewModeBox.SelectedIndex = (int)ViewMode.SinglePage;
+    private void ViewTwo_Click(object sender, RoutedEventArgs e) => ViewModeBox.SelectedIndex = (int)ViewMode.TwoPage;
     private void FirstPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(1);
     private void LastPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(Current?.PageCount ?? 1);
 

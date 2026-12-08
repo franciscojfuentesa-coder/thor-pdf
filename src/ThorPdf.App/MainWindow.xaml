@@ -128,45 +128,102 @@
     </Window.Resources>
 
     <DockPanel>
-        <ToolBarTray DockPanel.Dock="Top" x:Name="ToolBars">
-            <ToolBar Band="0" KeyboardNavigation.TabNavigation="Continue">
-                <Button Command="ApplicationCommands.Open" Content="Abrir…" ToolTip="Abrir un PDF (Ctrl+O)" AutomationProperties.Name="Abrir documento" />
-                <Button Command="local:AppCommands.CloseTab" Content="Cerrar" ToolTip="Cerrar pestaña (Ctrl+W)" />
-                <Button Command="ApplicationCommands.Print" Content="Imprimir…" ToolTip="Imprimir (Ctrl+P)" />
-                <Button Command="local:AppCommands.Properties" Content="Propiedades" ToolTip="Propiedades y metadatos del documento (Ctrl+D)" />
-                <Separator />
-                <Button Command="local:AppCommands.ToggleSidePanel" Content="Panel" ToolTip="Mostrar u ocultar miniaturas e índice (F4)" />
-                <Button Command="ApplicationCommands.Find" Content="Buscar" ToolTip="Buscar texto (Ctrl+F)" />
-                <Separator />
-                <Button Command="NavigationCommands.PreviousPage" Content="◀" ToolTip="Página anterior (Ctrl+RePág)" AutomationProperties.Name="Página anterior" />
-                <TextBox x:Name="PageBox" Width="56" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
-                         KeyDown="PageBox_KeyDown" GotKeyboardFocus="PageBox_GotKeyboardFocus"
-                         ToolTip="Número de página; Enter para ir" AutomationProperties.Name="Número de página" />
-                <TextBlock x:Name="PageCountText" VerticalAlignment="Center" Margin="6,0" MinWidth="48" />
-                <Button Command="NavigationCommands.NextPage" Content="▶" ToolTip="Página siguiente (Ctrl+AvPág)" AutomationProperties.Name="Página siguiente" />
-                <Separator />
-                <Button Command="NavigationCommands.DecreaseZoom" Content="−" ToolTip="Reducir (Ctrl+−)" AutomationProperties.Name="Reducir zoom" />
-                <TextBlock x:Name="ZoomText" VerticalAlignment="Center" Width="56" TextAlignment="Center" AutomationProperties.Name="Nivel de zoom" />
-                <Button Command="NavigationCommands.IncreaseZoom" Content="+" ToolTip="Ampliar (Ctrl++)" AutomationProperties.Name="Ampliar zoom" />
-                <ComboBox x:Name="ViewModeBox" Width="130" SelectedIndex="0" SelectionChanged="ViewModeBox_SelectionChanged"
-                          AutomationProperties.Name="Modo de vista" ToolTip="Modo de vista">
-                    <ComboBoxItem Content="Continua" />
-                    <ComboBoxItem Content="Una página" />
-                    <ComboBoxItem Content="Dos páginas" />
-                </ComboBox>
-                <Button Command="local:AppCommands.FitWidth" Content="Ancho" ToolTip="Ajustar al ancho (Ctrl+2)" />
-                <Button Command="local:AppCommands.FitPage" Content="Página" ToolTip="Ajustar a la página (Ctrl+0)" />
-                <Button Command="local:AppCommands.ActualSize" Content="100 %" ToolTip="Tamaño real (Ctrl+1)" />
-                <Button Command="local:AppCommands.RotateLeft" Content="↺" ToolTip="Girar la vista a la izquierda (Ctrl+Mayús+R)" AutomationProperties.Name="Girar a la izquierda" />
-                <Button Command="local:AppCommands.RotateRight" Content="↻" ToolTip="Girar la vista a la derecha (Ctrl+R)" AutomationProperties.Name="Girar a la derecha" />
-                <Separator />
-                <Button Command="local:AppCommands.CopyPageText" Content="Copiar" ToolTip="Copia el texto seleccionado (Ctrl+C); sin selección, todo el texto de la página actual (Ctrl+Mayús+C)" />
-                <Button Command="local:AppCommands.FullScreen" Content="Pantalla completa" ToolTip="Pantalla completa (F11)" />
-                <Separator />
-                <Button Command="local:AppCommands.Security" Content="Seguridad" ToolTip="Estado del aislamiento y autoprueba" />
-                <Button Command="local:AppCommands.About" Content="Acerca de" ToolTip="Acerca de THOR PDF (F1)" />
-            </ToolBar>
-        </ToolBarTray>
+        <!-- Menú clásico con todas las funciones y barra compacta con las de uso frecuente -->
+        <StackPanel DockPanel.Dock="Top" x:Name="ToolBars">
+            <Menu x:Name="MainMenu" AutomationProperties.Name="Menú principal">
+                <MenuItem Header="_Archivo">
+                    <MenuItem Header="_Abrir…" Command="ApplicationCommands.Open" />
+                    <MenuItem Header="_Cerrar pestaña" Command="local:AppCommands.CloseTab" />
+                    <Separator />
+                    <MenuItem Header="_Imprimir…" Command="ApplicationCommands.Print" />
+                    <MenuItem Header="_Propiedades del documento…" Command="local:AppCommands.Properties" />
+                    <Separator />
+                    <MenuItem Header="_Salir" Click="Exit_Click" InputGestureText="Alt+F4" />
+                </MenuItem>
+                <MenuItem Header="_Edición">
+                    <MenuItem Header="_Copiar selección" Command="ApplicationCommands.Copy" />
+                    <MenuItem Header="Copiar _texto de la página" Command="local:AppCommands.CopyPageText" />
+                    <Separator />
+                    <MenuItem Header="_Buscar…" Command="ApplicationCommands.Find" />
+                    <MenuItem Header="Buscar _siguiente" Command="local:AppCommands.FindNext" />
+                    <MenuItem Header="Buscar _anterior" Command="local:AppCommands.FindPrevious" />
+                </MenuItem>
+                <MenuItem Header="_Ver">
+                    <MenuItem Header="_Continua" Click="ViewContinuous_Click" />
+                    <MenuItem Header="_Una página" Click="ViewSingle_Click" />
+                    <MenuItem Header="_Dos páginas" Click="ViewTwo_Click" />
+                    <Separator />
+                    <MenuItem Header="_Ampliar" Command="NavigationCommands.IncreaseZoom" InputGestureText="Ctrl++" />
+                    <MenuItem Header="_Reducir" Command="NavigationCommands.DecreaseZoom" InputGestureText="Ctrl+−" />
+                    <MenuItem Header="Ajustar al _ancho" Command="local:AppCommands.FitWidth" />
+                    <MenuItem Header="Ajustar a la _página" Command="local:AppCommands.FitPage" />
+                    <MenuItem Header="_Tamaño real" Command="local:AppCommands.ActualSize" />
+                    <Separator />
+                    <MenuItem Header="Girar a la _derecha" Command="local:AppCommands.RotateRight" />
+                    <MenuItem Header="Girar a la _izquierda" Command="local:AppCommands.RotateLeft" />
+                    <Separator />
+                    <MenuItem Header="_Panel lateral" Command="local:AppCommands.ToggleSidePanel" />
+                    <MenuItem Header="_Pantalla completa" Command="local:AppCommands.FullScreen" />
+                </MenuItem>
+                <MenuItem Header="_Ir">
+                    <MenuItem Header="_Primera página" Command="NavigationCommands.FirstPage" InputGestureText="Ctrl+Inicio" />
+                    <MenuItem Header="Página _anterior" Command="NavigationCommands.PreviousPage" InputGestureText="Ctrl+RePág" />
+                    <MenuItem Header="Página _siguiente" Command="NavigationCommands.NextPage" InputGestureText="Ctrl+AvPág" />
+                    <MenuItem Header="_Última página" Command="NavigationCommands.LastPage" InputGestureText="Ctrl+Fin" />
+                </MenuItem>
+                <MenuItem Header="_Herramientas">
+                    <MenuItem Header="_Seguridad y autoprueba del aislamiento…" Command="local:AppCommands.Security" />
+                </MenuItem>
+                <MenuItem Header="Ay_uda">
+                    <MenuItem Header="_Acerca de THOR PDF" Command="local:AppCommands.About" />
+                </MenuItem>
+            </Menu>
+
+            <ToolBarTray>
+                <ToolBar Band="0" KeyboardNavigation.TabNavigation="Continue">
+                    <ToolBar.Resources>
+                        <!-- Íconos de Windows 11 (Segoe Fluent Icons) con alternativa para Windows 10 (Segoe MDL2 Assets) -->
+                        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+                            <Setter Property="FontSize" Value="16" />
+                            <Setter Property="Padding" Value="8,4" />
+                        </Style>
+                    </ToolBar.Resources>
+                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Open" Content="&#xE8E5;"
+                            ToolTip="Abrir (Ctrl+O)" AutomationProperties.Name="Abrir documento" />
+                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Print" Content="&#xE749;"
+                            ToolTip="Imprimir (Ctrl+P)" AutomationProperties.Name="Imprimir" />
+                    <Button Style="{StaticResource IconButton}" Command="local:AppCommands.ToggleSidePanel" Content="&#xE8A0;"
+                            ToolTip="Panel lateral: miniaturas, índice y adjuntos (F4)" AutomationProperties.Name="Panel lateral" />
+                    <Separator />
+                    <Button Style="{StaticResource IconButton}" Command="NavigationCommands.PreviousPage" Content="&#xE76B;"
+                            ToolTip="Página anterior (Ctrl+RePág)" AutomationProperties.Name="Página anterior" />
+                    <TextBox x:Name="PageBox" Width="48" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                             KeyDown="PageBox_KeyDown" GotKeyboardFocus="PageBox_GotKeyboardFocus"
+                             ToolTip="Número de página; Enter para ir" AutomationProperties.Name="Número de página" />
+                    <TextBlock x:Name="PageCountText" VerticalAlignment="Center" Margin="6,0" MinWidth="40" />
+                    <Button Style="{StaticResource IconButton}" Command="NavigationCommands.NextPage" Content="&#xE76C;"
+                            ToolTip="Página siguiente (Ctrl+AvPág)" AutomationProperties.Name="Página siguiente" />
+                    <Separator />
+                    <Button Style="{StaticResource IconButton}" Command="NavigationCommands.DecreaseZoom" Content="&#xE71F;"
+                            ToolTip="Reducir (Ctrl+−)" AutomationProperties.Name="Reducir zoom" />
+                    <TextBlock x:Name="ZoomText" VerticalAlignment="Center" Width="52" TextAlignment="Center" AutomationProperties.Name="Nivel de zoom" />
+                    <Button Style="{StaticResource IconButton}" Command="NavigationCommands.IncreaseZoom" Content="&#xE8A3;"
+                            ToolTip="Ampliar (Ctrl++)" AutomationProperties.Name="Ampliar zoom" />
+                    <Button Style="{StaticResource IconButton}" Command="local:AppCommands.FitWidth" Content="&#xE9A6;"
+                            ToolTip="Ajustar al ancho (Ctrl+2)" AutomationProperties.Name="Ajustar al ancho" />
+                    <ComboBox x:Name="ViewModeBox" Width="120" SelectedIndex="0" SelectionChanged="ViewModeBox_SelectionChanged"
+                              AutomationProperties.Name="Modo de vista" ToolTip="Modo de vista">
+                        <ComboBoxItem Content="Continua" />
+                        <ComboBoxItem Content="Una página" />
+                        <ComboBoxItem Content="Dos páginas" />
+                    </ComboBox>
+                    <Separator />
+                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Find" Content="&#xE721;"
+                            ToolTip="Buscar (Ctrl+F)" AutomationProperties.Name="Buscar" />
+                </ToolBar>
+            </ToolBarTray>
+        </StackPanel>
 
         <StatusBar DockPanel.Dock="Bottom" x:Name="StatusBarArea">
             <StatusBarItem>

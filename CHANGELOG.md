@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.15] — 2026-12-08
+
+### Cambiado
+
+- Interfaz más compacta: menú clásico (Archivo, Edición, Ver, Ir, Herramientas, Ayuda) con todas las funciones y sus atajos, y una barra de herramientas corta con íconos de Windows para lo frecuente (abrir, imprimir, panel, navegación, zoom, ajustar al ancho, modo de vista, buscar). Todos los íconos tienen descripción para lectores de pantalla.
+
+### Corregido
+
+- En «Dos páginas», página siguiente/anterior (Ctrl+AvPág / Ctrl+RePág y los botones) avanzaba de una en una y no cambiaba de par.
+
 ## [0.1.0-alpha.14] — 2026-12-08
 
 ### Añadido
