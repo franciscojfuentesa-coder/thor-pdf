@@ -1,0 +1,11 @@
+{
+  "source": "https://github.com/bblanchon/pdfium-binaries",
+  "tag": "chromium/8193",
+  "asset": "pdfium-win-x64.tgz",
+  "archiveSha256": "7af887b8d1644395b5b2f536c67e58c8901e6cd5d3ae78b6d1aa94e6cb92017f",
+  "dllSha256": "c77f05e64e9f096bf2f1259cb0223510463c895232e4aa4eca210a4f5c972341",
+  "pdfiumVersion": "160.0.8193.0",
+  "buildArgs": "pdf_enable_v8 = false, pdf_enable_xfa = false",
+  "pinnedOn": "2026-12-08",
+  "note": "Misma versión que usó la compilación local del autor (chromium/8193). Verificado: sin V8 ni XFA."
+}

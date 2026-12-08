@@ -33,7 +33,9 @@ if (Test-Path $lockPath) {
 
 if (-not $Tag) {
     Write-Host "Sin archivo de bloqueo: consultando la última versión de $repo…"
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers @{ 'User-Agent' = 'thor-pdf-build' }
+    $headers = @{ 'User-Agent' = 'thor-pdf-build' }
+    if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
+    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers
     $Tag = $release.tag_name
 }
 
