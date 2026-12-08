@@ -25,6 +25,7 @@
 | F7 Propiedades (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | PDF de 100 páginas cifrado AES-256 (revisión 6): metadatos, versión 1.7 y restricciones correctas |
 | F8 Impresión (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | PDF de prueba generado |
 | C2 Documento grande (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **observación** | PDF de 100 páginas (8 MB) tarda bastante en abrir. Mejoras de rendimiento y medición de tiempos en alfa 7 |
+| Apertura con Smart App Control (alfa 7) | 2026-12-08 | Windows 11, equipo real | Francisco | **falla** | `ThorPdf.Sandbox.dll` bloqueada (0x800711C7) por ser imagen ReadyToRun sin firma. ReadyToRun desactivado en alfa 8 |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
 | C1–C13 Visor | | | | no ejecutada | |

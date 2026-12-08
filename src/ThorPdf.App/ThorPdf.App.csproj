@@ -4,8 +4,12 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <!-- Precompilado: menos tiempo de arranque de la aplicación y de cada motor. -->
-    <PublishReadyToRun>true</PublishReadyToRun>
+    <!--
+      ReadyToRun desactivado: convierte las DLL en imágenes con código nativo y el Control de
+      aplicaciones inteligentes de Windows 11 bloquea las que no están firmadas (error 0x800711C7
+      con la alfa 7). Se reactivará cuando los binarios estén firmados con SignPath (ADR-0005).
+    -->
+    <PublishReadyToRun>false</PublishReadyToRun>
     <UseWPF>true</UseWPF>
     <AssemblyName>ThorPdf</AssemblyName>
     <RootNamespace>ThorPdf.App</RootNamespace>

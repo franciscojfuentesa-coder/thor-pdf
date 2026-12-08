@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.8] — 2026-12-08
+
+### Corregido
+
+- La alfa 7 no abría documentos con el Control de aplicaciones inteligentes activo: bloqueaba `ThorPdf.Sandbox.dll` (0x800711C7). Causa: la precompilación ReadyToRun genera DLL con código nativo, que Windows exige firmadas. ReadyToRun queda desactivado hasta tener firma (ADR-0005). Se mantienen las demás mejoras de rendimiento de la alfa 7.
+
 ## [0.1.0-alpha.7] — 2026-12-08
 
 ### Rendimiento
