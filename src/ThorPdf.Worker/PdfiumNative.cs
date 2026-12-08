@@ -57,12 +57,6 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern void FPDFPage_SetRotation(IntPtr page, int rotate);
 
-    [DllImport(Lib, ExactSpelling = true)]
-    public static extern uint FPDF_GetDocPermissions(IntPtr document);
-
-    [DllImport(Lib, ExactSpelling = true)]
-    public static extern int FPDF_GetSecurityHandlerRevision(IntPtr document);
-
     [StructLayout(LayoutKind.Sequential)]
     public unsafe struct FPDF_FILEWRITE
     {
