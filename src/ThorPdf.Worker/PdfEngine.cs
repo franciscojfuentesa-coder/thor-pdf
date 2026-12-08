@@ -69,7 +69,11 @@ internal sealed class PdfEngine : IDisposable
         return new DocumentInfo(count, pages);
     }
 
-    public PageBitmap Render(RenderPageRequest request)
+    /// <summary>
+    /// Dibuja la página directamente en la carga del mensaje de respuesta (cabecera + píxeles BGRx),
+    /// sin búferes intermedios: en pantallas 4K una página puede ocupar decenas de MB.
+    /// </summary>
+    public unsafe byte[] RenderToPayload(RenderPageRequest request)
     {
         RequireDocument();
         RequirePage(request.PageIndex);
@@ -88,28 +92,20 @@ internal sealed class PdfEngine : IDisposable
         IntPtr bitmap = IntPtr.Zero;
         try
         {
-            bitmap = FPDFBitmap_Create(width, height, 0); // BGRx, 4 bytes por píxel
-            if (bitmap == IntPtr.Zero)
+            byte[] payload = MessageCodec.AllocatePageBitmap(width, height);
+            fixed (byte* p = payload)
             {
-                throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para renderizar la página.");
+                bitmap = FPDFBitmap_CreateEx(width, height, FPDFBitmap_BGRx, (IntPtr)(p + MessageCodec.PageBitmapHeaderSize), width * 4);
+                if (bitmap == IntPtr.Zero)
+                {
+                    throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para renderizar la página.");
+                }
+                FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
+                FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
+                FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
+                bitmap = IntPtr.Zero;
             }
-            FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
-            FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
-
-            int stride = FPDFBitmap_GetStride(bitmap);
-            IntPtr src = FPDFBitmap_GetBuffer(bitmap);
-            int rowBytes = width * 4;
-            if (src == IntPtr.Zero || stride < rowBytes)
-            {
-                throw new EngineException(WorkerErrorCode.PageError, "PDFium devolvió un mapa de bits inválido.");
-            }
-
-            var pixels = new byte[(long)rowBytes * height];
-            for (int y = 0; y < height; y++)
-            {
-                Marshal.Copy(src + (nint)((long)y * stride), pixels, y * rowBytes, rowBytes);
-            }
-            return new PageBitmap(width, height, pixels);
+            return payload;
         }
         finally
         {

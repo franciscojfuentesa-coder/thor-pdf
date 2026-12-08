@@ -60,8 +60,8 @@ while (true)
             }
             case MessageType.RenderPage:
             {
-                var bitmap = engine.Render(MessageCodec.DecodeRenderPage(payload));
-                await FrameIO.WriteAsync(output, MessageType.PageBitmap, MessageCodec.Encode(bitmap), ct);
+                var bitmap = engine.RenderToPayload(MessageCodec.DecodeRenderPage(payload));
+                await FrameIO.WriteAsync(output, MessageType.PageBitmap, bitmap, ct);
                 break;
             }
             case MessageType.ExtractText:

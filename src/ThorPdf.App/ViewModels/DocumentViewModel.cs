@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
@@ -25,6 +26,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private readonly SemaphoreSlim _renderGate = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<(int Page, int Match)> _matches = [];
+
+    // Caché de páginas que salieron de pantalla: volver atrás no exige dibujarlas de nuevo.
+    private const long ImageCacheBudgetBytes = 256L * 1024 * 1024;
+    private readonly LinkedList<(int Page, double Zoom, int Rotation, BitmapSource Image, long Bytes)> _imageCache = new();
+    private long _imageCacheBytes;
+
+    // Las páginas principales tienen prioridad sobre las miniaturas.
+    private int _pendingMainRenders;
+
+    private readonly Stopwatch _sinceLoad = new();
+    private bool _firstPageReported;
     private CancellationTokenSource? _searchCts;
     private RenderClient? _client;
     private double _zoom = 1.0;
@@ -95,19 +107,28 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public RenderClient? Client => _client;
 
+    /// <summary>Se dispara una vez, cuando la primera página está visible: milisegundos desde la apertura y tamaño en píxeles.</summary>
+    public event Action<long, int, int>? FirstPageRendered;
+
+    /// <summary>Estadísticas de render: cantidad y tiempo medio por página, para diagnosticar rendimiento.</summary>
+    public int RenderCount { get; private set; }
+    public double AverageRenderMs => RenderCount == 0 ? 0 : _totalRenderMs / RenderCount;
+    private double _totalRenderMs;
+
     public void Load(RenderClient client, DocumentInfo info)
     {
         _client = client;
         Pages.Clear();
         for (int i = 0; i < info.PageCount; i++)
         {
-            var p = new PageViewModel(i, info.PageCount, info.Pages[i].WidthPt, info.Pages[i].HeightPt);
+            var p = new PageViewModel(i, info.PageCount, info.Pages[i].WidthPt, info.Pages[i].HeightPt) { Owner = this };
             p.ApplyZoom(_zoom, _rotation);
             Pages.Add(p);
         }
         OnPropertyChanged(nameof(PageCount));
         Status = $"{info.PageCount} páginas";
         IsLoaded = true;
+        _sinceLoad.Restart();
     }
 
     /// <summary>Carga el índice. Un fallo aquí no impide leer el documento.</summary>
@@ -134,6 +155,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
         if (Math.Abs(zoom - _zoom) < 0.001) return;
         Zoom = zoom;
+        ClearImageCache();
         foreach (var p in Pages)
         {
             p.ApplyZoom(zoom, _rotation);
@@ -144,6 +166,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public void Rotate(int quarterTurns)
     {
         _rotation = ((_rotation + quarterTurns) % 4 + 4) % 4;
+        ClearImageCache();
         OnPropertyChanged(nameof(Rotation));
         int current = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Match : -1;
         int currentPage = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Page : -1;
@@ -174,7 +197,48 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public void RequestRender(PageViewModel page)
     {
         if (_client is null || page.IsRendering || IsCurrentImage(page)) return;
+        if (page.Image is null && TakeFromCache(page)) return;
         _ = RenderLoopAsync(page);
+    }
+
+    /// <summary>La página salió de pantalla: su imagen pasa a la caché (si sigue vigente) en vez de descartarse.</summary>
+    public void ReleaseImage(PageViewModel page)
+    {
+        if (page.Image is BitmapSource image && IsCurrentImage(page))
+        {
+            long bytes = (long)image.PixelWidth * image.PixelHeight * 4;
+            _imageCache.AddFirst((page.Index, page.RenderedZoom, page.RenderedRotation, image, bytes));
+            _imageCacheBytes += bytes;
+            while (_imageCacheBytes > ImageCacheBudgetBytes && _imageCache.Last is { } last)
+            {
+                _imageCacheBytes -= last.Value.Bytes;
+                _imageCache.RemoveLast();
+            }
+        }
+        page.Image = null;
+    }
+
+    private bool TakeFromCache(PageViewModel page)
+    {
+        for (var node = _imageCache.First; node is not null; node = node.Next)
+        {
+            var e = node.Value;
+            if (e.Page != page.Index) continue;
+            _imageCache.Remove(node);
+            _imageCacheBytes -= e.Bytes;
+            if (Math.Abs(e.Zoom - _zoom) >= 0.001 || e.Rotation != _rotation) return false;
+            page.Image = e.Image;
+            page.RenderedZoom = e.Zoom;
+            page.RenderedRotation = e.Rotation;
+            return true;
+        }
+        return false;
+    }
+
+    private void ClearImageCache()
+    {
+        _imageCache.Clear();
+        _imageCacheBytes = 0;
     }
 
     private bool IsCurrentImage(PageViewModel page) =>
@@ -183,6 +247,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private async Task RenderLoopAsync(PageViewModel page)
     {
         page.IsRendering = true;
+        Interlocked.Increment(ref _pendingMainRenders);
         try
         {
             while (page.IsRealized && !IsCurrentImage(page))
@@ -195,11 +260,19 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     double zoom = _zoom;
                     int rotation = _rotation;
                     var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
+                    var timer = Stopwatch.StartNew();
                     var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation), _lifetime.Token);
                     page.Image = ToBitmapSource(bitmap);
                     page.RenderedZoom = zoom;
                     page.RenderedRotation = rotation;
                     page.Error = null;
+                    RenderCount++;
+                    _totalRenderMs += timer.Elapsed.TotalMilliseconds;
+                    if (!_firstPageReported)
+                    {
+                        _firstPageReported = true;
+                        FirstPageRendered?.Invoke(_sinceLoad.ElapsedMilliseconds, bitmap.Width, bitmap.Height);
+                    }
                 }
                 finally
                 {
@@ -222,6 +295,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         finally
         {
             page.IsRendering = false;
+            Interlocked.Decrement(ref _pendingMainRenders);
         }
     }
 
@@ -236,6 +310,12 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         page.IsThumbRendering = true;
         try
         {
+            // Ceder el paso a las páginas visibles: las miniaturas esperan a que no haya páginas pendientes.
+            while (Volatile.Read(ref _pendingMainRenders) > 0)
+            {
+                await Task.Delay(40, _lifetime.Token);
+                if (!page.IsThumbRealized) return;
+            }
             await _renderGate.WaitAsync(_lifetime.Token);
             try
             {
@@ -260,13 +340,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
-    private BitmapSource ToBitmapSource(PageBitmap bitmap)
-    {
-        var source = BitmapSource.Create(bitmap.Width, bitmap.Height, 96 * DpiScale, 96 * DpiScale,
-            PixelFormats.Bgr32, null, bitmap.Pixels, bitmap.Width * 4);
-        source.Freeze();
-        return source;
-    }
+    private BitmapSource ToBitmapSource(PageBitmap bitmap) => BitmapFactory.Create(bitmap, 96 * DpiScale, 96 * DpiScale);
 
     /// <summary>Tamaño en píxeles (sin rotar), reducido si excede los límites del motor.</summary>
     private static (int Width, int Height) PixelSize(PageViewModel page, double w, double h)
@@ -387,6 +461,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             await _client.DisposeAsync();
             _client = null;
         }
+        ClearImageCache();
         foreach (var p in Pages)
         {
             p.Image = null;

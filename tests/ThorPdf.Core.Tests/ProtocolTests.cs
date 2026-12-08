@@ -119,7 +119,10 @@ public class CodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageBitmap(wrong, request));
 
         var right = MessageCodec.Encode(new PageBitmap(2, 2, new byte[16]));
-        Assert.Equal(16, MessageCodec.DecodePageBitmap(right, request).Pixels.Length);
+        var decoded = MessageCodec.DecodePageBitmap(right, request);
+        Assert.Equal(16, decoded.ByteCount);
+        Assert.Equal(MessageCodec.PageBitmapHeaderSize, decoded.Offset);
+        Assert.Same(right, decoded.Pixels); // sin copia
     }
 
     [Fact]
@@ -134,7 +137,8 @@ public class CodecTests
     public void Bitmap_ShortPixelData_IsRejected()
     {
         var request = new RenderPageRequest(0, 2, 2, 0);
-        var payload = MessageCodec.Encode(new PageBitmap(2, 2, new byte[15]));
+        // Cabecera correcta (2 x 2) pero solo 15 bytes de píxeles en lugar de 16.
+        var payload = MessageCodec.Encode(new PageBitmap(2, 2, new byte[16]))[..^1];
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageBitmap(payload, request));
     }
 
@@ -265,5 +269,33 @@ public class NavigationMessagesTests
     {
         var payload = MessageCodec.Encode(new SearchHits(1, [new HitRect(3, 0.1f, 0.1f, 0.1f, 0.1f)]));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchHits(payload));
+    }
+}
+
+public class BitmapPayloadTests
+{
+    [Fact]
+    public void AllocatedPayload_HasHeaderAndRoomForPixels()
+    {
+        var payload = MessageCodec.AllocatePageBitmap(3, 2);
+        Assert.Equal(MessageCodec.PageBitmapHeaderSize + 3 * 2 * 4, payload.Length);
+        var decoded = MessageCodec.DecodePageBitmap(payload, new RenderPageRequest(0, 3, 2, 0));
+        Assert.Equal(3, decoded.Width);
+        Assert.Equal(2, decoded.Height);
+    }
+
+    [Fact]
+    public void Encode_RespectsOffset()
+    {
+        var source = new byte[4 + 4];
+        source[4] = 0xAB;
+        var payload = MessageCodec.Encode(new PageBitmap(1, 1, source, Offset: 4));
+        Assert.Equal(0xAB, payload[MessageCodec.PageBitmapHeaderSize]);
+    }
+
+    [Fact]
+    public void TruncatedHeader_IsRejected()
+    {
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageBitmap(new byte[5], new RenderPageRequest(0, 1, 1, 0)));
     }
 }

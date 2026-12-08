@@ -17,6 +17,15 @@
 | C4 Navegación (alfa 4) | 2026-12-08 | Windows Sandbox | WDAGUtilityAccount | **pasa** | Indicador de página «5 de 17» |
 | C5 Varias pestañas (alfa 4) | 2026-12-08 | Windows Sandbox | WDAGUtilityAccount | **pasa** | Dos documentos abiertos a la vez |
 | C2, C6–C13, D, E | | | | no ejecutada | |
+| Arranque, Acerca de (alfa 6) | 2026-12-08 | Windows 11 (10.0.26300), equipo real | Francisco | **pasa** | Ventana Acerca de correcta en tema oscuro |
+| B. Aislamiento (alfa 6) | 2026-12-08 | Windows 11 (10.0.26300), equipo real | Francisco | **pasa** | Autoprueba 5 de 5; diagnóstico 6 de 6 |
+| F1–F3 Búsqueda (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | |
+| F4 Miniaturas (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | |
+| F6 Rotación y ajustes (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | |
+| F7 Propiedades (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | PDF de 100 páginas cifrado AES-256 (revisión 6): metadatos, versión 1.7 y restricciones correctas |
+| F8 Impresión (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **pasa** | PDF de prueba generado |
+| C2 Documento grande (alfa 6) | 2026-12-08 | Windows 11, equipo real | Francisco | **observación** | PDF de 100 páginas (8 MB) tarda bastante en abrir. Mejoras de rendimiento y medición de tiempos en alfa 7 |
+| Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
 | C1–C13 Visor | | | | no ejecutada | |
 | D. Privacidad | | | | no ejecutada | |

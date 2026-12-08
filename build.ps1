@@ -59,7 +59,7 @@ if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 foreach ($proj in @('src\ThorPdf.App\ThorPdf.App.csproj', 'src\ThorPdf.Worker\ThorPdf.Worker.csproj')) {
     Run dotnet @('publish', $proj, '-c', $Configuration, '-r', 'win-x64', '--self-contained', 'true',
-        '-p:PublishReadyToRun=false', '-p:DebugType=none', '-o', $out)
+        '-p:DebugType=none', '-o', $out)
 }
 
 if (-not (Test-Path (Join-Path $out 'pdfium.dll'))) { throw 'pdfium.dll no quedó en la publicación.' }

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -78,6 +79,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        var openTimer = Stopwatch.StartNew();
         byte[] data;
         long fileSize;
         try
@@ -105,6 +107,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        long readMs = openTimer.ElapsedMilliseconds;
         var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
         _documents.Add(doc);
         Tabs.SelectedItem = doc;
@@ -113,7 +116,10 @@ public partial class MainWindow : Window
         RenderClient? client = null;
         try
         {
+            long beforeEngine = openTimer.ElapsedMilliseconds;
             client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
+            long engineMs = openTimer.ElapsedMilliseconds - beforeEngine;
+            long beforeParse = openTimer.ElapsedMilliseconds;
             IsolationText.Text = client.IsAppContainer ? "Motor aislado (AppContainer, sin red)" : "⚠ Motor SIN aislamiento";
 
             string? password = null;
@@ -139,10 +145,17 @@ public partial class MainWindow : Window
                 return;
             }
 
+            long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
+            string openSummary = $"{doc.Title}: {doc.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
+                                 $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})";
+            doc.FirstPageRendered += (ms, w, h) =>
+            {
+                if (Current == doc) StatusText.Text = $"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)";
+            };
             doc.Load(client, opened);
             _ = doc.LoadOutlineAsync();
             client = null; // ahora pertenece al documento
-            StatusText.Text = $"{doc.Title}: {doc.PageCount} páginas.";
+            StatusText.Text = openSummary;
             await Dispatcher.InvokeAsync(() => FitWidth(doc), DispatcherPriority.Loaded);
             UpdateToolbar();
         }
@@ -251,7 +264,7 @@ public partial class MainWindow : Window
 
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel page } && Current is { } doc)
+        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page })
         {
             page.IsRealized = true;
             doc.RequestRender(page);
@@ -263,8 +276,9 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement { DataContext: PageViewModel page })
         {
             page.IsRealized = false;
-            // Liberar memoria de páginas lejanas; se vuelven a pedir al reaparecer.
-            page.Image = null;
+            // La imagen pasa a una caché limitada; si se vuelve a la página no hay que dibujarla otra vez.
+            if (page.Owner is { } doc) doc.ReleaseImage(page);
+            else page.Image = null;
         }
     }
 
@@ -457,7 +471,7 @@ public partial class MainWindow : Window
 
     private void Thumb_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel page } && Current is { } doc)
+        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page })
         {
             page.IsThumbRealized = true;
             doc.RequestThumbnail(page);

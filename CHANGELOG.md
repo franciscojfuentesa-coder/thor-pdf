@@ -2,6 +2,21 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.7] — 2026-12-08
+
+### Rendimiento
+
+- El motor dibuja cada página directamente en el búfer del mensaje (FPDFBitmap_CreateEx) y el broker crea la imagen desde ese mismo búfer. Antes una página se copiaba 5 o 6 veces (hasta ~35 MB por página en pantallas 4K); ahora 2.
+- Las páginas visibles tienen prioridad: las miniaturas esperan a que no haya páginas principales pendientes.
+- Caché de hasta 256 MB con las páginas que salen de pantalla: volver a ellas es inmediato.
+- Aplicación y motor precompilados (ReadyToRun): arranque más rápido de cada motor.
+- La apertura de documentos grandes reserva memoria de una vez en lugar de crecer por duplicación.
+
+### Añadido
+
+- La barra de estado muestra el tiempo de apertura desglosado (lectura, motor, análisis) y cuándo se vio la primera página, con su tamaño en píxeles.
+- 3 casos de prueba nuevos del formato de mapa de bits (44 en total).
+
 ## [0.1.0-alpha.6] — 2026-12-08
 
 ### Añadido

@@ -69,8 +69,7 @@ public sealed class PdfPaginator : DocumentPaginator
 
         // GetPage es síncrono por diseño de WPF. RenderClient usa ConfigureAwait(false), así que esperar aquí no bloquea al motor.
         var bitmap = _client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation), CancellationToken.None).GetAwaiter().GetResult();
-        var source = BitmapSource.Create(bitmap.Width, bitmap.Height, PrintDpi, PrintDpi, PixelFormats.Bgr32, null, bitmap.Pixels, bitmap.Width * 4);
-        source.Freeze();
+        var source = BitmapFactory.Create(bitmap, PrintDpi, PrintDpi);
 
         var visual = new DrawingVisual();
         using (var dc = visual.RenderOpen())

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 
 namespace ThorPdf.Core.Ipc;
@@ -11,8 +12,14 @@ public sealed record DocumentInfo(int PageCount, PageSize[] Pages);
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
 public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation);
 
-/// <summary>Mapa de bits BGRx de 32 bits, con stride = ancho * 4.</summary>
-public sealed record PageBitmap(int Width, int Height, byte[] Pixels);
+/// <summary>
+/// Mapa de bits BGRx de 32 bits, con stride = ancho * 4. Los píxeles empiezan en <see cref="Offset"/>
+/// dentro de <see cref="Pixels"/>: así el broker usa la carga recibida sin copiarla.
+/// </summary>
+public sealed record PageBitmap(int Width, int Height, byte[] Pixels, int Offset = 0)
+{
+    public int ByteCount => Width * Height * 4;
+}
 
 public sealed record ExtractTextRequest(int PageIndex);
 
@@ -67,7 +74,8 @@ public static class MessageCodec
     public static byte[] Encode(OpenDocumentRequest m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return Write(w =>
+        // Capacidad reservada de antemano: evita realojar y copiar un documento grande varias veces.
+        return Write(m.Data.Length + 64 + (m.Password?.Length ?? 0) * 3, w =>
         {
             w.Write(m.Data.Length);
             w.Write(m.Data);
@@ -102,15 +110,27 @@ public static class MessageCodec
         });
     }
 
+    /// <summary>Cabecera de un mapa de bits: ancho y alto (int32 LE). Los píxeles van a continuación.</summary>
+    public const int PageBitmapHeaderSize = 8;
+
+    /// <summary>
+    /// Reserva la carga completa de un mapa de bits y escribe su cabecera. El trabajador dibuja
+    /// los píxeles directamente a partir de <see cref="PageBitmapHeaderSize"/>, sin copias intermedias.
+    /// </summary>
+    public static byte[] AllocatePageBitmap(int width, int height)
+    {
+        var payload = GC.AllocateUninitializedArray<byte>(PageBitmapHeaderSize + checked(width * height * 4));
+        BinaryPrimitives.WriteInt32LittleEndian(payload, width);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), height);
+        return payload;
+    }
+
     public static byte[] Encode(PageBitmap m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return Write(w =>
-        {
-            w.Write(m.Width);
-            w.Write(m.Height);
-            w.Write(m.Pixels);
-        });
+        var payload = AllocatePageBitmap(m.Width, m.Height);
+        Array.Copy(m.Pixels, m.Offset, payload, PageBitmapHeaderSize, Math.Min(m.Pixels.Length - m.Offset, m.ByteCount));
+        return payload;
     }
 
     public static byte[] Encode(ExtractTextRequest m) => Write(w => w.Write(m.PageIndex));
@@ -216,21 +236,25 @@ public static class MessageCodec
         return m;
     });
 
-    /// <summary>Decodifica un mapa de bits y verifica que coincide con lo pedido.</summary>
-    public static PageBitmap DecodePageBitmap(byte[] payload, RenderPageRequest expected) => Read(payload, r =>
+    /// <summary>
+    /// Valida un mapa de bits contra lo pedido y lo devuelve sin copiar los píxeles (Offset = cabecera).
+    /// </summary>
+    public static PageBitmap DecodePageBitmap(byte[] payload, RenderPageRequest expected)
     {
+        ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(expected);
-        int width = r.ReadInt32();
-        int height = r.ReadInt32();
+        Require(payload.Length >= PageBitmapHeaderSize, "Mapa de bits truncado.");
+        int width = BinaryPrimitives.ReadInt32LittleEndian(payload);
+        int height = BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4));
         // Con rotación de 90/270 el trabajador intercambia ancho y alto.
         bool swapped = expected.Rotation % 2 == 1;
         int ew = swapped ? expected.PixelHeight : expected.PixelWidth;
         int eh = swapped ? expected.PixelWidth : expected.PixelHeight;
         Require(width == ew && height == eh, "El mapa de bits no tiene el tamaño solicitado.");
         long bytes = (long)width * height * 4;
-        Require(bytes == r.BaseStream.Length - r.BaseStream.Position, "Datos de píxeles con tamaño incorrecto.");
-        return new PageBitmap(width, height, r.ReadBytes((int)bytes));
-    });
+        Require(bytes == payload.Length - PageBitmapHeaderSize, "Datos de píxeles con tamaño incorrecto.");
+        return new PageBitmap(width, height, payload, PageBitmapHeaderSize);
+    }
 
     public static ExtractTextRequest DecodeExtractText(byte[] payload) => Read(payload, r =>
     {
@@ -332,9 +356,11 @@ public static class MessageCodec
         if (!condition) throw new ProtocolException(message);
     }
 
-    private static byte[] Write(Action<BinaryWriter> body)
+    private static byte[] Write(Action<BinaryWriter> body) => Write(256, body);
+
+    private static byte[] Write(int capacity, Action<BinaryWriter> body)
     {
-        using var ms = new MemoryStream();
+        using var ms = new MemoryStream(capacity);
         using (var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
         {
             body(w);

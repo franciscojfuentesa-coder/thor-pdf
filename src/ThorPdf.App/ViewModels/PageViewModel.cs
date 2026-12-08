@@ -43,6 +43,9 @@ public sealed class PageViewModel : ObservableObject
         AccessibleName = $"Página {index + 1} de {pageCount}";
     }
 
+    /// <summary>Documento al que pertenece la página (para no depender de la pestaña seleccionada).</summary>
+    public DocumentViewModel? Owner { get; init; }
+
     public int Index { get; }
     public int Number => Index + 1;
     public float WidthPt { get; }
