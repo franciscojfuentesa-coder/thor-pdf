@@ -1,0 +1,79 @@
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+using Xunit;
+
+namespace ThorPdf.Core.Tests;
+
+public class PageRangeTests
+{
+    [Theory]
+    [InlineData("1-3, 5", 10, new[] { 0, 1, 2, 4 })]
+    [InlineData("todas", 3, new[] { 0, 1, 2 })]
+    [InlineData("TODAS", 2, new[] { 0, 1 })]
+    [InlineData("8-", 10, new[] { 7, 8, 9 })]
+    [InlineData("-2", 10, new[] { 0, 1 })]
+    [InlineData("3-1", 5, new[] { 2, 1, 0 })]
+    [InlineData("2, 2, 1-2", 5, new[] { 1, 0 })]
+    [InlineData("1–2; 4", 5, new[] { 0, 1, 3 })]
+    [InlineData(" 7 ", 7, new[] { 6 })]
+    public void Parses_ValidRanges(string text, int pageCount, int[] expected)
+    {
+        Assert.True(PageRanges.TryParse(text, pageCount, out var indices, out var error), error);
+        Assert.Equal(expected, indices);
+    }
+
+    [Theory]
+    [InlineData("", 5)]
+    [InlineData("0", 5)]
+    [InlineData("6", 5)]
+    [InlineData("1-9", 5)]
+    [InlineData("a", 5)]
+    [InlineData("-", 5)]
+    [InlineData("+3", 5)]
+    [InlineData(",,", 5)]
+    [InlineData("1", 0)]
+    public void Rejects_InvalidRanges(string text, int pageCount)
+    {
+        Assert.False(PageRanges.TryParse(text, pageCount, out _, out var error));
+        Assert.False(string.IsNullOrEmpty(error));
+    }
+}
+
+public class BuildDocumentCodecTests
+{
+    [Fact]
+    public void BuildDocument_RoundTrips()
+    {
+        var request = new BuildDocumentRequest([new PagePick(0, 4, 1), new PagePick(2, 0, 0)]);
+        var decoded = MessageCodec.DecodeBuildDocument(MessageCodec.Encode(request));
+        Assert.Equal(request.Pages, decoded.Pages);
+    }
+
+    [Theory]
+    [InlineData(-1, 0, 0)]
+    [InlineData(Limits.MaxSources + 1, 0, 0)]
+    [InlineData(0, -1, 0)]
+    [InlineData(0, 0, 4)]
+    [InlineData(0, 0, -1)]
+    public void BuildDocument_RejectsOutOfRange(int source, int page, int turns)
+    {
+        var payload = MessageCodec.Encode(new BuildDocumentRequest([new PagePick(source, page, turns)]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeBuildDocument(payload));
+    }
+
+    [Fact]
+    public void BuildDocument_RejectsEmptyAndTrailingBytes()
+    {
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeBuildDocument(MessageCodec.Encode(new BuildDocumentRequest([]))));
+        var payload = MessageCodec.Encode(new BuildDocumentRequest([new PagePick(0, 0, 0)]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeBuildDocument([.. payload, 0]));
+    }
+
+    [Fact]
+    public void SourceInfo_RoundTripsAndValidates()
+    {
+        Assert.Equal(new SourceInfo(3, 12), MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(3, 12))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(0, 12))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(1, 0))));
+    }
+}

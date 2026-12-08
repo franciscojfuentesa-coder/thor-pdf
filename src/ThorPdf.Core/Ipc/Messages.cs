@@ -79,6 +79,15 @@ public sealed record AttachmentInfo(int Index, string Name, long Size);
 
 public sealed record AttachmentList(AttachmentInfo[] Items);
 
+/// <summary>Documento adicional cargado en el trabajador para combinar. SourceId empieza en 1 (0 es el documento abierto).</summary>
+public sealed record SourceInfo(int SourceId, int PageCount);
+
+/// <summary>Página que formará parte del documento nuevo: origen, índice y giro adicional en cuartos de vuelta (0–3).</summary>
+public sealed record PagePick(int Source, int PageIndex, int QuarterTurns);
+
+/// <summary>Receta de un documento nuevo: las páginas en el orden final.</summary>
+public sealed record BuildDocumentRequest(PagePick[] Pages);
+
 /// <summary>Saludo del trabajador: informa qué mitigaciones logró aplicar sobre sí mismo.</summary>
 public sealed record WorkerHello(int ProtocolVersion, string[] AppliedMitigations, string[] FailedMitigations);
 
@@ -255,6 +264,52 @@ public static class MessageCodec
     });
 
     public static byte[] EncodeIndex(int index) => Write(w => w.Write(index));
+
+    public static byte[] Encode(SourceInfo m) => Write(w =>
+    {
+        w.Write(m.SourceId);
+        w.Write(m.PageCount);
+    });
+
+    public static byte[] Encode(BuildDocumentRequest m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return Write(4 + m.Pages.Length * 12, w =>
+        {
+            w.Write(m.Pages.Length);
+            foreach (var p in m.Pages)
+            {
+                w.Write(p.Source);
+                w.Write(p.PageIndex);
+                w.Write(p.QuarterTurns);
+            }
+        });
+    }
+
+    public static SourceInfo DecodeSourceInfo(byte[] payload) => Read(payload, r =>
+    {
+        var m = new SourceInfo(r.ReadInt32(), r.ReadInt32());
+        Require(m.SourceId >= 1 && m.SourceId <= Limits.MaxSources, "Identificador de documento fuera de rango.");
+        Require(m.PageCount >= 1 && m.PageCount <= Limits.MaxPages, "Número de páginas fuera de rango.");
+        return m;
+    });
+
+    public static BuildDocumentRequest DecodeBuildDocument(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 1 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
+        Require((long)count * 12 == r.BaseStream.Length - r.BaseStream.Position, "Lista de páginas con tamaño incorrecto.");
+        var pages = new PagePick[count];
+        for (int i = 0; i < count; i++)
+        {
+            var p = new PagePick(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+            Require(p.Source >= 0 && p.Source <= Limits.MaxSources, "Documento de origen fuera de rango.");
+            Require(p.PageIndex >= 0 && p.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+            Require(p.QuarterTurns >= 0 && p.QuarterTurns <= 3, "Giro fuera de rango.");
+            pages[i] = p;
+        }
+        return new BuildDocumentRequest(pages);
+    });
 
     private static void WriteRect(BinaryWriter w, HitRect r)
     {

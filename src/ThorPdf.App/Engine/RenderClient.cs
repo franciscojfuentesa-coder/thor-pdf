@@ -166,7 +166,26 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeSelfTest(payload).Checks;
     }
 
-    private async Task<(MessageType Type, byte[] Payload)> RequestAsync(MessageType type, ReadOnlyMemory<byte> payload, TimeSpan timeout, CancellationToken ct)
+    /// <summary>Carga otro PDF en el motor de este documento, para combinarlo. Solo vive hasta el siguiente <see cref="BuildDocumentAsync"/>.</summary>
+    public async Task<SourceInfo> LoadSourceAsync(byte[] data, string? password, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.LoadSource,
+            MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.SourceInfo);
+        return MessageCodec.DecodeSourceInfo(payload);
+    }
+
+    /// <summary>Genera un PDF nuevo en el motor aislado y devuelve sus bytes (el motor no escribe en disco).</summary>
+    public async Task<byte[]> BuildDocumentAsync(BuildDocumentRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.BuildDocument, MessageCodec.Encode(request),
+            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        Expect(type, MessageType.BuiltDocument);
+        return payload;
+    }
+
+    private async Task<(MessageType Type, byte[] Payload)> RequestAsync(MessageType type, ReadOnlyMemory<byte> payload, TimeSpan timeout, CancellationToken ct,
+        int maxResponseBytes = Limits.MaxResponsePayloadBytes)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -178,7 +197,7 @@ public sealed class RenderClient : IAsyncDisposable
             try
             {
                 await FrameIO.WriteAsync(_process.ToWorker, type, payload, cts.Token).ConfigureAwait(false);
-                var received = await FrameIO.ReadAsync(_process.FromWorker, Limits.MaxResponsePayloadBytes, cts.Token).ConfigureAwait(false);
+                var received = await FrameIO.ReadAsync(_process.FromWorker, maxResponseBytes, cts.Token).ConfigureAwait(false);
                 if (received is not { } frame)
                 {
                     Fault();

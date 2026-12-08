@@ -40,6 +40,39 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDF_GetPageCount(IntPtr document);
 
+    // ---------- Organización de páginas y guardado (fpdf_ppo.h, fpdf_save.h, fpdf_edit.h) ----------
+
+    public const uint FPDF_NO_INCREMENTAL = 1 << 1;
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDF_CreateNewDocument();
+
+    /// <summary>«unsigned long» es de 32 bits en Windows.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe int FPDF_ImportPagesByIndex(IntPtr destDoc, IntPtr srcDoc, int* pageIndices, uint length, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_GetRotation(IntPtr page);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_SetRotation(IntPtr page, int rotate);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDF_GetDocPermissions(IntPtr document);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_GetSecurityHandlerRevision(IntPtr document);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct FPDF_FILEWRITE
+    {
+        public int Version;
+        public delegate* unmanaged<FPDF_FILEWRITE*, void*, uint, int> WriteBlock;
+    }
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe int FPDF_SaveAsCopy(IntPtr document, FPDF_FILEWRITE* fileWrite, uint flags);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDF_GetPageSizeByIndex(IntPtr document, int pageIndex, out double width, out double height);
 

@@ -134,6 +134,7 @@
                 <MenuItem Header="_Archivo">
                     <MenuItem Header="_Abrir…" Command="ApplicationCommands.Open" />
                     <MenuItem Header="_Cerrar pestaña" Command="local:AppCommands.CloseTab" />
+                    <MenuItem Header="_Guardar una copia…" Click="SaveCopy_Click" ToolTip="Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia." />
                     <Separator />
                     <MenuItem Header="_Imprimir…" Command="ApplicationCommands.Print" />
                     <MenuItem Header="_Propiedades del documento…" Command="local:AppCommands.Properties" />
@@ -172,6 +173,15 @@
                     <MenuItem Header="_Última página" Command="NavigationCommands.LastPage" InputGestureText="Ctrl+Fin" />
                 </MenuItem>
                 <MenuItem Header="_Herramientas">
+                    <MenuItem Header="_Organizar páginas">
+                        <MenuItem Header="_Extraer o reordenar páginas…" Click="Organize_Click" />
+                        <MenuItem Header="E_liminar páginas…" Click="OrganizeDelete_Click" />
+                        <MenuItem Header="_Girar páginas de forma permanente…" Click="OrganizeRotate_Click" />
+                        <MenuItem Header="_Dividir el documento…" Click="OrganizeSplit_Click" />
+                        <Separator />
+                        <MenuItem Header="_Combinar con otros PDF…" Click="Merge_Click" />
+                    </MenuItem>
+                    <Separator />
                     <MenuItem Header="_Seguridad y autoprueba del aislamiento…" Command="local:AppCommands.Security" />
                 </MenuItem>
                 <MenuItem Header="Ay_uda">

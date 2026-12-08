@@ -2,7 +2,20 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
-## 0.1.0-alpha.16
+## [0.1.0-alpha.17] — 2026-12-08
+
+### Añadido (fase 2: organizar páginas)
+- Herramientas › Organizar páginas: extraer o reordenar, eliminar, girar de forma permanente y dividir cada N páginas.
+- Herramientas › Organizar páginas › Combinar con otros PDF (se añaden al final, admite PDF con contraseña).
+- Archivo › Guardar una copia (aplica el giro de la vista si lo hay).
+- El documento nuevo se genera dentro del motor aislado (sin acceso a disco) y el broker lo guarda de forma atómica
+  (temporal + renombrado) en el archivo que elige el usuario. El original nunca se modifica salvo que se elija explícitamente.
+- Se respeta la restricción del autor: un PDF cifrado sin permiso de modificar ni ensamblar no se reorganiza.
+
+### Limitaciones conocidas
+- El archivo nuevo no conserva el índice (marcadores), la contraseña ni los formularios rellenables.
+
+## [0.1.0-alpha.16] — 2026-12-08
 - Al cambiar de vista (continua, una página, dos páginas) el zoom se ajusta al ancho automáticamente.
 - PDFium fijado (chromium/8193) con hashes SHA-256 en `native/pdfium/pdfium.lock.json`.
 

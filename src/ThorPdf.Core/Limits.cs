@@ -71,4 +71,10 @@ public static class Limits
 
     /// <summary>Tiempo máximo para abrir un documento grande.</summary>
     public static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>Documentos adicionales (para combinar) que puede cargar un trabajador a la vez.</summary>
+    public const int MaxSources = 64;
+
+    /// <summary>Tiempo máximo para generar un documento nuevo (organizar, combinar, dividir).</summary>
+    public static readonly TimeSpan BuildTimeout = TimeSpan.FromMinutes(5);
 }

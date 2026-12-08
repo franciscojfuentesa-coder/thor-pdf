@@ -725,6 +725,296 @@ public partial class MainWindow : Window
 
     private void About_Executed(object sender, ExecutedRoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 
+    // ---------------------------------------------------------------- Organizar páginas (fase 2)
+    // El motor aislado genera el PDF nuevo en memoria; solo el broker escribe en disco, siempre en un
+    // archivo que el usuario elige y mediante un temporal que se renombra al final (guardado atómico).
+
+    private bool _organizing;
+
+    private DocumentViewModel? OrganizableDocument()
+    {
+        if (_organizing)
+        {
+            StatusText.Text = "Ya hay una operación en curso.";
+            return null;
+        }
+        if (Current is not { IsLoaded: true, Client: not null } doc)
+        {
+            MessageBox.Show(this, "Abra primero un documento PDF.", "Organizar páginas", MessageBoxButton.OK, MessageBoxImage.Information);
+            return null;
+        }
+        return doc;
+    }
+
+    private void SaveCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (OrganizableDocument() is not { } doc) return;
+        int turns = ((doc.Rotation % 4) + 4) % 4;
+        var picks = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, turns)).ToArray();
+        string suffix = turns == 0 ? " - copia" : " - girado";
+        _ = BuildAndSaveAsync(doc, picks, suffix,
+            turns == 0 ? "Copia guardada" : $"Copia guardada con el giro de la vista aplicado ({turns * 90}°)");
+    }
+
+    private void Organize_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Extract);
+    private void OrganizeDelete_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Delete);
+    private void OrganizeRotate_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Rotate);
+    private void OrganizeSplit_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Split);
+
+    private void Organize(OrganizeOperation initial)
+    {
+        if (OrganizableDocument() is not { } doc) return;
+        if (OrganizeDialog.Ask(this, doc.Title, doc.PageCount, doc.CurrentPage, initial) is not { } choice) return;
+
+        switch (choice.Operation)
+        {
+            case OrganizeOperation.Extract:
+                _ = BuildAndSaveAsync(doc, [.. choice.Indices.Select(i => new PagePick(0, i, 0))],
+                    $" - páginas {Describe(choice.Indices)}", $"{choice.Indices.Length} páginas extraídas");
+                break;
+            case OrganizeOperation.Delete:
+            {
+                var removed = choice.Indices.ToHashSet();
+                var keep = Enumerable.Range(0, doc.PageCount).Where(i => !removed.Contains(i)).Select(i => new PagePick(0, i, 0)).ToArray();
+                _ = BuildAndSaveAsync(doc, keep, " - sin páginas eliminadas", $"Copia guardada sin {removed.Count} páginas");
+                break;
+            }
+            case OrganizeOperation.Rotate:
+            {
+                var rotated = choice.Indices.ToHashSet();
+                var all = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, rotated.Contains(i) ? choice.QuarterTurns : 0)).ToArray();
+                _ = BuildAndSaveAsync(doc, all, " - girado", $"Copia guardada con {rotated.Count} páginas giradas");
+                break;
+            }
+            case OrganizeOperation.Split:
+                _ = SplitAsync(doc, choice.SplitEvery);
+                break;
+        }
+    }
+
+    /// <summary>Texto corto para el nombre sugerido: «1-3», «5», «2, 4».</summary>
+    private static string Describe(int[] indices)
+    {
+        if (indices.Length == 1) return (indices[0] + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        bool ascending = indices.Zip(indices.Skip(1)).All(p => p.Second == p.First + 1);
+        return ascending ? $"{indices[0] + 1}-{indices[^1] + 1}" : "seleccionadas";
+    }
+
+    private string? AskTarget(DocumentViewModel doc, string suffix, string title)
+    {
+        string baseName = Path.GetFileNameWithoutExtension(doc.FilePath);
+        var dialog = new SaveFileDialog
+        {
+            FileName = SafeFileName(baseName + suffix) + ".pdf",
+            InitialDirectory = Path.GetDirectoryName(doc.FilePath),
+            Filter = "Documentos PDF (*.pdf)|*.pdf",
+            DefaultExt = ".pdf",
+            AddExtension = true,
+            Title = title,
+            OverwritePrompt = true,
+        };
+        if (dialog.ShowDialog(this) != true) return null;
+        string target = Path.GetFullPath(dialog.FileName);
+        if (IsOpenElsewhere(target, out bool isThisDocument))
+        {
+            var answer = MessageBox.Show(this,
+                isThisDocument
+                    ? "Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?"
+                    : "Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?",
+                "Reemplazar archivo", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return null;
+        }
+        return target;
+
+        bool IsOpenElsewhere(string path, out bool same)
+        {
+            same = string.Equals(path, Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
+            return same || _documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), path, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private async Task BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage)
+    {
+        if (doc.Client is not { } client || AskTarget(doc, suffix, "Guardar el resultado como") is not { } target) return;
+        _organizing = true;
+        try
+        {
+            StatusText.Text = "Generando el documento en el motor aislado…";
+            Mouse.OverrideCursor = Cursors.Wait;
+            byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
+            await WriteAtomicAsync(target, pdf);
+            Mouse.OverrideCursor = null;
+            StatusText.Text = $"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).";
+            OfferToOpen(target);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Mouse.OverrideCursor = null;
+            StatusText.Text = "No se pudo guardar el resultado.";
+            ErrorDialog.Show(this, "No se pudo generar el documento nuevo.", ex);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _organizing = false;
+        }
+    }
+
+    private async Task SplitAsync(DocumentViewModel doc, int every)
+    {
+        if (doc.Client is not { } client || AskTarget(doc, " - parte", "Nombre base de las partes (se añadirá 1, 2, 3…)") is not { } baseTarget) return;
+        string dir = Path.GetDirectoryName(baseTarget)!;
+        string stem = Path.GetFileNameWithoutExtension(baseTarget);
+        int parts = (doc.PageCount + every - 1) / every;
+        var targets = Enumerable.Range(1, parts).Select(n => Path.Combine(dir, $"{stem} {n}.pdf")).ToArray();
+
+        int existing = targets.Count(File.Exists);
+        if (existing > 0 && MessageBox.Show(this,
+                $"Ya existen {existing} de los {parts} archivos que se van a crear ({Path.GetFileName(targets.First(File.Exists))}…). ¿Desea reemplazarlos?",
+                "Dividir documento", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _organizing = true;
+        Mouse.OverrideCursor = Cursors.Wait;
+        int done = 0;
+        try
+        {
+            for (int n = 0; n < parts; n++)
+            {
+                StatusText.Text = $"Dividiendo: parte {n + 1} de {parts}…";
+                int from = n * every, to = Math.Min(doc.PageCount, from + every);
+                var picks = Enumerable.Range(from, to - from).Select(i => new PagePick(0, i, 0)).ToArray();
+                byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
+                await WriteAtomicAsync(targets[n], pdf);
+                done++;
+            }
+            Mouse.OverrideCursor = null;
+            StatusText.Text = $"Documento dividido en {parts} archivos en {dir}.";
+            MessageBox.Show(this, $"Se crearon {parts} archivos en:\n{dir}\n\n{Path.GetFileName(targets[0])} … {Path.GetFileName(targets[^1])}",
+                "Dividir documento", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Mouse.OverrideCursor = null;
+            StatusText.Text = $"La división se detuvo tras {done} de {parts} archivos.";
+            ErrorDialog.Show(this, $"No se pudo completar la división ({done} de {parts} archivos creados).", ex);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _organizing = false;
+        }
+    }
+
+    private async void Merge_Click(object sender, RoutedEventArgs e)
+    {
+        if (OrganizableDocument() is not { Client: { } client } doc) return;
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Documentos PDF (*.pdf)|*.pdf",
+            Multiselect = true,
+            Title = $"Elija los PDF que se añadirán al final de «{doc.Title}» (en el orden en que aparecen)",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var files = dialog.FileNames.OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        if (files.Length > Limits.MaxSources)
+        {
+            ShowError($"Se pueden combinar como máximo {Limits.MaxSources} archivos a la vez.");
+            return;
+        }
+
+        _organizing = true;
+        try
+        {
+            var picks = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
+            foreach (string file in files)
+            {
+                StatusText.Text = $"Preparando «{Path.GetFileName(file)}»…";
+                var info = new FileInfo(file);
+                if (info.Length > Limits.MaxDocumentBytes)
+                {
+                    ShowError($"«{info.Name}» supera el tamaño máximo admitido.");
+                    return;
+                }
+                byte[] data = await File.ReadAllBytesAsync(file);
+                try
+                {
+                    if (!LooksLikePdf(data))
+                    {
+                        ShowError($"«{info.Name}» no tiene la firma de un documento PDF y no se combinará.");
+                        return;
+                    }
+                    SourceInfo? source = null;
+                    string? password = null;
+                    for (int attempt = 0; attempt < 5 && source is null; attempt++)
+                    {
+                        try
+                        {
+                            source = await client.LoadSourceAsync(data, password, CancellationToken.None);
+                        }
+                        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
+                        {
+                            password = PasswordDialog.Ask(this, info.Name, wrongPassword: password is not null);
+                            if (password is null) break;
+                        }
+                    }
+                    if (source is null)
+                    {
+                        StatusText.Text = "Combinación cancelada.";
+                        return;
+                    }
+                    picks.AddRange(Enumerable.Range(0, source.PageCount).Select(i => new PagePick(source.SourceId, i, 0)));
+                }
+                finally
+                {
+                    Array.Clear(data); // el broker no conserva copias del contenido
+                }
+            }
+
+            _organizing = false;
+            await BuildAndSaveAsync(doc, [.. picks], " - combinado", $"{files.Length + 1} documentos combinados");
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = "No se pudo combinar.";
+            ErrorDialog.Show(this, "No se pudo preparar la combinación.", ex);
+        }
+        finally
+        {
+            _organizing = false;
+        }
+    }
+
+    /// <summary>Escribe en un temporal del mismo directorio y lo renombra: nunca queda un archivo a medio escribir.</summary>
+    private static async Task WriteAtomicAsync(string target, byte[] pdf)
+    {
+        if (pdf.Length == 0 || !LooksLikePdf(pdf)) throw new InvalidDataException("El motor devolvió un resultado que no es un PDF.");
+        string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");
+        try
+        {
+            await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.WriteThrough))
+            {
+                await fs.WriteAsync(pdf);
+            }
+            File.Move(temp, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    private void OfferToOpen(string path)
+    {
+        if (MessageBox.Show(this, $"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?", "THOR PDF",
+                MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+        {
+            _ = OpenFileAsync(path);
+        }
+    }
+
     // ---------------------------------------------------------------- Rotación, panel lateral, propiedades
 
     private void RotateRight_Executed(object sender, ExecutedRoutedEventArgs e) => RotateView(1);

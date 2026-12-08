@@ -106,6 +106,18 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.AttachmentData, data, ct);
                 break;
             }
+            case MessageType.LoadSource:
+            {
+                var source = engine.LoadSource(MessageCodec.DecodeOpenDocument(payload));
+                await FrameIO.WriteAsync(output, MessageType.SourceInfo, MessageCodec.Encode(source), ct);
+                break;
+            }
+            case MessageType.BuildDocument:
+            {
+                var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));
+                await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf, ct);
+                break;
+            }
             case MessageType.CloseDocument:
                 MessageCodec.RequireEmpty(payload);
                 engine.CloseDocument();

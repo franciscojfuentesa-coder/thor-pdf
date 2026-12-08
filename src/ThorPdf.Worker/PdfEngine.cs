@@ -28,22 +28,7 @@ internal sealed class PdfEngine : IDisposable
         CloseDocument();
 
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
-        _buffer = Marshal.AllocHGlobal(request.Data.Length);
-        Marshal.Copy(request.Data, 0, _buffer, request.Data.Length);
-
-        _document = FPDF_LoadMemDocument64(_buffer, (nuint)request.Data.Length, request.Password);
-        if (_document == IntPtr.Zero)
-        {
-            uint err = FPDF_GetLastError();
-            CloseDocument();
-            throw err switch
-            {
-                FPDF_ERR_PASSWORD => new EngineException(WorkerErrorCode.PasswordRequired, "El documento está protegido con contraseña."),
-                FPDF_ERR_SECURITY => new EngineException(WorkerErrorCode.UnsupportedSecurity, "El esquema de seguridad del documento no es compatible."),
-                FPDF_ERR_FORMAT or FPDF_ERR_FILE => new EngineException(WorkerErrorCode.FileCorrupt, "El archivo no es un PDF válido o está dañado."),
-                _ => new EngineException(WorkerErrorCode.Unknown, $"PDFium no pudo abrir el documento (código {err})."),
-            };
-        }
+        (_buffer, _document) = Load(request);
 
         int count = FPDF_GetPageCount(_document);
         if (count <= 0 || count > Limits.MaxPages)
@@ -542,8 +527,188 @@ internal sealed class PdfEngine : IDisposable
         }
     }
 
+    private static (IntPtr Buffer, IntPtr Document) Load(OpenDocumentRequest request)
+    {
+        IntPtr buffer = Marshal.AllocHGlobal(request.Data.Length);
+        Marshal.Copy(request.Data, 0, buffer, request.Data.Length);
+        IntPtr document = FPDF_LoadMemDocument64(buffer, (nuint)request.Data.Length, request.Password);
+        if (document != IntPtr.Zero) return (buffer, document);
+
+        uint err = FPDF_GetLastError();
+        Marshal.FreeHGlobal(buffer);
+        throw err switch
+        {
+            FPDF_ERR_PASSWORD => new EngineException(WorkerErrorCode.PasswordRequired, "El documento está protegido con contraseña."),
+            FPDF_ERR_SECURITY => new EngineException(WorkerErrorCode.UnsupportedSecurity, "El esquema de seguridad del documento no es compatible."),
+            FPDF_ERR_FORMAT or FPDF_ERR_FILE => new EngineException(WorkerErrorCode.FileCorrupt, "El archivo no es un PDF válido o está dañado."),
+            _ => new EngineException(WorkerErrorCode.Unknown, $"PDFium no pudo abrir el documento (código {err})."),
+        };
+    }
+
+    // ---------------------------------------------------------------- Organizar páginas
+
+    private readonly List<(IntPtr Buffer, IntPtr Document, int PageCount)> _sources = [];
+
+    /// <summary>Carga otro PDF (para combinar). Se libera al generar el documento nuevo o al cerrar.</summary>
+    public SourceInfo LoadSource(OpenDocumentRequest request)
+    {
+        RequireDocument();
+        if (_sources.Count >= Limits.MaxSources)
+        {
+            throw new EngineException(WorkerErrorCode.InvalidRequest, $"No se pueden combinar más de {Limits.MaxSources} documentos a la vez.");
+        }
+        var (buffer, document) = Load(request);
+        int count = FPDF_GetPageCount(document);
+        if (count <= 0 || count > Limits.MaxPages)
+        {
+            FPDF_CloseDocument(document);
+            Marshal.FreeHGlobal(buffer);
+            throw new EngineException(WorkerErrorCode.FileCorrupt, $"Número de páginas no admitido: {count}.");
+        }
+        _sources.Add((buffer, document, count));
+        try
+        {
+            RequireAssemblyAllowed(document);
+        }
+        catch
+        {
+            ReleaseSources();
+            throw;
+        }
+        return new SourceInfo(_sources.Count, count);
+    }
+
+    /// <summary>
+    /// Genera un PDF nuevo con las páginas indicadas, en ese orden y con el giro pedido, y lo devuelve en memoria.
+    /// El trabajador no escribe en disco: el broker guarda el resultado.
+    /// </summary>
+    public unsafe byte[] BuildDocument(BuildDocumentRequest request)
+    {
+        try
+        {
+            RequireDocument();
+            RequireAssemblyAllowed(_document);
+            foreach (var pick in request.Pages)
+            {
+                int pages = pick.Source == 0 ? _pageCount
+                    : pick.Source <= _sources.Count ? _sources[pick.Source - 1].PageCount
+                    : throw new EngineException(WorkerErrorCode.InvalidRequest, "Documento de origen no cargado.");
+                if (pick.PageIndex >= pages)
+                {
+                    throw new EngineException(WorkerErrorCode.InvalidRequest, "Página fuera de rango.");
+                }
+            }
+
+            IntPtr dest = FPDF_CreateNewDocument();
+            if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");
+            try
+            {
+                // Se importan tramos consecutivos del mismo origen en una sola llamada: así los recursos
+                // compartidos (fuentes, imágenes) se copian una vez y el archivo no crece de más.
+                var pages = request.Pages;
+                int start = 0;
+                while (start < pages.Length)
+                {
+                    int end = start;
+                    while (end + 1 < pages.Length && pages[end + 1].Source == pages[start].Source) end++;
+                    int[] indices = new int[end - start + 1];
+                    for (int i = 0; i < indices.Length; i++) indices[i] = pages[start + i].PageIndex;
+                    IntPtr src = pages[start].Source == 0 ? _document : _sources[pages[start].Source - 1].Document;
+                    fixed (int* p = indices)
+                    {
+                        if (FPDF_ImportPagesByIndex(dest, src, p, (uint)indices.Length, start) == 0)
+                        {
+                            throw new EngineException(WorkerErrorCode.PageError, "PDFium no pudo copiar las páginas.");
+                        }
+                    }
+                    start = end + 1;
+                }
+
+                for (int i = 0; i < pages.Length; i++)
+                {
+                    if (pages[i].QuarterTurns == 0) continue;
+                    IntPtr page = FPDF_LoadPage(dest, i);
+                    if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo girar la página {i + 1}.");
+                    FPDFPage_SetRotation(page, (FPDFPage_GetRotation(page) + pages[i].QuarterTurns) % 4);
+                    FPDF_ClosePage(page);
+                }
+
+                return Save(dest);
+            }
+            finally
+            {
+                FPDF_CloseDocument(dest);
+            }
+        }
+        finally
+        {
+            ReleaseSources();
+        }
+    }
+
+    /// <summary>Respeta la restricción del autor: un PDF cifrado sin permiso de modificar ni de ensamblar no se reorganiza.</summary>
+    private static void RequireAssemblyAllowed(IntPtr document)
+    {
+        if (FPDF_GetSecurityHandlerRevision(document) == -1) return; // sin cifrar
+        const uint Modify = 1 << 3, Assemble = 1 << 10;
+        if ((FPDF_GetDocPermissions(document) & (Modify | Assemble)) == 0)
+        {
+            throw new EngineException(WorkerErrorCode.UnsupportedSecurity,
+                "El autor de este PDF no permite modificarlo ni reorganizar sus páginas.");
+        }
+    }
+
+    private static MemoryStream? s_saveTarget;
+    private static bool s_saveOverflow;
+
+    private static unsafe byte[] Save(IntPtr document)
+    {
+        s_saveTarget = new MemoryStream();
+        s_saveOverflow = false;
+        try
+        {
+            var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &WriteBlock };
+            if (FPDF_SaveAsCopy(document, &writer, FPDF_NO_INCREMENTAL) == 0)
+            {
+                throw s_saveOverflow
+                    ? new EngineException(WorkerErrorCode.OutOfMemory, "El documento resultante supera el tamaño máximo admitido.")
+                    : new EngineException(WorkerErrorCode.Unknown, "PDFium no pudo guardar el documento.");
+            }
+            return s_saveTarget.ToArray();
+        }
+        finally
+        {
+            s_saveTarget = null;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe int WriteBlock(FPDF_FILEWRITE* self, void* data, uint size)
+    {
+        var target = s_saveTarget;
+        if (target is null) return 0;
+        if (target.Length + size > Limits.MaxDocumentBytes)
+        {
+            s_saveOverflow = true;
+            return 0;
+        }
+        target.Write(new ReadOnlySpan<byte>(data, checked((int)size)));
+        return 1;
+    }
+
+    private void ReleaseSources()
+    {
+        foreach (var (buffer, document, _) in _sources)
+        {
+            FPDF_CloseDocument(document);
+            Marshal.FreeHGlobal(buffer);
+        }
+        _sources.Clear();
+    }
+
     public void CloseDocument()
     {
+        ReleaseSources();
         if (_document != IntPtr.Zero)
         {
             FPDF_CloseDocument(_document);
