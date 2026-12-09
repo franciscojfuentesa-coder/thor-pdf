@@ -37,6 +37,7 @@
 | H1–H4 Modos de vista (alfa 14) | 2026-12-08 | Windows Sandbox | — | **pasa con observación** | Dos páginas y una página funcionan. Ctrl+AvPág en dos páginas avanzaba de a una página; corregido en alfa 15. Pedido: menú más compacto (alfa 15) |
 | Menú compacto y avance de a pares (alfa 15) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | |
 | Ajuste automático al ancho al cambiar de vista (alfa 16) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | |
+| Fase 2: extraer, reordenar, eliminar, girar, dividir, combinar (alfa 17) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | Todas las operaciones y la apertura del resultado funcionan. SmartScreen evitado con «Desbloquear» en el zip |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
