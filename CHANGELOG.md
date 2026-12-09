@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.2.0-beta.1] — 2026-12-09
+
+Fase 2 (organizar páginas) completa. Desde esta versión, la 0.2 solo recibe correcciones.
+
+Incluye todo lo de las alfas 17 a 22: extraer, reordenar, eliminar, girar, dividir, combinar, guardar copia,
+organizar con miniaturas (arrastrar y soltar, insertar, deshacer), conservación de índice y datos del documento,
+aviso de PDF protegidos por el autor, procesamiento por lotes y compresión de imágenes.
+
 ## [0.1.0-alpha.22] — 2026-12-08
 
 ### Añadido
