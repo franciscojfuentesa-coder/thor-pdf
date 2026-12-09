@@ -1,0 +1,487 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+using ThorPdf.App.Engine;
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+
+namespace ThorPdf.App;
+
+public enum BatchOperation
+{
+    Rotate,
+    Extract,
+    Delete,
+    Split,
+    Merge,
+    Copy,
+}
+
+/// <summary>
+/// Procesa varios PDF con la misma operación. Cada archivo se abre en su propio motor aislado, que se
+/// cierra al terminar; un archivo dañado o protegido no detiene el lote y queda en el informe.
+/// Los originales nunca se modifican: los resultados van a la carpeta elegida, con nombre nuevo y sin
+/// reemplazar archivos existentes.
+/// </summary>
+public sealed class BatchWindow : Window
+{
+    private static readonly (BatchOperation Op, string Label, string Suffix)[] Operations =
+    [
+        (BatchOperation.Rotate, "Girar todas las páginas", " - girado"),
+        (BatchOperation.Extract, "Extraer páginas", " - extracto"),
+        (BatchOperation.Delete, "Eliminar páginas", " - sin páginas"),
+        (BatchOperation.Split, "Dividir cada N páginas", " - parte"),
+        (BatchOperation.Merge, "Combinar todos en un solo PDF (en el orden de la lista)", " - combinado"),
+        (BatchOperation.Copy, "Guardar una copia limpia (reconstruida por el motor)", " - copia"),
+    ];
+
+    private readonly ObservableCollection<string> _files = [];
+    private readonly ObservableCollection<string> _report = [];
+    private readonly ListBox _fileList;
+    private readonly ComboBox _operation = new() { MinWidth = 380 };
+    private readonly ComboBox _turns = new() { MinWidth = 180 };
+    private readonly TextBox _range = new() { MinWidth = 180, Text = "1" };
+    private readonly TextBox _every = new() { MinWidth = 60, Text = "1" };
+    private readonly TextBox _output = new() { MinWidth = 380, IsReadOnly = true };
+    private readonly StackPanel _turnsRow, _rangeRow, _everyRow;
+    private readonly ProgressBar _progress = new() { Height = 6, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly Button _run = new() { Content = "Procesar", MinWidth = 110, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+    private readonly Button _close = new() { Content = "Cerrar", MinWidth = 90 };
+    private CancellationTokenSource? _cts;
+
+    public BatchWindow(IEnumerable<string> initialFiles)
+    {
+        Title = "Procesar varios archivos";
+        Width = 760;
+        Height = 720;
+        MinWidth = 620;
+        MinHeight = 560;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+
+        foreach (var f in initialFiles) _files.Add(f);
+
+        _fileList = new ListBox { ItemsSource = _files, Height = 170, SelectionMode = SelectionMode.Extended };
+        System.Windows.Automation.AutomationProperties.SetName(_fileList, "Archivos del lote");
+
+        var add = Small("Agregar PDF…", AddFiles);
+        var remove = Small("Quitar", (_, _) => { foreach (var f in _fileList.SelectedItems.Cast<string>().ToList()) _files.Remove(f); });
+        var up = Small("Subir", (_, _) => MoveSelected(-1));
+        var down = Small("Bajar", (_, _) => MoveSelected(1));
+        var clear = Small("Vaciar", (_, _) => _files.Clear());
+        var fileButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { add, remove, up, down, clear } };
+
+        foreach (var (_, label, _) in Operations) _operation.Items.Add(label);
+        _operation.SelectedIndex = 0;
+        _operation.SelectionChanged += (_, _) => UpdateRows();
+        _turns.Items.Add("90° a la derecha");
+        _turns.Items.Add("90° a la izquierda");
+        _turns.Items.Add("180°");
+        _turns.SelectedIndex = 0;
+
+        _turnsRow = Row("Giro:", _turns, null);
+        _rangeRow = Row("Páginas:", _range, "Se aplica a cada archivo. Ejemplos: 1-3, 5, 8-  ·  «todas»");
+        _everyRow = Row("Páginas por archivo:", _every, null);
+
+        var choose = Small("Elegir…", ChooseOutput);
+        var outputRow = new StackPanel { Orientation = Orientation.Horizontal, Children = { _output, choose } };
+        if (_files.Count > 0) _output.Text = Path.GetDirectoryName(_files[0]) ?? "";
+
+        var reportList = new ListBox { ItemsSource = _report, MinHeight = 120 };
+        System.Windows.Automation.AutomationProperties.SetName(reportList, "Informe del lote");
+
+        _run.Click += async (_, _) => await RunAsync();
+        _close.Click += (_, _) =>
+        {
+            if (_cts is not null) _cts.Cancel();
+            else Close();
+        };
+
+        var root = new DockPanel { Margin = new Thickness(16) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0), Children = { _run, _close } };
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+
+        var top = new StackPanel
+        {
+            Children =
+            {
+                Heading("1. Archivos"),
+                _fileList,
+                fileButtons,
+                Heading("2. Operación"),
+                _operation,
+                _turnsRow, _rangeRow, _everyRow,
+                Heading("3. Carpeta de destino"),
+                outputRow,
+                new TextBlock
+                {
+                    Text = "Los originales no se modifican. Los resultados se guardan con un nombre nuevo y nunca reemplazan archivos existentes. " +
+                           "Los PDF con contraseña o protegidos por su autor se omiten y quedan en el informe.",
+                    TextWrapping = TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 8, 0, 0),
+                },
+                _progress,
+                Heading("Informe"),
+            },
+        };
+        DockPanel.SetDock(top, Dock.Top);
+        root.Children.Add(top);
+        root.Children.Add(reportList);
+        Content = root;
+        UpdateRows();
+
+        // Cerrar durante el proceso primero lo detiene (entre archivos), para no dejar trabajos a medias.
+        Closing += (_, e) =>
+        {
+            if (_cts is null) return;
+            _cts.Cancel();
+            e.Cancel = true;
+            Report("Deteniendo… la ventana se podrá cerrar al terminar el archivo en curso.");
+        };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape) Close();
+        };
+    }
+
+    private static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 6) };
+
+    private static Button Small(string text, RoutedEventHandler click)
+    {
+        var b = new Button { Content = text, Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(10, 3, 10, 3) };
+        b.Click += click;
+        return b;
+    }
+
+    private static StackPanel Row(string label, FrameworkElement input, string? hint)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        panel.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children = { new TextBlock { Text = label, MinWidth = 150, VerticalAlignment = VerticalAlignment.Center }, input },
+        });
+        if (hint is not null) panel.Children.Add(new TextBlock { Text = hint, Opacity = 0.7, Margin = new Thickness(150, 2, 0, 0) });
+        return panel;
+    }
+
+    private BatchOperation SelectedOperation => Operations[Math.Max(0, _operation.SelectedIndex)].Op;
+
+    private void UpdateRows()
+    {
+        if (_turnsRow is null) return;
+        var op = SelectedOperation;
+        _turnsRow.Visibility = op == BatchOperation.Rotate ? Visibility.Visible : Visibility.Collapsed;
+        _rangeRow.Visibility = op is BatchOperation.Extract or BatchOperation.Delete ? Visibility.Visible : Visibility.Collapsed;
+        _everyRow.Visibility = op == BatchOperation.Split ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void AddFiles(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Documentos PDF (*.pdf)|*.pdf", Multiselect = true, Title = "Agregar PDF al lote" };
+        if (dialog.ShowDialog(this) != true) return;
+        foreach (var f in dialog.FileNames)
+        {
+            if (!_files.Contains(f, StringComparer.OrdinalIgnoreCase)) _files.Add(f);
+        }
+        if (_output.Text.Length == 0 && _files.Count > 0) _output.Text = Path.GetDirectoryName(_files[0]) ?? "";
+    }
+
+    private void ChooseOutput(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Carpeta donde se guardarán los resultados" };
+        if (_output.Text.Length > 0) dialog.InitialDirectory = _output.Text;
+        if (dialog.ShowDialog(this) == true) _output.Text = dialog.FolderName;
+    }
+
+    private void MoveSelected(int delta)
+    {
+        var selected = _fileList.SelectedItems.Cast<string>().ToList();
+        if (selected.Count != 1) return;
+        int i = _files.IndexOf(selected[0]);
+        int j = i + delta;
+        if (j < 0 || j >= _files.Count) return;
+        _files.Move(i, j);
+        _fileList.SelectedItem = selected[0];
+    }
+
+    // ---------------------------------------------------------------- Ejecución
+
+    private async Task RunAsync()
+    {
+        if (_cts is not null) return;
+        var op = SelectedOperation;
+        string suffix = Operations.First(o => o.Op == op).Suffix;
+        if (_files.Count == 0 || (op == BatchOperation.Merge && _files.Count < 2))
+        {
+            Report(op == BatchOperation.Merge ? "Agregue al menos dos archivos para combinar." : "Agregue al menos un archivo.");
+            return;
+        }
+        string outDir = _output.Text;
+        if (outDir.Length == 0 || !Directory.Exists(outDir))
+        {
+            Report("Elija una carpeta de destino que exista.");
+            return;
+        }
+        int every = 0;
+        if (op == BatchOperation.Split && (!int.TryParse(_every.Text.Trim(), out every) || every < 1))
+        {
+            Report("Escriba cuántas páginas debe tener cada parte (1 o más).");
+            return;
+        }
+        int turns = _turns.SelectedIndex switch { 1 => 3, 2 => 2, _ => 1 };
+        string range = _range.Text;
+
+        _cts = new CancellationTokenSource();
+        _run.IsEnabled = false;
+        _close.Content = "Detener";
+        _report.Clear();
+        var files = _files.ToList();
+        _progress.Maximum = files.Count;
+        _progress.Value = 0;
+        int ok = 0, failed = 0;
+        try
+        {
+            if (op == BatchOperation.Merge)
+            {
+                if (await MergeAsync(files, outDir, suffix, _cts.Token)) ok++;
+                else failed++;
+            }
+            else
+            {
+                foreach (string file in files)
+                {
+                    if (_cts.IsCancellationRequested)
+                    {
+                        Report("Detenido por el usuario.");
+                        break;
+                    }
+                    string? error = await ProcessOneAsync(file, op, turns, range, every, outDir, suffix, _cts.Token);
+                    if (error is null) ok++;
+                    else
+                    {
+                        failed++;
+                        Report($"✗ {Path.GetFileName(file)}: {error}");
+                    }
+                    _progress.Value++;
+                }
+            }
+            Report($"Terminado: {ok} correctos, {failed} con problemas. Resultados en {outDir}");
+        }
+        finally
+        {
+            _cts.Dispose();
+            _cts = null;
+            _run.IsEnabled = true;
+            _close.Content = "Cerrar";
+        }
+    }
+
+    private void Report(string line)
+    {
+        _report.Add(line);
+    }
+
+    private static async Task<(byte[]? Data, string? Error)> ReadPdfAsync(string file)
+    {
+        try
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists) return (null, "ya no existe.");
+            if (info.Length == 0) return (null, "está vacío.");
+            if (info.Length > Limits.MaxDocumentBytes) return (null, "supera el tamaño máximo admitido.");
+            byte[] data = await File.ReadAllBytesAsync(file);
+            return MainWindow.LooksLikePdf(data) ? (data, null) : (null, "no tiene la firma de un PDF.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (null, "no se pudo leer: " + ex.Message);
+        }
+    }
+
+    private static string Describe(EngineErrorException ex) => ex.Code switch
+    {
+        WorkerErrorCode.PasswordRequired => "tiene contraseña: ábralo en THOR PDF para trabajar con él.",
+        WorkerErrorCode.AssemblyNotAllowed => "su autor no permite modificarlo ni reorganizar sus páginas.",
+        WorkerErrorCode.FileCorrupt => "está dañado o no es un PDF válido.",
+        _ => ex.Message,
+    };
+
+    /// <summary>Procesa un archivo. Devuelve null si salió bien, o el motivo del fallo.</summary>
+    private async Task<string?> ProcessOneAsync(string file, BatchOperation op, int turns, string range, int every,
+        string outDir, string suffix, CancellationToken ct)
+    {
+        var (data, readError) = await ReadPdfAsync(file);
+        if (data is null) return readError;
+
+        try
+        {
+            await using var client = await RenderClient.StartAsync(probeDirectory: null, ct);
+            DocumentInfo info;
+            try
+            {
+                info = await client.OpenAsync(data, null, CancellationToken.None);
+            }
+            finally
+            {
+                Array.Clear(data);
+            }
+            if (!info.CanAssemble) return "su autor no permite modificarlo ni reorganizar sus páginas.";
+            int count = info.PageCount;
+            string stem = Path.GetFileNameWithoutExtension(file);
+
+            PagePick[] All(int t) => [.. Enumerable.Range(0, count).Select(i => new PagePick(0, i, t))];
+
+            switch (op)
+            {
+                case BatchOperation.Split:
+                {
+                    if (every >= count) return $"tiene {count} páginas; no hay nada que dividir cada {every}.";
+                    int parts = (count + every - 1) / every;
+                    for (int n = 0; n < parts; n++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        int from = n * every, to = Math.Min(count, from + every);
+                        var picks = Enumerable.Range(from, to - from).Select(i => new PagePick(0, i, 0)).ToArray();
+                        await SaveAsync(client, picks, outDir, $"{stem}{suffix} {n + 1}");
+                    }
+                    Report($"✓ {Path.GetFileName(file)} → {parts} partes");
+                    return null;
+                }
+                case BatchOperation.Extract:
+                case BatchOperation.Delete:
+                {
+                    if (!PageRanges.TryParse(range, count, out int[] indices, out string error)) return error;
+                    PagePick[] picks;
+                    if (op == BatchOperation.Extract)
+                    {
+                        picks = [.. indices.Select(i => new PagePick(0, i, 0))];
+                    }
+                    else
+                    {
+                        var removed = indices.ToHashSet();
+                        if (removed.Count >= count) return "se eliminarían todas sus páginas.";
+                        picks = [.. Enumerable.Range(0, count).Where(i => !removed.Contains(i)).Select(i => new PagePick(0, i, 0))];
+                    }
+                    string target = await SaveAsync(client, picks, outDir, stem + suffix);
+                    Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(target)} ({picks.Length} páginas)");
+                    return null;
+                }
+                default:
+                {
+                    string target = await SaveAsync(client, All(op == BatchOperation.Rotate ? turns : 0), outDir, stem + suffix);
+                    Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(target)}");
+                    return null;
+                }
+            }
+        }
+        catch (EngineErrorException ex)
+        {
+            return Describe(ex);
+        }
+        catch (OperationCanceledException)
+        {
+            return "detenido.";
+        }
+        catch (Exception ex) when (ex is EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return ex.Message;
+        }
+    }
+
+    private async Task<bool> MergeAsync(List<string> files, string outDir, string suffix, CancellationToken ct)
+    {
+        try
+        {
+            var (first, firstError) = await ReadPdfAsync(files[0]);
+            if (first is null)
+            {
+                Report($"✗ {Path.GetFileName(files[0])}: {firstError} No se puede combinar sin el primer archivo.");
+                return false;
+            }
+            await using var client = await RenderClient.StartAsync(probeDirectory: null, ct);
+            DocumentInfo info;
+            try
+            {
+                info = await client.OpenAsync(first, null, CancellationToken.None);
+            }
+            catch (EngineErrorException ex)
+            {
+                Report($"✗ {Path.GetFileName(files[0])}: {Describe(ex)} No se puede combinar sin el primer archivo.");
+                return false;
+            }
+            finally
+            {
+                Array.Clear(first);
+            }
+            if (!info.CanAssemble)
+            {
+                Report($"✗ {Path.GetFileName(files[0])}: su autor no permite reorganizarlo. No se puede combinar sin el primer archivo.");
+                return false;
+            }
+
+            var picks = Enumerable.Range(0, info.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
+            Report($"✓ {Path.GetFileName(files[0])} ({info.PageCount} páginas)");
+            _progress.Value++;
+            foreach (string file in files.Skip(1))
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    Report("Detenido por el usuario: no se generó el archivo combinado.");
+                    return false;
+                }
+                var (data, error) = await ReadPdfAsync(file);
+                if (data is null)
+                {
+                    Report($"✗ {Path.GetFileName(file)}: {error} Se omite.");
+                }
+                else
+                {
+                    try
+                    {
+                        var source = await client.LoadSourceAsync(data, null, CancellationToken.None);
+                        picks.AddRange(Enumerable.Range(0, source.PageCount).Select(i => new PagePick(source.SourceId, i, 0)));
+                        Report($"✓ {Path.GetFileName(file)} ({source.PageCount} páginas)");
+                    }
+                    catch (EngineErrorException ex)
+                    {
+                        Report($"✗ {Path.GetFileName(file)}: {Describe(ex)} Se omite.");
+                    }
+                    finally
+                    {
+                        Array.Clear(data);
+                    }
+                }
+                _progress.Value++;
+            }
+
+            string target = await SaveAsync(client, [.. picks], outDir, Path.GetFileNameWithoutExtension(files[0]) + suffix);
+            Report($"→ {Path.GetFileName(target)} ({picks.Count} páginas)");
+            return true;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or OperationCanceledException)
+        {
+            Report("✗ No se pudo combinar: " + ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Genera el PDF y lo guarda con un nombre que no existe todavía. Devuelve la ruta final.</summary>
+    private static async Task<string> SaveAsync(RenderClient client, PagePick[] picks, string outDir, string baseName)
+    {
+        byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
+        string target = UniquePath(outDir, MainWindow.SafeFileName(baseName));
+        await MainWindow.WriteAtomicAsync(target, pdf);
+        return target;
+    }
+
+    private static string UniquePath(string dir, string stem)
+    {
+        string path = Path.Combine(dir, stem + ".pdf");
+        for (int n = 2; File.Exists(path); n++) path = Path.Combine(dir, $"{stem} {n}.pdf");
+        return path;
+    }
+}

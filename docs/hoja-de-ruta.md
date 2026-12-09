@@ -43,7 +43,7 @@ Se usa versionado semántico.
 - [x] Organizar con miniaturas: arrastrar y soltar, selección múltiple, insertar otro PDF, deshacer
 - [x] Conservar índice (marcadores) y metadatos en los archivos nuevos
 - [ ] Comprimir y optimizar
-- [ ] Procesar varios archivos (lotes)
+- [x] Procesar varios archivos (lotes)
 
 ### Fase 3 a 7
 Ver el análisis inicial (backlog E3-1 a E7-2).

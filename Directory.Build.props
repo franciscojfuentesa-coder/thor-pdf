@@ -1,7 +1,7 @@
 ﻿<Project>
   <!-- Configuración común para todos los proyectos de THOR PDF. -->
   <PropertyGroup>
-    <Version>0.1.0-alpha.20</Version>
+    <Version>0.1.0-alpha.21</Version>
     <Product>THOR PDF</Product>
     <Company>Francisco Caudillo Fuentes</Company>
     <Authors>Francisco Caudillo Fuentes</Authors>

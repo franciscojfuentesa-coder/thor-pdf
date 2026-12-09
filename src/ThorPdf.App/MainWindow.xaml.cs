@@ -180,7 +180,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static bool LooksLikePdf(byte[] data)
+    internal static bool LooksLikePdf(byte[] data)
     {
         // La especificación permite basura antes de la cabecera; se busca en el primer KiB.
         ReadOnlySpan<byte> header = "%PDF-"u8;
@@ -715,7 +715,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Nombre de archivo sin rutas ni caracteres no válidos: un adjunto no decide dónde se guarda.</summary>
-    private static string SafeFileName(string name)
+    internal static string SafeFileName(string name)
     {
         string n = Path.GetFileName(name.Replace('/', '\\'));
         foreach (char c in Path.GetInvalidFileNameChars()) n = n.Replace(c, '_');
@@ -1025,6 +1025,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void Batch_Click(object sender, RoutedEventArgs e)
+    {
+        string[] initial = Current is { FilePath: { } path } ? [path] : [];
+        new BatchWindow(initial) { Owner = this }.ShowDialog();
+    }
+
     private void OrganizerView_Executed(object sender, ExecutedRoutedEventArgs e) => OrganizerView_Click(sender, e);
 
     private void OrganizerView_Click(object sender, RoutedEventArgs e)
@@ -1051,7 +1057,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Escribe en un temporal del mismo directorio y lo renombra: nunca queda un archivo a medio escribir.</summary>
-    private static async Task WriteAtomicAsync(string target, byte[] pdf)
+    internal static async Task WriteAtomicAsync(string target, byte[] pdf)
     {
         if (pdf.Length == 0 || !LooksLikePdf(pdf)) throw new InvalidDataException("El motor devolvió un resultado que no es un PDF.");
         string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");

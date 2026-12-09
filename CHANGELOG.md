@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.21] — 2026-12-08
+
+### Añadido
+- Herramientas › Procesar varios archivos: girar, extraer, eliminar, dividir, combinar en uno o guardar una copia
+  limpia para una lista de PDF. Cada archivo usa su propio motor aislado; los dañados, con contraseña o protegidos
+  por su autor se omiten y quedan en el informe. Se puede detener entre archivos. Los resultados nunca reemplazan
+  archivos existentes.
+
 ## [0.1.0-alpha.20] — 2026-12-08
 
 ### Corregido
