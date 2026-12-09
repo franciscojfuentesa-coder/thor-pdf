@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.19] — 2026-12-08
+
+### Añadido
+- Los archivos generados (extraer, reordenar, eliminar, girar, dividir, combinar, organizar) conservan el índice
+  (marcadores) del documento abierto, apuntando a las páginas en su nueva posición, y sus datos (título, autor,
+  asunto, palabras clave, aplicación de origen, fecha de creación). Las entradas de páginas eliminadas se quitan.
+  Se escribe como actualización incremental verificada con PDFium; si algo no cuadra, se guarda sin índice.
+
 ## [0.1.0-alpha.18] — 2026-12-08
 
 ### Añadido

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
 using static ThorPdf.Worker.PdfiumNative;
 
 namespace ThorPdf.Worker;
@@ -633,7 +634,7 @@ internal sealed class PdfEngine : IDisposable
                     FPDF_ClosePage(page);
                 }
 
-                return Save(dest);
+                return WithOutlineAndInfo(Save(dest), pages);
             }
             finally
             {
@@ -643,6 +644,67 @@ internal sealed class PdfEngine : IDisposable
         finally
         {
             ReleaseSources();
+        }
+    }
+
+    /// <summary>
+    /// Copia al documento nuevo el índice y la información (título, autor…) del documento abierto, apuntando a
+    /// las páginas en su nueva posición. Si algo falla, devuelve el PDF tal cual: es una mejora, no un requisito.
+    /// </summary>
+    private byte[] WithOutlineAndInfo(byte[] pdf, PagePick[] picks)
+    {
+        var newPosition = new int[_pageCount];
+        Array.Fill(newPosition, -1);
+        for (int i = 0; i < picks.Length; i++)
+        {
+            if (picks[i].Source == 0 && newPosition[picks[i].PageIndex] < 0) newPosition[picks[i].PageIndex] = i;
+        }
+        if (newPosition.All(p => p < 0)) return pdf; // no queda ninguna página del original
+
+        try
+        {
+            var outline = GetOutline().Items
+                .Select(o => new OutlineNode(o.Title, o.Level, o.PageIndex >= 0 ? newPosition[o.PageIndex] : -1))
+                .ToList();
+            var info = new List<KeyValuePair<string, string>>();
+            foreach (string tag in (string[])["Title", "Author", "Subject", "Keywords", "Creator", "CreationDate"])
+            {
+                string value = ReadUtf16((buf, len) => FPDF_GetMetaText(_document, tag, buf, len));
+                if (!string.IsNullOrWhiteSpace(value)) info.Add(new(tag, value));
+            }
+            info.Add(new("Producer", "THOR PDF"));
+            info.Add(new("ModDate", DateTime.UtcNow.ToString("'D:'yyyyMMddHHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture)));
+
+            byte[] result = PdfAppendix.Append(pdf, outline, info);
+            return VerifiesAsPdf(result, picks.Length) ? result : pdf;
+        }
+        catch (FormatException)
+        {
+            return pdf;
+        }
+    }
+
+    /// <summary>Comprueba que PDFium abre el resultado y que tiene las páginas esperadas.</summary>
+    private static bool VerifiesAsPdf(byte[] pdf, int expectedPages)
+    {
+        IntPtr buffer = Marshal.AllocHGlobal(pdf.Length);
+        try
+        {
+            Marshal.Copy(pdf, 0, buffer, pdf.Length);
+            IntPtr doc = FPDF_LoadMemDocument64(buffer, (nuint)pdf.Length, null);
+            if (doc == IntPtr.Zero) return false;
+            try
+            {
+                return FPDF_GetPageCount(doc) == expectedPages;
+            }
+            finally
+            {
+                FPDF_CloseDocument(doc);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
         }
     }
 

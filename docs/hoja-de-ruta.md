@@ -41,7 +41,7 @@ Se usa versionado semántico.
 ### Fase 2 — Organizar páginas
 - [x] Extraer, reordenar, eliminar, girar, dividir, combinar, guardar copia (guardado atómico, original intacto)
 - [x] Organizar con miniaturas: arrastrar y soltar, selección múltiple, insertar otro PDF, deshacer
-- [ ] Conservar índice (marcadores) y metadatos en los archivos nuevos
+- [x] Conservar índice (marcadores) y metadatos en los archivos nuevos
 - [ ] Comprimir y optimizar
 - [ ] Procesar varios archivos (lotes)
 

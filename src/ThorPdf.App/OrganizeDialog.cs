@@ -87,7 +87,7 @@ public sealed class OrganizeDialog : Window
                 new TextBlock
                 {
                     Text = "El original no se modifica: el resultado se guarda como un archivo nuevo. " +
-                           "El archivo nuevo no conserva el índice (marcadores), la contraseña ni los formularios rellenables del original.",
+                           "El índice y los datos del documento se conservan; la contraseña y los formularios rellenables, no.",
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Opacity = 0.75, Margin = new Thickness(0, 14, 0, 0),
                 },
                 _error,
