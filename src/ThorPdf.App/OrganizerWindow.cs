@@ -164,8 +164,8 @@ public sealed class OrganizerWindow : Window
         toolbar.Items.Add(new Separator());
         toolbar.Items.Add(ToolButton("\uE8B3", "Elegir todas (Ctrl+A)", (_, _) => _list.SelectAll()));
 
-        var save = new Button { Content = "Guardar como…", IsDefault = false, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
-        save.Click += async (_, _) => await SaveAsync();
+        var saveButton = new Button { Content = "Guardar como…", IsDefault = false, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
+        saveButton.Click += async (_, _) => await SaveAsync();
         var close = new Button { Content = "Cerrar", IsCancel = true, MinWidth = 90 };
         close.Click += (_, _) => Close();
 
@@ -179,7 +179,7 @@ public sealed class OrganizerWindow : Window
         };
 
         var bottom = new DockPanel { Margin = new Thickness(12, 8, 12, 12), LastChildFill = true };
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { save, close } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { saveButton, close } };
         DockPanel.SetDock(buttons, Dock.Right);
         bottom.Children.Add(buttons);
         bottom.Children.Add(_status);
