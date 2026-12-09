@@ -82,6 +82,16 @@ public class CodecTests
         var m = new DocumentInfo(2, [new PageSize(595, 842), new PageSize(842, 595)]);
         var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m));
         Assert.Equal(m.Pages, back.Pages);
+        Assert.True(back.CanAssemble);
+        Assert.False(MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanAssemble = false })).CanAssemble);
+    }
+
+    [Fact]
+    public void DocumentInfo_InvalidPermissionFlag_IsRejected()
+    {
+        var payload = MessageCodec.Encode(new DocumentInfo(1, [new PageSize(10, 10)]));
+        payload[^1] = 2;
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeDocumentInfo(payload));
     }
 
     [Theory]

@@ -197,9 +197,13 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public double AverageRenderMs => RenderCount == 0 ? 0 : _totalRenderMs / RenderCount;
     private double _totalRenderMs;
 
+    /// <summary>El autor permite reorganizar las páginas (sin cifrar o con permiso de modificar/ensamblar).</summary>
+    public bool CanAssemble { get; private set; } = true;
+
     public void Load(RenderClient client, DocumentInfo info)
     {
         _client = client;
+        CanAssemble = info.CanAssemble;
         Pages.Clear();
         for (int i = 0; i < info.PageCount; i++)
         {
@@ -528,6 +532,30 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
             // Se usa el token de vida del documento: cancelar una solicitud en curso desincronizaría el canal.
             var bitmap = await client.RenderAsync(new RenderPageRequest(index, w, h, 0), _lifetime.Token);
+            return ToBitmapSource(bitmap);
+        }
+        catch (EngineErrorException)
+        {
+            return null;
+        }
+        finally
+        {
+            _renderGate.Release();
+        }
+    }
+
+    /// <summary>Miniatura de una página de otro PDF cargado para combinar o insertar.</summary>
+    public async Task<BitmapSource?> RenderSourceThumbAsync(int source, int pageIndex, PageSize size, double box, CancellationToken ct)
+    {
+        while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, ct);
+        await _renderGate.WaitAsync(ct);
+        try
+        {
+            if (_client is not { IsFaulted: false } client) return null;
+            double s = box * DpiScale / Math.Max(size.WidthPt, size.HeightPt);
+            int w = Math.Clamp((int)(size.WidthPt * s), 1, Limits.MaxBitmapDimension);
+            int h = Math.Clamp((int)(size.HeightPt * s), 1, Limits.MaxBitmapDimension);
+            var bitmap = await client.RenderSourcePageAsync(new SourceRenderRequest(source, new RenderPageRequest(pageIndex, w, h, 0)), _lifetime.Token);
             return ToBitmapSource(bitmap);
         }
         catch (EngineErrorException)

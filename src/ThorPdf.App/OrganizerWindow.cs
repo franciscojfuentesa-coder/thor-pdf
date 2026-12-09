@@ -37,7 +37,7 @@ public sealed class OrganizerItem : ObservableObject
     public double ThumbWidth { get; }
     public double ThumbHeight { get; }
     public bool IsInserted => Source != 0;
-    public Visibility PlaceholderVisibility => Source != 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PlaceholderVisibility => Source != 0 && _thumb is null ? Visibility.Visible : Visibility.Collapsed;
     public string Placeholder => $"{SourceName}\npágina {PageIndex + 1}";
 
     public int Turns
@@ -55,7 +55,14 @@ public sealed class OrganizerItem : ObservableObject
 
     public double Angle => _turns * 90;
 
-    public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }
+    public ImageSource? Thumb
+    {
+        get => _thumb;
+        set
+        {
+            if (Set(ref _thumb, value)) OnPropertyChanged(nameof(PlaceholderVisibility));
+        }
+    }
 
     public int Position
     {
@@ -385,18 +392,35 @@ public sealed class OrganizerWindow : Window
             var added = new List<OrganizerItem>();
             for (int p = 0; p < loaded.Info.PageCount; p++)
             {
-                // Las páginas de otro PDF se muestran como tarjeta con su nombre (el motor solo dibuja el documento abierto).
-                var item = new OrganizerItem(loaded.Info.SourceId, p, loaded.Name, 612, 792, 0);
+                var size = loaded.Info.Pages[p];
+                var item = new OrganizerItem(loaded.Info.SourceId, p, loaded.Name, size.WidthPt, size.HeightPt, 0);
                 _items.Insert(at + p, item);
                 added.Add(item);
             }
             Renumber();
             Reselect(added);
             UpdateStatus();
+            _ = LoadSourceThumbnailsAsync(added, loaded.Info);
         }
         finally
         {
             _busy = false;
+        }
+    }
+
+    private async Task LoadSourceThumbnailsAsync(List<OrganizerItem> items, SourceInfo info)
+    {
+        try
+        {
+            foreach (var item in items)
+            {
+                if (_closing.IsCancellationRequested) return;
+                item.Thumb = await _doc.RenderSourceThumbAsync(info.SourceId, item.PageIndex, info.Pages[item.PageIndex], OrganizerItem.Box, _closing.Token);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or Engine.EngineFaultedException)
+        {
+            // Sin miniatura se muestra la tarjeta con el nombre del archivo y el número de página.
         }
     }
 

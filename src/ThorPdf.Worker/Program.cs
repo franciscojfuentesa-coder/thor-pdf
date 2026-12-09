@@ -112,6 +112,12 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.SourceInfo, MessageCodec.Encode(source), ct);
                 break;
             }
+            case MessageType.RenderSourcePage:
+            {
+                var bitmap = engine.RenderSourcePage(MessageCodec.DecodeSourceRender(payload));
+                await FrameIO.WriteAsync(output, MessageType.PageBitmap, bitmap, ct);
+                break;
+            }
             case MessageType.BuildDocument:
             {
                 var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));

@@ -100,6 +100,13 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageBitmap(payload, request);
     }
 
+    public async Task<PageBitmap> RenderSourcePageAsync(SourceRenderRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.RenderSourcePage, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageBitmap);
+        return MessageCodec.DecodePageBitmap(payload, request.Page);
+    }
+
     public async Task<string> ExtractTextAsync(int pageIndex, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.ExtractText,

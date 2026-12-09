@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.20] — 2026-12-08
+
+### Corregido
+- PDF protegidos por su autor (permisos que prohíben modificar o ensamblar, p. ej. manuales de fabricantes):
+  en lugar de un error técnico al guardar, THOR PDF avisa al intentar organizar y explica la restricción.
+  Lo mismo al combinar o insertar un PDF protegido. Se añade el código de error `AssemblyNotAllowed`.
+- Organizar con miniaturas: las páginas insertadas desde otro PDF ahora muestran su miniatura (antes, una tarjeta).
+- Si falla la generación, los PDF cargados para combinar se conservan y se puede reintentar.
+
 ## [0.1.0-alpha.19] — 2026-12-08
 
 ### Añadido

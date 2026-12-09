@@ -743,6 +743,11 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Abra primero un documento PDF.", "Organizar páginas", MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
+        if (!doc.CanAssemble)
+        {
+            ShowAssemblyRestricted(this, doc.Title);
+            return null;
+        }
         return doc;
     }
 
@@ -791,6 +796,13 @@ public partial class MainWindow : Window
                 break;
         }
     }
+
+    private static void ShowAssemblyRestricted(Window owner, string name) =>
+        MessageBox.Show(owner,
+            $"«{name}» está protegido por su autor: permite verlo, buscar e imprimir, pero no modificarlo ni reorganizar sus páginas " +
+            "(tampoco extraerlas ni combinarlas con otros documentos).\n\n" +
+            "THOR PDF respeta esa restricción. Si necesita esas páginas en otro documento, pida al autor una versión sin restricciones.",
+            "Documento protegido", MessageBoxButton.OK, MessageBoxImage.Information);
 
     /// <summary>Texto corto para el nombre sugerido: «1-3», «5», «2, 4».</summary>
     private static string Describe(int[] indices)
@@ -849,6 +861,13 @@ public partial class MainWindow : Window
             StatusText.Text = $"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).";
             OfferToOpen(target, owner);
             return true;
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
+        {
+            Mouse.OverrideCursor = null;
+            StatusText.Text = "Uno de los documentos no permite reorganizar sus páginas.";
+            ShowAssemblyRestricted(owner, doc.Title);
+            return false;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -991,6 +1010,11 @@ public partial class MainWindow : Window
                 {
                     password = PasswordDialog.Ask(owner, info.Name, wrongPassword: password is not null);
                     if (password is null) return null;
+                }
+                catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
+                {
+                    ShowAssemblyRestricted(owner, info.Name);
+                    return null;
                 }
             }
             return null;

@@ -39,10 +39,15 @@ internal sealed class PdfEngine : IDisposable
         }
         _pageCount = count;
 
+        return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document));
+    }
+
+    private static PageSize[] PageSizes(IntPtr document, int count)
+    {
         var pages = new PageSize[count];
         for (int i = 0; i < count; i++)
         {
-            if (FPDF_GetPageSizeByIndex(_document, i, out double w, out double h) == 0 ||
+            if (FPDF_GetPageSizeByIndex(document, i, out double w, out double h) == 0 ||
                 !double.IsFinite(w) || !double.IsFinite(h) || w <= 0 || h <= 0)
             {
                 // Página con tamaño ilegible: se usa A4 para no bloquear el resto del documento.
@@ -52,24 +57,44 @@ internal sealed class PdfEngine : IDisposable
                 (float)Math.Min(w, Limits.MaxPageSizePoints),
                 (float)Math.Min(h, Limits.MaxPageSizePoints));
         }
-        return new DocumentInfo(count, pages);
+        return pages;
     }
 
     /// <summary>
     /// Dibuja la página directamente en la carga del mensaje de respuesta (cabecera + píxeles BGRx),
     /// sin búferes intermedios: en pantallas 4K una página puede ocupar decenas de MB.
     /// </summary>
-    public unsafe byte[] RenderToPayload(RenderPageRequest request)
+    public byte[] RenderToPayload(RenderPageRequest request)
     {
         RequireDocument();
         RequirePage(request.PageIndex);
+        return Render(_document, request);
+    }
 
+    /// <summary>Miniatura de una página de un documento cargado para combinar.</summary>
+    public byte[] RenderSourcePage(SourceRenderRequest request)
+    {
+        RequireDocument();
+        if (request.Source > _sources.Count)
+        {
+            throw new EngineException(WorkerErrorCode.InvalidRequest, "Documento de origen no cargado.");
+        }
+        var (_, document, count) = _sources[request.Source - 1];
+        if (request.Page.PageIndex >= count)
+        {
+            throw new EngineException(WorkerErrorCode.InvalidRequest, "Página fuera de rango.");
+        }
+        return Render(document, request.Page);
+    }
+
+    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request)
+    {
         // Con 90/270 grados el resultado tiene ancho y alto intercambiados.
         bool swapped = request.Rotation % 2 == 1;
         int width = swapped ? request.PixelHeight : request.PixelWidth;
         int height = swapped ? request.PixelWidth : request.PixelHeight;
 
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
+        IntPtr page = FPDF_LoadPage(document, request.PageIndex);
         if (page == IntPtr.Zero)
         {
             throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
@@ -576,7 +601,7 @@ internal sealed class PdfEngine : IDisposable
             ReleaseSources();
             throw;
         }
-        return new SourceInfo(_sources.Count, count);
+        return new SourceInfo(_sources.Count, count, PageSizes(document, count));
     }
 
     /// <summary>
@@ -585,7 +610,8 @@ internal sealed class PdfEngine : IDisposable
     /// </summary>
     public unsafe byte[] BuildDocument(BuildDocumentRequest request)
     {
-        try
+        // Los documentos cargados para combinar se liberan solo si el resultado sale bien: así un error
+        // (por ejemplo, al guardar) permite reintentar sin volver a cargarlos.
         {
             RequireDocument();
             RequireAssemblyAllowed(_document);
@@ -634,16 +660,14 @@ internal sealed class PdfEngine : IDisposable
                     FPDF_ClosePage(page);
                 }
 
-                return WithOutlineAndInfo(Save(dest), pages);
+                byte[] result = WithOutlineAndInfo(Save(dest), pages);
+                ReleaseSources();
+                return result;
             }
             finally
             {
                 FPDF_CloseDocument(dest);
             }
-        }
-        finally
-        {
-            ReleaseSources();
         }
     }
 
@@ -709,13 +733,18 @@ internal sealed class PdfEngine : IDisposable
     }
 
     /// <summary>Respeta la restricción del autor: un PDF cifrado sin permiso de modificar ni de ensamblar no se reorganiza.</summary>
+    private static bool AssemblyAllowed(IntPtr document)
+    {
+        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true; // sin cifrar
+        const uint Modify = 1 << 3, Assemble = 1 << 10;
+        return (FPDF_GetDocPermissions(document) & (Modify | Assemble)) != 0;
+    }
+
     private static void RequireAssemblyAllowed(IntPtr document)
     {
-        if (FPDF_GetSecurityHandlerRevision(document) == -1) return; // sin cifrar
-        const uint Modify = 1 << 3, Assemble = 1 << 10;
-        if ((FPDF_GetDocPermissions(document) & (Modify | Assemble)) == 0)
+        if (!AssemblyAllowed(document))
         {
-            throw new EngineException(WorkerErrorCode.UnsupportedSecurity,
+            throw new EngineException(WorkerErrorCode.AssemblyNotAllowed,
                 "El autor de este PDF no permite modificarlo ni reorganizar sus páginas.");
         }
     }

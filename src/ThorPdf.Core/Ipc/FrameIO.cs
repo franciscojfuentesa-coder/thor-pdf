@@ -33,6 +33,7 @@ public enum MessageType : byte
     SourceInfo = 75,
     BuildDocument = 76,
     BuiltDocument = 77,
+    RenderSourcePage = 78,
     Ok = 90,
     Error = 99,
     Shutdown = 100,

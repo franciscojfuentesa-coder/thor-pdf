@@ -39,6 +39,7 @@
 | Ajuste automático al ancho al cambiar de vista (alfa 16) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | |
 | Fase 2: extraer, reordenar, eliminar, girar, dividir, combinar (alfa 17) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | Todas las operaciones y la apertura del resultado funcionan. SmartScreen evitado con «Desbloquear» en el zip |
 | Organizar con miniaturas: arrastrar, selección múltiple, insertar, deshacer (alfa 18) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | |
+| Organizar un manual con permisos restringidos (alfa 19) | 2026-12-08 | Windows Sandbox | Francisco | **falla (esperado, mensaje mejorable)** | PDF AES-256 con «modificar» y «ensamblar» prohibidos: se bloquea correctamente pero con diálogo de error técnico. Corregido en alfa 20 con aviso claro. Miniaturas de páginas insertadas: corregido en alfa 20 |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

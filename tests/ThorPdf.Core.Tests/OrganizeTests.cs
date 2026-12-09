@@ -72,8 +72,22 @@ public class BuildDocumentCodecTests
     [Fact]
     public void SourceInfo_RoundTripsAndValidates()
     {
-        Assert.Equal(new SourceInfo(3, 12), MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(3, 12))));
-        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(0, 12))));
-        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(1, 0))));
+        PageSize[] two = [new(595, 842), new(842, 595)];
+        var back = MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(3, 2, two)));
+        Assert.Equal((3, 2), (back.SourceId, back.PageCount));
+        Assert.Equal(two, back.Pages);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(0, 2, two))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(1, 0, []))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceInfo(MessageCodec.Encode(new SourceInfo(1, 3, two))));
+    }
+
+    [Fact]
+    public void SourceRender_RoundTripsAndValidates()
+    {
+        var m = new SourceRenderRequest(2, new RenderPageRequest(4, 100, 140, 0));
+        var back = MessageCodec.DecodeSourceRender(MessageCodec.Encode(m));
+        Assert.Equal(m, back);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceRender(MessageCodec.Encode(m with { Source = 0 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceRender([.. MessageCodec.Encode(m), 0]));
     }
 }

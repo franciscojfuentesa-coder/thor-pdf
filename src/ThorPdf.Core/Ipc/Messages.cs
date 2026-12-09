@@ -7,7 +7,8 @@ public sealed record OpenDocumentRequest(byte[] Data, string? Password);
 
 public readonly record struct PageSize(float WidthPt, float HeightPt);
 
-public sealed record DocumentInfo(int PageCount, PageSize[] Pages);
+/// <summary>CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).</summary>
+public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true);
 
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
 public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation);
@@ -37,6 +38,8 @@ public enum WorkerErrorCode
     UnsupportedSecurity = 5,
     PageError = 6,
     OutOfMemory = 7,
+    /// <summary>El autor del PDF no permite modificarlo ni reorganizar sus páginas.</summary>
+    AssemblyNotAllowed = 8,
 }
 
 /// <summary>Entrada del índice. PageIndex = -1 si no apunta a una página del documento.</summary>
@@ -80,7 +83,10 @@ public sealed record AttachmentInfo(int Index, string Name, long Size);
 public sealed record AttachmentList(AttachmentInfo[] Items);
 
 /// <summary>Documento adicional cargado en el trabajador para combinar. SourceId empieza en 1 (0 es el documento abierto).</summary>
-public sealed record SourceInfo(int SourceId, int PageCount);
+public sealed record SourceInfo(int SourceId, int PageCount, PageSize[] Pages);
+
+/// <summary>Miniatura de una página de un documento cargado para combinar (Source ≥ 1).</summary>
+public sealed record SourceRenderRequest(int Source, RenderPageRequest Page);
 
 /// <summary>Página que formará parte del documento nuevo: origen, índice y giro adicional en cuartos de vuelta (0–3).</summary>
 public sealed record PagePick(int Source, int PageIndex, int QuarterTurns);
@@ -128,6 +134,7 @@ public static class MessageCodec
                 w.Write(p.WidthPt);
                 w.Write(p.HeightPt);
             }
+            w.Write(m.CanAssemble);
         });
     }
 
@@ -269,7 +276,27 @@ public static class MessageCodec
     {
         w.Write(m.SourceId);
         w.Write(m.PageCount);
+        foreach (var p in m.Pages)
+        {
+            w.Write(p.WidthPt);
+            w.Write(p.HeightPt);
+        }
     });
+
+    public static byte[] Encode(SourceRenderRequest m) => Write(w =>
+    {
+        w.Write(m.Source);
+        w.Write(MessageCodec.Encode(m.Page));
+    });
+
+    public static SourceRenderRequest DecodeSourceRender(byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        Require(payload.Length == 4 + 16, "Solicitud de miniatura con tamaño incorrecto.");
+        int source = BinaryPrimitives.ReadInt32LittleEndian(payload);
+        Require(source >= 1 && source <= Limits.MaxSources, "Documento de origen fuera de rango.");
+        return new SourceRenderRequest(source, DecodeRenderPage(payload[4..]));
+    }
 
     public static byte[] Encode(BuildDocumentRequest m)
     {
@@ -288,10 +315,12 @@ public static class MessageCodec
 
     public static SourceInfo DecodeSourceInfo(byte[] payload) => Read(payload, r =>
     {
-        var m = new SourceInfo(r.ReadInt32(), r.ReadInt32());
-        Require(m.SourceId >= 1 && m.SourceId <= Limits.MaxSources, "Identificador de documento fuera de rango.");
-        Require(m.PageCount >= 1 && m.PageCount <= Limits.MaxPages, "Número de páginas fuera de rango.");
-        return m;
+        int id = r.ReadInt32();
+        int count = r.ReadInt32();
+        Require(id >= 1 && id <= Limits.MaxSources, "Identificador de documento fuera de rango.");
+        Require(count >= 1 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
+        Require((long)count * 8 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
+        return new SourceInfo(id, count, ReadPageSizes(r, count));
     });
 
     public static BuildDocumentRequest DecodeBuildDocument(byte[] payload) => Read(payload, r =>
@@ -342,16 +371,11 @@ public static class MessageCodec
     {
         int count = r.ReadInt32();
         Require(count >= 0 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
-        Require((long)count * 8 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
-        var pages = new PageSize[count];
-        for (int i = 0; i < count; i++)
-        {
-            float w = r.ReadSingle();
-            float h = r.ReadSingle();
-            Require(IsValidPageDimension(w) && IsValidPageDimension(h), $"Tamaño de la página {i + 1} inválido.");
-            pages[i] = new PageSize(w, h);
-        }
-        return new DocumentInfo(count, pages);
+        Require((long)count * 8 + 1 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
+        var pages = ReadPageSizes(r, count);
+        byte flag = r.ReadByte();
+        Require(flag <= 1, "Indicador de permisos inválido.");
+        return new DocumentInfo(count, pages, flag == 1);
     });
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>
@@ -543,6 +567,19 @@ public static class MessageCodec
         width > 0 && height > 0 &&
         width <= Limits.MaxBitmapDimension && height <= Limits.MaxBitmapDimension &&
         (long)width * height <= Limits.MaxBitmapPixels;
+
+    private static PageSize[] ReadPageSizes(BinaryReader r, int count)
+    {
+        var pages = new PageSize[count];
+        for (int i = 0; i < count; i++)
+        {
+            float w = r.ReadSingle();
+            float h = r.ReadSingle();
+            Require(IsValidPageDimension(w) && IsValidPageDimension(h), $"Tamaño de la página {i + 1} inválido.");
+            pages[i] = new PageSize(w, h);
+        }
+        return pages;
+    }
 
     private static bool IsValidPageDimension(float v) => float.IsFinite(v) && v > 0 && v <= Limits.MaxPageSizePoints;
 
