@@ -800,7 +800,7 @@ public partial class MainWindow : Window
         return ascending ? $"{indices[0] + 1}-{indices[^1] + 1}" : "seleccionadas";
     }
 
-    private string? AskTarget(DocumentViewModel doc, string suffix, string title)
+    private string? AskTarget(DocumentViewModel doc, string suffix, string title, Window? owner = null)
     {
         string baseName = Path.GetFileNameWithoutExtension(doc.FilePath);
         var dialog = new SaveFileDialog
@@ -813,11 +813,12 @@ public partial class MainWindow : Window
             Title = title,
             OverwritePrompt = true,
         };
-        if (dialog.ShowDialog(this) != true) return null;
+        owner ??= this;
+        if (dialog.ShowDialog(owner) != true) return null;
         string target = Path.GetFullPath(dialog.FileName);
         if (IsOpenElsewhere(target, out bool isThisDocument))
         {
-            var answer = MessageBox.Show(this,
+            var answer = MessageBox.Show(owner,
                 isThisDocument
                     ? "Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?"
                     : "Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?",
@@ -833,9 +834,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage)
+    private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)
     {
-        if (doc.Client is not { } client || AskTarget(doc, suffix, "Guardar el resultado como") is not { } target) return;
+        owner ??= this;
+        if (doc.Client is not { } client || AskTarget(doc, suffix, "Guardar el resultado como", owner) is not { } target) return false;
         _organizing = true;
         try
         {
@@ -845,13 +847,15 @@ public partial class MainWindow : Window
             await WriteAtomicAsync(target, pdf);
             Mouse.OverrideCursor = null;
             StatusText.Text = $"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).";
-            OfferToOpen(target);
+            OfferToOpen(target, owner);
+            return true;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Mouse.OverrideCursor = null;
             StatusText.Text = "No se pudo guardar el resultado.";
-            ErrorDialog.Show(this, "No se pudo generar el documento nuevo.", ex);
+            ErrorDialog.Show(owner, "No se pudo generar el documento nuevo.", ex);
+            return false;
         }
         finally
         {
@@ -931,46 +935,12 @@ public partial class MainWindow : Window
             var picks = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
             foreach (string file in files)
             {
-                StatusText.Text = $"Preparando «{Path.GetFileName(file)}»…";
-                var info = new FileInfo(file);
-                if (info.Length > Limits.MaxDocumentBytes)
+                if (await LoadSourceFileAsync(client, file, this) is not { } loaded)
                 {
-                    ShowError($"«{info.Name}» supera el tamaño máximo admitido.");
+                    StatusText.Text = "Combinación cancelada.";
                     return;
                 }
-                byte[] data = await File.ReadAllBytesAsync(file);
-                try
-                {
-                    if (!LooksLikePdf(data))
-                    {
-                        ShowError($"«{info.Name}» no tiene la firma de un documento PDF y no se combinará.");
-                        return;
-                    }
-                    SourceInfo? source = null;
-                    string? password = null;
-                    for (int attempt = 0; attempt < 5 && source is null; attempt++)
-                    {
-                        try
-                        {
-                            source = await client.LoadSourceAsync(data, password, CancellationToken.None);
-                        }
-                        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
-                        {
-                            password = PasswordDialog.Ask(this, info.Name, wrongPassword: password is not null);
-                            if (password is null) break;
-                        }
-                    }
-                    if (source is null)
-                    {
-                        StatusText.Text = "Combinación cancelada.";
-                        return;
-                    }
-                    picks.AddRange(Enumerable.Range(0, source.PageCount).Select(i => new PagePick(source.SourceId, i, 0)));
-                }
-                finally
-                {
-                    Array.Clear(data); // el broker no conserva copias del contenido
-                }
+                picks.AddRange(Enumerable.Range(0, loaded.Info.PageCount).Select(i => new PagePick(loaded.Info.SourceId, i, 0)));
             }
 
             _organizing = false;
@@ -985,6 +955,75 @@ public partial class MainWindow : Window
         {
             _organizing = false;
         }
+    }
+
+    /// <summary>
+    /// Lee otro PDF (tamaño y firma), lo carga en el motor aislado del documento y pide la contraseña si hace falta.
+    /// Devuelve null si el usuario cancela o el archivo no sirve (en ese caso ya se mostró el motivo).
+    /// </summary>
+    private async Task<(SourceInfo Info, string Name)?> LoadSourceFileAsync(RenderClient client, string file, Window owner)
+    {
+        StatusText.Text = $"Preparando «{Path.GetFileName(file)}»…";
+        var info = new FileInfo(file);
+        if (info.Length > Limits.MaxDocumentBytes)
+        {
+            MessageBox.Show(owner, $"«{info.Name}» supera el tamaño máximo admitido.", "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
+        byte[] data = await File.ReadAllBytesAsync(file);
+        try
+        {
+            if (!LooksLikePdf(data))
+            {
+                MessageBox.Show(owner, $"«{info.Name}» no tiene la firma de un documento PDF.", "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return null;
+            }
+            string? password = null;
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    var source = await client.LoadSourceAsync(data, password, CancellationToken.None);
+                    StatusText.Text = $"«{info.Name}» listo ({source.PageCount} páginas).";
+                    return (source, info.Name);
+                }
+                catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
+                {
+                    password = PasswordDialog.Ask(owner, info.Name, wrongPassword: password is not null);
+                    if (password is null) return null;
+                }
+            }
+            return null;
+        }
+        finally
+        {
+            Array.Clear(data); // el broker no conserva copias del contenido
+        }
+    }
+
+    private void OrganizerView_Executed(object sender, ExecutedRoutedEventArgs e) => OrganizerView_Click(sender, e);
+
+    private void OrganizerView_Click(object sender, RoutedEventArgs e)
+    {
+        if (OrganizableDocument() is not { Client: { } client } doc) return;
+        var window = new OrganizerWindow(doc,
+            (owner, picks) => BuildAndSaveAsync(doc, picks, " - organizado", "Documento organizado", owner),
+            async owner =>
+            {
+                var dialog = new OpenFileDialog { Filter = "Documentos PDF (*.pdf)|*.pdf", Title = "Elija el PDF cuyas páginas se insertarán" };
+                if (dialog.ShowDialog(owner) != true) return null;
+                try
+                {
+                    return await LoadSourceFileAsync(client, dialog.FileName, owner);
+                }
+                catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
+                {
+                    ErrorDialog.Show(owner, "No se pudo insertar ese PDF.", ex);
+                    return null;
+                }
+            })
+        { Owner = this };
+        window.ShowDialog();
     }
 
     /// <summary>Escribe en un temporal del mismo directorio y lo renombra: nunca queda un archivo a medio escribir.</summary>
@@ -1006,9 +1045,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OfferToOpen(string path)
+    private void OfferToOpen(string path, Window? owner = null)
     {
-        if (MessageBox.Show(this, $"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?", "THOR PDF",
+        if (MessageBox.Show(owner ?? this, $"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?", "THOR PDF",
                 MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
         {
             _ = OpenFileAsync(path);

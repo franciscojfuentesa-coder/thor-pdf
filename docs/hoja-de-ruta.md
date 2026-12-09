@@ -1,0 +1,56 @@
+# Hoja de ruta y versiones
+
+THOR PDF avanza por fases. Cada fase entrega versiones que se pueden probar y termina con pruebas en Windows 11.
+La **1.0** se publica cuando están completas las fases 0 a 4 (riesgo R1 del análisis: asegurar una versión útil
+aunque las fases más difíciles tarden).
+
+## Versiones
+
+| Versión | Hito |
+|---|---|
+| 0.1.0-alpha.N | Fase 0 (base y seguridad), fase 1 (visor) y fase 2 en curso |
+| 0.2.0 | Fase 2 completa: organizar páginas, comprimir, lotes |
+| 0.3.0 | Fase 3: comentarios, formularios, cifrado y permisos, limpieza de metadatos, redacción permanente |
+| 0.4.0 | Fase 4: OCR español/inglés, conversiones, traductor de texto (panel) |
+| 1.0.0 | Fases 0–4 estables, firmado, instalador y Microsoft Store (MSIX) |
+| 1.1, 1.2… | Fase 5 (edición de texto), fase 6 (firma digital, comparar), fase 7 (actualizaciones, ARM64) |
+
+Ciclo de cada versión: `alpha` (funciones nuevas en prueba) → `beta` (fase completa, solo correcciones) → final.
+Se usa versionado semántico.
+
+## Estado por fase
+
+### Fase 0 — Base y seguridad
+- [x] Motor PDFium aislado (AppContainer, Job Object, sin red ni archivos), IPC con validación estricta
+- [x] CI en Windows con pruebas y publicación automática en GitHub Releases
+- [x] PDFium fijado por versión y hash SHA-256
+- [x] Política de firma (SignPath Foundation, en trámite)
+- [ ] SBOM (CycloneDX) y análisis de vulnerabilidades en cada compilación
+- [ ] Compilación reproducible verificada
+- [ ] Archivos de bloqueo de NuGet y acciones de GitHub fijadas por SHA
+
+### Fase 1 — Visor
+- [x] Abrir, pestañas, zoom, ajustes, navegación, modos de vista, miniaturas, índice
+- [x] Búsqueda, selección y copia de texto, enlaces y adjuntos seguros, contraseñas, propiedades, impresión
+- [ ] Interfaz en inglés y selector de idioma
+- [ ] Tema claro/oscuro manual (hoy sigue al sistema)
+- [ ] Revisión de accesibilidad (Accessibility Insights) y atajos para todas las acciones
+- [ ] Impresión avanzada (escala, dúplex)
+- [ ] Rendimiento con documentos de 2.000 páginas
+
+### Fase 2 — Organizar páginas
+- [x] Extraer, reordenar, eliminar, girar, dividir, combinar, guardar copia (guardado atómico, original intacto)
+- [x] Organizar con miniaturas: arrastrar y soltar, selección múltiple, insertar otro PDF, deshacer
+- [ ] Conservar índice (marcadores) y metadatos en los archivos nuevos
+- [ ] Comprimir y optimizar
+- [ ] Procesar varios archivos (lotes)
+
+### Fase 3 a 7
+Ver el análisis inicial (backlog E3-1 a E7-2).
+
+## Épica nueva: traductor local (E4-5)
+
+Traducción sin conexión, con un modelo local ejecutado en un trabajador aislado sin red.
+- **E4-5a (fase 4):** traducir el texto seleccionado o una página en un panel lateral (inglés ↔ español primero).
+  Antes de elegir el modelo se registrará un ADR con licencia, tamaño, calidad medida y rendimiento en CPU.
+- **E5-3 (después de 1.0):** generar un PDF traducido que conserve el diseño. Depende de la edición de texto (fase 5).

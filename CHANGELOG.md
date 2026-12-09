@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.18] — 2026-12-08
+
+### Añadido
+- Organizar páginas con miniaturas (Herramientas › Organizar páginas, botón en el panel «Páginas» o Ctrl+Mayús+O):
+  arrastrar y soltar para reordenar, selección múltiple con Ctrl/Mayús, girar (Ctrl+L / Ctrl+R), eliminar (Supr),
+  mover con Ctrl+← / Ctrl+→, insertar las páginas de otro PDF en cualquier posición y deshacer (Ctrl+Z).
+  El resultado se guarda como archivo nuevo; el documento abierto no cambia.
+- Hoja de ruta con el plan de versiones (`docs/hoja-de-ruta.md`) y épica de traductor local.
+
 ## [0.1.0-alpha.17] — 2026-12-08
 
 ### Añadido (fase 2: organizar páginas)

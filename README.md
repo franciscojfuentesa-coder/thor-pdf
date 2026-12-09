@@ -27,7 +27,7 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 
 - Modos de vista: continua, una página y dos páginas.
 
-Todavía no: edición, anotaciones, conversión, OCR, firma, instalador. Ver el roadmap en el documento de arquitectura.
+Todavía no: edición, anotaciones, conversión, OCR, firma, instalador. Ver la [hoja de ruta](docs/hoja-de-ruta.md).
 
 ## Compilar en Windows 11
 

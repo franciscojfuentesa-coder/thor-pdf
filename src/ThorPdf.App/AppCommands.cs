@@ -4,6 +4,9 @@ namespace ThorPdf.App;
 
 public static class AppCommands
 {
+    public static readonly RoutedUICommand OrganizePages = new("Organizar páginas", nameof(OrganizePages), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.O, ModifierKeys.Control | ModifierKeys.Shift) });
+
     public static readonly RoutedUICommand CloseTab = new("Cerrar pestaña", nameof(CloseTab), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.W, ModifierKeys.Control), new KeyGesture(Key.F4, ModifierKeys.Control) });
 

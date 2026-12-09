@@ -511,6 +511,35 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Miniatura sin girar para la ventana «Organizar páginas» (no toca las miniaturas del panel).
+    /// Cede el paso a las páginas visibles. Devuelve null si el motor no puede dibujarla.
+    /// </summary>
+    public async Task<BitmapSource?> RenderOrganizerThumbAsync(int index, double box, CancellationToken ct)
+    {
+        if (index < 0 || index >= Pages.Count) return null;
+        while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, ct);
+        await _renderGate.WaitAsync(ct);
+        try
+        {
+            if (_client is not { IsFaulted: false } client) return null;
+            var page = Pages[index];
+            double s = box * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
+            var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
+            // Se usa el token de vida del documento: cancelar una solicitud en curso desincronizaría el canal.
+            var bitmap = await client.RenderAsync(new RenderPageRequest(index, w, h, 0), _lifetime.Token);
+            return ToBitmapSource(bitmap);
+        }
+        catch (EngineErrorException)
+        {
+            return null;
+        }
+        finally
+        {
+            _renderGate.Release();
+        }
+    }
+
     private BitmapSource ToBitmapSource(PageBitmap bitmap) => BitmapFactory.Create(bitmap, 96 * DpiScale, 96 * DpiScale);
 
     /// <summary>Tamaño en píxeles (sin rotar), reducido si excede los límites del motor.</summary>

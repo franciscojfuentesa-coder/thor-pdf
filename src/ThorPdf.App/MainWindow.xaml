@@ -25,6 +25,7 @@
         <CommandBinding Command="local:AppCommands.RotateRight" Executed="RotateRight_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.RotateLeft" Executed="RotateLeft_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.Properties" Executed="Properties_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.OrganizePages" Executed="OrganizerView_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.ToggleSidePanel" Executed="ToggleSidePanel_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Find" Executed="Find_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.FindNext" Executed="FindNext_Executed" CanExecute="HasDocument_CanExecute" />
@@ -174,6 +175,8 @@
                 </MenuItem>
                 <MenuItem Header="_Herramientas">
                     <MenuItem Header="_Organizar páginas">
+                        <MenuItem Header="_Organizar con miniaturas (arrastrar y soltar)…" Click="OrganizerView_Click" InputGestureText="Ctrl+Mayús+O" />
+                        <Separator />
                         <MenuItem Header="_Extraer o reordenar páginas…" Click="Organize_Click" />
                         <MenuItem Header="E_liminar páginas…" Click="OrganizeDelete_Click" />
                         <MenuItem Header="_Girar páginas de forma permanente…" Click="OrganizeRotate_Click" />
@@ -272,6 +275,10 @@
                                     Visibility="{Binding IsSidePanelOpen, Converter={StaticResource BoolToVisibility}}">
                                 <TabControl>
                                     <TabItem Header="Páginas">
+                                        <DockPanel>
+                                        <Button DockPanel.Dock="Top" Content="Organizar páginas…" Margin="4,6,4,2" HorizontalAlignment="Stretch"
+                                                Click="OrganizerView_Click"
+                                                ToolTip="Reordenar arrastrando, girar, eliminar e insertar páginas (Ctrl+Mayús+O)" />
                                         <ListBox x:Name="ThumbList" ItemsSource="{Binding Pages}" BorderThickness="0"
                                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -290,6 +297,7 @@
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
+                                        </DockPanel>
                                     </TabItem>
                                     <TabItem Header="Índice">
                                         <Grid>
