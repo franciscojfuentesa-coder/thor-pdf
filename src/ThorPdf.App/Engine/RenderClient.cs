@@ -100,6 +100,15 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageBitmap(payload, request);
     }
 
+    /// <summary>Comprime el documento abierto en el motor aislado y devuelve el PDF nuevo con sus estadísticas.</summary>
+    public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.CompressDocument, MessageCodec.Encode(request),
+            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes + 8).ConfigureAwait(false);
+        Expect(type, MessageType.CompressedDocument);
+        return MessageCodec.DecodeCompressResult(payload);
+    }
+
     public async Task<PageBitmap> RenderSourcePageAsync(SourceRenderRequest request, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.RenderSourcePage, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);

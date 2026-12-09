@@ -118,6 +118,12 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.PageBitmap, bitmap, ct);
                 break;
             }
+            case MessageType.CompressDocument:
+            {
+                var result = engine.Compress(MessageCodec.DecodeCompress(payload));
+                await FrameIO.WriteAsync(output, MessageType.CompressedDocument, MessageCodec.Encode(result), ct);
+                break;
+            }
             case MessageType.BuildDocument:
             {
                 var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));

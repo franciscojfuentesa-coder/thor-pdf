@@ -18,6 +18,7 @@ public enum BatchOperation
     Split,
     Merge,
     Copy,
+    Compress,
 }
 
 /// <summary>
@@ -36,6 +37,7 @@ public sealed class BatchWindow : Window
         (BatchOperation.Split, "Dividir cada N páginas", " - parte"),
         (BatchOperation.Merge, "Combinar todos en un solo PDF (en el orden de la lista)", " - combinado"),
         (BatchOperation.Copy, "Guardar una copia limpia (reconstruida por el motor)", " - copia"),
+        (BatchOperation.Compress, "Comprimir (equilibrada: imágenes hasta 150 ppp)", " - comprimido"),
     ];
 
     private readonly ObservableCollection<string> _files = [];
@@ -337,6 +339,20 @@ public sealed class BatchWindow : Window
 
             switch (op)
             {
+                case BatchOperation.Compress:
+                {
+                    long before = new FileInfo(file).Length;
+                    var result = await client.CompressAsync(CompressLevels.Balanced, CancellationToken.None);
+                    if (result.Pdf.Length >= before * 0.97)
+                    {
+                        Report($"– {Path.GetFileName(file)}: no se puede reducir de forma útil; no se guardó copia.");
+                        return null;
+                    }
+                    string target = UniquePath(outDir, MainWindow.SafeFileName(stem + suffix));
+                    await MainWindow.WriteAtomicAsync(target, result.Pdf);
+                    Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(target)} ({before / 1024:N0} KB → {result.Pdf.Length / 1024:N0} KB)");
+                    return null;
+                }
                 case BatchOperation.Split:
                 {
                     if (every >= count) return $"tiene {count} páginas; no hay nada que dividir cada {every}.";

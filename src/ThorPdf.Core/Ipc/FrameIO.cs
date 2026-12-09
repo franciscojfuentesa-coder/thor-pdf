@@ -34,6 +34,8 @@ public enum MessageType : byte
     BuildDocument = 76,
     BuiltDocument = 77,
     RenderSourcePage = 78,
+    CompressDocument = 79,
+    CompressedDocument = 80,
     Ok = 90,
     Error = 99,
     Shutdown = 100,

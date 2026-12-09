@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.1.0-alpha.22] — 2026-12-08
+
+### Añadido
+- Herramientas › Comprimir PDF, con tres niveles (alta calidad 200 ppp, equilibrada 150 ppp, máxima reducción 100 ppp).
+  Recomprime a JPEG las imágenes grandes dentro del motor aislado, con un codificador JPEG propio (sin códecs del sistema).
+  No toca imágenes en blanco y negro, con transparencia, pequeñas ni compartidas entre páginas. Cada página modificada se
+  compara visualmente con la original y, si cambia de aspecto, vuelve a su versión original. Antes de guardar muestra
+  el tamaño antes y después; si no se reduce de forma útil, no guarda nada.
+- Comprimir también disponible en Procesar varios archivos (nivel equilibrado).
+
 ## [0.1.0-alpha.21] — 2026-12-08
 
 ### Añadido

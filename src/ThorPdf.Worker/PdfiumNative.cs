@@ -44,6 +44,76 @@ internal static class PdfiumNative
 
     public const uint FPDF_NO_INCREMENTAL = 1 << 1;
 
+    // ---------- Objetos de página e imágenes (fpdf_edit.h), para comprimir ----------
+
+    public const int FPDF_PAGEOBJ_IMAGE = 3;
+    public const int FPDFBitmap_Gray = 1;
+    public const int FPDFBitmap_BGR = 2;
+    public const int FPDFBitmap_BGRA = 4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FPDF_IMAGEOBJ_METADATA
+    {
+        public uint Width;
+        public uint Height;
+        public float HorizontalDpi;
+        public float VerticalDpi;
+        public uint BitsPerPixel;
+        public int ColorSpace;
+        public int MarkedContentId;
+    }
+
+    /// <summary>«unsigned long» es de 32 bits en Windows; el relleno antes del puntero lo pone el marshaling secuencial.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct FPDF_FILEACCESS
+    {
+        public uint FileLength;
+        public delegate* unmanaged<void*, uint, byte*, uint, int> GetBlock;
+        public void* Param;
+    }
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_CountObjects(IntPtr page);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPage_GetObject(IntPtr page, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_GetType(IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFImageObj_GetImageMetadata(IntPtr imageObject, IntPtr page, out FPDF_IMAGEOBJ_METADATA metadata);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFImageObj_GetImageDataRaw(IntPtr imageObject, IntPtr buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFImageObj_GetImageFilterCount(IntPtr imageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFImageObj_GetImageFilter(IntPtr imageObject, int index, IntPtr buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFImageObj_GetBitmap(IntPtr imageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe int FPDFImageObj_LoadJpegFileInline(IntPtr* pages, int count, IntPtr imageObject, FPDF_FILEACCESS* fileAccess);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_GenerateContent(IntPtr page);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_Delete(IntPtr document, int pageIndex);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFBitmap_GetFormat(IntPtr bitmap);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFBitmap_GetWidth(IntPtr bitmap);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFBitmap_GetHeight(IntPtr bitmap);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDF_CreateNewDocument();
 

@@ -42,7 +42,7 @@ Se usa versionado semántico.
 - [x] Extraer, reordenar, eliminar, girar, dividir, combinar, guardar copia (guardado atómico, original intacto)
 - [x] Organizar con miniaturas: arrastrar y soltar, selección múltiple, insertar otro PDF, deshacer
 - [x] Conservar índice (marcadores) y metadatos en los archivos nuevos
-- [ ] Comprimir y optimizar
+- [x] Comprimir y optimizar (imágenes; pendiente medir SSIM sobre corpus)
 - [x] Procesar varios archivos (lotes)
 
 ### Fase 3 a 7

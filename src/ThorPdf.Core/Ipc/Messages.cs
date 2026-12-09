@@ -85,6 +85,12 @@ public sealed record AttachmentList(AttachmentInfo[] Items);
 /// <summary>Documento adicional cargado en el trabajador para combinar. SourceId empieza en 1 (0 es el documento abierto).</summary>
 public sealed record SourceInfo(int SourceId, int PageCount, PageSize[] Pages);
 
+/// <summary>Compresión: resolución máxima de las imágenes (ppp) y calidad JPEG (20–95).</summary>
+public sealed record CompressRequest(int MaxDpi, int Quality);
+
+/// <summary>Resultado de comprimir: imágenes recomprimidas, páginas devueltas a su original por diferir demasiado, y el PDF.</summary>
+public sealed record CompressResult(int ImagesRecompressed, int PagesReverted, byte[] Pdf);
+
 /// <summary>Miniatura de una página de un documento cargado para combinar (Source ≥ 1).</summary>
 public sealed record SourceRenderRequest(int Source, RenderPageRequest Page);
 
@@ -288,6 +294,40 @@ public static class MessageCodec
         w.Write(m.Source);
         w.Write(MessageCodec.Encode(m.Page));
     });
+
+    public static byte[] Encode(CompressRequest m) => Write(w =>
+    {
+        w.Write(m.MaxDpi);
+        w.Write(m.Quality);
+    });
+
+    public static CompressRequest DecodeCompress(byte[] payload) => Read(payload, r =>
+    {
+        var m = new CompressRequest(r.ReadInt32(), r.ReadInt32());
+        Require(m.MaxDpi is >= 50 and <= 600, "Resolución fuera de rango.");
+        Require(m.Quality is >= 20 and <= 95, "Calidad fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(CompressResult m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        var payload = new byte[8 + m.Pdf.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(payload, m.ImagesRecompressed);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), m.PagesReverted);
+        m.Pdf.CopyTo(payload, 8);
+        return payload;
+    }
+
+    public static CompressResult DecodeCompressResult(byte[] payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        Require(payload.Length > 8 && payload.Length - 8 <= Limits.MaxDocumentBytes, "Resultado de compresión con tamaño inválido.");
+        int images = BinaryPrimitives.ReadInt32LittleEndian(payload);
+        int reverted = BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4));
+        Require(images >= 0 && reverted >= 0 && reverted <= Limits.MaxPages, "Estadísticas de compresión inválidas.");
+        return new CompressResult(images, reverted, payload[8..]);
+    }
 
     public static SourceRenderRequest DecodeSourceRender(byte[] payload)
     {

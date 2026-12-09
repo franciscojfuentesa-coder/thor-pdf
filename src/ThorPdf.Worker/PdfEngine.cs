@@ -16,7 +16,7 @@ internal sealed class EngineException(WorkerErrorCode code, string message) : Ex
 /// Envoltura de un documento PDFium. Un trabajador atiende un único documento;
 /// PDFium no es seguro para hilos, así que todo se llama desde un solo hilo.
 /// </summary>
-internal sealed class PdfEngine : IDisposable
+internal sealed partial class PdfEngine : IDisposable
 {
     private IntPtr _buffer;
     private IntPtr _document;

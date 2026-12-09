@@ -184,6 +184,7 @@
                         <Separator />
                         <MenuItem Header="_Combinar con otros PDF…" Click="Merge_Click" />
                     </MenuItem>
+                    <MenuItem Header="Co_mprimir PDF…" Click="Compress_Click" />
                     <MenuItem Header="_Procesar varios archivos…" Click="Batch_Click" />
                     <Separator />
                     <MenuItem Header="_Seguridad y autoprueba del aislamiento…" Command="local:AppCommands.Security" />
