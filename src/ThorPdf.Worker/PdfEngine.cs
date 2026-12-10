@@ -39,7 +39,7 @@ internal sealed partial class PdfEngine : IDisposable
         }
         _pageCount = count;
 
-        return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document));
+        return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document));
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -740,6 +740,13 @@ internal sealed partial class PdfEngine : IDisposable
         return (FPDF_GetDocPermissions(document) & (Modify | Assemble)) != 0;
     }
 
+    private static bool AnnotationsAllowed(IntPtr document)
+    {
+        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
+        const uint Annotate = 1 << 5;
+        return (FPDF_GetDocPermissions(document) & Annotate) != 0;
+    }
+
     private static void RequireAssemblyAllowed(IntPtr document)
     {
         if (!AssemblyAllowed(document))
@@ -752,14 +759,14 @@ internal sealed partial class PdfEngine : IDisposable
     private static MemoryStream? s_saveTarget;
     private static bool s_saveOverflow;
 
-    private static unsafe byte[] Save(IntPtr document)
+    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL)
     {
         s_saveTarget = new MemoryStream();
         s_saveOverflow = false;
         try
         {
             var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &WriteBlock };
-            if (FPDF_SaveAsCopy(document, &writer, FPDF_NO_INCREMENTAL) == 0)
+            if (FPDF_SaveAsCopy(document, &writer, flags) == 0)
             {
                 throw s_saveOverflow
                     ? new EngineException(WorkerErrorCode.OutOfMemory, "El documento resultante supera el tamaño máximo admitido.")

@@ -43,6 +43,49 @@ internal static class PdfiumNative
     // ---------- Organización de páginas y guardado (fpdf_ppo.h, fpdf_save.h, fpdf_edit.h) ----------
 
     public const uint FPDF_NO_INCREMENTAL = 1 << 1;
+    public const uint FPDF_INCREMENTAL = 1;
+
+    // ---------- Anotaciones (fpdf_annot.h) ----------
+
+    public const int FPDF_ANNOT_TEXT = 1;
+    public const int FPDFANNOT_COLORTYPE_Color = 0;
+    public const int FPDF_ANNOT_FLAG_PRINT = 1 << 2;
+    public const int FPDF_ANNOT_FLAG_NOZOOM = 1 << 3;
+    public const int FPDF_ANNOT_FLAG_NOROTATE = 1 << 4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FS_QUADPOINTSF
+    {
+        public float X1, Y1, X2, Y2, X3, Y3, X4, Y4;
+    }
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPage_CreateAnnot(IntPtr page, int subtype);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_CloseAnnot(IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_GetAnnotCount(IntPtr page);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_RemoveAnnot(IntPtr page, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_SetColor(IntPtr annot, int type, uint r, uint g, uint b, uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_AppendAttachmentPoints(IntPtr annot, ref FS_QUADPOINTSF quadPoints);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_SetRect(IntPtr annot, ref FS_RECTF rect);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_SetFlags(IntPtr annot, int flags);
+
+    /// <summary>La clave es ASCII; el valor, UTF-16LE terminado en cero.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_SetStringValue(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key, [MarshalAs(UnmanagedType.LPWStr)] string value);
 
     // ---------- Objetos de página e imágenes (fpdf_edit.h), para comprimir ----------
 

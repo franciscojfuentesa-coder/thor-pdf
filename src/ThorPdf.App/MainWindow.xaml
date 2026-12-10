@@ -25,6 +25,12 @@
         <CommandBinding Command="local:AppCommands.RotateRight" Executed="RotateRight_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.RotateLeft" Executed="RotateLeft_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.Properties" Executed="Properties_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Highlight" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Underline" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
+        <CommandBinding Command="local:AppCommands.StrikeOut" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
+        <CommandBinding Command="local:AppCommands.StickyNote" Executed="StickyNote_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Undo" Executed="UndoAnnotation_Executed" CanExecute="UndoAnnotation_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.Save" Executed="SaveAnnotated_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.OrganizePages" Executed="OrganizerView_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.ToggleSidePanel" Executed="ToggleSidePanel_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Find" Executed="Find_Executed" CanExecute="HasDocument_CanExecute" />
@@ -135,7 +141,9 @@
                 <MenuItem Header="_Archivo">
                     <MenuItem Header="_Abrir…" Command="ApplicationCommands.Open" />
                     <MenuItem Header="_Cerrar pestaña" Command="local:AppCommands.CloseTab" />
-                    <MenuItem Header="_Guardar una copia…" Click="SaveCopy_Click" ToolTip="Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia." />
+                    <MenuItem Header="_Guardar con comentarios…" Command="ApplicationCommands.Save" InputGestureText="Ctrl+S"
+                              ToolTip="Guarda el documento con los comentarios añadidos como un archivo nuevo (o reemplaza el original si lo elige)." />
+                    <MenuItem Header="Guardar una _copia…" Click="SaveCopy_Click" ToolTip="Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia." />
                     <Separator />
                     <MenuItem Header="_Imprimir…" Command="ApplicationCommands.Print" />
                     <MenuItem Header="_Propiedades del documento…" Command="local:AppCommands.Properties" />
@@ -172,6 +180,21 @@
                     <MenuItem Header="Página _anterior" Command="NavigationCommands.PreviousPage" InputGestureText="Ctrl+RePág" />
                     <MenuItem Header="Página _siguiente" Command="NavigationCommands.NextPage" InputGestureText="Ctrl+AvPág" />
                     <MenuItem Header="_Última página" Command="NavigationCommands.LastPage" InputGestureText="Ctrl+Fin" />
+                </MenuItem>
+                <MenuItem Header="_Comentar">
+                    <MenuItem Header="_Resaltar texto seleccionado" Command="local:AppCommands.Highlight" />
+                    <MenuItem Header="_Subrayar texto seleccionado" Command="local:AppCommands.Underline" />
+                    <MenuItem Header="_Tachar texto seleccionado" Command="local:AppCommands.StrikeOut" />
+                    <MenuItem Header="_Nota adhesiva" Command="local:AppCommands.StickyNote" />
+                    <Separator />
+                    <MenuItem Header="_Color">
+                        <MenuItem x:Name="ColorYellow" Header="_Amarillo" IsCheckable="True" IsChecked="True" Click="AnnotColor_Click" Tag="FFE600" />
+                        <MenuItem x:Name="ColorGreen" Header="_Verde" IsCheckable="True" Click="AnnotColor_Click" Tag="7CDB4B" />
+                        <MenuItem x:Name="ColorBlue" Header="A_zul" IsCheckable="True" Click="AnnotColor_Click" Tag="5AB4FF" />
+                        <MenuItem x:Name="ColorPink" Header="_Rosado" IsCheckable="True" Click="AnnotColor_Click" Tag="FF7EB6" />
+                    </MenuItem>
+                    <Separator />
+                    <MenuItem Header="_Deshacer último comentario" Command="ApplicationCommands.Undo" InputGestureText="Ctrl+Z" />
                 </MenuItem>
                 <MenuItem Header="_Herramientas">
                     <MenuItem Header="_Organizar páginas">
@@ -234,6 +257,13 @@
                         <ComboBoxItem Content="Dos páginas" />
                     </ComboBox>
                     <Separator />
+                    <Button Style="{StaticResource IconButton}" Command="local:AppCommands.Highlight" Content="&#xE7E6;"
+                            ToolTip="Resaltar el texto seleccionado (Ctrl+Mayús+H)" AutomationProperties.Name="Resaltar" />
+                    <Button Style="{StaticResource IconButton}" Command="local:AppCommands.StickyNote" Content="&#xE70B;"
+                            ToolTip="Nota adhesiva: luego haga clic en la página (Ctrl+Mayús+N)" AutomationProperties.Name="Nota adhesiva" />
+                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Save" Content="&#xE74E;"
+                            ToolTip="Guardar con comentarios (Ctrl+S)" AutomationProperties.Name="Guardar con comentarios" />
+                    <Separator />
                     <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Find" Content="&#xE721;"
                             ToolTip="Buscar (Ctrl+F)" AutomationProperties.Name="Buscar" />
                 </ToolBar>
@@ -258,7 +288,7 @@
                 <TabControl.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="{Binding Title}" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding FilePath}" />
+                            <TextBlock Text="{Binding TabTitle}" MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding FilePath}" />
                             <Button Content="✕" Margin="8,0,0,0" Padding="4,0" Click="TabCloseButton_Click" Tag="{Binding}"
                                     ToolTip="Cerrar" AutomationProperties.Name="Cerrar pestaña" Focusable="False" />
                         </StackPanel>

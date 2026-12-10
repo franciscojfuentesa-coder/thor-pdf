@@ -223,6 +223,13 @@ public partial class MainWindow : Window
 
     private async Task CloseDocumentAsync(DocumentViewModel doc)
     {
+        if (doc.HasUnsavedChanges)
+        {
+            var answer = MessageBox.Show(this, $"«{doc.Title}» tiene comentarios sin guardar.\n\n¿Desea guardarlos antes de cerrar?",
+                "Comentarios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return;
+        }
         _documents.Remove(doc);
         await doc.DisposeAsync();
     }
@@ -244,6 +251,16 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        int unsaved = _documents.Count(d => d.HasUnsavedChanges);
+        if (unsaved > 0 && MessageBox.Show(this,
+                unsaved == 1
+                    ? "Hay un documento con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"
+                    : $"Hay {unsaved} documentos con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?",
+                "Comentarios sin guardar", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            e.Cancel = true;
+            return;
+        }
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
         foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();
     }
@@ -541,6 +558,15 @@ public partial class MainWindow : Window
 
     private void Page_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (_noteMode && sender is Border { DataContext: PageViewModel { Owner: { } noteDoc } notePage } noteBorder &&
+            noteBorder.ActualWidth > 0 && noteBorder.ActualHeight > 0)
+        {
+            var at = e.GetPosition(noteBorder);
+            SetNoteMode(false);
+            e.Handled = true;
+            _ = PlaceNoteAsync(noteDoc, notePage, at.X / noteBorder.ActualWidth, at.Y / noteBorder.ActualHeight);
+            return;
+        }
         if (e.OriginalSource is FrameworkElement { DataContext: LinkOverlay }) return; // clic en un enlace
         if (sender is not Border { DataContext: PageViewModel { Owner: { } doc } } border) return;
         doc.ClearSelection();
@@ -605,6 +631,12 @@ public partial class MainWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _noteMode)
+        {
+            SetNoteMode(false);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && Current is { } doc && doc.SelectedText.Length > 0)
         {
             doc.ClearSelection();
@@ -1079,6 +1111,130 @@ public partial class MainWindow : Window
         {
             Mouse.OverrideCursor = null;
             _organizing = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- Comentar (fase 3)
+
+    private uint _annotColor = 0xFFE600;
+    private bool _noteMode;
+
+    private void AnnotColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string hex } item) return;
+        _annotColor = Convert.ToUInt32(hex, 16);
+        foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink }) m.IsChecked = m == item;
+    }
+
+    private DocumentViewModel? AnnotatableDocument()
+    {
+        if (Current is not { IsLoaded: true, Client: not null } doc) return null;
+        if (!doc.CanAnnotate)
+        {
+            MessageBox.Show(this, $"El autor de «{doc.Title}» no permite añadir comentarios. Puede leerlo, buscar e imprimir normalmente.",
+                "Documento protegido", MessageBoxButton.OK, MessageBoxImage.Information);
+            return null;
+        }
+        return doc;
+    }
+
+    private void Markup_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = Current is { IsLoaded: true, CurrentSelection: not null };
+
+    private async void Markup_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (AnnotatableDocument() is not { } doc) return;
+        var kind = e.Command == AppCommands.Underline ? MarkupKind.Underline
+            : e.Command == AppCommands.StrikeOut ? MarkupKind.StrikeOut
+            : MarkupKind.Highlight;
+        try
+        {
+            await doc.AddMarkupAsync(kind, kind == MarkupKind.StrikeOut && _annotColor == 0xFFE600 ? 0xE0322D : _annotColor);
+            StatusText.Text = kind switch
+            {
+                MarkupKind.Underline => "Texto subrayado. Ctrl+Z para deshacer, Ctrl+S para guardar.",
+                MarkupKind.StrikeOut => "Texto tachado. Ctrl+Z para deshacer, Ctrl+S para guardar.",
+                _ => "Texto resaltado. Ctrl+Z para deshacer, Ctrl+S para guardar.",
+            };
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo añadir el comentario.", ex);
+        }
+    }
+
+    private void StickyNote_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (AnnotatableDocument() is null) return;
+        SetNoteMode(!_noteMode);
+    }
+
+    private void SetNoteMode(bool on)
+    {
+        _noteMode = on;
+        if (GetPagesHost() is { } host) host.Cursor = on ? Cursors.Cross : null;
+        StatusText.Text = on ? "Haga clic en la página donde quiere poner la nota (Esc para cancelar)." : "Listo.";
+    }
+
+    private async Task PlaceNoteAsync(DocumentViewModel doc, PageViewModel page, double u, double v)
+    {
+        if (NoteDialog.Ask(this) is not { } text) return;
+        try
+        {
+            await doc.AddNoteAsync(page, u, v, text, _annotColor);
+            StatusText.Text = "Nota añadida. Ctrl+Z para deshacer, Ctrl+S para guardar.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo añadir la nota.", ex);
+        }
+    }
+
+    private void UndoAnnotation_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
+        e.CanExecute = Current is { CanUndoAnnotation: true };
+
+    private async void UndoAnnotation_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { CanUndoAnnotation: true } doc) return;
+        try
+        {
+            await doc.UndoAnnotationAsync();
+            StatusText.Text = "Comentario deshecho.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo deshacer el comentario.", ex);
+        }
+    }
+
+    private async void SaveAnnotated_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is { IsLoaded: true } doc) await SaveAnnotatedAsync(doc);
+    }
+
+    /// <summary>Guarda el documento con sus comentarios en el archivo que elija el usuario. Devuelve true si se guardó.</summary>
+    private async Task<bool> SaveAnnotatedAsync(DocumentViewModel doc)
+    {
+        if (AskTarget(doc, " - comentado", "Guardar con comentarios") is not { } target) return false;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            byte[] pdf = await doc.SaveWithChangesAsync();
+            await WriteAtomicAsync(target, pdf);
+            Mouse.OverrideCursor = null;
+            doc.MarkSaved();
+            StatusText.Text = $"Guardado: {target}";
+            return true;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            Mouse.OverrideCursor = null;
+            ErrorDialog.Show(this, "No se pudo guardar el documento.", ex);
+            return false;
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
         }
     }
 

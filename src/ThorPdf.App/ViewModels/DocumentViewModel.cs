@@ -200,10 +200,24 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>El autor permite reorganizar las páginas (sin cifrar o con permiso de modificar/ensamblar).</summary>
     public bool CanAssemble { get; private set; } = true;
 
+    /// <summary>El autor permite añadir comentarios.</summary>
+    public bool CanAnnotate { get; private set; } = true;
+
+    // Comentarios añadidos en esta sesión (página de cada uno, para deshacer) y cuántos faltan por guardar.
+    private readonly Stack<int> _annotationPages = new();
+    private int _unsavedAnnotations;
+
+    public bool HasUnsavedChanges => _unsavedAnnotations > 0;
+    public bool CanUndoAnnotation => _annotationPages.Count > 0;
+
+    /// <summary>Título de la pestaña: con «•» si hay comentarios sin guardar.</summary>
+    public string TabTitle => HasUnsavedChanges ? Title + " •" : Title;
+
     public void Load(RenderClient client, DocumentInfo info)
     {
         _client = client;
         CanAssemble = info.CanAssemble;
+        CanAnnotate = info.CanAnnotate;
         Pages.Clear();
         for (int i = 0; i < info.PageCount; i++)
         {
@@ -319,6 +333,84 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
         _selectionPage = null;
         SelectedText = string.Empty;
+    }
+
+    // ---------------------------------------------------------------- Comentarios
+
+    /// <summary>Página y rectángulos (relativos, sin girar) de la selección de texto actual.</summary>
+    public (PageViewModel Page, HitRect[] Rects)? CurrentSelection =>
+        _selectionPage is { SelectionHits: { Length: > 0 } hits } page ? (page, hits) : null;
+
+    public async Task AddMarkupAsync(MarkupKind kind, uint rgb)
+    {
+        if (_client is not { } client || CurrentSelection is not { } sel) return;
+        var rects = sel.Rects.Select(h => new RelRect(
+            Math.Clamp(h.X, 0, 1), Math.Clamp(h.Y, 0, 1),
+            Math.Clamp(h.Width, 0, 1 - Math.Clamp(h.X, 0, 1)), Math.Clamp(h.Height, 0, 1 - Math.Clamp(h.Y, 0, 1)))).ToArray();
+        await client.AddMarkupAsync(new AddMarkupRequest(sel.Page.Index, kind, rgb, rects), _lifetime.Token);
+        ClearSelection();
+        AnnotationAdded(sel.Page);
+    }
+
+    /// <summary>Nota en el punto (u, v) relativo de la página tal como se ve (con giro de vista).</summary>
+    public async Task AddNoteAsync(PageViewModel page, double u, double v, string text, uint rgb)
+    {
+        if (_client is not { } client) return;
+        var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
+        await client.AddNoteAsync(new AddNoteRequest(page.Index, (float)x, (float)y, rgb, text), _lifetime.Token);
+        AnnotationAdded(page);
+    }
+
+    public async Task UndoAnnotationAsync()
+    {
+        if (_client is not { } client || _annotationPages.Count == 0) return;
+        int index = _annotationPages.Peek();
+        await client.RemoveLastAnnotationAsync(index, _lifetime.Token);
+        _annotationPages.Pop();
+        _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
+        OnPropertyChanged(nameof(TabTitle));
+        RefreshPage(Pages[index]);
+    }
+
+    public async Task<byte[]> SaveWithChangesAsync()
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        return await client.SaveWithChangesAsync(_lifetime.Token);
+    }
+
+    /// <summary>Los comentarios ya quedaron guardados en un archivo: dejan de contar como pendientes.</summary>
+    public void MarkSaved()
+    {
+        _unsavedAnnotations = 0;
+        _annotationPages.Clear(); // lo guardado ya no se deshace desde aquí
+        OnPropertyChanged(nameof(TabTitle));
+    }
+
+    private void AnnotationAdded(PageViewModel page)
+    {
+        _annotationPages.Push(page.Index);
+        _unsavedAnnotations++;
+        OnPropertyChanged(nameof(TabTitle));
+        RefreshPage(page);
+    }
+
+    /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>
+    private void RefreshPage(PageViewModel page)
+    {
+        for (var node = _imageCache.First; node is not null;)
+        {
+            var next = node.Next;
+            if (node.Value.Page == page.Index)
+            {
+                _imageCacheBytes -= node.Value.Bytes;
+                _imageCache.Remove(node);
+            }
+            node = next;
+        }
+        page.RenderedZoom = -1; // la imagen actual sigue visible hasta que llegue la nueva
+        if (page.IsRealized) RequestRender(page);
+        page.Thumb = null;
+        if (page.IsThumbRealized) RequestThumbnail(page);
     }
 
     // ---------------------------------------------------------------- Zoom y rotación

@@ -124,6 +124,22 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.CompressedDocument, MessageCodec.Encode(result), ct);
                 break;
             }
+            case MessageType.AddMarkup:
+                engine.AddMarkup(MessageCodec.DecodeAddMarkup(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.AddNote:
+                engine.AddNote(MessageCodec.DecodeAddNote(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.RemoveLastAnnotation:
+                engine.RemoveLastAnnotation(MessageCodec.DecodeIndex(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.SaveDocument:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.SavedDocument, engine.SaveWithChanges(), ct);
+                break;
             case MessageType.BuildDocument:
             {
                 var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));

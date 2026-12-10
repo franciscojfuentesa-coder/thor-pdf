@@ -7,8 +7,27 @@ public sealed record OpenDocumentRequest(byte[] Data, string? Password);
 
 public readonly record struct PageSize(float WidthPt, float HeightPt);
 
-/// <summary>CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).</summary>
-public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true);
+/// <summary>
+/// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
+/// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
+/// </summary>
+public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true);
+
+/// <summary>Tipos de marcado de texto (valores de subtipo de anotación de PDFium).</summary>
+public enum MarkupKind
+{
+    Highlight = 9,
+    Underline = 10,
+    StrikeOut = 12,
+}
+
+/// <summary>Rectángulo en coordenadas relativas de la página sin girar (0–1, origen arriba a la izquierda).</summary>
+public readonly record struct RelRect(float X, float Y, float Width, float Height);
+
+public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, RelRect[] Rects);
+
+/// <summary>Nota adhesiva en el punto (X, Y) relativo de la página sin girar.</summary>
+public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text);
 
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
 public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation);
@@ -140,7 +159,7 @@ public static class MessageCodec
                 w.Write(p.WidthPt);
                 w.Write(p.HeightPt);
             }
-            w.Write(m.CanAssemble);
+            w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0)));
         });
     }
 
@@ -295,6 +314,65 @@ public static class MessageCodec
         w.Write(MessageCodec.Encode(m.Page));
     });
 
+    public static byte[] Encode(AddMarkupRequest m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return Write(w =>
+        {
+            w.Write(m.PageIndex);
+            w.Write((int)m.Kind);
+            w.Write(m.Rgb);
+            w.Write(m.Rects.Length);
+            foreach (var r in m.Rects)
+            {
+                w.Write(r.X);
+                w.Write(r.Y);
+                w.Write(r.Width);
+                w.Write(r.Height);
+            }
+        });
+    }
+
+    public static AddMarkupRequest DecodeAddMarkup(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        int kind = r.ReadInt32();
+        uint rgb = r.ReadUInt32();
+        int count = r.ReadInt32();
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        Require(Enum.IsDefined((MarkupKind)kind), "Tipo de marcado desconocido.");
+        Require(rgb <= 0xFFFFFF, "Color inválido.");
+        Require(count >= 1 && count <= Limits.MaxMarkupRects, "Número de rectángulos fuera de rango.");
+        Require((long)count * 16 == r.BaseStream.Length - r.BaseStream.Position, "Lista de rectángulos con tamaño incorrecto.");
+        var rects = new RelRect[count];
+        for (int i = 0; i < count; i++)
+        {
+            var rect = new RelRect(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(IsUnit(rect.X) && IsUnit(rect.Y) && IsUnit(rect.Width) && IsUnit(rect.Height) &&
+                    rect.X + rect.Width <= 1.0001f && rect.Y + rect.Height <= 1.0001f, "Rectángulo fuera de la página.");
+            rects[i] = rect;
+        }
+        return new AddMarkupRequest(page, (MarkupKind)kind, rgb, rects);
+    });
+
+    public static byte[] Encode(AddNoteRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X);
+        w.Write(m.Y);
+        w.Write(m.Rgb);
+        WriteString(w, m.Text);
+    });
+
+    public static AddNoteRequest DecodeAddNote(byte[] payload) => Read(payload, r =>
+    {
+        var m = new AddNoteRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadUInt32(), ReadString(r, Limits.MaxNoteChars));
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(IsUnit(m.X) && IsUnit(m.Y), "Posición fuera de la página.");
+        Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
+        return m;
+    });
+
     public static byte[] Encode(CompressRequest m) => Write(w =>
     {
         w.Write(m.MaxDpi);
@@ -414,8 +492,8 @@ public static class MessageCodec
         Require((long)count * 8 + 1 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
         var pages = ReadPageSizes(r, count);
         byte flag = r.ReadByte();
-        Require(flag <= 1, "Indicador de permisos inválido.");
-        return new DocumentInfo(count, pages, flag == 1);
+        Require(flag <= 3, "Indicador de permisos inválido.");
+        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0);
     });
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>

@@ -100,6 +100,32 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageBitmap(payload, request);
     }
 
+    public async Task AddMarkupAsync(AddMarkupRequest request, CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(MessageType.AddMarkup, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
+    public async Task AddNoteAsync(AddNoteRequest request, CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(MessageType.AddNote, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
+    public async Task RemoveLastAnnotationAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(MessageType.RemoveLastAnnotation, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
+    /// <summary>El documento con los comentarios añadidos (actualización incremental generada en el motor).</summary>
+    public async Task<byte[]> SaveWithChangesAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.SaveDocument, ReadOnlyMemory<byte>.Empty, Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        Expect(type, MessageType.SavedDocument);
+        return payload;
+    }
+
     /// <summary>Comprime el documento abierto en el motor aislado y devuelve el PDF nuevo con sus estadísticas.</summary>
     public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct)
     {

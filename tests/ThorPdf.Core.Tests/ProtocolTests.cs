@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
 using Xunit;
@@ -90,7 +90,7 @@ public class CodecTests
     public void DocumentInfo_InvalidPermissionFlag_IsRejected()
     {
         var payload = MessageCodec.Encode(new DocumentInfo(1, [new PageSize(10, 10)]));
-        payload[^1] = 2;
+        payload[^1] = 4;
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeDocumentInfo(payload));
     }
 

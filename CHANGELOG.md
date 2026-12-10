@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.1] — 2026-12-09
+
+### Añadido (fase 3: comentarios)
+- Menú Comentar: resaltar, subrayar y tachar el texto seleccionado (Ctrl+Mayús+H / U / X), con cuatro colores.
+- Notas adhesivas (Ctrl+Mayús+N y clic en la página).
+- Deshacer el último comentario (Ctrl+Z) y aviso al cerrar con comentarios sin guardar (la pestaña muestra «•»).
+- Archivo › Guardar con comentarios (Ctrl+S): el motor genera una actualización incremental, de modo que el contenido
+  original queda intacto al inicio del archivo y los comentarios se agregan al final. Se respeta el permiso del autor
+  para anotar.
+
 ## [0.2.0] — 2026-12-09
 
 Versión final de la fase 2 (sin cambios funcionales respecto a beta.1).

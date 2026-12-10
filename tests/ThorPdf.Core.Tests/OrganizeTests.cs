@@ -91,3 +91,38 @@ public class BuildDocumentCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSourceRender([.. MessageCodec.Encode(m), 0]));
     }
 }
+
+public class AnnotationCodecTests
+{
+    [Fact]
+    public void Markup_RoundTripsAndValidates()
+    {
+        var m = new AddMarkupRequest(3, MarkupKind.Highlight, 0xFFE600, [new RelRect(0.1f, 0.2f, 0.3f, 0.05f)]);
+        var back = MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m));
+        Assert.Equal((m.PageIndex, m.Kind, m.Rgb), (back.PageIndex, back.Kind, back.Rgb));
+        Assert.Equal(m.Rects, back.Rects);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Kind = (MarkupKind)1 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rgb = 0x1000000 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rects = [new RelRect(0.9f, 0, 0.5f, 0.1f)] })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rects = [new RelRect(float.NaN, 0, 0.1f, 0.1f)] })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rects = [] })));
+    }
+
+    [Fact]
+    public void Note_RoundTripsAndValidates()
+    {
+        var m = new AddNoteRequest(0, 0.5f, 0.25f, 0xFFDC00, "Revisar esta cifra — ñ");
+        Assert.Equal(m, MessageCodec.DecodeAddNote(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddNote(MessageCodec.Encode(m with { X = 1.5f })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddNote(MessageCodec.Encode(m with { Text = new string('a', Limits.MaxNoteChars + 1) })));
+    }
+
+    [Fact]
+    public void DocumentInfo_CarriesBothPermissions()
+    {
+        var m = new DocumentInfo(1, [new PageSize(10, 10)], CanAssemble: false, CanAnnotate: true);
+        var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m));
+        Assert.False(back.CanAssemble);
+        Assert.True(back.CanAnnotate);
+    }
+}

@@ -4,6 +4,18 @@ namespace ThorPdf.App;
 
 public static class AppCommands
 {
+    public static readonly RoutedUICommand Highlight = new("Resaltar", nameof(Highlight), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.H, ModifierKeys.Control | ModifierKeys.Shift) });
+
+    public static readonly RoutedUICommand Underline = new("Subrayar", nameof(Underline), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.U, ModifierKeys.Control | ModifierKeys.Shift) });
+
+    public static readonly RoutedUICommand StrikeOut = new("Tachar", nameof(StrikeOut), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.X, ModifierKeys.Control | ModifierKeys.Shift) });
+
+    public static readonly RoutedUICommand StickyNote = new("Nota adhesiva", nameof(StickyNote), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.N, ModifierKeys.Control | ModifierKeys.Shift) });
+
     public static readonly RoutedUICommand OrganizePages = new("Organizar páginas", nameof(OrganizePages), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.O, ModifierKeys.Control | ModifierKeys.Shift) });
 

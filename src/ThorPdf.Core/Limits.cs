@@ -72,6 +72,12 @@ public static class Limits
     /// <summary>Tiempo máximo para abrir un documento grande.</summary>
     public static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>Rectángulos por anotación de marcado (resaltar, subrayar, tachar).</summary>
+    public const int MaxMarkupRects = 2_000;
+
+    /// <summary>Largo máximo del texto de una nota.</summary>
+    public const int MaxNoteChars = 10_000;
+
     /// <summary>Documentos adicionales (para combinar) que puede cargar un trabajador a la vez.</summary>
     public const int MaxSources = 64;
 
