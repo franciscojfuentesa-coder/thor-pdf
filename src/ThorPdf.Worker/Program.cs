@@ -133,7 +133,7 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
             case MessageType.RemoveLastAnnotation:
-                engine.RemoveLastAnnotation(MessageCodec.DecodeIndex(payload));
+                engine.RemoveLastAnnotation(MessageCodec.DecodeIndex(payload, Limits.MaxPages));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
             case MessageType.SaveDocument:
