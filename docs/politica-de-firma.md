@@ -1,37 +1,34 @@
-# Code signing policy / Política de firma de código
-
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+# Política de firma de código
 
 THOR PDF publica sus binarios para Windows desde su repositorio público [franciscojfuentesa-coder/thor-pdf](https://github.com/franciscojfuentesa-coder/thor-pdf). Esta política se aplica solo a los artefactos compilados desde ese repositorio.
 
 ## Estado
 
-Postulación al programa de código abierto de SignPath Foundation en curso. Hasta su aprobación, las versiones se publican **sin firma** y el Control de aplicaciones inteligentes de Windows 11 puede bloquearlas.
+- **2026-12-09:** SignPath Foundation no aprobó la postulación al programa gratuito para código abierto por falta de
+  señales de visibilidad pública del proyecto (estrellas, contribuidores, menciones externas). Se puede volver a postular
+  cuando el proyecto tenga más difusión.
+- Mientras tanto, las versiones del ZIP portable se publican **sin firma**. Windows puede mostrar SmartScreen y el
+  Control de aplicaciones inteligentes puede bloquearlas; se recomienda probarlas en Windows Sandbox o usar
+  «Desbloquear» en las propiedades del ZIP.
+- Plan: distribuir la versión estable por la Microsoft Store como paquete MSIX, que Microsoft firma tras su
+  certificación (ver [ADR-0006](adr/0006-distribucion-microsoft-store.md)).
 
-## Team roles / Roles del equipo
+## Roles
 
 | Rol | Miembros | Responsabilidad |
 | --- | --- | --- |
-| Committers and reviewers (autores y revisores) | [Francisco Caudillo Fuentes (@franciscojfuentesa-coder)](https://github.com/franciscojfuentesa-coder) | Pueden modificar el código; revisan todo cambio de personas externas (pull requests) |
-| Approvers (aprobadores) | [Francisco Caudillo Fuentes (@franciscojfuentesa-coder)](https://github.com/franciscojfuentesa-coder) | Aprueban manualmente cada solicitud de firma |
+| Autor y revisor | [Francisco Caudillo Fuentes (@franciscojfuentesa-coder)](https://github.com/franciscojfuentesa-coder) | Modifica el código y revisa todo cambio de personas externas |
+| Aprobador de publicaciones | [Francisco Caudillo Fuentes (@franciscojfuentesa-coder)](https://github.com/franciscojfuentesa-coder) | Aprueba cada publicación en GitHub y cada envío a la Store |
 
-Todos los miembros usan autenticación de dos factores (MFA) en GitHub y en SignPath.
-
-## Qué se firma
-
-- `ThorPdf.exe`, `ThorPdf.dll`, `ThorPdf.Worker.exe`, `ThorPdf.Worker.dll`, `ThorPdf.Core.dll`, `ThorPdf.Sandbox.dll` y, cuando exista, el instalador.
-- Todos los binarios firmados declaran el nombre de producto «THOR PDF» y la misma versión de producto en cada compilación.
-- Componentes de terceros: `pdfium.dll` (PDFium, compilación de [pdfium-binaries](https://github.com/bblanchon/pdfium-binaries)) se incluye sin firmar con este certificado, como permiten las condiciones de SignPath Foundation. Los archivos del runtime de .NET ya vienen firmados por Microsoft.
+Se usa autenticación de dos factores (MFA) en GitHub y en la cuenta de desarrollador de Microsoft.
 
 ## Cómo se compila
 
-1. Solo se firman binarios generados por GitHub Actions, en ejecutores alojados por GitHub, desde la rama `main` del repositorio público.
+1. Solo se publican binarios generados por GitHub Actions, en ejecutores alojados por GitHub, desde la rama `main` del repositorio público.
 2. El proceso de compilación está en [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) y [`build.ps1`](../build.ps1).
-3. Las dependencias se fijan por versión y hash (archivos de bloqueo de NuGet y `native/pdfium/pdfium.lock.json`).
-4. Cada solicitud de firma requiere la aprobación manual del aprobador.
+3. Las dependencias se fijan por versión y hash (`native/pdfium/pdfium.lock.json`; los archivos de bloqueo de NuGet están pendientes).
+4. Cada publicación incluye `SHA256SUMS.txt` para comprobar la integridad del ZIP.
 
-## Privacy policy / Privacidad
+## Privacidad
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
-
-THOR PDF no establece conexiones de red, no recopila datos ni envía telemetría. Los documentos se procesan solo en el equipo, en un motor aislado sin acceso a la red. Ver [SECURITY.md](../SECURITY.md).

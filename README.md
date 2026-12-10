@@ -65,11 +65,12 @@ Las versiones de prueba están en [Releases](https://github.com/franciscojfuente
 
 **Desinstalar:** cierre THOR PDF y borre su carpeta. Para quitar también el perfil de aislamiento, borre `%LOCALAPPDATA%\Packages\thorpdf.worker.render`.
 
-## Code signing policy
+## Firma de código
 
-Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-Las versiones oficiales se firmarán con Authenticode mediante el programa gratuito para código abierto de SignPath Foundation. Roles, alcance y proceso: [Code signing policy](docs/politica-de-firma.md).
+Por ahora las versiones se publican **sin firma digital**: Windows puede mostrar el aviso de SmartScreen («Editor desconocido»).
+Para evitarlo al probar, antes de descomprimir haga clic derecho en el ZIP › Propiedades › marque **Desbloquear**.
+La versión estable se distribuirá también por la **Microsoft Store**, donde Microsoft firma el paquete.
+Detalles: [política de firma](docs/politica-de-firma.md) y [ADR-0006](docs/adr/0006-distribucion-microsoft-store.md).
 
 ## Privacidad
 

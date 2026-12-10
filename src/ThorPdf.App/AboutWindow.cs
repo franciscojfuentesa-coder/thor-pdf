@@ -50,7 +50,7 @@ public sealed class AboutWindow : Window
                 Line(copyright, 13, null, 4, 0.85),
                 Line("Lector y editor de PDF de código abierto. Procesa los documentos solo en este equipo, dentro de un motor aislado, sin publicidad, telemetría ni cuentas.", 13, null, 14),
                 Line("Componentes de terceros: PDFium (BSD-3-Clause / Apache-2.0) y .NET (MIT).", 12, null, 14, 0.8),
-                Line("Las versiones oficiales firmadas usan firma de código gratuita proporcionada por SignPath.io, con certificado de SignPath Foundation.", 12, null, 4, 0.8),
+                Line("Código fuente y versiones: github.com/franciscojfuentesa-coder/thor-pdf", 12, null, 4, 0.8),
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,

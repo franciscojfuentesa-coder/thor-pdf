@@ -24,7 +24,7 @@ Se usa versionado semántico.
 - [x] Motor PDFium aislado (AppContainer, Job Object, sin red ni archivos), IPC con validación estricta
 - [x] CI en Windows con pruebas y publicación automática en GitHub Releases
 - [x] PDFium fijado por versión y hash SHA-256
-- [x] Política de firma (SignPath Foundation, en trámite)
+- [x] Política de firma (SignPath rechazado el 2026-12-09; firma vía Microsoft Store, ADR-0006)
 - [ ] SBOM (CycloneDX) y análisis de vulnerabilidades en cada compilación
 - [ ] Compilación reproducible verificada
 - [ ] Archivos de bloqueo de NuGet y acciones de GitHub fijadas por SHA

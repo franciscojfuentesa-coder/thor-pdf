@@ -1,5 +1,7 @@
 # ADR-0005: Firma de código con SignPath y precompilación ReadyToRun
 
+> **Actualización 2026-12-09:** SignPath Foundation no aprobó la postulación. La distribución firmada pasa a la Microsoft Store: ver [ADR-0006](0006-distribucion-microsoft-store.md).
+
 - Estado: aceptada (8 de diciembre de 2026, decisión D4)
 
 ## Contexto

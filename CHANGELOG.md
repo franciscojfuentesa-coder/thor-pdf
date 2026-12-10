@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [Sin publicar]
+
+### Cambiado
+- SignPath Foundation no aprobó la postulación (2026-12-09). Se quitan las menciones a su firma en README, «Acerca de»
+  y notas de publicación. Nuevo plan: Microsoft Store (MSIX) para la versión estable (ADR-0006).
+
 ## [0.2.0-beta.1] — 2026-12-09
 
 Fase 2 (organizar páginas) completa. Desde esta versión, la 0.2 solo recibe correcciones.
