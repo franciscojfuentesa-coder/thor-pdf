@@ -2,7 +2,9 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
-## [Sin publicar]
+## [0.2.0] — 2026-12-09
+
+Versión final de la fase 2 (sin cambios funcionales respecto a beta.1).
 
 ### Cambiado
 - SignPath Foundation no aprobó la postulación (2026-12-09). Se quitan las menciones a su firma en README, «Acerca de»

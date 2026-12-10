@@ -43,6 +43,7 @@
 | Aviso de PDF protegido y miniaturas de páginas insertadas (alfa 20) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | |
 | Procesar varios archivos (alfa 21) | 2026-12-08 | Windows Sandbox | Francisco | **pasa** | |
 | Comprimir PDF (alfa 22) | 2026-12-09 | Windows Sandbox | Francisco | **pasa** | |
+| Uso general de la 0.2.0-beta.1 | 2026-12-09 | Windows Sandbox | Francisco | **pasa** | Sin errores reportados |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
