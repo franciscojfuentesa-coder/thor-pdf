@@ -191,7 +191,8 @@
                         <MenuItem x:Name="ColorYellow" Header="_Amarillo" IsCheckable="True" IsChecked="True" Click="AnnotColor_Click" Tag="FFE600" />
                         <MenuItem x:Name="ColorGreen" Header="_Verde" IsCheckable="True" Click="AnnotColor_Click" Tag="7CDB4B" />
                         <MenuItem x:Name="ColorBlue" Header="A_zul" IsCheckable="True" Click="AnnotColor_Click" Tag="5AB4FF" />
-                        <MenuItem x:Name="ColorPink" Header="_Rosado" IsCheckable="True" Click="AnnotColor_Click" Tag="FF7EB6" />
+                        <MenuItem x:Name="ColorPink" Header="R_osado" IsCheckable="True" Click="AnnotColor_Click" Tag="FF7EB6" />
+                        <MenuItem x:Name="ColorRed" Header="_Rojo" IsCheckable="True" Click="AnnotColor_Click" Tag="E0322D" />
                     </MenuItem>
                     <Separator />
                     <MenuItem Header="_Deshacer último comentario" Command="ApplicationCommands.Undo" InputGestureText="Ctrl+Z" />

@@ -1123,7 +1123,7 @@ public partial class MainWindow : Window
     {
         if (sender is not MenuItem { Tag: string hex } item) return;
         _annotColor = Convert.ToUInt32(hex, 16);
-        foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink }) m.IsChecked = m == item;
+        foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink, ColorRed }) m.IsChecked = m == item;
     }
 
     private DocumentViewModel? AnnotatableDocument()

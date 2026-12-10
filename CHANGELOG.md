@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.2] — 2026-12-09
+
+### Añadido
+- Color rojo para comentarios (sugerencia de Francisco).
+
 ## [0.3.0-alpha.1] — 2026-12-09
 
 ### Añadido (fase 3: comentarios)
