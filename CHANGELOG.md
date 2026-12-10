@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.6] — 2026-12-10
+
+### Cambiado
+- El color transparente (y «Quitar … de la selección») quita también subrayados y tachados, no solo resaltados,
+  con cualquiera de los tres botones. Deshacer los restaura con su tipo y color.
+
 ## [0.3.0-alpha.5] — 2026-12-10
 
 ### Corregido
