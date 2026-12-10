@@ -112,10 +112,12 @@ public sealed class RenderClient : IAsyncDisposable
         Expect(type, MessageType.Ok);
     }
 
-    public async Task RemoveLastAnnotationAsync(int pageIndex, CancellationToken ct)
+    /// <summary>Deshace la última operación de comentarios en el motor y devuelve la página afectada.</summary>
+    public async Task<int> UndoAnnotationAsync(CancellationToken ct)
     {
-        var (type, _) = await RequestAsync(MessageType.RemoveLastAnnotation, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
-        Expect(type, MessageType.Ok);
+        var (type, payload) = await RequestAsync(MessageType.UndoAnnotation, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.AnnotationUndone);
+        return MessageCodec.DecodeIndex(payload, Limits.MaxPages);
     }
 
     /// <summary>El documento con los comentarios añadidos (actualización incremental generada en el motor).</summary>

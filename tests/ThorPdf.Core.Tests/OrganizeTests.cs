@@ -97,15 +97,13 @@ public class AnnotationCodecTests
     [Fact]
     public void Markup_RoundTripsAndValidates()
     {
-        var m = new AddMarkupRequest(3, MarkupKind.Highlight, 0xFFE600, [new RelRect(0.1f, 0.2f, 0.3f, 0.05f)]);
-        var back = MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m));
-        Assert.Equal((m.PageIndex, m.Kind, m.Rgb), (back.PageIndex, back.Kind, back.Rgb));
-        Assert.Equal(m.Rects, back.Rects);
+        var m = new AddMarkupRequest(3, MarkupKind.Highlight, 0xFFE600, 0.1f, 0.2f, 0.4f, 0.25f);
+        Assert.Equal(m, MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m)));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Kind = (MarkupKind)1 })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rgb = 0x1000000 })));
-        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rects = [new RelRect(0.9f, 0, 0.5f, 0.1f)] })));
-        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rects = [new RelRect(float.NaN, 0, 0.1f, 0.1f)] })));
-        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Rects = [] })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { X2 = 1.5f })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup(MessageCodec.Encode(m with { Y1 = float.NaN })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddMarkup([.. MessageCodec.Encode(m), 0]));
     }
 
     [Fact]

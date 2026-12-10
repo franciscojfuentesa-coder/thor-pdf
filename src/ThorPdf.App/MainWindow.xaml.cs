@@ -1139,7 +1139,7 @@ public partial class MainWindow : Window
     }
 
     private void Markup_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = Current is { IsLoaded: true, CurrentSelection: not null };
+        e.CanExecute = Current is { IsLoaded: true, HasMarkableSelection: true };
 
     private async void Markup_Executed(object sender, ExecutedRoutedEventArgs e)
     {

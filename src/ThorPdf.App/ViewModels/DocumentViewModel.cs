@@ -203,12 +203,15 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>El autor permite añadir comentarios.</summary>
     public bool CanAnnotate { get; private set; } = true;
 
-    // Comentarios añadidos en esta sesión (página de cada uno, para deshacer) y cuántos faltan por guardar.
-    private readonly Stack<int> _annotationPages = new();
+    // Operaciones de comentarios que se pueden deshacer en esta sesión y cuántas faltan por guardar.
+    private int _undoDepth;
     private int _unsavedAnnotations;
 
+    // Puntos de la selección actual (relativos, página sin girar): el motor ajusta el marcado al texto.
+    private (PageViewModel Page, double X1, double Y1, double X2, double Y2)? _selectionPoints;
+
     public bool HasUnsavedChanges => _unsavedAnnotations > 0;
-    public bool CanUndoAnnotation => _annotationPages.Count > 0;
+    public bool CanUndoAnnotation => _undoDepth > 0;
 
     /// <summary>Título de la pestaña: con «•» si hay comentarios sin guardar.</summary>
     public string TabTitle => HasUnsavedChanges ? Title + " •" : Title;
@@ -307,6 +310,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     (float)req.X1, (float)req.Y1, (float)req.X2, (float)req.Y2), _lifetime.Token);
                 if (_selectionPage is not null && _selectionPage != req.Page) ClearSelection();
                 _selectionPage = req.Page;
+                _selectionPoints = sel.Rects.Length > 0 ? (req.Page, req.X1, req.Y1, req.X2, req.Y2) : null;
                 req.Page.SelectionHits = sel.Rects;
                 req.Page.RefreshSelection(_rotation);
                 SelectedText = sel.Text;
@@ -332,22 +336,20 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             p.SelectionRects.Clear();
         }
         _selectionPage = null;
+        _selectionPoints = null;
         SelectedText = string.Empty;
     }
 
     // ---------------------------------------------------------------- Comentarios
 
-    /// <summary>Página y rectángulos (relativos, sin girar) de la selección de texto actual.</summary>
-    public (PageViewModel Page, HitRect[] Rects)? CurrentSelection =>
-        _selectionPage is { SelectionHits: { Length: > 0 } hits } page ? (page, hits) : null;
+    /// <summary>Hay texto seleccionado que se puede marcar.</summary>
+    public bool HasMarkableSelection => _selectionPoints is not null && !IsSelecting;
 
     public async Task AddMarkupAsync(MarkupKind kind, uint rgb)
     {
-        if (_client is not { } client || CurrentSelection is not { } sel) return;
-        var rects = sel.Rects.Select(h => new RelRect(
-            Math.Clamp(h.X, 0, 1), Math.Clamp(h.Y, 0, 1),
-            Math.Clamp(h.Width, 0, 1 - Math.Clamp(h.X, 0, 1)), Math.Clamp(h.Height, 0, 1 - Math.Clamp(h.Y, 0, 1)))).ToArray();
-        await client.AddMarkupAsync(new AddMarkupRequest(sel.Page.Index, kind, rgb, rects), _lifetime.Token);
+        if (_client is not { } client || _selectionPoints is not { } sel) return;
+        await client.AddMarkupAsync(new AddMarkupRequest(sel.Page.Index, kind, rgb,
+            (float)sel.X1, (float)sel.Y1, (float)sel.X2, (float)sel.Y2), _lifetime.Token);
         ClearSelection();
         AnnotationAdded(sel.Page);
     }
@@ -363,13 +365,12 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public async Task UndoAnnotationAsync()
     {
-        if (_client is not { } client || _annotationPages.Count == 0) return;
-        int index = _annotationPages.Peek();
-        await client.RemoveLastAnnotationAsync(index, _lifetime.Token);
-        _annotationPages.Pop();
+        if (_client is not { } client || _undoDepth == 0) return;
+        int index = await client.UndoAnnotationAsync(_lifetime.Token);
+        _undoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
         OnPropertyChanged(nameof(TabTitle));
-        RefreshPage(Pages[index]);
+        if (index >= 0 && index < Pages.Count) RefreshPage(Pages[index]);
     }
 
     public async Task<byte[]> SaveWithChangesAsync()
@@ -382,13 +383,13 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public void MarkSaved()
     {
         _unsavedAnnotations = 0;
-        _annotationPages.Clear(); // lo guardado ya no se deshace desde aquí
+        _undoDepth = 0; // lo guardado ya no se deshace desde aquí
         OnPropertyChanged(nameof(TabTitle));
     }
 
     private void AnnotationAdded(PageViewModel page)
     {
-        _annotationPages.Push(page.Index);
+        _undoDepth = Math.Min(_undoDepth + 1, 200); // el motor guarda las últimas 200 operaciones
         _unsavedAnnotations++;
         OnPropertyChanged(nameof(TabTitle));
         RefreshPage(page);

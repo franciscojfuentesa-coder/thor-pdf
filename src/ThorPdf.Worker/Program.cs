@@ -132,9 +132,9 @@ while (true)
                 engine.AddNote(MessageCodec.DecodeAddNote(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
-            case MessageType.RemoveLastAnnotation:
-                engine.RemoveLastAnnotation(MessageCodec.DecodeIndex(payload, Limits.MaxPages));
-                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+            case MessageType.UndoAnnotation:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);
                 break;
             case MessageType.SaveDocument:
                 MessageCodec.RequireEmpty(payload);

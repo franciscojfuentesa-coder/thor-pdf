@@ -334,24 +334,11 @@ internal sealed partial class PdfEngine : IDisposable
             int n = Math.Min(FPDFText_CountChars(text), Limits.MaxPageTextChars);
             if (n <= 0) return new TextSelection(string.Empty, []);
 
-            FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)(request.X1 * NormScale), (int)(request.Y1 * NormScale), out double px1, out double py1);
-            FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)(request.X2 * NormScale), (int)(request.Y2 * NormScale), out double px2, out double py2);
-
-            int i1 = -1, i2 = -1;
-            double d1 = double.MaxValue, d2 = double.MaxValue;
-            for (int i = 0; i < n; i++)
+            if (FindRange(page, text, n, request.X1, request.Y1, request.X2, request.Y2) is not { } range)
             {
-                if (FPDFText_GetCharBox(text, i, out double l, out double r, out double b, out double t) == 0) continue;
-                if (r <= l && t <= b) continue; // espacios y caracteres sin caja
-                double a = BoxDistance(px1, py1, l, r, b, t);
-                if (a < d1) { d1 = a; i1 = i; }
-                double c = BoxDistance(px2, py2, l, r, b, t);
-                if (c < d2) { d2 = c; i2 = i; }
+                return new TextSelection(string.Empty, []);
             }
-            if (i1 < 0 || i2 < 0) return new TextSelection(string.Empty, []);
-
-            int start = Math.Min(i1, i2);
-            int count = Math.Max(i1, i2) - start + 1;
+            var (start, count) = range;
 
             // El texto se arma carácter a carácter con los mismos índices que los rectángulos,
             // para que lo copiado coincida siempre con lo resaltado.
@@ -365,37 +352,7 @@ internal sealed partial class PdfEngine : IDisposable
             }
             string selected = sb.ToString();
 
-            // Resaltado calculado con las cajas de los mismos caracteres que forman el texto
-            // (no con FPDFText_CountRects, que en algunos PDF usa otra numeración y desalineaba
-            // lo resaltado respecto de lo copiado). Caracteres consecutivos de una línea se unen.
-            var lines = new List<(double L, double T, double R, double B)>();
-            for (int i = start; i < start + count && lines.Count < Limits.MaxSearchRectsPerPage; i++)
-            {
-                double l, t, r, b;
-                if (FPDFText_GetLooseCharBox(text, i, out FS_RECTF rc) != 0)
-                {
-                    (l, t, r, b) = (rc.Left, rc.Top, rc.Right, rc.Bottom);
-                }
-                else if (FPDFText_GetCharBox(text, i, out l, out r, out b, out t) == 0)
-                {
-                    continue;
-                }
-                if (r <= l || t <= b) continue;
-
-                if (lines.Count > 0)
-                {
-                    var (L, T, R, B) = lines[^1];
-                    double h = T - B;
-                    bool sameLine = Math.Abs((t + b) / 2 - (T + B) / 2) < h * 0.5 && l >= L - h;
-                    if (sameLine)
-                    {
-                        lines[^1] = (Math.Min(L, l), Math.Max(T, t), Math.Max(R, r), Math.Min(B, b));
-                        continue;
-                    }
-                }
-                lines.Add((l, t, r, b));
-            }
-            var rects = lines.Select(x => Normalize(page, x.L, x.T, x.R, x.B, 0)).ToArray();
+            var rects = LineBoxes(text, start, count, tight: false).Select(x => Normalize(page, x.L, x.T, x.R, x.B, 0)).ToArray();
             return new TextSelection(selected, rects);
         }
         finally
@@ -403,6 +360,75 @@ internal sealed partial class PdfEngine : IDisposable
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
         }
+    }
+
+    /// <summary>Caracteres entre los dos puntos relativos (el más cercano a cada uno), en orden de lectura.</summary>
+    private static (int Start, int Count)? FindRange(IntPtr page, IntPtr text, int n, float x1, float y1, float x2, float y2)
+    {
+        FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)(x1 * NormScale), (int)(y1 * NormScale), out double px1, out double py1);
+        FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)(x2 * NormScale), (int)(y2 * NormScale), out double px2, out double py2);
+
+        int i1 = -1, i2 = -1;
+        double d1 = double.MaxValue, d2 = double.MaxValue;
+        for (int i = 0; i < n; i++)
+        {
+            if (FPDFText_GetCharBox(text, i, out double l, out double r, out double b, out double t) == 0) continue;
+            if (r <= l && t <= b) continue; // espacios y caracteres sin caja
+            double a = BoxDistance(px1, py1, l, r, b, t);
+            if (a < d1) { d1 = a; i1 = i; }
+            double c = BoxDistance(px2, py2, l, r, b, t);
+            if (c < d2) { d2 = c; i2 = i; }
+        }
+        if (i1 < 0 || i2 < 0) return null;
+        int start = Math.Min(i1, i2);
+        return (start, Math.Max(i1, i2) - start + 1);
+    }
+
+    /// <summary>
+    /// Rectángulos por línea (coordenadas PDF) de los caracteres indicados. Con <paramref name="tight"/> se usan
+    /// las cajas ajustadas de cada glifo, con un pequeño margen vertical: así un resaltado no invade las líneas
+    /// vecinas. Sin él, las cajas holgadas de la fuente, más cómodas para la selección en pantalla.
+    /// (No se usa FPDFText_CountRects, que en algunos PDF numera distinto y desalineaba lo resaltado de lo copiado.)
+    /// </summary>
+    private static List<(double L, double T, double R, double B)> LineBoxes(IntPtr text, int start, int count, bool tight)
+    {
+        var lines = new List<(double L, double T, double R, double B)>();
+        for (int i = start; i < start + count && lines.Count < Limits.MaxSearchRectsPerPage; i++)
+        {
+            double l, t, r, b;
+            if (!tight && FPDFText_GetLooseCharBox(text, i, out FS_RECTF rc) != 0)
+            {
+                (l, t, r, b) = (rc.Left, rc.Top, rc.Right, rc.Bottom);
+            }
+            else if (FPDFText_GetCharBox(text, i, out l, out r, out b, out t) == 0)
+            {
+                continue;
+            }
+            if (r <= l || t <= b) continue;
+
+            if (lines.Count > 0)
+            {
+                var (L, T, R, B) = lines[^1];
+                double h = Math.Max(T - B, t - b);
+                bool sameLine = Math.Abs((t + b) / 2 - (T + B) / 2) < h * 0.6 && l >= L - h;
+                if (sameLine)
+                {
+                    lines[^1] = (Math.Min(L, l), Math.Max(T, t), Math.Max(R, r), Math.Min(B, b));
+                    continue;
+                }
+            }
+            lines.Add((l, t, r, b));
+        }
+        if (tight)
+        {
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var (L, T, R, B) = lines[i];
+                double pad = (T - B) * 0.12;
+                lines[i] = (L - pad * 0.5, T + pad, R + pad * 0.5, B - pad);
+            }
+        }
+        return lines;
     }
 
     private static double BoxDistance(double x, double y, double l, double r, double b, double t)

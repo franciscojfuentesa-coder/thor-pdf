@@ -24,7 +24,11 @@ public enum MarkupKind
 /// <summary>Rectángulo en coordenadas relativas de la página sin girar (0–1, origen arriba a la izquierda).</summary>
 public readonly record struct RelRect(float X, float Y, float Width, float Height);
 
-public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, RelRect[] Rects);
+/// <summary>
+/// Marcado del texto entre dos puntos relativos (0–1, página sin girar), los mismos de la selección por arrastre.
+/// El motor calcula los rectángulos ajustados al texto.
+/// </summary>
+public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, float X1, float Y1, float X2, float Y2);
 
 /// <summary>Nota adhesiva en el punto (X, Y) relativo de la página sin girar.</summary>
 public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text);
@@ -314,45 +318,26 @@ public static class MessageCodec
         w.Write(MessageCodec.Encode(m.Page));
     });
 
-    public static byte[] Encode(AddMarkupRequest m)
+    public static byte[] Encode(AddMarkupRequest m) => Write(w =>
     {
-        ArgumentNullException.ThrowIfNull(m);
-        return Write(w =>
-        {
-            w.Write(m.PageIndex);
-            w.Write((int)m.Kind);
-            w.Write(m.Rgb);
-            w.Write(m.Rects.Length);
-            foreach (var r in m.Rects)
-            {
-                w.Write(r.X);
-                w.Write(r.Y);
-                w.Write(r.Width);
-                w.Write(r.Height);
-            }
-        });
-    }
+        w.Write(m.PageIndex);
+        w.Write((int)m.Kind);
+        w.Write(m.Rgb);
+        w.Write(m.X1);
+        w.Write(m.Y1);
+        w.Write(m.X2);
+        w.Write(m.Y2);
+    });
 
     public static AddMarkupRequest DecodeAddMarkup(byte[] payload) => Read(payload, r =>
     {
-        int page = r.ReadInt32();
-        int kind = r.ReadInt32();
-        uint rgb = r.ReadUInt32();
-        int count = r.ReadInt32();
-        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
-        Require(Enum.IsDefined((MarkupKind)kind), "Tipo de marcado desconocido.");
-        Require(rgb <= 0xFFFFFF, "Color inválido.");
-        Require(count >= 1 && count <= Limits.MaxMarkupRects, "Número de rectángulos fuera de rango.");
-        Require((long)count * 16 == r.BaseStream.Length - r.BaseStream.Position, "Lista de rectángulos con tamaño incorrecto.");
-        var rects = new RelRect[count];
-        for (int i = 0; i < count; i++)
-        {
-            var rect = new RelRect(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            Require(IsUnit(rect.X) && IsUnit(rect.Y) && IsUnit(rect.Width) && IsUnit(rect.Height) &&
-                    rect.X + rect.Width <= 1.0001f && rect.Y + rect.Height <= 1.0001f, "Rectángulo fuera de la página.");
-            rects[i] = rect;
-        }
-        return new AddMarkupRequest(page, (MarkupKind)kind, rgb, rects);
+        var m = new AddMarkupRequest(r.ReadInt32(), (MarkupKind)r.ReadInt32(), r.ReadUInt32(),
+            r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(Enum.IsDefined(m.Kind), "Tipo de marcado desconocido.");
+        Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
+        Require(IsUnit(m.X1) && IsUnit(m.Y1) && IsUnit(m.X2) && IsUnit(m.Y2), "Puntos fuera de la página.");
+        return m;
     });
 
     public static byte[] Encode(AddNoteRequest m) => Write(w =>

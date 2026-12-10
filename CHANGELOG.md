@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.3] — 2026-12-10
+
+### Cambiado
+- Resaltar, subrayar y tachar se ajustan al texto: el motor calcula los rectángulos con las cajas de cada glifo
+  (con un margen pequeño) en vez de las cajas holgadas de la fuente, que se salían de la selección.
+- Un resaltado nuevo reemplaza al anterior en la zona común en lugar de mezclar colores; las partes no cubiertas
+  del resaltado anterior se conservan. Deshacer (Ctrl+Z) restaura el resaltado anterior completo.
+- Nota: un resaltado que ya traía el PDF y que se recorta de esta forma pierde su autor y fecha.
+
 ## [0.3.0-alpha.2] — 2026-12-09
 
 ### Añadido

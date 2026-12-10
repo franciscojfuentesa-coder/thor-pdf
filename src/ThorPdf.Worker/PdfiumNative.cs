@@ -59,6 +59,29 @@ internal static class PdfiumNative
         public float X1, Y1, X2, Y2, X3, Y3, X4, Y4;
     }
 
+    public const int FPDF_ANNOT_HIGHLIGHT = 9;
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPage_GetAnnot(IntPtr page, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetSubtype(IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetColor(IntPtr annot, int type, out uint r, out uint g, out uint b, out uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern UIntPtr FPDFAnnot_CountAttachmentPoints(IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetAttachmentPoints(IntPtr annot, UIntPtr index, out FS_QUADPOINTSF quadPoints);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetFlags(IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAnnot_GetStringValue(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key, IntPtr buffer, uint length);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFPage_CreateAnnot(IntPtr page, int subtype);
 
