@@ -49,6 +49,7 @@
 | Colores y herramientas (0.3.0-alpha.3) | 2026-12-10 | Windows Sandbox | Francisco | **pasa con observaciones** | Reemplazo de color correcto. El menú de colores se cerraba al elegir; pidió color transparente para quitar resaltados. Panel, dibujo, formas y sellos aún no existían (hechos en alpha.4) |
 | Dibujo, formas, sellos, panel y vista en Edge (0.3.0-alpha.4) | 2026-12-10 | Windows Sandbox | Francisco | **pasa con observaciones** | Las muestras de color quedaban blancas; pidió color negro. Corregido en alpha.5 |
 | Colores estables y negro (0.3.0-alpha.5) | 2026-12-10 | Windows Sandbox | Francisco | **pasa con observación** | El transparente no quitaba subrayados. Corregido en alpha.6 |
+| Transparente quita subrayados y tachados (0.3.0-alpha.7) | 2026-12-10 | Windows Sandbox | Francisco | **pasa** | |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
