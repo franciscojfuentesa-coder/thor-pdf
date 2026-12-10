@@ -1144,10 +1144,11 @@ public partial class MainWindow : Window
     private void SelectColor(string tag)
     {
         _annotColor = tag == "none" ? NoColor : Convert.ToUInt32(tag, 16);
-        foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink, ColorRed, ColorNone }) m.IsChecked = (string)m.Tag == tag;
-        foreach (var b in new[] { SwatchYellow, SwatchGreen, SwatchBlue, SwatchPink, SwatchRed, SwatchNone })
+        foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink, ColorRed, ColorBlack, ColorNone }) m.IsChecked = (string)m.Tag == tag;
+        // El color va en un recuadro interior: el estilo del botón cambia su propio fondo al pasar el ratón.
+        foreach (var b in new[] { SwatchYellow, SwatchGreen, SwatchBlue, SwatchPink, SwatchRed, SwatchBlack, SwatchNone })
         {
-            b.BorderThickness = new Thickness((string)b.Tag == tag ? 3 : 1);
+            if (b.Content is Border swatch) swatch.BorderThickness = new Thickness((string)b.Tag == tag ? 3 : 1);
         }
         StatusText.Text = tag == "none"
             ? "Color transparente: seleccione texto y pulse Resaltar para quitar el resaltado de esa zona."
@@ -1418,6 +1419,16 @@ public partial class MainWindow : Window
             if (kind == MarkupKind.StrikeOut && rgb == 0xFFE600) rgb = 0xE0322D; // tachado amarillo casi no se ve
         }
         if (kind == MarkupKind.EraseHighlight) rgb = 0;
+        if (kind == MarkupKind.Highlight && rgb == 0x000000)
+        {
+            // Un resaltado negro parece tapar el texto, pero el texto sigue ahí (se puede copiar y buscar).
+            MessageBox.Show(this,
+                "El resaltado negro taparía el texto a la vista, pero no lo borra: cualquiera podría copiarlo o buscarlo.\n\n" +
+                "Para ocultar información de verdad se necesita la redacción permanente, que llegará en esta misma fase. " +
+                "El negro sí sirve para subrayar, tachar, dibujar, formas y sellos.",
+                "Resaltado negro", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         await RunAnnotationAsync(() => doc.AddMarkupAsync(kind, rgb), kind switch
         {
             MarkupKind.Underline => "Texto subrayado.",

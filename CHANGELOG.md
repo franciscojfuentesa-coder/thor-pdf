@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.5] — 2026-12-10
+
+### Corregido
+- Las muestras de color de la barra se volvían blancas tras usarlas (el estilo del botón cambiaba su fondo):
+  el color va ahora en un recuadro interior.
+
+### Añadido
+- Color negro. El resaltado negro se bloquea con una explicación: taparía el texto sin borrarlo (no es redacción).
+
 ## [0.3.0-alpha.4] — 2026-12-10
 
 ### Añadido

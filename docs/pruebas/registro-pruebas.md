@@ -47,6 +47,7 @@
 | Comentarios: resaltar, subrayar, tachar, notas, deshacer, guardar, ver en Edge, aviso al cerrar (0.3.0-alpha.1) | 2026-12-09 | Windows Sandbox | Francisco | **pasa** | Sugerencia: agregar color rojo (hecho en alpha.2) |
 | Resaltado sobre otro resaltado y ajuste a la selección (0.3.0-alpha.2) | 2026-12-10 | Windows Sandbox | Francisco | **falla** | Los colores se mezclaban y el resaltado se salía de la selección. Corregido en alpha.3 |
 | Colores y herramientas (0.3.0-alpha.3) | 2026-12-10 | Windows Sandbox | Francisco | **pasa con observaciones** | Reemplazo de color correcto. El menú de colores se cerraba al elegir; pidió color transparente para quitar resaltados. Panel, dibujo, formas y sellos aún no existían (hechos en alpha.4) |
+| Dibujo, formas, sellos, panel y vista en Edge (0.3.0-alpha.4) | 2026-12-10 | Windows Sandbox | Francisco | **pasa con observaciones** | Las muestras de color quedaban blancas; pidió color negro. Corregido en alpha.5 |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
