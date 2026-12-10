@@ -16,7 +16,10 @@ internal sealed partial class PdfEngine
     private const int MaxUndo = 200;
 
     /// <summary>Datos de un resaltado reemplazado, para poder restaurarlo al deshacer.</summary>
-    private sealed record HighlightSnapshot(uint R, uint G, uint B, uint A, FS_QUADPOINTSF[] Quads, int Flags, string Contents);
+    private sealed record HighlightSnapshot(int Subtype, uint R, uint G, uint B, uint A, FS_QUADPOINTSF[] Quads, int Flags, string Contents);
+
+    /// <summary>Resaltado, subrayado, subrayado ondulado y tachado.</summary>
+    private static bool IsTextMarkup(int subtype) => subtype is 9 or 10 or 11 or 12;
 
     /// <summary>Cada operación: página, cuántas anotaciones añadió (al final de la lista) y cuáles reemplazó.</summary>
     private readonly LinkedList<(int Page, int Added, List<HighlightSnapshot> Removed)> _annotUndo = new();
@@ -78,8 +81,10 @@ internal sealed partial class PdfEngine
                     if (annot == IntPtr.Zero) continue;
                     try
                     {
-                        if (FPDFAnnot_GetSubtype(annot) != FPDF_ANNOT_HIGHLIGHT) continue;
-                        var old = Snapshot(annot);
+                        // Resaltar reemplaza solo resaltados; «transparente» quita cualquier marcado de texto.
+                        int subtype = FPDFAnnot_GetSubtype(annot);
+                        if (erase ? !IsTextMarkup(subtype) : subtype != FPDF_ANNOT_HIGHLIGHT) continue;
+                        var old = Snapshot(annot, subtype);
                         if (old is null || !old.Quads.Any(q => quads.Any(n2 => Overlaps(q, n2)))) continue;
                         var rest = old.Quads.SelectMany(q => Subtract(q, quads)).ToArray();
                         removed.Add(old);
@@ -93,15 +98,15 @@ internal sealed partial class PdfEngine
                 }
             }
 
-            foreach (var piece in pieces) Create(page, FPDF_ANNOT_HIGHLIGHT, piece);
+            foreach (var piece in pieces) Create(page, piece.Subtype, piece);
             if (erase)
             {
-                // «Transparente»: solo se quita el resaltado de la zona; no se crea nada nuevo.
-                if (removed.Count == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay resaltado en esa zona.");
+                // «Transparente»: solo se quita el marcado de la zona; no se crea nada nuevo.
+                if (removed.Count == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay resaltado, subrayado ni tachado en esa zona.");
                 PushUndo(request.PageIndex, pieces.Count, removed);
                 return;
             }
-            Create(page, (int)request.Kind, new HighlightSnapshot((request.Rgb >> 16) & 0xFF, (request.Rgb >> 8) & 0xFF, request.Rgb & 0xFF, 255,
+            Create(page, (int)request.Kind, new HighlightSnapshot((int)request.Kind, (request.Rgb >> 16) & 0xFF, (request.Rgb >> 8) & 0xFF, request.Rgb & 0xFF, 255,
                 quads, FPDF_ANNOT_FLAG_PRINT, ""));
             PushUndo(request.PageIndex, pieces.Count + 1, removed);
         }
@@ -143,7 +148,7 @@ internal sealed partial class PdfEngine
         return spans.Select(s => Quad(s.L, t, s.R, b));
     }
 
-    private static HighlightSnapshot? Snapshot(IntPtr annot)
+    private static HighlightSnapshot? Snapshot(IntPtr annot, int subtype)
     {
         int count = (int)Math.Min((ulong)FPDFAnnot_CountAttachmentPoints(annot), (ulong)Limits.MaxMarkupRects);
         if (count <= 0) return null;
@@ -158,7 +163,7 @@ internal sealed partial class PdfEngine
             (r, g, b, a) = (255u, 230u, 0u, 255u); // sin color propio: amarillo estándar
         }
         string contents = ReadUtf16((buf, len) => FPDFAnnot_GetStringValue(annot, "Contents", buf, len));
-        return new HighlightSnapshot(r, g, b, a, [.. quads], FPDFAnnot_GetFlags(annot), contents);
+        return new HighlightSnapshot(subtype, r, g, b, a, [.. quads], FPDFAnnot_GetFlags(annot), contents);
     }
 
     private static void Create(IntPtr page, int subtype, HighlightSnapshot data)
@@ -525,7 +530,7 @@ internal sealed partial class PdfEngine
                 if (count <= 0) break;
                 FPDFPage_RemoveAnnot(page, count - 1);
             }
-            for (int k = removed.Count - 1; k >= 0; k--) Create(page, FPDF_ANNOT_HIGHLIGHT, removed[k]);
+            for (int k = removed.Count - 1; k >= 0; k--) Create(page, removed[k].Subtype, removed[k]);
         }
         finally
         {

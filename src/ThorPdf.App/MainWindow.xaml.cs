@@ -1151,7 +1151,7 @@ public partial class MainWindow : Window
             if (b.Content is Border swatch) swatch.BorderThickness = new Thickness((string)b.Tag == tag ? 3 : 1);
         }
         StatusText.Text = tag == "none"
-            ? "Color transparente: seleccione texto y pulse Resaltar para quitar el resaltado de esa zona."
+            ? "Color transparente: seleccione texto y pulse Resaltar, Subrayar o Tachar para quitar el marcado de esa zona."
             : "Color elegido para los próximos comentarios.";
     }
 
@@ -1159,7 +1159,7 @@ public partial class MainWindow : Window
     private uint? ColorForDrawing()
     {
         if (_annotColor != NoColor) return _annotColor;
-        StatusText.Text = "El color transparente solo sirve para quitar resaltados. Elija otro color para esta herramienta.";
+        StatusText.Text = "El color transparente solo sirve para quitar resaltados, subrayados y tachados. Elija otro color para esta herramienta.";
         return null;
     }
 
@@ -1409,15 +1409,8 @@ public partial class MainWindow : Window
             return;
         }
         uint rgb = _annotColor;
-        if (kind is MarkupKind.Underline or MarkupKind.StrikeOut)
-        {
-            if (rgb == NoColor)
-            {
-                StatusText.Text = "El color transparente solo sirve para quitar resaltados. Elija otro color.";
-                return;
-            }
-            if (kind == MarkupKind.StrikeOut && rgb == 0xFFE600) rgb = 0xE0322D; // tachado amarillo casi no se ve
-        }
+        if (rgb == NoColor) kind = MarkupKind.EraseHighlight; // transparente: quita resaltado, subrayado o tachado
+        if (kind == MarkupKind.StrikeOut && rgb == 0xFFE600) rgb = 0xE0322D; // tachado amarillo casi no se ve
         if (kind == MarkupKind.EraseHighlight) rgb = 0;
         if (kind == MarkupKind.Highlight && rgb == 0x000000)
         {
@@ -1433,7 +1426,7 @@ public partial class MainWindow : Window
         {
             MarkupKind.Underline => "Texto subrayado.",
             MarkupKind.StrikeOut => "Texto tachado.",
-            MarkupKind.EraseHighlight => "Resaltado quitado de la zona.",
+            MarkupKind.EraseHighlight => "Marcado quitado de la zona.",
             _ => "Texto resaltado.",
         });
     }

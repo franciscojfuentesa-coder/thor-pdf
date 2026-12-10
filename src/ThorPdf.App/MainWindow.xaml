@@ -186,7 +186,7 @@
                     <MenuItem Header="_Resaltar texto seleccionado" Command="local:AppCommands.Highlight" />
                     <MenuItem Header="_Subrayar texto seleccionado" Command="local:AppCommands.Underline" />
                     <MenuItem Header="_Tachar texto seleccionado" Command="local:AppCommands.StrikeOut" />
-                    <MenuItem Header="_Quitar resaltado del texto seleccionado" Click="EraseHighlight_Click" />
+                    <MenuItem Header="_Quitar resaltado, subrayado o tachado de la selección" Click="EraseHighlight_Click" />
                     <Separator />
                     <MenuItem Header="_Nota adhesiva" Command="local:AppCommands.StickyNote" />
                     <MenuItem Header="_Dibujo a mano alzada" Command="local:AppCommands.Draw" />
@@ -212,7 +212,7 @@
                         <MenuItem x:Name="ColorPink" Header="R_osado" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="FF7EB6" />
                         <MenuItem x:Name="ColorRed" Header="_Rojo" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="E0322D" />
                         <MenuItem x:Name="ColorBlack" Header="_Negro" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="000000" />
-                        <MenuItem x:Name="ColorNone" Header="_Transparente (quita el resaltado)" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="none" />
+                        <MenuItem x:Name="ColorNone" Header="_Transparente (quita resaltado, subrayado o tachado)" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="none" />
                     </MenuItem>
                     <Separator />
                     <MenuItem Header="_Deshacer último comentario" Command="ApplicationCommands.Undo" InputGestureText="Ctrl+Z" />
@@ -299,7 +299,7 @@
                         <Border Width="14" Height="14" Background="#000000" BorderBrush="#444" BorderThickness="1" />
                     </Button>
                     <Button x:Name="SwatchNone" Tag="none" Click="AnnotColor_Click" Padding="3" Margin="0,0,4,0"
-                            ToolTip="Transparente: con Resaltar quita el resaltado del texto seleccionado" AutomationProperties.Name="Color transparente">
+                            ToolTip="Transparente: quita el resaltado, subrayado o tachado del texto seleccionado" AutomationProperties.Name="Color transparente">
                         <Border Width="14" Height="14" Background="White" BorderBrush="#444" BorderThickness="1">
                             <TextBlock Text="&#x2205;" FontSize="10" Foreground="#444" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>

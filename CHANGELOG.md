@@ -2,7 +2,9 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
-## [0.3.0-alpha.6] — 2026-12-10
+## [0.3.0-alpha.7] — 2026-12-10
+
+(La alpha.6 se publicó por error sin este cambio; es igual a la alpha.5.)
 
 ### Cambiado
 - El color transparente (y «Quitar … de la selección») quita también subrayados y tachados, no solo resaltados,
