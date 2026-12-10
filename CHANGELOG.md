@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.4] — 2026-12-10
+
+### Añadido
+- Muestras de color en la barra de herramientas y menú de colores que no se cierra al elegir.
+- Color transparente y «Quitar resaltado del texto seleccionado»: quita el resaltado de la zona (se deshace con Ctrl+Z).
+- Dibujo a mano alzada (Ctrl+Mayús+D), formas (rectángulo, elipse, flecha, línea) con vista previa al arrastrar.
+- Sellos: Aprobado, Revisado, Confidencial, Borrador, Rechazado y Urgente (Helvetica estándar, sin fuentes incrustadas).
+- Panel «Comentarios» en la barra lateral: lista de todos los comentarios (también los que ya traía el PDF), ir a la
+  página con un clic y eliminar. Eliminar vacía el historial de deshacer.
+
 ## [0.3.0-alpha.3] — 2026-12-10
 
 ### Cambiado

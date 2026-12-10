@@ -112,6 +112,28 @@ public sealed class RenderClient : IAsyncDisposable
         Expect(type, MessageType.Ok);
     }
 
+    private async Task SendOkAsync(MessageType type, byte[] payload, CancellationToken ct)
+    {
+        var (reply, _) = await RequestAsync(type, payload, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(reply, MessageType.Ok);
+    }
+
+    public Task AddInkAsync(AddInkRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddInk, MessageCodec.Encode(request), ct);
+
+    public Task AddShapeAsync(AddShapeRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddShape, MessageCodec.Encode(request), ct);
+
+    public Task AddStampAsync(AddStampRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddStamp, MessageCodec.Encode(request), ct);
+
+    public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
+        SendOkAsync(MessageType.DeleteAnnotation, MessageCodec.Encode(request), ct);
+
+    public async Task<AnnotationListResult> ListAnnotationsAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ListAnnotations, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.AnnotationList);
+        return MessageCodec.DecodeAnnotationList(payload);
+    }
+
     /// <summary>Deshace la última operación de comentarios en el motor y devuelve la página afectada.</summary>
     public async Task<int> UndoAnnotationAsync(CancellationToken ct)
     {

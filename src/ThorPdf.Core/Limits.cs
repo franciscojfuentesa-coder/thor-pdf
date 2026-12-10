@@ -75,6 +75,13 @@ public static class Limits
     /// <summary>Rectángulos por anotación de marcado (resaltar, subrayar, tachar).</summary>
     public const int MaxMarkupRects = 2_000;
 
+    /// <summary>Trazos por dibujo a mano alzada y puntos por trazo.</summary>
+    public const int MaxInkStrokes = 64;
+    public const int MaxInkPoints = 5_000;
+
+    /// <summary>Comentarios que se listan en el panel (todo el documento).</summary>
+    public const int MaxListedAnnotations = 5_000;
+
     /// <summary>Largo máximo del texto de una nota.</summary>
     public const int MaxNoteChars = 10_000;
 

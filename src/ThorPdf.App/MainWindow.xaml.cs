@@ -558,13 +558,11 @@ public partial class MainWindow : Window
 
     private void Page_MouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (_noteMode && sender is Border { DataContext: PageViewModel { Owner: { } noteDoc } notePage } noteBorder &&
-            noteBorder.ActualWidth > 0 && noteBorder.ActualHeight > 0)
+        if (_tool != AnnotTool.None && sender is Border { DataContext: PageViewModel { Owner: { } toolDoc } toolPage } toolBorder &&
+            toolBorder.ActualWidth > 0 && toolBorder.ActualHeight > 0)
         {
-            var at = e.GetPosition(noteBorder);
-            SetNoteMode(false);
             e.Handled = true;
-            _ = PlaceNoteAsync(noteDoc, notePage, at.X / noteBorder.ActualWidth, at.Y / noteBorder.ActualHeight);
+            ToolMouseDown(toolDoc, toolPage, toolBorder, e.GetPosition(toolBorder));
             return;
         }
         if (e.OriginalSource is FrameworkElement { DataContext: LinkOverlay }) return; // clic en un enlace
@@ -581,6 +579,11 @@ public partial class MainWindow : Window
 
     private void Page_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_drawBorder is not null && sender == _drawBorder)
+        {
+            ToolMouseMove(e.GetPosition(_drawBorder));
+            return;
+        }
         if (_dragBorder is null || sender != _dragBorder || !_dragBorder.IsMouseCaptured) return;
         var p = e.GetPosition(_dragBorder);
         if (Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) < 4) return;
@@ -589,6 +592,12 @@ public partial class MainWindow : Window
 
     private void Page_MouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (_drawBorder is not null && sender == _drawBorder)
+        {
+            e.Handled = true;
+            ToolMouseUp(e.GetPosition(_drawBorder));
+            return;
+        }
         if (_dragBorder is null || sender != _dragBorder) return;
         var p = e.GetPosition(_dragBorder);
         bool moved = Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) >= 4;
@@ -631,9 +640,10 @@ public partial class MainWindow : Window
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _noteMode)
+        if (e.Key == Key.Escape && _tool != AnnotTool.None)
         {
-            SetNoteMode(false);
+            CancelDrawing();
+            SetTool(AnnotTool.None);
             e.Handled = true;
             return;
         }
@@ -1116,14 +1126,253 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Comentar (fase 3)
 
+    /// <summary>Color «transparente»: con Resaltar quita el resaltado en lugar de añadir uno.</summary>
+    private const uint NoColor = 0x1000000;
+    private const float StrokeWidth = 2f;
+
+    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp }
+
     private uint _annotColor = 0xFFE600;
-    private bool _noteMode;
+    private AnnotTool _tool;
+    private StampKind _stampKind = StampKind.Approved;
 
     private void AnnotColor_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Tag: string hex } item) return;
-        _annotColor = Convert.ToUInt32(hex, 16);
-        foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink, ColorRed }) m.IsChecked = m == item;
+        if (sender is FrameworkElement { Tag: string tag }) SelectColor(tag);
+    }
+
+    private void SelectColor(string tag)
+    {
+        _annotColor = tag == "none" ? NoColor : Convert.ToUInt32(tag, 16);
+        foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink, ColorRed, ColorNone }) m.IsChecked = (string)m.Tag == tag;
+        foreach (var b in new[] { SwatchYellow, SwatchGreen, SwatchBlue, SwatchPink, SwatchRed, SwatchNone })
+        {
+            b.BorderThickness = new Thickness((string)b.Tag == tag ? 3 : 1);
+        }
+        StatusText.Text = tag == "none"
+            ? "Color transparente: seleccione texto y pulse Resaltar para quitar el resaltado de esa zona."
+            : "Color elegido para los próximos comentarios.";
+    }
+
+    /// <summary>Color para herramientas que no son Resaltar (el transparente no aplica): null si hay que avisar.</summary>
+    private uint? ColorForDrawing()
+    {
+        if (_annotColor != NoColor) return _annotColor;
+        StatusText.Text = "El color transparente solo sirve para quitar resaltados. Elija otro color para esta herramienta.";
+        return null;
+    }
+
+    private void EraseHighlight_Click(object sender, RoutedEventArgs e) => _ = MarkupAsync(MarkupKind.EraseHighlight);
+
+    private void Tool_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || AnnotatableDocument() is null) return;
+        if (tag.StartsWith("stamp:", StringComparison.Ordinal))
+        {
+            _stampKind = Enum.Parse<StampKind>(tag[6..]);
+            SetTool(AnnotTool.Stamp);
+            return;
+        }
+        var tool = Enum.Parse<AnnotTool>(tag);
+        SetTool(_tool == tool ? AnnotTool.None : tool);
+    }
+
+    private void Draw_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (AnnotatableDocument() is null) return;
+        SetTool(_tool == AnnotTool.Ink ? AnnotTool.None : AnnotTool.Ink);
+    }
+
+    private void SetTool(AnnotTool tool)
+    {
+        if (tool != AnnotTool.None && tool != AnnotTool.Note && ColorForDrawing() is null) return;
+        _tool = tool;
+        if (GetPagesHost() is { } host)
+        {
+            host.Cursor = tool switch { AnnotTool.None => null, AnnotTool.Ink => Cursors.Pen, _ => Cursors.Cross };
+            host.ForceCursor = tool != AnnotTool.None; // sobre las páginas manda el cursor de la herramienta
+        }
+        StatusText.Text = tool switch
+        {
+            AnnotTool.Note => "Haga clic en la página donde quiere poner la nota (Esc para cancelar).",
+            AnnotTool.Ink => "Dibuje sobre la página con el botón izquierdo. Esc o el mismo botón para terminar.",
+            AnnotTool.Rectangle => "Arrastre sobre la página para dibujar un rectángulo (Esc para terminar).",
+            AnnotTool.Ellipse => "Arrastre sobre la página para dibujar una elipse (Esc para terminar).",
+            AnnotTool.Arrow => "Arrastre desde el inicio hasta la punta de la flecha (Esc para terminar).",
+            AnnotTool.Line => "Arrastre para dibujar una línea (Esc para terminar).",
+            AnnotTool.Stamp => "Haga clic en la página donde quiere poner el sello (Esc para cancelar).",
+            _ => "Listo.",
+        };
+    }
+
+    // Dibujo en curso: página, puntos en píxeles del borde de la página y figura de vista previa.
+    private Border? _drawBorder;
+    private PageViewModel? _drawPage;
+    private DocumentViewModel? _drawDoc;
+    private readonly List<Point> _drawPoints = [];
+    private System.Windows.Shapes.Shape? _drawPreview;
+
+    private void ToolMouseDown(DocumentViewModel doc, PageViewModel page, Border border, Point at)
+    {
+        double u = at.X / border.ActualWidth, v = at.Y / border.ActualHeight;
+        switch (_tool)
+        {
+            case AnnotTool.Note:
+                SetTool(AnnotTool.None);
+                _ = PlaceNoteAsync(doc, page, u, v);
+                return;
+            case AnnotTool.Stamp:
+                SetTool(AnnotTool.None);
+                _ = RunAnnotationAsync(() => doc.AddStampAsync(page, _stampKind, u, v, ColorForDrawing() ?? 0xE0322D), "Sello añadido.");
+                return;
+        }
+        if (ColorForDrawing() is not { } rgb || border.Child is not Panel panel) return;
+        _drawBorder = border;
+        _drawPage = page;
+        _drawDoc = doc;
+        _drawPoints.Clear();
+        _drawPoints.Add(at);
+        var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        double thickness = Math.Max(1, StrokeWidth * doc.Zoom * 96 / 72);
+        _drawPreview = _tool switch
+        {
+            AnnotTool.Rectangle => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = thickness },
+            AnnotTool.Ellipse => new System.Windows.Shapes.Ellipse { Stroke = brush, StrokeThickness = thickness },
+            _ => new System.Windows.Shapes.Polyline { Stroke = brush, StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round },
+        };
+        _drawPreview.IsHitTestVisible = false;
+        _drawPreview.HorizontalAlignment = HorizontalAlignment.Left;
+        _drawPreview.VerticalAlignment = VerticalAlignment.Top;
+        panel.Children.Add(_drawPreview);
+        UpdatePreview();
+        border.CaptureMouse();
+    }
+
+    private void ToolMouseMove(Point at)
+    {
+        if (_drawBorder is null) return;
+        at = new Point(Math.Clamp(at.X, 0, _drawBorder.ActualWidth), Math.Clamp(at.Y, 0, _drawBorder.ActualHeight));
+        if (_tool == AnnotTool.Ink)
+        {
+            if ((at - _drawPoints[^1]).Length >= 1.5 && _drawPoints.Count < Limits.MaxInkPoints) _drawPoints.Add(at);
+        }
+        else if (_drawPoints.Count == 1) _drawPoints.Add(at);
+        else _drawPoints[^1] = at;
+        UpdatePreview();
+    }
+
+    private void UpdatePreview()
+    {
+        if (_drawPreview is null || _drawPoints.Count == 0) return;
+        var a = _drawPoints[0];
+        var b = _drawPoints[^1];
+        switch (_drawPreview)
+        {
+            case System.Windows.Shapes.Polyline line:
+                line.Points = _tool == AnnotTool.Ink ? new PointCollection(_drawPoints) : new PointCollection { a, b };
+                break;
+            default:
+                _drawPreview.Margin = new Thickness(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), 0, 0);
+                _drawPreview.Width = Math.Abs(b.X - a.X);
+                _drawPreview.Height = Math.Abs(b.Y - a.Y);
+                break;
+        }
+    }
+
+    private void ToolMouseUp(Point at)
+    {
+        if (_drawBorder is not { } border || _drawDoc is not { } doc || _drawPage is not { } page) return;
+        ToolMouseMove(at);
+        var points = _drawPoints.Select(p => (p.X / border.ActualWidth, p.Y / border.ActualHeight)).ToList();
+        var tool = _tool;
+        uint rgb = _annotColor;
+        CancelDrawing();
+        if (points.Count < 2) return;
+        var (u1, v1) = points[0];
+        var (u2, v2) = points[^1];
+        Func<Task> action = tool switch
+        {
+            AnnotTool.Ink => () => doc.AddInkAsync(page, points, rgb, StrokeWidth),
+            AnnotTool.Rectangle => () => doc.AddShapeAsync(page, ShapeKind.Rectangle, u1, v1, u2, v2, rgb, StrokeWidth),
+            AnnotTool.Ellipse => () => doc.AddShapeAsync(page, ShapeKind.Ellipse, u1, v1, u2, v2, rgb, StrokeWidth),
+            AnnotTool.Arrow => () => doc.AddShapeAsync(page, ShapeKind.Arrow, u1, v1, u2, v2, rgb, StrokeWidth),
+            _ => () => doc.AddShapeAsync(page, ShapeKind.Line, u1, v1, u2, v2, rgb, StrokeWidth),
+        };
+        _ = RunAnnotationAsync(action, tool == AnnotTool.Ink ? "Trazo añadido." : "Forma añadida.");
+    }
+
+    private void CancelDrawing()
+    {
+        if (_drawPreview is { Parent: Panel panel }) panel.Children.Remove(_drawPreview);
+        _drawBorder?.ReleaseMouseCapture();
+        _drawPreview = null;
+        _drawBorder = null;
+        _drawPage = null;
+        _drawDoc = null;
+        _drawPoints.Clear();
+    }
+
+    private async Task RunAnnotationAsync(Func<Task> action, string done)
+    {
+        try
+        {
+            await action();
+            StatusText.Text = done + " Ctrl+Z para deshacer, Ctrl+S para guardar.";
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
+        {
+            StatusText.Text = ex.Message;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo añadir el comentario.", ex);
+        }
+    }
+
+    // ---------------------------------------------------------------- Panel de comentarios
+
+    private void CommentsTab_Selected(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is TabItem && Current is { IsLoaded: true } doc) _ = doc.LoadCommentsAsync();
+    }
+
+    private void CommentsRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is { IsLoaded: true } doc) _ = doc.LoadCommentsAsync();
+    }
+
+    private void CommentList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: CommentEntry entry } list)
+        {
+            GoToPage(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
+            list.SelectedItem = null;
+        }
+        e.Handled = true;
+    }
+
+    private async void CommentDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not CommentEntry entry || AnnotatableDocument() is not { } doc) return;
+        if (MessageBox.Show(this, $"¿Eliminar este comentario ({entry.Header})?\n\nNo se puede deshacer con Ctrl+Z, pero el archivo original no cambia hasta que guarde.",
+                "Eliminar comentario", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        try
+        {
+            await doc.DeleteCommentAsync(entry);
+            StatusText.Text = "Comentario eliminado. Ctrl+S para guardar.";
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
+        {
+            StatusText.Text = ex.Message;
+            await doc.LoadCommentsAsync();
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo eliminar el comentario.", ex);
+        }
     }
 
     private DocumentViewModel? AnnotatableDocument()
@@ -1141,39 +1390,47 @@ public partial class MainWindow : Window
     private void Markup_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
         e.CanExecute = Current is { IsLoaded: true, HasMarkableSelection: true };
 
-    private async void Markup_Executed(object sender, ExecutedRoutedEventArgs e)
+    private void Markup_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (AnnotatableDocument() is not { } doc) return;
         var kind = e.Command == AppCommands.Underline ? MarkupKind.Underline
             : e.Command == AppCommands.StrikeOut ? MarkupKind.StrikeOut
+            : _annotColor == NoColor ? MarkupKind.EraseHighlight
             : MarkupKind.Highlight;
-        try
+        _ = MarkupAsync(kind);
+    }
+
+    private async Task MarkupAsync(MarkupKind kind)
+    {
+        if (AnnotatableDocument() is not { } doc) return;
+        if (!doc.HasMarkableSelection)
         {
-            await doc.AddMarkupAsync(kind, kind == MarkupKind.StrikeOut && _annotColor == 0xFFE600 ? 0xE0322D : _annotColor);
-            StatusText.Text = kind switch
+            StatusText.Text = "Primero seleccione texto arrastrando sobre la página.";
+            return;
+        }
+        uint rgb = _annotColor;
+        if (kind is MarkupKind.Underline or MarkupKind.StrikeOut)
+        {
+            if (rgb == NoColor)
             {
-                MarkupKind.Underline => "Texto subrayado. Ctrl+Z para deshacer, Ctrl+S para guardar.",
-                MarkupKind.StrikeOut => "Texto tachado. Ctrl+Z para deshacer, Ctrl+S para guardar.",
-                _ => "Texto resaltado. Ctrl+Z para deshacer, Ctrl+S para guardar.",
-            };
+                StatusText.Text = "El color transparente solo sirve para quitar resaltados. Elija otro color.";
+                return;
+            }
+            if (kind == MarkupKind.StrikeOut && rgb == 0xFFE600) rgb = 0xE0322D; // tachado amarillo casi no se ve
         }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        if (kind == MarkupKind.EraseHighlight) rgb = 0;
+        await RunAnnotationAsync(() => doc.AddMarkupAsync(kind, rgb), kind switch
         {
-            ErrorDialog.Show(this, "No se pudo añadir el comentario.", ex);
-        }
+            MarkupKind.Underline => "Texto subrayado.",
+            MarkupKind.StrikeOut => "Texto tachado.",
+            MarkupKind.EraseHighlight => "Resaltado quitado de la zona.",
+            _ => "Texto resaltado.",
+        });
     }
 
     private void StickyNote_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (AnnotatableDocument() is null) return;
-        SetNoteMode(!_noteMode);
-    }
-
-    private void SetNoteMode(bool on)
-    {
-        _noteMode = on;
-        if (GetPagesHost() is { } host) host.Cursor = on ? Cursors.Cross : null;
-        StatusText.Text = on ? "Haga clic en la página donde quiere poner la nota (Esc para cancelar)." : "Listo.";
+        SetTool(_tool == AnnotTool.Note ? AnnotTool.None : AnnotTool.Note);
     }
 
     private async Task PlaceNoteAsync(DocumentViewModel doc, PageViewModel page, double u, double v)
@@ -1181,7 +1438,7 @@ public partial class MainWindow : Window
         if (NoteDialog.Ask(this) is not { } text) return;
         try
         {
-            await doc.AddNoteAsync(page, u, v, text, _annotColor);
+            await doc.AddNoteAsync(page, u, v, text, _annotColor == NoColor ? 0xFFE600 : _annotColor);
             StatusText.Text = "Nota añadida. Ctrl+Z para deshacer, Ctrl+S para guardar.";
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)

@@ -69,7 +69,8 @@ internal sealed partial class PdfEngine
             // los resaltados que se cruzan se rehacen sin esa parte.
             var removed = new List<HighlightSnapshot>();
             var pieces = new List<HighlightSnapshot>();
-            if (request.Kind == MarkupKind.Highlight)
+            bool erase = request.Kind == MarkupKind.EraseHighlight;
+            if (request.Kind is MarkupKind.Highlight or MarkupKind.EraseHighlight)
             {
                 for (int i = FPDFPage_GetAnnotCount(page) - 1; i >= 0; i--)
                 {
@@ -93,6 +94,13 @@ internal sealed partial class PdfEngine
             }
 
             foreach (var piece in pieces) Create(page, FPDF_ANNOT_HIGHLIGHT, piece);
+            if (erase)
+            {
+                // «Transparente»: solo se quita el resaltado de la zona; no se crea nada nuevo.
+                if (removed.Count == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay resaltado en esa zona.");
+                PushUndo(request.PageIndex, pieces.Count, removed);
+                return;
+            }
             Create(page, (int)request.Kind, new HighlightSnapshot((request.Rgb >> 16) & 0xFF, (request.Rgb >> 8) & 0xFF, request.Rgb & 0xFF, 255,
                 quads, FPDF_ANNOT_FLAG_PRINT, ""));
             PushUndo(request.PageIndex, pieces.Count + 1, removed);
@@ -207,6 +215,292 @@ internal sealed partial class PdfEngine
                 FPDFPage_CloseAnnot(annot);
             }
             PushUndo(request.PageIndex, 1, []);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    // ---------------------------------------------------------------- Dibujo, formas y sellos
+
+    private IntPtr LoadPageForAnnotation(int pageIndex)
+    {
+        RequireDocument();
+        RequirePage(pageIndex);
+        RequireAnnotationsAllowed();
+        IntPtr page = FPDF_LoadPage(_document, pageIndex);
+        return page != IntPtr.Zero ? page : throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
+    }
+
+    private static IntPtr NewAnnot(IntPtr page, int subtype, uint rgb)
+    {
+        IntPtr annot = FPDFPage_CreateAnnot(page, subtype);
+        if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear el comentario.");
+        FPDFAnnot_SetColor(annot, FPDFANNOT_COLORTYPE_Color, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
+        FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
+        return annot;
+    }
+
+    private static void SetRectAround(IntPtr annot, IEnumerable<FS_POINTF> points, float pad)
+    {
+        var list = points.ToList();
+        var rect = new FS_RECTF
+        {
+            Left = list.Min(p => p.X) - pad,
+            Right = list.Max(p => p.X) + pad,
+            Bottom = list.Min(p => p.Y) - pad,
+            Top = list.Max(p => p.Y) + pad,
+        };
+        FPDFAnnot_SetRect(annot, ref rect);
+    }
+
+    private static void AddStrokes(IntPtr annot, List<FS_POINTF[]> strokes)
+    {
+        foreach (var stroke in strokes)
+        {
+            if (FPDFAnnot_AddInkStroke(annot, stroke, (UIntPtr)stroke.Length) < 0)
+            {
+                throw new EngineException(WorkerErrorCode.PageError, "No se pudo dibujar el trazo.");
+            }
+        }
+    }
+
+    public void AddInk(AddInkRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            var strokes = request.Strokes
+                .Select(s => s.Select(p => { var (x, y) = ToPage(page, p.X, p.Y); return new FS_POINTF { X = x, Y = y }; }).ToArray())
+                .ToList();
+            IntPtr annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb);
+            try
+            {
+                AddStrokes(annot, strokes);
+                FPDFAnnot_SetBorder(annot, 0, 0, request.Width);
+                SetRectAround(annot, strokes.SelectMany(s => s), request.Width);
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(annot);
+            }
+            PushUndo(request.PageIndex, 1, []);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    public void AddShape(AddShapeRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            var (x1, y1) = ToPage(page, request.X1, request.Y1);
+            var (x2, y2) = ToPage(page, request.X2, request.Y2);
+            var a = new FS_POINTF { X = x1, Y = y1 };
+            var b = new FS_POINTF { X = x2, Y = y2 };
+            IntPtr annot;
+            if (request.Kind is ShapeKind.Rectangle or ShapeKind.Ellipse)
+            {
+                if (Math.Abs(x2 - x1) < 2 || Math.Abs(y2 - y1) < 2) throw new EngineException(WorkerErrorCode.InvalidRequest, "La forma es demasiado pequeña.");
+                annot = NewAnnot(page, request.Kind == ShapeKind.Rectangle ? FPDF_ANNOT_SQUARE : FPDF_ANNOT_CIRCLE, request.Rgb);
+                try
+                {
+                    FPDFAnnot_SetBorder(annot, 0, 0, request.Width);
+                    SetRectAround(annot, [a, b], request.Width / 2);
+                }
+                finally
+                {
+                    FPDFPage_CloseAnnot(annot);
+                }
+            }
+            else
+            {
+                float dx = x2 - x1, dy = y2 - y1, length = MathF.Sqrt(dx * dx + dy * dy);
+                if (length < 2) throw new EngineException(WorkerErrorCode.InvalidRequest, "La línea es demasiado corta.");
+                // Línea y flecha como trazos de tinta: PDFium genera su apariencia y cualquier lector las muestra.
+                var strokes = new List<FS_POINTF[]> { new[] { a, b } };
+                if (request.Kind == ShapeKind.Arrow)
+                {
+                    float head = Math.Max(10, request.Width * 4);
+                    float ux = dx / length, uy = dy / length;
+                    const float Cos = 0.906f, Sin = 0.423f; // 25°
+                    var left = new FS_POINTF { X = x2 - head * (ux * Cos - uy * Sin), Y = y2 - head * (uy * Cos + ux * Sin) };
+                    var right = new FS_POINTF { X = x2 - head * (ux * Cos + uy * Sin), Y = y2 - head * (uy * Cos - ux * Sin) };
+                    strokes.Add([left, b, right]);
+                }
+                annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb);
+                try
+                {
+                    AddStrokes(annot, strokes);
+                    FPDFAnnot_SetBorder(annot, 0, 0, request.Width);
+                    SetRectAround(annot, strokes.SelectMany(s => s), request.Width + 2);
+                }
+                finally
+                {
+                    FPDFPage_CloseAnnot(annot);
+                }
+            }
+            PushUndo(request.PageIndex, 1, []);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    private static string StampText(StampKind kind) => kind switch
+    {
+        StampKind.Approved => "APROBADO",
+        StampKind.Reviewed => "REVISADO",
+        StampKind.Confidential => "CONFIDENCIAL",
+        StampKind.Draft => "BORRADOR",
+        StampKind.Rejected => "RECHAZADO",
+        _ => "URGENTE",
+    };
+
+    public void AddStamp(AddStampRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            var (cx, cy) = ToPage(page, request.X, request.Y);
+            uint r = (request.Rgb >> 16) & 0xFF, g = (request.Rgb >> 8) & 0xFF, b = request.Rgb & 0xFF;
+
+            // El sello es texto con un recuadro, guardado como apariencia del propio sello (sin fuentes incrustadas:
+            // Helvetica es una de las 14 fuentes estándar que todo lector tiene).
+            IntPtr font = FPDFText_LoadStandardFont(_document, "Helvetica-Bold");
+            if (font == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo cargar la fuente del sello.");
+            IntPtr textObj;
+            try
+            {
+                textObj = FPDFPageObj_CreateTextObj(_document, font, 22);
+            }
+            finally
+            {
+                FPDFFont_Close(font);
+            }
+            if (textObj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear el sello.");
+            FPDFText_SetText(textObj, StampText(request.Kind));
+            FPDFPageObj_SetFillColor(textObj, r, g, b, 255);
+            FPDFPageObj_GetBounds(textObj, out float tl, out float tb, out float tr, out float tt);
+            float w = tr - tl, h = tt - tb;
+            const float PadX = 12, PadY = 8, Border = 2.5f;
+            float boxW = w + 2 * PadX, boxH = h + 2 * PadY;
+            float left = cx - boxW / 2, bottom = cy - boxH / 2;
+            FPDFPageObj_Transform(textObj, 1, 0, 0, 1, left + PadX - tl, bottom + PadY - tb);
+
+            IntPtr frame = FPDFPageObj_CreateNewRect(left + Border / 2, bottom + Border / 2, boxW - Border, boxH - Border);
+            FPDFPageObj_SetStrokeColor(frame, r, g, b, 255);
+            FPDFPageObj_SetStrokeWidth(frame, Border);
+            FPDFPath_SetDrawMode(frame, 0, 1);
+
+            IntPtr annot = FPDFPage_CreateAnnot(page, FPDF_ANNOT_STAMP);
+            if (annot == IntPtr.Zero)
+            {
+                FPDFPageObj_Destroy(textObj);
+                FPDFPageObj_Destroy(frame);
+                throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear el sello.");
+            }
+            try
+            {
+                var rect = new FS_RECTF { Left = left, Bottom = bottom, Right = left + boxW, Top = bottom + boxH };
+                FPDFAnnot_SetRect(annot, ref rect);
+                FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
+                if (FPDFAnnot_AppendObject(annot, frame) == 0) FPDFPageObj_Destroy(frame);
+                if (FPDFAnnot_AppendObject(annot, textObj) == 0) FPDFPageObj_Destroy(textObj);
+                FPDFAnnot_SetStringValue(annot, "Contents", StampText(request.Kind));
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(annot);
+            }
+            PushUndo(request.PageIndex, 1, []);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    // ---------------------------------------------------------------- Panel de comentarios
+
+    /// <summary>Tipos que no son comentarios para el usuario: enlaces, ventanas emergentes y campos de formulario.</summary>
+    private static bool IsUserComment(int subtype) => subtype is not (0 or 2 or 16 or 20);
+
+    public AnnotationListResult ListAnnotations()
+    {
+        RequireDocument();
+        var items = new List<AnnotationInfo>();
+        bool truncated = false;
+        for (int p = 0; p < _pageCount && !truncated; p++)
+        {
+            IntPtr page = FPDF_LoadPage(_document, p);
+            if (page == IntPtr.Zero) continue;
+            try
+            {
+                int count = FPDFPage_GetAnnotCount(page);
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr annot = FPDFPage_GetAnnot(page, i);
+                    if (annot == IntPtr.Zero) continue;
+                    try
+                    {
+                        int subtype = FPDFAnnot_GetSubtype(annot);
+                        if (!IsUserComment(subtype) || subtype >= 64) continue;
+                        if (items.Count >= Limits.MaxListedAnnotations)
+                        {
+                            truncated = true;
+                            break;
+                        }
+                        int rgb = FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out _) != 0
+                            ? (int)(((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)) : -1;
+                        string contents = ReadUtf16((buf, len) => FPDFAnnot_GetStringValue(annot, "Contents", buf, len));
+                        var bounds = FPDFAnnot_GetRect(annot, out var rc) != 0
+                            ? Normalize(page, rc.Left, Math.Max(rc.Top, rc.Bottom), rc.Right, Math.Min(rc.Top, rc.Bottom), 0)
+                            : new HitRect(0, 0, 0, 0, 0);
+                        items.Add(new AnnotationInfo(p, i, subtype, rgb, contents, bounds));
+                    }
+                    finally
+                    {
+                        FPDFPage_CloseAnnot(annot);
+                    }
+                }
+            }
+            finally
+            {
+                FPDF_ClosePage(page);
+            }
+        }
+        return new AnnotationListResult([.. items], truncated);
+    }
+
+    /// <summary>Borra un comentario. Como cambia la numeración, se vacía el historial de deshacer.</summary>
+    public void DeleteAnnotation(DeleteAnnotationRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, request.Index);
+            if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "El comentario ya no existe; actualice la lista.");
+            int subtype;
+            try
+            {
+                subtype = FPDFAnnot_GetSubtype(annot);
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(annot);
+            }
+            if (subtype != request.Subtype || !IsUserComment(subtype))
+            {
+                throw new EngineException(WorkerErrorCode.InvalidRequest, "La lista de comentarios cambió; actualícela e inténtelo de nuevo.");
+            }
+            if (FPDFPage_RemoveAnnot(page, request.Index) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo borrar el comentario.");
+            _annotUndo.Clear();
         }
         finally
         {

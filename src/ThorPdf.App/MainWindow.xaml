@@ -29,6 +29,7 @@
         <CommandBinding Command="local:AppCommands.Underline" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
         <CommandBinding Command="local:AppCommands.StrikeOut" Executed="Markup_Executed" CanExecute="Markup_CanExecute" />
         <CommandBinding Command="local:AppCommands.StickyNote" Executed="StickyNote_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Draw" Executed="Draw_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Undo" Executed="UndoAnnotation_Executed" CanExecute="UndoAnnotation_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Save" Executed="SaveAnnotated_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.OrganizePages" Executed="OrganizerView_Executed" CanExecute="HasDocument_CanExecute" />
@@ -185,14 +186,32 @@
                     <MenuItem Header="_Resaltar texto seleccionado" Command="local:AppCommands.Highlight" />
                     <MenuItem Header="_Subrayar texto seleccionado" Command="local:AppCommands.Underline" />
                     <MenuItem Header="_Tachar texto seleccionado" Command="local:AppCommands.StrikeOut" />
+                    <MenuItem Header="_Quitar resaltado del texto seleccionado" Click="EraseHighlight_Click" />
+                    <Separator />
                     <MenuItem Header="_Nota adhesiva" Command="local:AppCommands.StickyNote" />
+                    <MenuItem Header="_Dibujo a mano alzada" Command="local:AppCommands.Draw" />
+                    <MenuItem Header="_Formas">
+                        <MenuItem Header="_Rectángulo" Click="Tool_Click" Tag="Rectangle" />
+                        <MenuItem Header="_Elipse" Click="Tool_Click" Tag="Ellipse" />
+                        <MenuItem Header="_Flecha" Click="Tool_Click" Tag="Arrow" />
+                        <MenuItem Header="_Línea" Click="Tool_Click" Tag="Line" />
+                    </MenuItem>
+                    <MenuItem Header="_Sello">
+                        <MenuItem Header="_Aprobado" Click="Tool_Click" Tag="stamp:Approved" />
+                        <MenuItem Header="_Revisado" Click="Tool_Click" Tag="stamp:Reviewed" />
+                        <MenuItem Header="_Confidencial" Click="Tool_Click" Tag="stamp:Confidential" />
+                        <MenuItem Header="_Borrador" Click="Tool_Click" Tag="stamp:Draft" />
+                        <MenuItem Header="Re_chazado" Click="Tool_Click" Tag="stamp:Rejected" />
+                        <MenuItem Header="_Urgente" Click="Tool_Click" Tag="stamp:Urgent" />
+                    </MenuItem>
                     <Separator />
                     <MenuItem Header="_Color">
-                        <MenuItem x:Name="ColorYellow" Header="_Amarillo" IsCheckable="True" IsChecked="True" Click="AnnotColor_Click" Tag="FFE600" />
-                        <MenuItem x:Name="ColorGreen" Header="_Verde" IsCheckable="True" Click="AnnotColor_Click" Tag="7CDB4B" />
-                        <MenuItem x:Name="ColorBlue" Header="A_zul" IsCheckable="True" Click="AnnotColor_Click" Tag="5AB4FF" />
-                        <MenuItem x:Name="ColorPink" Header="R_osado" IsCheckable="True" Click="AnnotColor_Click" Tag="FF7EB6" />
-                        <MenuItem x:Name="ColorRed" Header="_Rojo" IsCheckable="True" Click="AnnotColor_Click" Tag="E0322D" />
+                        <MenuItem x:Name="ColorYellow" Header="_Amarillo" IsCheckable="True" IsChecked="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="FFE600" />
+                        <MenuItem x:Name="ColorGreen" Header="_Verde" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="7CDB4B" />
+                        <MenuItem x:Name="ColorBlue" Header="A_zul" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="5AB4FF" />
+                        <MenuItem x:Name="ColorPink" Header="R_osado" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="FF7EB6" />
+                        <MenuItem x:Name="ColorRed" Header="_Rojo" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="E0322D" />
+                        <MenuItem x:Name="ColorNone" Header="_Transparente (quita el resaltado)" IsCheckable="True" StaysOpenOnClick="True" Click="AnnotColor_Click" Tag="none" />
                     </MenuItem>
                     <Separator />
                     <MenuItem Header="_Deshacer último comentario" Command="ApplicationCommands.Undo" InputGestureText="Ctrl+Z" />
@@ -260,8 +279,19 @@
                     <Separator />
                     <Button Style="{StaticResource IconButton}" Command="local:AppCommands.Highlight" Content="&#xE7E6;"
                             ToolTip="Resaltar el texto seleccionado (Ctrl+Mayús+H)" AutomationProperties.Name="Resaltar" />
+                    <Button x:Name="SwatchYellow" Tag="FFE600" Click="AnnotColor_Click" Width="18" Height="18" Margin="1,0" Padding="0" Background="#FFE600" BorderBrush="#555" BorderThickness="3" ToolTip="Amarillo" AutomationProperties.Name="Color amarillo" />
+                    <Button x:Name="SwatchGreen" Tag="7CDB4B" Click="AnnotColor_Click" Width="18" Height="18" Margin="1,0" Padding="0" Background="#7CDB4B" BorderBrush="#555" BorderThickness="1" ToolTip="Verde" AutomationProperties.Name="Color verde" />
+                    <Button x:Name="SwatchBlue" Tag="5AB4FF" Click="AnnotColor_Click" Width="18" Height="18" Margin="1,0" Padding="0" Background="#5AB4FF" BorderBrush="#555" BorderThickness="1" ToolTip="Azul" AutomationProperties.Name="Color azul" />
+                    <Button x:Name="SwatchPink" Tag="FF7EB6" Click="AnnotColor_Click" Width="18" Height="18" Margin="1,0" Padding="0" Background="#FF7EB6" BorderBrush="#555" BorderThickness="1" ToolTip="Rosado" AutomationProperties.Name="Color rosado" />
+                    <Button x:Name="SwatchRed" Tag="E0322D" Click="AnnotColor_Click" Width="18" Height="18" Margin="1,0" Padding="0" Background="#E0322D" BorderBrush="#555" BorderThickness="1" ToolTip="Rojo" AutomationProperties.Name="Color rojo" />
+                    <Button x:Name="SwatchNone" Tag="none" Click="AnnotColor_Click" Width="18" Height="18" Margin="1,0,4,0" Padding="0" Background="White" BorderBrush="#555" BorderThickness="1"
+                            Content="&#x2205;" FontSize="11" ToolTip="Transparente: con Resaltar quita el resaltado del texto seleccionado" AutomationProperties.Name="Color transparente" />
                     <Button Style="{StaticResource IconButton}" Command="local:AppCommands.StickyNote" Content="&#xE70B;"
                             ToolTip="Nota adhesiva: luego haga clic en la página (Ctrl+Mayús+N)" AutomationProperties.Name="Nota adhesiva" />
+                    <Button Style="{StaticResource IconButton}" Command="local:AppCommands.Draw" Content="&#xE70F;"
+                            ToolTip="Dibujo a mano alzada (Ctrl+Mayús+D)" AutomationProperties.Name="Dibujo a mano alzada" />
+                    <Button Style="{StaticResource IconButton}" Click="Tool_Click" Tag="Rectangle" Content="&#xE739;"
+                            ToolTip="Rectángulo (más formas y sellos en el menú Comentar)" AutomationProperties.Name="Rectángulo" />
                     <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Save" Content="&#xE74E;"
                             ToolTip="Guardar con comentarios (Ctrl+S)" AutomationProperties.Name="Guardar con comentarios" />
                     <Separator />
@@ -347,6 +377,38 @@
                                             <TextBlock Text="Este documento no tiene índice." Margin="12" TextWrapping="Wrap" Opacity="0.7"
                                                        Visibility="{Binding HasOutline, Converter={StaticResource InverseBoolToVisibility}}" />
                                         </Grid>
+                                    </TabItem>
+                                    <TabItem Header="Comentarios" Selector.Selected="CommentsTab_Selected">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Top" Content="Actualizar lista" Margin="4,6,4,2" Click="CommentsRefresh_Click" />
+                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding CommentsStatus}" Margin="8,4" TextWrapping="Wrap" Opacity="0.7" />
+                                            <ListBox ItemsSource="{Binding Comments}" BorderThickness="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     SelectionChanged="CommentList_SelectionChanged"
+                                                     AutomationProperties.Name="Comentarios del documento">
+                                                <ListBox.ItemContainerStyle>
+                                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                                    </Style>
+                                                </ListBox.ItemContainerStyle>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="2,3">
+                                                            <Border DockPanel.Dock="Left" Width="12" Height="12" Margin="0,3,6,0" VerticalAlignment="Top"
+                                                                    Background="{Binding ColorBrush}" BorderBrush="#77000000" BorderThickness="1" />
+                                                            <Button DockPanel.Dock="Right" Content="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                    Padding="4,2" VerticalAlignment="Top" Click="CommentDelete_Click" Tag="{Binding}"
+                                                                    ToolTip="Eliminar este comentario" AutomationProperties.Name="Eliminar comentario" />
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Header}" FontWeight="SemiBold" />
+                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" Opacity="0.8"
+                                                                           Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
                                     </TabItem>
                                     <TabItem Header="Adjuntos">
                                         <Grid>

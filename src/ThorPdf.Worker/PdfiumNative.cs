@@ -60,6 +60,64 @@ internal static class PdfiumNative
     }
 
     public const int FPDF_ANNOT_HIGHLIGHT = 9;
+    public const int FPDF_ANNOT_SQUARE = 5;
+    public const int FPDF_ANNOT_CIRCLE = 6;
+    public const int FPDF_ANNOT_STAMP = 13;
+    public const int FPDF_ANNOT_INK = 15;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FS_POINTF
+    {
+        public float X, Y;
+    }
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_AddInkStroke(IntPtr annot, FS_POINTF[] points, UIntPtr count);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_SetBorder(IntPtr annot, float horizontalRadius, float verticalRadius, float borderWidth);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_AppendObject(IntPtr annot, IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetRect(IntPtr annot, out FS_RECTF rect);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFText_LoadStandardFont(IntPtr document, [MarshalAs(UnmanagedType.LPStr)] string font);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFFont_Close(IntPtr font);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPageObj_CreateTextObj(IntPtr document, IntPtr font, float fontSize);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_SetText(IntPtr textObject, [MarshalAs(UnmanagedType.LPWStr)] string text);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetFillColor(IntPtr pageObject, uint r, uint g, uint b, uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetStrokeColor(IntPtr pageObject, uint r, uint g, uint b, uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetStrokeWidth(IntPtr pageObject, float width);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPageObj_Transform(IntPtr pageObject, double a, double b, double c, double d, double e, double f);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_GetBounds(IntPtr pageObject, out float left, out float bottom, out float right, out float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPageObj_CreateNewRect(float x, float y, float w, float h);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPath_SetDrawMode(IntPtr path, int fillMode, int stroke);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPageObj_Destroy(IntPtr pageObject);
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFPage_GetAnnot(IntPtr page, int index);

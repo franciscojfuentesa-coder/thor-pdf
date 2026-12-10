@@ -33,6 +33,47 @@ public sealed record AttachmentEntry(int Index, string Name, long Size)
         Size < 1024 * 1024 ? $"{Size / 1024.0:0.#} KB" : $"{Size / (1024.0 * 1024.0):0.##} MB";
 }
 
+/// <summary>Un comentario en el panel lateral.</summary>
+public sealed record CommentEntry(AnnotationInfo Info)
+{
+    public string Kind => Info.Subtype switch
+    {
+        1 => "Nota",
+        3 => "Texto libre",
+        4 => "Línea",
+        5 => "Rectángulo",
+        6 => "Elipse",
+        7 => "Polígono",
+        8 => "Polilínea",
+        9 => "Resaltado",
+        10 => "Subrayado",
+        11 => "Subrayado ondulado",
+        12 => "Tachado",
+        13 => "Sello",
+        14 => "Marca de inserción",
+        15 => "Dibujo",
+        17 => "Archivo adjunto",
+        18 => "Sonido",
+        19 => "Película",
+        22 => "Marca de impresora",
+        25 => "Marca de agua",
+        28 => "Redacción",
+        _ => "Comentario",
+    };
+
+    public string Header => $"{Kind} · pág. {Info.PageIndex + 1}";
+
+    public string Text => Info.Contents.Length > 160 ? Info.Contents[..160] + "…" : Info.Contents;
+
+    public bool HasText => Info.Contents.Trim().Length > 0;
+
+    public System.Windows.Media.Brush ColorBrush => Info.Rgb < 0
+        ? System.Windows.Media.Brushes.Transparent
+        : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(Info.Rgb >> 16), (byte)(Info.Rgb >> 8), (byte)Info.Rgb));
+
+    public string AccessibleName => HasText ? $"{Header}: {Text}" : Header;
+}
+
 public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 {
     public Thickness Indent => new(Level * 14, 2, 4, 2);
@@ -88,6 +129,13 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<PageViewModel> Pages { get; } = [];
     public ObservableCollection<OutlineEntry> Outline { get; } = [];
     public ObservableCollection<AttachmentEntry> Attachments { get; } = [];
+    public ObservableCollection<CommentEntry> Comments { get; } = [];
+
+    private bool _commentsPanelOpen;
+    private string _commentsStatus = "";
+
+    /// <summary>Texto bajo la lista de comentarios (vacía, truncada…).</summary>
+    public string CommentsStatus { get => _commentsStatus; private set => Set(ref _commentsStatus, value); }
 
     /// <summary>Filas que muestra el visor según el modo de vista.</summary>
     public ObservableCollection<PageRow> Rows { get; } = [];
@@ -342,6 +390,66 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     // ---------------------------------------------------------------- Comentarios
 
+    /// <summary>Carga la lista de comentarios de todo el documento (al abrir el panel y tras cada cambio).</summary>
+    public async Task LoadCommentsAsync()
+    {
+        _commentsPanelOpen = true;
+        if (_client is not { IsFaulted: false } client) return;
+        try
+        {
+            var list = await client.ListAnnotationsAsync(_lifetime.Token);
+            Comments.Clear();
+            foreach (var item in list.Items) Comments.Add(new CommentEntry(item));
+            CommentsStatus = list.Items.Length == 0 ? "Este documento no tiene comentarios."
+                : list.Truncated ? $"Se muestran los primeros {list.Items.Length} comentarios."
+                : $"{list.Items.Length} comentarios.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+            CommentsStatus = "No se pudo leer la lista de comentarios.";
+        }
+    }
+
+    public async Task DeleteCommentAsync(CommentEntry entry)
+    {
+        if (_client is not { } client) return;
+        await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(entry.Info.PageIndex, entry.Info.Index, entry.Info.Subtype), _lifetime.Token);
+        _undoDepth = 0; // el motor vacía el historial: la numeración de los comentarios cambió
+        _unsavedAnnotations++;
+        OnPropertyChanged(nameof(TabTitle));
+        if (entry.Info.PageIndex < Pages.Count) RefreshPage(Pages[entry.Info.PageIndex]);
+        await LoadCommentsAsync();
+    }
+
+    public async Task AddInkAsync(PageViewModel page, IReadOnlyList<(double U, double V)> points, uint rgb, float width)
+    {
+        if (_client is not { } client || points.Count < 2) return;
+        var stroke = points.Take(Limits.MaxInkPoints).Select(p =>
+        {
+            var (x, y) = PageViewModel.Unrotate(Math.Clamp(p.U, 0, 1), Math.Clamp(p.V, 0, 1), _rotation);
+            return new RelPoint((float)x, (float)y);
+        }).ToArray();
+        await client.AddInkAsync(new AddInkRequest(page.Index, rgb, width, [stroke]), _lifetime.Token);
+        AnnotationAdded(page);
+    }
+
+    public async Task AddShapeAsync(PageViewModel page, ShapeKind kind, double u1, double v1, double u2, double v2, uint rgb, float width)
+    {
+        if (_client is not { } client) return;
+        var (x1, y1) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
+        var (x2, y2) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
+        await client.AddShapeAsync(new AddShapeRequest(page.Index, kind, rgb, width, (float)x1, (float)y1, (float)x2, (float)y2), _lifetime.Token);
+        AnnotationAdded(page);
+    }
+
+    public async Task AddStampAsync(PageViewModel page, StampKind kind, double u, double v, uint rgb)
+    {
+        if (_client is not { } client) return;
+        var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
+        await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y), _lifetime.Token);
+        AnnotationAdded(page);
+    }
+
     /// <summary>Hay texto seleccionado que se puede marcar.</summary>
     public bool HasMarkableSelection => _selectionPoints is not null && !IsSelecting;
 
@@ -371,6 +479,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
         OnPropertyChanged(nameof(TabTitle));
         if (index >= 0 && index < Pages.Count) RefreshPage(Pages[index]);
+        if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
 
     public async Task<byte[]> SaveWithChangesAsync()
@@ -393,6 +502,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _unsavedAnnotations++;
         OnPropertyChanged(nameof(TabTitle));
         RefreshPage(page);
+        if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
 
     /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>

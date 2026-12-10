@@ -132,6 +132,26 @@ while (true)
                 engine.AddNote(MessageCodec.DecodeAddNote(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.AddInk:
+                engine.AddInk(MessageCodec.DecodeAddInk(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.AddShape:
+                engine.AddShape(MessageCodec.DecodeAddShape(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.AddStamp:
+                engine.AddStamp(MessageCodec.DecodeAddStamp(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.ListAnnotations:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.AnnotationList, MessageCodec.Encode(engine.ListAnnotations()), ct);
+                break;
+            case MessageType.DeleteAnnotation:
+                engine.DeleteAnnotation(MessageCodec.DecodeDeleteAnnotation(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.UndoAnnotation:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);

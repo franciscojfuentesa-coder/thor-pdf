@@ -16,6 +16,9 @@ public static class AppCommands
     public static readonly RoutedUICommand StickyNote = new("Nota adhesiva", nameof(StickyNote), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.N, ModifierKeys.Control | ModifierKeys.Shift) });
 
+    public static readonly RoutedUICommand Draw = new("Dibujo a mano alzada", nameof(Draw), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.D, ModifierKeys.Control | ModifierKeys.Shift) });
+
     public static readonly RoutedUICommand OrganizePages = new("Organizar páginas", nameof(OrganizePages), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.O, ModifierKeys.Control | ModifierKeys.Shift) });
 

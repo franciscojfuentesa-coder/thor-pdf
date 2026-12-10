@@ -124,3 +124,38 @@ public class AnnotationCodecTests
         Assert.True(back.CanAnnotate);
     }
 }
+
+public class DrawingCodecTests
+{
+    [Fact]
+    public void Ink_RoundTripsAndValidates()
+    {
+        var m = new AddInkRequest(1, 0xE0322D, 2f, [[new RelPoint(0.1f, 0.1f), new RelPoint(0.2f, 0.3f)]]);
+        var back = MessageCodec.DecodeAddInk(MessageCodec.Encode(m));
+        Assert.Equal(m.Strokes[0], back.Strokes[0]);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddInk(MessageCodec.Encode(m with { Strokes = [[new RelPoint(0.1f, 0.1f)]] })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddInk(MessageCodec.Encode(m with { Width = 0 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddInk(MessageCodec.Encode(m with { Strokes = [[new RelPoint(2f, 0), new RelPoint(0, 0)]] })));
+    }
+
+    [Fact]
+    public void ShapeStampAndDelete_RoundTrip()
+    {
+        var shape = new AddShapeRequest(0, ShapeKind.Arrow, 0x5AB4FF, 2f, 0.1f, 0.2f, 0.3f, 0.4f);
+        Assert.Equal(shape, MessageCodec.DecodeAddShape(MessageCodec.Encode(shape)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddShape(MessageCodec.Encode(shape with { Kind = (ShapeKind)9 })));
+        var stamp = new AddStampRequest(2, StampKind.Confidential, 0xE0322D, 0.5f, 0.5f);
+        Assert.Equal(stamp, MessageCodec.DecodeAddStamp(MessageCodec.Encode(stamp)));
+        var del = new DeleteAnnotationRequest(3, 4, 9);
+        Assert.Equal(del, MessageCodec.DecodeDeleteAnnotation(MessageCodec.Encode(del)));
+    }
+
+    [Fact]
+    public void AnnotationList_RoundTrips()
+    {
+        var list = new AnnotationListResult([new AnnotationInfo(0, 2, 9, 0xFFE600, "texto", new HitRect(0, 0.1f, 0.2f, 0.3f, 0.05f))], false);
+        var back = MessageCodec.DecodeAnnotationList(MessageCodec.Encode(list));
+        Assert.Equal(list.Items, back.Items);
+        Assert.False(back.Truncated);
+    }
+}

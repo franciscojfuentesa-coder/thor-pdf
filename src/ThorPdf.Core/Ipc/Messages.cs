@@ -19,7 +19,45 @@ public enum MarkupKind
     Highlight = 9,
     Underline = 10,
     StrikeOut = 12,
+    /// <summary>Quita el resaltado de la zona (resaltado «transparente»).</summary>
+    EraseHighlight = 1000,
 }
+
+public enum ShapeKind
+{
+    Rectangle = 0,
+    Ellipse = 1,
+    Arrow = 2,
+    Line = 3,
+}
+
+public enum StampKind
+{
+    Approved = 0,
+    Reviewed = 1,
+    Confidential = 2,
+    Draft = 3,
+    Rejected = 4,
+    Urgent = 5,
+}
+
+/// <summary>Dibujo a mano alzada: trazos con puntos relativos (0–1, página sin girar).</summary>
+public sealed record AddInkRequest(int PageIndex, uint Rgb, float Width, RelPoint[][] Strokes);
+
+public readonly record struct RelPoint(float X, float Y);
+
+/// <summary>Forma entre dos puntos relativos (para la flecha, de (X1,Y1) a la punta (X2,Y2)).</summary>
+public sealed record AddShapeRequest(int PageIndex, ShapeKind Kind, uint Rgb, float Width, float X1, float Y1, float X2, float Y2);
+
+/// <summary>Sello centrado en el punto relativo (X, Y).</summary>
+public sealed record AddStampRequest(int PageIndex, StampKind Kind, uint Rgb, float X, float Y);
+
+/// <summary>Un comentario del documento. Rgb = -1 si no tiene color propio. Bounds relativos a la página sin girar.</summary>
+public sealed record AnnotationInfo(int PageIndex, int Index, int Subtype, int Rgb, string Contents, HitRect Bounds);
+
+public sealed record AnnotationListResult(AnnotationInfo[] Items, bool Truncated);
+
+public sealed record DeleteAnnotationRequest(int PageIndex, int Index, int Subtype);
 
 /// <summary>Rectángulo en coordenadas relativas de la página sin girar (0–1, origen arriba a la izquierda).</summary>
 public readonly record struct RelRect(float X, float Y, float Width, float Height);
@@ -358,6 +396,154 @@ public static class MessageCodec
         return m;
     });
 
+    public static byte[] Encode(AddInkRequest m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return Write(w =>
+        {
+            w.Write(m.PageIndex);
+            w.Write(m.Rgb);
+            w.Write(m.Width);
+            w.Write(m.Strokes.Length);
+            foreach (var stroke in m.Strokes)
+            {
+                w.Write(stroke.Length);
+                foreach (var p in stroke)
+                {
+                    w.Write(p.X);
+                    w.Write(p.Y);
+                }
+            }
+        });
+    }
+
+    public static AddInkRequest DecodeAddInk(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        uint rgb = r.ReadUInt32();
+        float width = r.ReadSingle();
+        int strokes = r.ReadInt32();
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        Require(rgb <= 0xFFFFFF, "Color inválido.");
+        Require(IsStrokeWidth(width), "Grosor fuera de rango.");
+        Require(strokes >= 1 && strokes <= Limits.MaxInkStrokes, "Número de trazos fuera de rango.");
+        var result = new RelPoint[strokes][];
+        for (int s = 0; s < strokes; s++)
+        {
+            int n = r.ReadInt32();
+            Require(n >= 2 && n <= Limits.MaxInkPoints, "Número de puntos fuera de rango.");
+            Require((long)n * 8 <= r.BaseStream.Length - r.BaseStream.Position, "Trazo incompleto.");
+            var points = new RelPoint[n];
+            for (int i = 0; i < n; i++)
+            {
+                var p = new RelPoint(r.ReadSingle(), r.ReadSingle());
+                Require(IsUnit(p.X) && IsUnit(p.Y), "Punto fuera de la página.");
+                points[i] = p;
+            }
+            result[s] = points;
+        }
+        return new AddInkRequest(page, rgb, width, result);
+    });
+
+    public static byte[] Encode(AddShapeRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write((int)m.Kind);
+        w.Write(m.Rgb);
+        w.Write(m.Width);
+        w.Write(m.X1);
+        w.Write(m.Y1);
+        w.Write(m.X2);
+        w.Write(m.Y2);
+    });
+
+    public static AddShapeRequest DecodeAddShape(byte[] payload) => Read(payload, r =>
+    {
+        var m = new AddShapeRequest(r.ReadInt32(), (ShapeKind)r.ReadInt32(), r.ReadUInt32(), r.ReadSingle(),
+            r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(Enum.IsDefined(m.Kind), "Forma desconocida.");
+        Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
+        Require(IsStrokeWidth(m.Width), "Grosor fuera de rango.");
+        Require(IsUnit(m.X1) && IsUnit(m.Y1) && IsUnit(m.X2) && IsUnit(m.Y2), "Puntos fuera de la página.");
+        return m;
+    });
+
+    public static byte[] Encode(AddStampRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write((int)m.Kind);
+        w.Write(m.Rgb);
+        w.Write(m.X);
+        w.Write(m.Y);
+    });
+
+    public static AddStampRequest DecodeAddStamp(byte[] payload) => Read(payload, r =>
+    {
+        var m = new AddStampRequest(r.ReadInt32(), (StampKind)r.ReadInt32(), r.ReadUInt32(), r.ReadSingle(), r.ReadSingle());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(Enum.IsDefined(m.Kind), "Sello desconocido.");
+        Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
+        Require(IsUnit(m.X) && IsUnit(m.Y), "Posición fuera de la página.");
+        return m;
+    });
+
+    public static byte[] Encode(AnnotationListResult m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return Write(w =>
+        {
+            w.Write(m.Truncated);
+            w.Write(m.Items.Length);
+            foreach (var a in m.Items)
+            {
+                w.Write(a.PageIndex);
+                w.Write(a.Index);
+                w.Write(a.Subtype);
+                w.Write(a.Rgb);
+                WriteString(w, Truncate(a.Contents, Limits.MaxMessageChars));
+                w.Write(a.Bounds.X);
+                w.Write(a.Bounds.Y);
+                w.Write(a.Bounds.Width);
+                w.Write(a.Bounds.Height);
+            }
+        });
+    }
+
+    public static AnnotationListResult DecodeAnnotationList(byte[] payload) => Read(payload, r =>
+    {
+        bool truncated = r.ReadBoolean();
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxListedAnnotations, "Demasiados comentarios.");
+        var items = new AnnotationInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            int page = r.ReadInt32(), index = r.ReadInt32(), subtype = r.ReadInt32(), rgb = r.ReadInt32();
+            string contents = ReadString(r, Limits.MaxMessageChars);
+            var b = new HitRect(0, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(page >= 0 && page < Limits.MaxPages && index >= 0 && subtype >= 0 && subtype < 64 && rgb >= -1 && rgb <= 0xFFFFFF,
+                "Comentario con datos fuera de rango.");
+            Require(float.IsFinite(b.X) && float.IsFinite(b.Y) && float.IsFinite(b.Width) && float.IsFinite(b.Height), "Posición inválida.");
+            items[i] = new AnnotationInfo(page, index, subtype, rgb, contents, b);
+        }
+        return new AnnotationListResult(items, truncated);
+    });
+
+    public static byte[] Encode(DeleteAnnotationRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Index);
+        w.Write(m.Subtype);
+    });
+
+    public static DeleteAnnotationRequest DecodeDeleteAnnotation(byte[] payload) => Read(payload, r =>
+    {
+        var m = new DeleteAnnotationRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000 && m.Subtype >= 0 && m.Subtype < 64,
+            "Comentario fuera de rango.");
+        return m;
+    });
+
     public static byte[] Encode(CompressRequest m) => Write(w =>
     {
         w.Write(m.MaxDpi);
@@ -593,6 +779,8 @@ public static class MessageCodec
     });
 
     private static bool IsUnit(float v) => float.IsFinite(v) && v >= 0f && v <= 1f;
+
+    private static bool IsStrokeWidth(float v) => float.IsFinite(v) && v >= 0.25f && v <= 50f;
 
     private static HitRect ReadRect(BinaryReader r)
     {
