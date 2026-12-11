@@ -1351,12 +1351,53 @@ public partial class MainWindow : Window
     private void FormText_KeyDown(object sender, KeyEventArgs e)
     {
         // Intro confirma en campos de una línea; en los de varias líneas, Ctrl+Intro.
-        if (e.Key == Key.Enter && sender is TextBox { DataContext: FormFieldEntry entry } &&
+        if (e.Key == Key.Enter && sender is TextBox { DataContext: FormFieldEntry entry } box &&
             (!entry.IsMultiline || (Keyboard.Modifiers & ModifierKeys.Control) != 0))
         {
             e.Handled = true;
             _ = CommitFormAsync(entry, FormFieldAction.SetText);
+            FocusNextField(box, entry); // como en un formulario en papel: al confirmar, al siguiente campo
         }
+    }
+
+    /// <summary>Pasa el foco al campo siguiente de la lista (si lo hay) y muestra ese campo en la página.</summary>
+    private void FocusNextField(DependencyObject from, FormFieldEntry entry)
+    {
+        var list = FindAncestor<ListBox>(from);
+        if (list is null || Current is not { } doc) return;
+        int index = doc.FormFields.IndexOf(entry);
+        for (int i = index + 1; i < doc.FormFields.Count; i++)
+        {
+            var next = doc.FormFields[i];
+            if (!next.IsEditable) continue;
+            list.ScrollIntoView(next);
+            list.UpdateLayout();
+            if (list.ItemContainerGenerator.ContainerFromItem(next) is not ListBoxItem container) return;
+            var editor = FindVisibleEditor(container);
+            if (editor is null) continue;
+            editor.Focus();
+            if (editor is TextBox t) t.SelectAll();
+            GoToPage(next.Info.PageIndex + 1, next.Info.Bounds.Y);
+            return;
+        }
+        StatusText.Text = "Último campo del formulario. Ctrl+S para guardar.";
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    {
+        while (d is not null and not T) d = VisualTreeHelper.GetParent(d);
+        return d as T;
+    }
+
+    private static Control? FindVisibleEditor(DependencyObject root)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is TextBox or CheckBox or ComboBox && child is Control { IsVisible: true, IsEnabled: true } c) return c;
+            if (FindVisibleEditor(child) is { } found) return found;
+        }
+        return null;
     }
 
     private void FormText_LostFocus(object sender, KeyboardFocusChangedEventArgs e)

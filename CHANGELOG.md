@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.10] — 2026-12-11
+
+### Cambiado
+- Formulario: al confirmar un campo con Enter (o Ctrl+Enter en los de varias líneas) el foco pasa al campo siguiente
+  y la página se desplaza hasta él. Tab también recorre los campos.
+
 ## [0.3.0-alpha.9] — 2026-12-11
 
 ### Cambiado
