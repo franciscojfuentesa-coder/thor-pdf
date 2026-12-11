@@ -50,6 +50,7 @@
 | Dibujo, formas, sellos, panel y vista en Edge (0.3.0-alpha.4) | 2026-12-10 | Windows Sandbox | Francisco | **pasa con observaciones** | Las muestras de color quedaban blancas; pidió color negro. Corregido en alpha.5 |
 | Colores estables y negro (0.3.0-alpha.5) | 2026-12-10 | Windows Sandbox | Francisco | **pasa con observación** | El transparente no quitaba subrayados. Corregido en alpha.6 |
 | Transparente quita subrayados y tachados (0.3.0-alpha.7) | 2026-12-10 | Windows Sandbox | Francisco | **pasa** | |
+| Rellenar formulario desde el panel y ver resultado en Edge (0.3.0-alpha.8) | 2026-12-11 | Windows Sandbox | Francisco | **pasa** | Duda sobre Ctrl+Intro: aclarar en la interfaz |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
