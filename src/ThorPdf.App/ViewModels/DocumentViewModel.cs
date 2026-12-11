@@ -85,6 +85,7 @@ public sealed class FormFieldEntry : ObservableObject
     public string Header => $"{Label}{(IsRequired ? " *" : "")} · pág. {Info.PageIndex + 1}{(IsReadOnly ? " · solo lectura" : "")}";
 
     public bool IsText => Info.Type == FormFieldType.Text;
+    public bool ShowsMultilineHint => IsText && IsMultiline && !IsReadOnly;
     public bool IsCheck => Info.Type == FormFieldType.CheckBox;
     public bool IsChoice => Info.Type is FormFieldType.ComboBox or FormFieldType.ListBox or FormFieldType.RadioButton;
     public bool IsSignature => Info.Type == FormFieldType.Signature;

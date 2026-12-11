@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.9] — 2026-12-11
+
+### Cambiado
+- Ayuda bajo los campos de varias líneas: «Enter: nueva línea · Ctrl+Enter o clic fuera del campo: aplicar».
+
 ## [0.3.0-alpha.8] — 2026-12-11
 
 ### Añadido (fase 3: formularios)
