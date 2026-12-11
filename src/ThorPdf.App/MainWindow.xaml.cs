@@ -147,7 +147,13 @@ public partial class MainWindow : Window
 
             long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
             string openSummary = $"{doc.Title}: {doc.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
-                                 $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})";
+                                 $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})" +
+                                 opened.Form switch
+                                 {
+                                     FormKind.AcroForm => " · tiene formulario: rellénelo en la pestaña «Formulario»",
+                                     FormKind.Xfa => " · formulario dinámico (XFA): no se puede rellenar",
+                                     _ => "",
+                                 };
             doc.FirstPageRendered += (ms, w, h) =>
             {
                 if (Current == doc) StatusText.Text = $"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)";
@@ -1327,6 +1333,71 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
             ErrorDialog.Show(this, "No se pudo añadir el comentario.", ex);
+        }
+    }
+
+    // ---------------------------------------------------------------- Formularios
+
+    private void FormTab_Selected(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is TabItem && Current is { IsLoaded: true } doc) _ = doc.LoadFormFieldsAsync();
+    }
+
+    private void FormField_Locate(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is FormFieldEntry entry) GoToPage(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
+    }
+
+    private void FormText_KeyDown(object sender, KeyEventArgs e)
+    {
+        // Intro confirma en campos de una línea; en los de varias líneas, Ctrl+Intro.
+        if (e.Key == Key.Enter && sender is TextBox { DataContext: FormFieldEntry entry } &&
+            (!entry.IsMultiline || (Keyboard.Modifiers & ModifierKeys.Control) != 0))
+        {
+            e.Handled = true;
+            _ = CommitFormAsync(entry, FormFieldAction.SetText);
+        }
+    }
+
+    private void FormText_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (sender is TextBox { DataContext: FormFieldEntry entry }) _ = CommitFormAsync(entry, FormFieldAction.SetText);
+    }
+
+    private void FormCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: FormFieldEntry entry }) _ = CommitFormAsync(entry, FormFieldAction.SetChecked);
+    }
+
+    private void FormChoice_Closed(object? sender, EventArgs e)
+    {
+        if (sender is ComboBox { DataContext: FormFieldEntry entry } && entry.SelectedIndex >= 0)
+        {
+            _ = CommitFormAsync(entry, FormFieldAction.SelectOption);
+        }
+    }
+
+    private async Task CommitFormAsync(FormFieldEntry entry, FormFieldAction action)
+    {
+        if (Current is not { IsLoaded: true } doc || !entry.IsEditable) return;
+        if (action == FormFieldAction.SetText && entry.Text == entry.Info.Value) return; // sin cambios
+        if (!doc.CanFillForms)
+        {
+            StatusText.Text = "El autor de este PDF no permite rellenar el formulario.";
+            return;
+        }
+        try
+        {
+            await doc.SetFormFieldAsync(entry, action);
+            StatusText.Text = $"Campo «{entry.Label}» actualizado. Ctrl+S para guardar.";
+        }
+        catch (EngineErrorException ex) when (ex.Code is WorkerErrorCode.InvalidRequest or WorkerErrorCode.AssemblyNotAllowed)
+        {
+            StatusText.Text = ex.Message;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo cambiar el campo.", ex);
         }
     }
 

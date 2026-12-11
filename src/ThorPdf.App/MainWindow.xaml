@@ -396,6 +396,45 @@
                                                        Visibility="{Binding HasOutline, Converter={StaticResource InverseBoolToVisibility}}" />
                                         </Grid>
                                     </TabItem>
+                                    <TabItem Header="Formulario" Selector.Selected="FormTab_Selected">
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Top" Text="{Binding FormStatus}" Margin="8,6" TextWrapping="Wrap" Opacity="0.75" />
+                                            <ListBox ItemsSource="{Binding FormFields}" BorderThickness="0"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     AutomationProperties.Name="Campos del formulario">
+                                                <ListBox.ItemContainerStyle>
+                                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    </Style>
+                                                </ListBox.ItemContainerStyle>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="2,4">
+                                                            <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                       MouseLeftButtonUp="FormField_Locate" Cursor="Hand" ToolTip="Ir a este campo en la página" />
+                                                            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Margin="0,3,0,0"
+                                                                     AcceptsReturn="{Binding IsMultiline}" TextWrapping="Wrap" MaxHeight="120"
+                                                                     VerticalScrollBarVisibility="Auto" IsReadOnly="{Binding IsReadOnly}"
+                                                                     LostKeyboardFocus="FormText_LostFocus" KeyDown="FormText_KeyDown"
+                                                                     AutomationProperties.Name="{Binding AccessibleName}"
+                                                                     Visibility="{Binding IsText, Converter={StaticResource BoolToVisibility}}" />
+                                                            <CheckBox Content="Marcado" IsChecked="{Binding Checked}" Margin="0,3,0,0"
+                                                                      IsEnabled="{Binding IsEditable}" Click="FormCheck_Click"
+                                                                      AutomationProperties.Name="{Binding AccessibleName}"
+                                                                      Visibility="{Binding IsCheck, Converter={StaticResource BoolToVisibility}}" />
+                                                            <ComboBox ItemsSource="{Binding Options}" SelectedIndex="{Binding SelectedIndex}" Margin="0,3,0,0"
+                                                                      IsEnabled="{Binding IsEditable}" DropDownClosed="FormChoice_Closed"
+                                                                      AutomationProperties.Name="{Binding AccessibleName}"
+                                                                      Visibility="{Binding IsChoice, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="Campo de firma digital: la firma llegará en la fase 6." FontSize="12" Opacity="0.7"
+                                                                       Visibility="{Binding IsSignature, Converter={StaticResource BoolToVisibility}}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
+                                    </TabItem>
                                     <TabItem Header="Comentarios" Selector.Selected="CommentsTab_Selected">
                                         <DockPanel>
                                             <Button DockPanel.Dock="Top" Content="Actualizar lista" Margin="4,6,4,2" Click="CommentsRefresh_Click" />

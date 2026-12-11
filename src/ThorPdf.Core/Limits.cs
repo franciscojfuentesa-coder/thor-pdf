@@ -79,6 +79,11 @@ public static class Limits
     public const int MaxInkStrokes = 64;
     public const int MaxInkPoints = 5_000;
 
+    /// <summary>Campos de formulario que se listan y opciones por campo.</summary>
+    public const int MaxFormFields = 5_000;
+    public const int MaxFieldOptions = 1_000;
+    public const int MaxFieldValueChars = 20_000;
+
     /// <summary>Comentarios que se listan en el panel (todo el documento).</summary>
     public const int MaxListedAnnotations = 5_000;
 

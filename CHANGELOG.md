@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.8] — 2026-12-11
+
+### Añadido (fase 3: formularios)
+- Pestaña «Formulario» en la barra lateral: lista los campos (texto, casillas, opciones, listas) y permite rellenarlos.
+  Los valores se aplican con el motor de formularios de PDFium, que regenera la apariencia de cada campo, y se
+  guardan con Ctrl+S (actualización incremental). Campos obligatorios marcados con «*»; solo lectura respetado.
+- Los campos de formulario ahora se dibujan con su valor actual (antes algunos no se veían).
+- Formularios XFA (dinámicos) se detectan y se informa que no se pueden rellenar (el motor no incluye XFA ni JavaScript).
+- Se respeta el permiso del autor para rellenar formularios.
+
 ## [0.3.0-alpha.7] — 2026-12-10
 
 (La alpha.6 se publicó por error sin este cambio; es igual a la alpha.5.)

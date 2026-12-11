@@ -38,8 +38,12 @@ internal sealed partial class PdfEngine : IDisposable
             throw new EngineException(WorkerErrorCode.FileCorrupt, $"Número de páginas no admitido: {count}.");
         }
         _pageCount = count;
+        InitForms();
 
-        return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document));
+        int formType = FPDF_GetFormType(_document);
+        var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
+        return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
+            FormsAllowed(_document), form);
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -68,7 +72,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         RequireDocument();
         RequirePage(request.PageIndex);
-        return Render(_document, request);
+        return Render(_document, request, _form);
     }
 
     /// <summary>Miniatura de una página de un documento cargado para combinar.</summary>
@@ -87,7 +91,11 @@ internal sealed partial class PdfEngine : IDisposable
         return Render(document, request.Page);
     }
 
-    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request)
+    /// <summary>
+    /// Dibuja una página. Con <paramref name="form"/> los campos de formulario se dibujan con el motor de formularios
+    /// (muestra los valores actuales); sin él, con su apariencia guardada.
+    /// </summary>
+    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default)
     {
         // Con 90/270 grados el resultado tiene ancho y alto intercambiados.
         bool swapped = request.Rotation % 2 == 1;
@@ -101,6 +109,7 @@ internal sealed partial class PdfEngine : IDisposable
         }
 
         IntPtr bitmap = IntPtr.Zero;
+        if (form != IntPtr.Zero) FORM_OnAfterLoadPage(page, form);
         try
         {
             byte[] payload = MessageCodec.AllocatePageBitmap(width, height);
@@ -113,6 +122,7 @@ internal sealed partial class PdfEngine : IDisposable
                 }
                 FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
                 FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
+                if (form != IntPtr.Zero) FPDF_FFLDraw(form, bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
                 FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
                 bitmap = IntPtr.Zero;
             }
@@ -121,6 +131,7 @@ internal sealed partial class PdfEngine : IDisposable
         finally
         {
             if (bitmap != IntPtr.Zero) FPDFBitmap_Destroy(bitmap);
+            if (form != IntPtr.Zero) FORM_OnBeforeClosePage(page, form);
             FPDF_ClosePage(page);
         }
     }
@@ -833,6 +844,7 @@ internal sealed partial class PdfEngine : IDisposable
     public void CloseDocument()
     {
         ReleaseSources();
+        ExitForms();
         if (_document != IntPtr.Zero)
         {
             FPDF_CloseDocument(_document);

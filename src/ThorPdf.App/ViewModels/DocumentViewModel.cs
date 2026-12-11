@@ -33,6 +33,69 @@ public sealed record AttachmentEntry(int Index, string Name, long Size)
         Size < 1024 * 1024 ? $"{Size / 1024.0:0.#} KB" : $"{Size / (1024.0 * 1024.0):0.##} MB";
 }
 
+/// <summary>Un campo del formulario en el panel lateral. Los botones de opción del mismo nombre forman un grupo.</summary>
+public sealed class FormFieldEntry : ObservableObject
+{
+    private string _text;
+    private bool _checked;
+    private int _selectedIndex;
+
+    public FormFieldEntry(FormFieldInfo first, List<FormFieldInfo> widgets)
+    {
+        Info = first;
+        Widgets = widgets;
+        _text = first.Value;
+        _checked = first.IsChecked;
+        if (first.Type == FormFieldType.RadioButton)
+        {
+            Options = [.. widgets.Select((w, i) => w.ExportValue.Length > 0 ? w.ExportValue : $"Opción {i + 1}")];
+            _selectedIndex = widgets.FindIndex(w => w.IsChecked);
+        }
+        else
+        {
+            Options = first.Options;
+            _selectedIndex = first.SelectedIndex;
+        }
+    }
+
+    public FormFieldInfo Info { get; set; }
+    public List<FormFieldInfo> Widgets { get; }
+    public string[] Options { get; }
+
+    /// <summary>Nombre para mostrar: el nombre descriptivo del campo o, si no tiene, la última parte de su nombre interno.</summary>
+    public string Label
+    {
+        get
+        {
+            if (Info.Label.Trim().Length > 0) return Info.Label.Trim();
+            string name = Info.Name;
+            int dot = name.LastIndexOf('.');
+            if (dot >= 0) name = name[(dot + 1)..];
+            int bracket = name.IndexOf('[', StringComparison.Ordinal);
+            if (bracket > 0) name = name[..bracket];
+            return name.Length > 0 ? name : "(campo sin nombre)";
+        }
+    }
+
+    public bool IsReadOnly => (Info.Flags & 1) != 0;
+    public bool IsRequired => (Info.Flags & 2) != 0;
+    public bool IsMultiline => (Info.Flags & 4096) != 0;
+    public bool IsEditable => !IsReadOnly && Info.Type != FormFieldType.Signature;
+
+    public string Header => $"{Label}{(IsRequired ? " *" : "")} · pág. {Info.PageIndex + 1}{(IsReadOnly ? " · solo lectura" : "")}";
+
+    public bool IsText => Info.Type == FormFieldType.Text;
+    public bool IsCheck => Info.Type == FormFieldType.CheckBox;
+    public bool IsChoice => Info.Type is FormFieldType.ComboBox or FormFieldType.ListBox or FormFieldType.RadioButton;
+    public bool IsSignature => Info.Type == FormFieldType.Signature;
+
+    public string Text { get => _text; set => Set(ref _text, value); }
+    public bool Checked { get => _checked; set => Set(ref _checked, value); }
+    public int SelectedIndex { get => _selectedIndex; set => Set(ref _selectedIndex, value); }
+
+    public string AccessibleName => $"{Label}{(IsRequired ? ", obligatorio" : "")}";
+}
+
 /// <summary>Un comentario en el panel lateral.</summary>
 public sealed record CommentEntry(AnnotationInfo Info)
 {
@@ -130,6 +193,15 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<OutlineEntry> Outline { get; } = [];
     public ObservableCollection<AttachmentEntry> Attachments { get; } = [];
     public ObservableCollection<CommentEntry> Comments { get; } = [];
+    public ObservableCollection<FormFieldEntry> FormFields { get; } = [];
+
+    private string _formStatus = "";
+
+    /// <summary>Texto bajo la lista de campos.</summary>
+    public string FormStatus { get => _formStatus; private set => Set(ref _formStatus, value); }
+
+    public bool CanFillForms { get; private set; } = true;
+    public FormKind FormKind { get; private set; }
 
     private bool _commentsPanelOpen;
     private string _commentsStatus = "";
@@ -269,6 +341,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _client = client;
         CanAssemble = info.CanAssemble;
         CanAnnotate = info.CanAnnotate;
+        CanFillForms = info.CanFillForms;
+        FormKind = info.Form;
         Pages.Clear();
         for (int i = 0; i < info.PageCount; i++)
         {
@@ -389,6 +463,58 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     }
 
     // ---------------------------------------------------------------- Comentarios
+
+    /// <summary>Carga los campos del formulario (al abrir la pestaña «Formulario»).</summary>
+    public async Task LoadFormFieldsAsync()
+    {
+        if (_client is not { IsFaulted: false } client) return;
+        if (FormKind == FormKind.None)
+        {
+            FormStatus = "Este documento no tiene formulario.";
+            return;
+        }
+        try
+        {
+            var list = await client.ListFormFieldsAsync(_lifetime.Token);
+            FormFields.Clear();
+            var widgets = list.Items.Where(f => f.Type != FormFieldType.PushButton).ToList();
+            foreach (var group in widgets.GroupBy(f => f.Type == FormFieldType.RadioButton ? "radio:" + f.Name : $"w:{f.PageIndex}:{f.Index}"))
+            {
+                var all = group.ToList();
+                FormFields.Add(new FormFieldEntry(all[0], all));
+            }
+            FormStatus = FormFields.Count == 0
+                ? FormKind == FormKind.Xfa
+                    ? "Este es un formulario dinámico (XFA). THOR PDF no puede rellenarlo: su motor se compila sin XFA por seguridad."
+                    : "No se encontraron campos para rellenar."
+                : (CanFillForms ? "" : "El autor de este PDF no permite rellenar el formulario. ") +
+                  $"{FormFields.Count} campos. Los cambios se guardan con Ctrl+S." + (list.Truncated ? " (Se muestran los primeros.)" : "");
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+            FormStatus = "No se pudo leer el formulario.";
+        }
+    }
+
+    /// <summary>Envía al motor el valor que el usuario puso en el panel.</summary>
+    public async Task SetFormFieldAsync(FormFieldEntry entry, FormFieldAction action)
+    {
+        if (_client is not { } client) return;
+        FormFieldInfo target = entry.Info;
+        var request = action switch
+        {
+            FormFieldAction.SetText => new SetFormFieldRequest(target.PageIndex, target.Index, action, entry.Text, false, -1),
+            FormFieldAction.SetChecked => new SetFormFieldRequest(target.PageIndex, target.Index, action, "", entry.Checked, -1),
+            _ when entry.Info.Type == FormFieldType.RadioButton && entry.SelectedIndex >= 0 && entry.SelectedIndex < entry.Widgets.Count =>
+                new SetFormFieldRequest((target = entry.Widgets[entry.SelectedIndex]).PageIndex, target.Index, FormFieldAction.SetChecked, "", true, -1),
+            _ => new SetFormFieldRequest(target.PageIndex, target.Index, FormFieldAction.SelectOption, "", false, entry.SelectedIndex),
+        };
+        await client.SetFormFieldAsync(request, _lifetime.Token);
+        if (action == FormFieldAction.SetText) entry.Info = entry.Info with { Value = entry.Text };
+        _unsavedAnnotations++;
+        OnPropertyChanged(nameof(TabTitle));
+        if (target.PageIndex < Pages.Count) RefreshPage(Pages[target.PageIndex]);
+    }
 
     /// <summary>Carga la lista de comentarios de todo el documento (al abrir el panel y tras cada cambio).</summary>
     public async Task LoadCommentsAsync()

@@ -127,6 +127,16 @@ public sealed class RenderClient : IAsyncDisposable
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.DeleteAnnotation, MessageCodec.Encode(request), ct);
 
+    public async Task<FormFieldList> ListFormFieldsAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ListFormFields, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.FormFields);
+        return MessageCodec.DecodeFormFieldList(payload);
+    }
+
+    public Task SetFormFieldAsync(SetFormFieldRequest request, CancellationToken ct) =>
+        SendOkAsync(MessageType.SetFormField, MessageCodec.Encode(request), ct);
+
     public async Task<AnnotationListResult> ListAnnotationsAsync(CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.ListAnnotations, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);

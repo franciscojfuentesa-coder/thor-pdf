@@ -159,3 +159,33 @@ public class DrawingCodecTests
         Assert.False(back.Truncated);
     }
 }
+
+public class FormCodecTests
+{
+    [Fact]
+    public void DocumentInfo_CarriesFormFlags()
+    {
+        var m = new DocumentInfo(1, [new PageSize(10, 10)], true, false, true, FormKind.Xfa);
+        var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m));
+        Assert.Equal((true, false, true, FormKind.Xfa), (back.CanAssemble, back.CanAnnotate, back.CanFillForms, back.Form));
+    }
+
+    [Fact]
+    public void FormFields_RoundTrip()
+    {
+        var f = new FormFieldInfo(0, 3, FormFieldType.ComboBox, 2, "region", "Región", "Biobío", false, "", ["Metropolitana", "Biobío"], 1,
+            new HitRect(0, 0.1f, 0.2f, 0.3f, 0.04f));
+        var back = MessageCodec.DecodeFormFieldList(MessageCodec.Encode(new FormFieldList([f], false))).Items[0];
+        Assert.Equal((f.Name, f.Label, f.Value, f.SelectedIndex, f.Type), (back.Name, back.Label, back.Value, back.SelectedIndex, back.Type));
+        Assert.Equal(f.Options, back.Options);
+    }
+
+    [Fact]
+    public void SetFormField_RoundTripsAndValidates()
+    {
+        var m = new SetFormFieldRequest(0, 2, FormFieldAction.SetText, "Juan Pérez", false, -1);
+        Assert.Equal(m, MessageCodec.DecodeSetFormField(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSetFormField(MessageCodec.Encode(m with { Action = (FormFieldAction)7 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSetFormField(MessageCodec.Encode(m with { OptionIndex = -2 })));
+    }
+}

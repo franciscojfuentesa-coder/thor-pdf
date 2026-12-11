@@ -11,7 +11,44 @@ public readonly record struct PageSize(float WidthPt, float HeightPt);
 /// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
 /// </summary>
-public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true);
+public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true,
+    bool CanFillForms = true, FormKind Form = FormKind.None);
+
+/// <summary>Tipo de formulario del documento. XFA (formularios dinámicos) no se admite: el motor se compila sin XFA.</summary>
+public enum FormKind
+{
+    None = 0,
+    AcroForm = 1,
+    Xfa = 2,
+}
+
+/// <summary>Tipos de campo (valores de PDFium).</summary>
+public enum FormFieldType
+{
+    Unknown = 0,
+    PushButton = 1,
+    CheckBox = 2,
+    RadioButton = 3,
+    ComboBox = 4,
+    ListBox = 5,
+    Text = 6,
+    Signature = 7,
+}
+
+/// <summary>Un control (widget) de un campo de formulario. Flags: bits del campo (1 = solo lectura, 2 = obligatorio, 4096 = varias líneas).</summary>
+public sealed record FormFieldInfo(int PageIndex, int Index, FormFieldType Type, int Flags, string Name, string Label, string Value,
+    bool IsChecked, string ExportValue, string[] Options, int SelectedIndex, HitRect Bounds);
+
+public sealed record FormFieldList(FormFieldInfo[] Items, bool Truncated);
+
+public enum FormFieldAction
+{
+    SetText = 0,
+    SetChecked = 1,
+    SelectOption = 2,
+}
+
+public sealed record SetFormFieldRequest(int PageIndex, int Index, FormFieldAction Action, string Text, bool Checked, int OptionIndex);
 
 /// <summary>Tipos de marcado de texto (valores de subtipo de anotación de PDFium).</summary>
 public enum MarkupKind
@@ -201,7 +238,7 @@ public static class MessageCodec
                 w.Write(p.WidthPt);
                 w.Write(p.HeightPt);
             }
-            w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0)));
+            w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0) | (m.CanFillForms ? 4 : 0) | ((int)m.Form << 3)));
         });
     }
 
@@ -529,6 +566,82 @@ public static class MessageCodec
         return new AnnotationListResult(items, truncated);
     });
 
+    public static byte[] Encode(FormFieldList m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return Write(w =>
+        {
+            w.Write(m.Truncated);
+            w.Write(m.Items.Length);
+            foreach (var f in m.Items)
+            {
+                w.Write(f.PageIndex);
+                w.Write(f.Index);
+                w.Write((int)f.Type);
+                w.Write(f.Flags);
+                WriteString(w, Truncate(f.Name, Limits.MaxMessageChars));
+                WriteString(w, Truncate(f.Label, Limits.MaxMessageChars));
+                WriteString(w, Truncate(f.Value, Limits.MaxFieldValueChars));
+                w.Write(f.IsChecked);
+                WriteString(w, Truncate(f.ExportValue, Limits.MaxMessageChars));
+                w.Write(f.Options.Length);
+                foreach (var o in f.Options) WriteString(w, Truncate(o, Limits.MaxMessageChars));
+                w.Write(f.SelectedIndex);
+                w.Write(f.Bounds.X);
+                w.Write(f.Bounds.Y);
+                w.Write(f.Bounds.Width);
+                w.Write(f.Bounds.Height);
+            }
+        });
+    }
+
+    public static FormFieldList DecodeFormFieldList(byte[] payload) => Read(payload, r =>
+    {
+        bool truncated = r.ReadBoolean();
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxFormFields, "Demasiados campos.");
+        var items = new FormFieldInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            int page = r.ReadInt32(), index = r.ReadInt32(), type = r.ReadInt32(), flags = r.ReadInt32();
+            string name = ReadString(r, Limits.MaxMessageChars);
+            string label = ReadString(r, Limits.MaxMessageChars);
+            string value = ReadString(r, Limits.MaxFieldValueChars);
+            bool isChecked = r.ReadBoolean();
+            string export = ReadString(r, Limits.MaxMessageChars);
+            int optionCount = r.ReadInt32();
+            Require(optionCount >= 0 && optionCount <= Limits.MaxFieldOptions, "Demasiadas opciones.");
+            var options = new string[optionCount];
+            for (int o = 0; o < optionCount; o++) options[o] = ReadString(r, Limits.MaxMessageChars);
+            int selected = r.ReadInt32();
+            var b = new HitRect(0, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(page >= 0 && page < Limits.MaxPages && index >= 0 && Enum.IsDefined((FormFieldType)type) &&
+                    selected >= -1 && selected < Math.Max(1, optionCount), "Campo con datos fuera de rango.");
+            items[i] = new FormFieldInfo(page, index, (FormFieldType)type, flags, name, label, value, isChecked, export, options, selected, b);
+        }
+        return new FormFieldList(items, truncated);
+    });
+
+    public static byte[] Encode(SetFormFieldRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Index);
+        w.Write((int)m.Action);
+        WriteString(w, m.Text);
+        w.Write(m.Checked);
+        w.Write(m.OptionIndex);
+    });
+
+    public static SetFormFieldRequest DecodeSetFormField(byte[] payload) => Read(payload, r =>
+    {
+        var m = new SetFormFieldRequest(r.ReadInt32(), r.ReadInt32(), (FormFieldAction)r.ReadInt32(),
+            ReadString(r, Limits.MaxFieldValueChars), r.ReadBoolean(), r.ReadInt32());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000, "Campo fuera de rango.");
+        Require(Enum.IsDefined(m.Action), "Acción desconocida.");
+        Require(m.OptionIndex >= -1 && m.OptionIndex < Limits.MaxFieldOptions, "Opción fuera de rango.");
+        return m;
+    });
+
     public static byte[] Encode(DeleteAnnotationRequest m) => Write(w =>
     {
         w.Write(m.PageIndex);
@@ -663,8 +776,8 @@ public static class MessageCodec
         Require((long)count * 8 + 1 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
         var pages = ReadPageSizes(r, count);
         byte flag = r.ReadByte();
-        Require(flag <= 3, "Indicador de permisos inválido.");
-        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0);
+        Require((flag >> 3) <= (int)FormKind.Xfa, "Indicador de permisos inválido.");
+        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)(flag >> 3));
     });
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>

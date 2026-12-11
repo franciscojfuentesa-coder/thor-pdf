@@ -90,7 +90,7 @@ public class CodecTests
     public void DocumentInfo_InvalidPermissionFlag_IsRejected()
     {
         var payload = MessageCodec.Encode(new DocumentInfo(1, [new PageSize(10, 10)]));
-        payload[^1] = 4;
+        payload[^1] = 0xFF;
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeDocumentInfo(payload));
     }
 

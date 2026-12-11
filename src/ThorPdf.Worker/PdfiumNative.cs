@@ -60,6 +60,81 @@ internal static class PdfiumNative
     }
 
     public const int FPDF_ANNOT_HIGHLIGHT = 9;
+    public const int FPDF_ANNOT_WIDGET = 20;
+
+    // ---------- Formularios (fpdf_formfill.h) ----------
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFDOC_InitFormFillEnvironment(IntPtr document, IntPtr formInfo);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFDOC_ExitFormFillEnvironment(IntPtr form);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_GetFormType(IntPtr document);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FORM_OnAfterLoadPage(IntPtr page, IntPtr form);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FORM_OnBeforeClosePage(IntPtr page, IntPtr form);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDF_FFLDraw(IntPtr form, IntPtr bitmap, IntPtr page, int startX, int startY, int sizeX, int sizeY, int rotate, int flags);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDF_SetFormFieldHighlightAlpha(IntPtr form, byte alpha);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetFormFieldType(IntPtr form, IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetFormFieldFlags(IntPtr form, IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAnnot_GetFormFieldName(IntPtr form, IntPtr annot, IntPtr buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAnnot_GetFormFieldAlternateName(IntPtr form, IntPtr annot, IntPtr buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAnnot_GetFormFieldValue(IntPtr form, IntPtr annot, IntPtr buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAnnot_GetFormFieldExportValue(IntPtr form, IntPtr annot, IntPtr buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_IsChecked(IntPtr form, IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetOptionCount(IntPtr form, IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAnnot_GetOptionLabel(IntPtr form, IntPtr annot, int index, IntPtr buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_IsOptionSelected(IntPtr form, IntPtr annot, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FORM_SetFocusedAnnot(IntPtr form, IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FORM_SelectAllText(IntPtr form, IntPtr page);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FORM_ReplaceSelection(IntPtr form, IntPtr page, [MarshalAs(UnmanagedType.LPWStr)] string text);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FORM_ForceToKillFocus(IntPtr form);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FORM_OnLButtonDown(IntPtr form, IntPtr page, int modifier, double x, double y);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FORM_OnLButtonUp(IntPtr form, IntPtr page, int modifier, double x, double y);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FORM_SetIndexSelected(IntPtr form, IntPtr page, int index, int selected);
     public const int FPDF_ANNOT_SQUARE = 5;
     public const int FPDF_ANNOT_CIRCLE = 6;
     public const int FPDF_ANNOT_STAMP = 13;

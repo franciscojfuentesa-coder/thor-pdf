@@ -152,6 +152,14 @@ while (true)
                 engine.DeleteAnnotation(MessageCodec.DecodeDeleteAnnotation(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.ListFormFields:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.FormFields, MessageCodec.Encode(engine.ListFormFields()), ct);
+                break;
+            case MessageType.SetFormField:
+                engine.SetFormField(MessageCodec.DecodeSetFormField(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.UndoAnnotation:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);
