@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.11] — 2026-12-11
+
+### Cambiado
+- Formulario: Enter aplica y pasa al campo siguiente en todos los campos (también casillas y listas), Mayús+Enter
+  vuelve al anterior, y Ctrl+Enter agrega una línea en los campos de varias líneas (sugerencia de Francisco).
+
 ## [0.3.0-alpha.10] — 2026-12-11
 
 ### Cambiado

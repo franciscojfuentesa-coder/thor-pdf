@@ -1348,25 +1348,42 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.DataContext is FormFieldEntry entry) GoToPage(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
     }
 
-    private void FormText_KeyDown(object sender, KeyEventArgs e)
+    /// <summary>
+    /// Teclado en el panel del formulario: Enter aplica y pasa al campo siguiente, Mayús+Enter al anterior,
+    /// y Ctrl+Enter agrega una línea en los campos de varias líneas.
+    /// </summary>
+    private void FormItem_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        // Intro confirma en campos de una línea; en los de varias líneas, Ctrl+Intro.
-        if (e.Key == Key.Enter && sender is TextBox { DataContext: FormFieldEntry entry } box &&
-            (!entry.IsMultiline || (Keyboard.Modifiers & ModifierKeys.Control) != 0))
+        if (e.Key != Key.Enter || sender is not FrameworkElement { DataContext: FormFieldEntry entry } item) return;
+        if (e.OriginalSource is ComboBox { IsDropDownOpen: true }) return; // Enter elige la opción de la lista abierta
+        var mods = Keyboard.Modifiers;
+        if (e.OriginalSource is TextBox box)
         {
-            e.Handled = true;
+            if ((mods & ModifierKeys.Control) != 0)
+            {
+                if (entry.IsMultiline && !box.IsReadOnly)
+                {
+                    int caret = box.CaretIndex;
+                    box.SelectedText = Environment.NewLine;
+                    box.CaretIndex = caret + Environment.NewLine.Length;
+                    box.SelectionLength = 0;
+                }
+                e.Handled = true;
+                return;
+            }
             _ = CommitFormAsync(entry, FormFieldAction.SetText);
-            FocusNextField(box, entry); // como en un formulario en papel: al confirmar, al siguiente campo
         }
+        e.Handled = true;
+        FocusSiblingField(item, entry, (mods & ModifierKeys.Shift) != 0 ? -1 : 1);
     }
 
-    /// <summary>Pasa el foco al campo siguiente de la lista (si lo hay) y muestra ese campo en la página.</summary>
-    private void FocusNextField(DependencyObject from, FormFieldEntry entry)
+    /// <summary>Pasa el foco al campo siguiente (o anterior) de la lista y muestra ese campo en la página.</summary>
+    private void FocusSiblingField(DependencyObject from, FormFieldEntry entry, int step)
     {
         var list = FindAncestor<ListBox>(from);
         if (list is null || Current is not { } doc) return;
         int index = doc.FormFields.IndexOf(entry);
-        for (int i = index + 1; i < doc.FormFields.Count; i++)
+        for (int i = index + step; i >= 0 && i < doc.FormFields.Count; i += step)
         {
             var next = doc.FormFields[i];
             if (!next.IsEditable) continue;
@@ -1380,7 +1397,7 @@ public partial class MainWindow : Window
             GoToPage(next.Info.PageIndex + 1, next.Info.Bounds.Y);
             return;
         }
-        StatusText.Text = "Último campo del formulario. Ctrl+S para guardar.";
+        StatusText.Text = step > 0 ? "Último campo del formulario. Ctrl+S para guardar." : "Primer campo del formulario.";
     }
 
     private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
