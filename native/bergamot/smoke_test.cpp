@@ -2,6 +2,7 @@
 // Si hay un fallo de memoria, informa el módulo y la dirección relativa (RVA) para ubicarlo en el archivo .map.
 #include <windows.h>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -29,6 +30,29 @@ static LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
   }
   std::printf("FALLO 0x%08lX en %s RVA 0x%llX\n", info->ExceptionRecord->ExceptionCode, name,
               static_cast<unsigned long long>(reinterpret_cast<char*>(address) - reinterpret_cast<char*>(module)));
+  // Pila de llamadas: se desenrolla desde el contexto del fallo (x64) y se informa cada marco con su RVA.
+  CONTEXT context = *info->ContextRecord;
+  for (int frame = 0; frame < 40 && context.Rip != 0; frame++) {
+    HMODULE frameModule = nullptr;
+    char frameName[MAX_PATH] = "?";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(context.Rip), &frameModule)) {
+      GetModuleFileNameA(frameModule, frameName, MAX_PATH);
+    }
+    const char* shortName = std::strrchr(frameName, '\\') ? std::strrchr(frameName, '\\') + 1 : frameName;
+    std::printf("  marco %02d %s RVA 0x%llX\n", frame, shortName,
+                static_cast<unsigned long long>(context.Rip - reinterpret_cast<DWORD64>(frameModule)));
+    DWORD64 imageBase = 0;
+    PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
+    if (function == nullptr) {
+      context.Rip = *reinterpret_cast<DWORD64*>(context.Rsp);  // función hoja
+      context.Rsp += 8;
+      continue;
+    }
+    void* handlerData = nullptr;
+    DWORD64 establisher = 0;
+    RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context.Rip, function, &context, &handlerData, &establisher, nullptr);
+  }
   if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
     std::printf("  acceso %s a 0x%llX\n", info->ExceptionRecord->ExceptionInformation[0] ? "escritura" : "lectura",
                 static_cast<unsigned long long>(info->ExceptionRecord->ExceptionInformation[1]));
