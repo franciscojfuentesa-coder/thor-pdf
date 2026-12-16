@@ -69,6 +69,8 @@
 | Beta 1 · B1: repaso de comentarios | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | Beta 1 · B2: formulario en archivo limpiado | 2026-12-16 | Windows Sandbox | Francisco | **falla** | La limpieza quitaba el formulario; corregido en beta 2 |
 | Beta 2 · plan completo (A, B2, B3, B4, C) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Formulario conservado tras limpiar; Edge respeta restricciones; redacción sin coincidencias al buscar |
+| Exportar páginas como imágenes y texto (0.4 alfa 1) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Imágenes vistas en Edge dentro de la Sandbox |
+| JPEG con orientación EXIF 3, 6 y 8 (0.4 alfa 2) | 2026-12-16 | Linux (PDFium) | Claude | **pasa** | Página idéntica a la foto girada según EXIF |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

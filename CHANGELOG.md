@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-alpha.2] — 2026-12-16
+
+### Añadido
+- Archivo → Crear PDF desde imágenes (o arrastrar imágenes a la ventana): lista ordenable, página A4, Carta o del
+  tamaño de cada imagen, margen opcional de 1 cm. Las fotos JPEG se incrustan tal cual, sin recomprimir y con la
+  orientación del teléfono (EXIF); PNG, BMP, GIF, TIFF (varias páginas) y WebP se decodifican con los códecs de
+  Windows y se guardan sin pérdida. Todo ocurre en un motor aislado nuevo.
+
 ## [0.4.0-alpha.1] — 2026-12-16
 
 Comienza la fase 4 (conversiones, OCR y traductor local).

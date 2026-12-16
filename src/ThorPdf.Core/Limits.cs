@@ -99,6 +99,10 @@ public static class Limits
 
     /// <summary>Zonas a ocultar (redacción) en una sola operación.</summary>
     public const int MaxRedactAreas = 2_000;
+
+    /// <summary>Crear PDF desde imágenes: cantidad de imágenes y píxeles por imagen ya decodificada.</summary>
+    public const int MaxImagesPerPdf = 500;
+    public const long MaxImagePixels = 120_000_000;
     public const float MinFreeTextSize = 6;
     public const float MaxFreeTextSize = 72;
 

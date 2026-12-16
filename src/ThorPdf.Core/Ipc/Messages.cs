@@ -130,6 +130,18 @@ public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, 
 /// <summary>Nota adhesiva en el punto (X, Y) relativo de la página sin girar.</summary>
 public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text);
 
+/// <summary>Tamaño de página al crear un PDF desde imágenes.</summary>
+public enum ImagePageSize
+{
+    A4 = 0,
+    Letter = 1,
+    /// <summary>Página del tamaño de la imagen (según su resolución), como máximo del tamaño de un A4.</summary>
+    Image = 2,
+}
+
+/// <summary>Imágenes (bytes de cada archivo) para crear un PDF, una página por imagen (o por cuadro de un TIFF).</summary>
+public sealed record ImagesToPdfRequest(byte[][] Images, ImagePageSize PageSize, float MarginPt);
+
 /// <summary>Zona a ocultar de forma permanente: rectángulo en 0..1 de la página tal como se ve (sin girar la vista).</summary>
 public readonly record struct RedactArea(int PageIndex, float X1, float Y1, float X2, float Y2);
 
@@ -455,6 +467,41 @@ public static class MessageCodec
         w.Write(m.Y);
         w.Write(m.Rgb);
         WriteString(w, m.Text);
+    });
+
+    public static byte[] Encode(ImagesToPdfRequest m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        long total = m.Images.Sum(i => (long)i.Length);
+        return Write((int)Math.Min(total + 64 + m.Images.Length * 4L, int.MaxValue), w =>
+        {
+            w.Write(m.Images.Length);
+            foreach (var image in m.Images)
+            {
+                w.Write(image.Length);
+                w.Write(image);
+            }
+            w.Write((int)m.PageSize);
+            w.Write(m.MarginPt);
+        });
+    }
+
+    public static ImagesToPdfRequest DecodeImagesToPdf(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count > 0 && count <= Limits.MaxImagesPerPdf, "Número de imágenes inválido.");
+        var images = new byte[count][];
+        for (int i = 0; i < count; i++)
+        {
+            int length = r.ReadInt32();
+            Require(length > 0 && length <= r.BaseStream.Length - r.BaseStream.Position, "Imagen truncada.");
+            images[i] = r.ReadBytes(length);
+        }
+        var size = (ImagePageSize)r.ReadInt32();
+        Require(Enum.IsDefined(size), "Tamaño de página inválido.");
+        float margin = r.ReadSingle();
+        Require(float.IsFinite(margin) && margin >= 0 && margin <= 144, "Margen inválido.");
+        return new ImagesToPdfRequest(images, size, margin);
     });
 
     public static byte[] Encode(RedactRequest m) => Write(w =>

@@ -149,6 +149,12 @@ while (true)
                 engine.AddSignature(MessageCodec.DecodeAddSignature(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.ImagesToPdf:
+            {
+                var images = MessageCodec.DecodeImagesToPdf(payload);
+                await FrameIO.WriteAsync(output, MessageType.ImagesPdf, PdfEngine.CreatePdfFromImages(images), ct);
+                break;
+            }
             case MessageType.Redact:
                 await FrameIO.WriteAsync(output, MessageType.RedactedDocument, engine.Redact(MessageCodec.DecodeRedact(payload)), ct);
                 break;

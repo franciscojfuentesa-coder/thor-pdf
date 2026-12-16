@@ -67,6 +67,8 @@ public enum MessageType : byte
     AddFreeText = 108,
     Redact = 109,
     RedactedDocument = 110,
+    ImagesToPdf = 111,
+    ImagesPdf = 112,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

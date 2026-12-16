@@ -215,6 +215,8 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private static readonly HashSet<string> ImageExtensions = [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic"];
+
     private void Window_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
@@ -222,6 +224,12 @@ public partial class MainWindow : Window
             foreach (string f in files.Where(f => f.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)))
             {
                 _ = OpenFileAsync(f);
+            }
+            // Imágenes arrastradas: se ofrece crear un PDF con ellas.
+            string[] images = [.. files.Where(f => ImageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))];
+            if (images.Length > 0)
+            {
+                Dispatcher.BeginInvoke(() => new ImagesToPdfWindow(images.Select(i => i), path => _ = OpenFileAsync(path)) { Owner = this }.ShowDialog());
             }
         }
     }
@@ -837,7 +845,10 @@ public partial class MainWindow : Window
         return doc;
     }
 
-    // ---------------------------------------------------------------- Exportar (fase 4)
+    // ---------------------------------------------------------------- Exportar y convertir (fase 4)
+
+    private void ImagesToPdf_Click(object sender, RoutedEventArgs e) =>
+        new ImagesToPdfWindow([], path => _ = OpenFileAsync(path)) { Owner = this }.ShowDialog();
 
     /// <summary>
     /// Exporta páginas como imágenes. El motor aislado dibuja cada página; aquí solo se codifica la imagen ya

@@ -178,6 +178,12 @@ internal static class PdfiumNative
     public static extern IntPtr FPDFPageObj_NewImageObj(IntPtr document);
 
     [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPage_New(IntPtr document, int pageIndex, double width, double height);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe int FPDFImageObj_SetBitmap(IntPtr* pages, int count, IntPtr imageObject, IntPtr bitmap);
+
+    [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFImageObj_SetMatrix(IntPtr imageObject, double a, double b, double c, double d, double e, double f);
 
     [DllImport(Lib, ExactSpelling = true)]

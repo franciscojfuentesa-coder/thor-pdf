@@ -273,3 +273,18 @@ public class RedactCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRedact(MessageCodec.Encode(new RedactRequest([new RedactArea(0, 0.5f, 0.2f, 0.1f, 0.3f)]))));
     }
 }
+
+public class ImagesToPdfCodecTests
+{
+    [Fact]
+    public void ImagesToPdf_RoundTripsAndValidates()
+    {
+        var m = new ImagesToPdfRequest([[1, 2, 3], [4, 5]], ImagePageSize.Letter, 28.35f);
+        var back = MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m));
+        Assert.Equal(2, back.Images.Length);
+        Assert.Equal(m.Images[1], back.Images[1]);
+        Assert.Equal(ImagePageSize.Letter, back.PageSize);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { MarginPt = 500 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(new ImagesToPdfRequest([], ImagePageSize.A4, 0))));
+    }
+}

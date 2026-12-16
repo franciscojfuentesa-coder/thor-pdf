@@ -135,6 +135,13 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    public async Task<byte[]> ImagesToPdfAsync(ImagesToPdfRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ImagesToPdf, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        Expect(type, MessageType.ImagesPdf);
+        return payload;
+    }
+
     public async Task<byte[]> RedactAsync(RedactRequest request, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.Redact, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
