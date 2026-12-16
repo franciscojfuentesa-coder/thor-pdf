@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0] — 2026-12-16
+
+Fase 3 completa y probada en Windows 11 (plan de pruebas de la beta: todo pasa). Sin cambios de código respecto de la
+0.3.0-beta.2. Ver las entradas de las alfas y betas 0.3.0 para el detalle.
+
 ## [0.3.0-beta.2] — 2026-12-16
 
 ### Corregido
