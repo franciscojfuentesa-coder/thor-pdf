@@ -46,7 +46,13 @@ const char* kConfig =
     "quiet: true\n"
     "quiet-translation: true\n"
     "gemm-precision: int8shiftAlphaAll\n"
-    "alignment: soft\n";
+    "alignment: soft\n"
+    // Marian consulta los nombres de los vocabularios al construir la capa de embeddings (solo para saber si es un
+    // vocabulario factorizado, por la extensión .fsv). Los datos vienen en memoria; estos nombres no se abren.
+    // Sin ellos lee fuera de una lista vacía (en WebAssembly no falla por casualidad; en Windows sí).
+    "vocabs:\n"
+    "  - vocab.spm\n"
+    "  - vocab.spm\n";
 }  // namespace
 
 extern "C" {
