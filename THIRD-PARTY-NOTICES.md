@@ -20,3 +20,18 @@ Las licencias exactas de cada versión se verifican al fijarla y se registran en
 - Uso: API en C de libqpdf, cargada dentro del motor aislado, para cifrar documentos (AES-256).
 - Se distribuye la compilación oficial mingw64 para Windows con sus dependencias (bibliotecas de ejecución de
   GCC/MinGW, zlib, libjpeg), cada una con su propia licencia libre incluida en el paquete de qpdf.
+
+## Tesseract OCR (carpeta `ocr`)
+
+- Proyecto: https://github.com/tesseract-ocr/tesseract — Licencia: Apache-2.0 (texto incluido como `ocr/LICENSE-tesseract.txt`).
+- Datos de idioma (`ocr/tessdata/spa.traineddata`, `eng.traineddata`): https://github.com/tesseract-ocr/tessdata_fast — Apache-2.0.
+- Uso: API en C de libtesseract, cargada dentro del motor aislado, para reconocer texto de páginas escaneadas.
+- Las DLL provienen del instalador oficial para Windows x64 (compilado con MinGW-w64/MSYS2) y son bibliotecas
+  libres con sus propias licencias: Leptonica (BSD-2-Clause), libarchive (BSD-2-Clause), libcurl (curl, tipo MIT),
+  libssh2 (BSD-3-Clause), libpsl (MIT), libidn2, libunistring, libiconv y libintl (LGPL; se distribuyen como DLL
+  separadas y reemplazables), libpng (libpng), libjpeg-turbo (IJG/BSD), libtiff (libtiff), libwebp (BSD-3-Clause),
+  giflib (MIT), OpenJPEG (BSD-2-Clause), JBIG-KIT (GPL-2.0 o posterior), LERC (Apache-2.0), zlib (zlib), bzip2
+  (bzip2), xz/liblzma (dominio público/0BSD), zstd (BSD-3-Clause), lz4 (BSD-2-Clause), brotli (MIT), libdeflate
+  (MIT), libb2 (CC0), expat (MIT) y las bibliotecas de ejecución de GCC/MinGW-w64 (GPL-3.0 con excepción de
+  biblioteca de ejecución; winpthreads: MIT/BSD). Los textos completos están en los proyectos de origen y en
+  https://packages.msys2.org.

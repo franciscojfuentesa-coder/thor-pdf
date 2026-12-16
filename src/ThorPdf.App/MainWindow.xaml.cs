@@ -847,6 +847,53 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Exportar y convertir (fase 4)
 
+    private void Ocr_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll")))
+        {
+            MessageBox.Show(this, "No se encontró el motor de OCR (carpeta «ocr» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo.",
+                "Reconocer texto (OCR)", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var window = new OcrWindow(doc.Title, doc.PageCount,
+            async () =>
+            {
+                if (!doc.IsEncrypted) return await client.SaveWithChangesAsync(CancellationToken.None);
+                // Documento protegido: se trabaja sobre una copia sin cifrar (con la contraseña de permisos si hace falta).
+                try
+                {
+                    return await client.RemoveProtectionAsync(CancellationToken.None);
+                }
+                catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
+                {
+                    bool wrong = false;
+                    while (true)
+                    {
+                        string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true);
+                        if (string.IsNullOrEmpty(password)) return null;
+                        try
+                        {
+                            await client.UnlockOwnerAsync(password, CancellationToken.None);
+                            return await client.RemoveProtectionAsync(CancellationToken.None);
+                        }
+                        catch (EngineErrorException bad) when (bad.Code == WorkerErrorCode.PasswordRequired)
+                        {
+                            wrong = true;
+                        }
+                    }
+                }
+            },
+            async pdf =>
+            {
+                if (AskTarget(doc, " - OCR", "Guardar el PDF con texto reconocido como") is not { } target) return;
+                await WriteAtomicAsync(target, pdf);
+                StatusText.Text = $"PDF con texto reconocido guardado: {target}";
+                OfferToOpen(target);
+            }) { Owner = this };
+        window.ShowDialog();
+    }
+
     private void ImagesToPdf_Click(object sender, RoutedEventArgs e) =>
         new ImagesToPdfWindow([], path => _ = OpenFileAsync(path)) { Owner = this }.ShowDialog();
 

@@ -200,6 +200,11 @@ internal static class PdfiumNative
 
     public const int FLAT_NORMALDISPLAY = 0;
 
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFTextObj_SetTextRenderMode(IntPtr textObject, int renderMode);
+
+    public const int FPDF_TEXTRENDERMODE_INVISIBLE = 3;
+
     public const int FPDF_ANNOT_FREETEXT = 3;
     public const int FPDF_ANNOT_APPEARANCEMODE_NORMAL = 0;
     public const int FPDF_SEGMENT_LINETO = 0;

@@ -149,6 +149,9 @@ while (true)
                 engine.AddSignature(MessageCodec.DecodeAddSignature(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.OcrPage:
+                await FrameIO.WriteAsync(output, MessageType.OcrPageResult, MessageCodec.Encode(engine.OcrPage(MessageCodec.DecodeOcrPage(payload))), ct);
+                break;
             case MessageType.ImagesToPdf:
             {
                 var images = MessageCodec.DecodeImagesToPdf(payload);

@@ -42,6 +42,10 @@ Step 'Obteniendo y verificando qpdf (cifrado)'
 & (Join-Path $root 'native\fetch-qpdf.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar qpdf.' }
 
+Step 'Obteniendo y verificando Tesseract (OCR)'
+& (Join-Path $root 'native\fetch-tesseract.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar Tesseract.' }
+
 Step 'Restaurando paquetes'
 Run dotnet @('restore', 'ThorPdf.slnx')
 
@@ -68,6 +72,14 @@ foreach ($proj in @('src\ThorPdf.App\ThorPdf.App.csproj', 'src\ThorPdf.Worker\Th
 
 if (-not (Test-Path (Join-Path $out 'pdfium.dll'))) { throw 'pdfium.dll no quedó en la publicación.' }
 if (-not (Get-ChildItem $out -Filter '*qpdf*.dll')) { throw 'libqpdf no quedó en la publicación.' }
+
+# OCR en su propia carpeta: sus DLL (mingw) no deben mezclarse con las de qpdf, que tienen los mismos nombres.
+$ocr = Join-Path $out 'ocr'
+Copy-Item (Join-Path $root 'native\tesseract\win-x64') $ocr -Recurse
+Remove-Item (Join-Path $ocr '.version') -ErrorAction SilentlyContinue
+if (-not (Test-Path (Join-Path $ocr 'libtesseract-5.dll')) -or -not (Test-Path (Join-Path $ocr 'tessdata\spa.traineddata'))) {
+    throw 'Tesseract no quedó en la publicación.'
+}
 
 # Avisos legales junto a los binarios.
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $out 'LICENSE.txt')

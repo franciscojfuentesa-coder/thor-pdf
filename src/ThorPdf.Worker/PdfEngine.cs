@@ -978,6 +978,7 @@ internal sealed partial class PdfEngine : IDisposable
 
     public void Dispose()
     {
+        CloseTesseract();
         CloseDocument();
         FPDF_DestroyLibrary();
     }

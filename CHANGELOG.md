@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-alpha.3] — 2026-12-16
+
+### Añadido
+- Herramientas → Reconocer texto (OCR): español, inglés o ambos; solo las páginas sin texto (por defecto) o todas.
+  Cada página se dibuja a 300 ppp, Tesseract reconoce las palabras y se agregan como texto invisible sobre su lugar
+  exacto: el aspecto no cambia, pero se puede buscar, seleccionar y copiar. Avance página a página con cancelación;
+  se guarda como copia «- OCR». Todo dentro de un motor aislado nuevo, sin conexión. En un PDF protegido se trabaja
+  sobre una copia sin cifrar (pide la contraseña de permisos si hace falta).
+- Tesseract 5.5.3 y los datos de idioma español e inglés (tessdata_fast) se incluyen en la carpeta `ocr`, fijados por
+  SHA-256 (native/tesseract/tesseract.lock.json). El ZIP crece unos 25 MB.
+
 ## [0.4.0-alpha.2] — 2026-12-16
 
 ### Añadido

@@ -130,6 +130,14 @@ public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, 
 /// <summary>Nota adhesiva en el punto (X, Y) relativo de la página sin girar.</summary>
 public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text);
 
+/// <summary>
+/// OCR de una página. Languages: códigos de Tesseract unidos por «+» (spa, eng). SkipIfText: no tocar páginas que
+/// ya tienen texto (lo normal: solo se reconocen las escaneadas).
+/// </summary>
+public sealed record OcrPageRequest(int PageIndex, string Languages, bool SkipIfText);
+
+public sealed record OcrPageResult(int Words, bool Skipped);
+
 /// <summary>Tamaño de página al crear un PDF desde imágenes.</summary>
 public enum ImagePageSize
 {
@@ -467,6 +475,38 @@ public static class MessageCodec
         w.Write(m.Y);
         w.Write(m.Rgb);
         WriteString(w, m.Text);
+    });
+
+    /// <summary>Idiomas de OCR incluidos en THOR PDF.</summary>
+    public static readonly string[] OcrLanguages = ["spa", "eng"];
+
+    public static byte[] Encode(OcrPageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        WriteString(w, m.Languages);
+        w.Write(m.SkipIfText);
+    });
+
+    public static OcrPageRequest DecodeOcrPage(byte[] payload) => Read(payload, r =>
+    {
+        var m = new OcrPageRequest(r.ReadInt32(), ReadString(r, 32), r.ReadBoolean());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        string[] parts = m.Languages.Split('+');
+        Require(parts.Length is >= 1 and <= 2 && parts.All(p => OcrLanguages.Contains(p)) && parts.Distinct().Count() == parts.Length, "Idioma de OCR inválido.");
+        return m;
+    });
+
+    public static byte[] Encode(OcrPageResult m) => Write(w =>
+    {
+        w.Write(m.Words);
+        w.Write(m.Skipped);
+    });
+
+    public static OcrPageResult DecodeOcrPageResult(byte[] payload) => Read(payload, r =>
+    {
+        var m = new OcrPageResult(r.ReadInt32(), r.ReadBoolean());
+        Require(m.Words >= 0 && m.Words <= 1_000_000, "Resultado de OCR inválido.");
+        return m;
     });
 
     public static byte[] Encode(ImagesToPdfRequest m)

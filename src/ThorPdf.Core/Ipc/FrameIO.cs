@@ -69,6 +69,8 @@ public enum MessageType : byte
     RedactedDocument = 110,
     ImagesToPdf = 111,
     ImagesPdf = 112,
+    OcrPage = 113,
+    OcrPageResult = 114,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

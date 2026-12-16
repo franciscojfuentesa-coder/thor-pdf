@@ -135,6 +135,14 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    /// <summary>OCR de una página: puede tardar varios segundos por página (300 ppp).</summary>
+    public async Task<OcrPageResult> OcrPageAsync(OcrPageRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.OcrPage, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.OcrPageResult);
+        return MessageCodec.DecodeOcrPageResult(payload);
+    }
+
     public async Task<byte[]> ImagesToPdfAsync(ImagesToPdfRequest request, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.ImagesToPdf, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);

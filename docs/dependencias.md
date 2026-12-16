@@ -18,3 +18,17 @@ La aplicación y el motor no usan paquetes NuGet de terceros en esta alfa.
 - Verificación: `native/fetch-qpdf.ps1` compara el SHA-256 con el bloqueo `native/qpdf/qpdf.lock.json` o, la primera
   vez, con el resumen que GitHub publica para el archivo.
 - Uso: solo la API en C (`qpdf_read_memory`, `qpdf_set_r6_encryption_parameters2`, `qpdf_write`) dentro del motor aislado.
+
+## Tesseract OCR (desde 0.4.0-alpha.3)
+
+- Origen: instalador oficial para Windows x64 publicado en https://github.com/tesseract-ocr/tesseract/releases
+  (versión 5.5.3) y datos de idioma de https://github.com/tesseract-ocr/tessdata_fast (commit fijado).
+- Verificación: `native/fetch-tesseract.ps1` comprueba el SHA-256 del instalador y de cada archivo de idioma contra
+  `native/tesseract/tesseract.lock.json`. El instalador no se ejecuta: se abre con 7-Zip y se copian solo las 33 DLL
+  que necesita libtesseract (lista fija en el bloqueo, calculada a partir de sus importaciones); se omiten las
+  herramientas de entrenamiento.
+- Ubicación: carpeta `ocr` junto al programa, separada de las DLL de qpdf (mismos nombres, versiones distintas). El
+  motor la carga con búsqueda restringida a esa carpeta y a System32.
+- Nota: libcurl, libssh2 y libarchive son dependencias de libtesseract (lectura de imágenes por URL o comprimidas);
+  THOR PDF no las usa y el motor aislado no tiene red.
+

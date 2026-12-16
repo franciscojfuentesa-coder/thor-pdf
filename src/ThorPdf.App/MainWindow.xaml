@@ -254,6 +254,7 @@
                         <Separator />
                         <MenuItem Header="_Combinar con otros PDF…" Click="Merge_Click" />
                     </MenuItem>
+                    <MenuItem Header="Reconocer _texto (OCR)…" Click="Ocr_Click" />
                     <MenuItem Header="Co_mprimir PDF…" Click="Compress_Click" />
                     <MenuItem Header="_Limpiar datos ocultos…" Click="Sanitize_Click" />
                     <MenuItem Header="_Ocultar información (redacción)">

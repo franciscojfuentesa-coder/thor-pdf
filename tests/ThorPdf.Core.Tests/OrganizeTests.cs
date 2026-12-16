@@ -288,3 +288,18 @@ public class ImagesToPdfCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(new ImagesToPdfRequest([], ImagePageSize.A4, 0))));
     }
 }
+
+public class OcrCodecTests
+{
+    [Fact]
+    public void Ocr_RoundTripsAndValidatesLanguages()
+    {
+        var m = new OcrPageRequest(3, "spa+eng", true);
+        Assert.Equal(m, MessageCodec.DecodeOcrPage(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "deu" })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "spa+spa" })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "../x" })));
+        var r = new OcrPageResult(120, false);
+        Assert.Equal(r, MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(r)));
+    }
+}
