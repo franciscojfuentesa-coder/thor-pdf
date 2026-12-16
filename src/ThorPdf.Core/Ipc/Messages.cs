@@ -251,13 +251,13 @@ public static class MessageCodec
     {
         ArgumentNullException.ThrowIfNull(m);
         // Capacidad reservada de antemano: evita realojar y copiar un documento grande varias veces.
-        return Write(m.Data.Length + 64 + (m.Password?.Length ?? 0) * 3, w =>
+        return WriteSensitive(m.Data.Length + 64 + (m.Password?.Length ?? 0) * 3, w =>
         {
             w.Write(m.Data.Length);
             w.Write(m.Data);
             w.Write(m.Password is not null);
-            if (m.Password is not null) WriteString(w, m.Password);
-        });
+            if (m.Password is not null) WriteSecret(w, m.Password);
+        }, m.Password is not null);
     }
 
     public static byte[] Encode(DocumentInfo m)
@@ -784,12 +784,12 @@ public static class MessageCodec
         return m;
     });
 
-    public static byte[] Encode(ProtectRequest m) => Write(w =>
+    public static byte[] Encode(ProtectRequest m) => WriteSensitive(16 + (m.OpenPassword.Length + m.PermissionsPassword.Length) * 3, w =>
     {
-        WriteString(w, m.OpenPassword);
-        WriteString(w, m.PermissionsPassword);
+        WriteSecret(w, m.OpenPassword);
+        WriteSecret(w, m.PermissionsPassword);
         w.Write((byte)((m.AllowPrint ? 1 : 0) | (m.AllowCopy ? 2 : 0) | (m.AllowModify ? 4 : 0) | (m.AllowAnnotate ? 8 : 0) | (m.AllowAssemble ? 16 : 0) | (m.AllowFillForms ? 32 : 0)));
-    });
+    }, true);
 
     public static ProtectRequest DecodeProtect(byte[] payload) => Read(payload, r =>
     {
@@ -1029,7 +1029,7 @@ public static class MessageCodec
         return m;
     });
 
-    public static byte[] EncodePassword(string password) => Write(w => WriteString(w, password));
+    public static byte[] EncodePassword(string password) => WriteSensitive(8 + password.Length * 3, w => WriteSecret(w, password), true);
 
     public static string DecodePassword(byte[] payload) => Read(payload, r =>
     {
@@ -1226,6 +1226,44 @@ public static class MessageCodec
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// Como <see cref="Write(int, Action{BinaryWriter})"/>, pero con contraseñas: la capacidad se reserva de antemano
+    /// (para que el búfer no se realoje dejando copias) y el búfer intermedio se borra al terminar.
+    /// </summary>
+    private static byte[] WriteSensitive(int capacity, Action<BinaryWriter> body, bool sensitive)
+    {
+        if (!sensitive) return Write(capacity, body);
+        var ms = new MemoryStream(capacity);
+        try
+        {
+            using (var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+            {
+                body(w);
+            }
+            return ms.ToArray();
+        }
+        finally
+        {
+            Array.Clear(ms.GetBuffer());
+            ms.Dispose();
+        }
+    }
+
+    /// <summary>Escribe una contraseña y borra la copia temporal en UTF-8.</summary>
+    private static void WriteSecret(BinaryWriter w, string s)
+    {
+        byte[] bytes = StrictUtf8.GetBytes(s);
+        try
+        {
+            w.Write(bytes.Length);
+            w.Write(bytes);
+        }
+        finally
+        {
+            Array.Clear(bytes);
+        }
+    }
+
     private static T Read<T>(byte[] payload, Func<BinaryReader, T> body)
     {
         ArgumentNullException.ThrowIfNull(payload);
@@ -1263,7 +1301,9 @@ public static class MessageCodec
         // UTF-8 usa como máximo 3 bytes por carácter UTF-16.
         Require(byteLength >= 0 && (long)byteLength <= (long)maxChars * 3, "Texto demasiado largo.");
         Require(byteLength <= r.BaseStream.Length - r.BaseStream.Position, "Texto truncado.");
-        string s = StrictUtf8.GetString(r.ReadBytes(byteLength));
+        byte[] raw = r.ReadBytes(byteLength);
+        string s = StrictUtf8.GetString(raw);
+        Array.Clear(raw); // puede ser una contraseña
         Require(s.Length <= maxChars, "Texto demasiado largo.");
         return s;
     }

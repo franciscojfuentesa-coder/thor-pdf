@@ -64,6 +64,7 @@
 | Comentarios y firma encima de campos de formulario (0.3 alfa 23) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Texto y firma quedan por delante del campo |
 | Rellenar formulario con clic sobre la página (0.3 alfa 24) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Texto, casillas, opciones, lista, varias líneas; visible en Edge tras guardar |
 | Redacción: prototipo (PDFium + qpdf) (0.3 alfa 25) | 2026-12-16 | Linux | Claude | **pasa** | Tras ocultar, el valor del campo y el texto de la página no aparecen en el archivo sin comprimir |
+| Redacción en Windows: comprobante bancario (0.3 alfa 25) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Zonas negras en THOR y Edge; el nombre ocultado no aparece al buscar en ninguno de los dos |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

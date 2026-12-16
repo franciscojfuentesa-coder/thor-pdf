@@ -687,11 +687,30 @@ internal sealed partial class PdfEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Abre con contraseña pasándola en un búfer propio (UTF-8 terminado en cero) que se borra justo después:
+    /// el paso automático de cadenas de .NET deja una copia en memoria sin borrar.
+    /// </summary>
+    private static IntPtr LoadWithPassword(IntPtr buffer, nuint length, string? password)
+    {
+        if (password is null) return FPDF_LoadMemDocument64(buffer, length, (byte[]?)null);
+        byte[] bytes = new byte[System.Text.Encoding.UTF8.GetMaxByteCount(password.Length) + 1];
+        try
+        {
+            System.Text.Encoding.UTF8.GetBytes(password, bytes);
+            return FPDF_LoadMemDocument64(buffer, length, bytes);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
     private static (IntPtr Buffer, IntPtr Document) Load(OpenDocumentRequest request)
     {
         IntPtr buffer = Marshal.AllocHGlobal(request.Data.Length);
         Marshal.Copy(request.Data, 0, buffer, request.Data.Length);
-        IntPtr document = FPDF_LoadMemDocument64(buffer, (nuint)request.Data.Length, request.Password);
+        IntPtr document = LoadWithPassword(buffer, (nuint)request.Data.Length, request.Password);
         if (document != IntPtr.Zero) return (buffer, document);
 
         uint err = FPDF_GetLastError();
@@ -849,7 +868,7 @@ internal sealed partial class PdfEngine : IDisposable
         try
         {
             Marshal.Copy(pdf, 0, buffer, pdf.Length);
-            IntPtr doc = FPDF_LoadMemDocument64(buffer, (nuint)pdf.Length, null);
+            IntPtr doc = FPDF_LoadMemDocument64(buffer, (nuint)pdf.Length, (byte[]?)null);
             if (doc == IntPtr.Zero) return false;
             try
             {

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.IO.Pipes;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
@@ -54,7 +55,9 @@ while (true)
         {
             case MessageType.OpenDocument:
             {
-                var info = engine.Open(MessageCodec.DecodeOpenDocument(payload));
+                var request = MessageCodec.DecodeOpenDocument(payload);
+                CryptographicOperations.ZeroMemory(payload); // la trama puede llevar la contraseña
+                var info = engine.Open(request);
                 await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(info), ct);
                 break;
             }
@@ -108,7 +111,9 @@ while (true)
             }
             case MessageType.LoadSource:
             {
-                var source = engine.LoadSource(MessageCodec.DecodeOpenDocument(payload));
+                var sourceRequest = MessageCodec.DecodeOpenDocument(payload);
+                CryptographicOperations.ZeroMemory(payload);
+                var source = engine.LoadSource(sourceRequest);
                 await FrameIO.WriteAsync(output, MessageType.SourceInfo, MessageCodec.Encode(source), ct);
                 break;
             }
@@ -160,14 +165,20 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList, MessageCodec.Encode(engine.ListAnnotations()), ct);
                 break;
             case MessageType.Protect:
-                await FrameIO.WriteAsync(output, MessageType.ProtectedDocument, engine.Protect(MessageCodec.DecodeProtect(payload)), ct);
+            {
+                var protect = MessageCodec.DecodeProtect(payload);
+                CryptographicOperations.ZeroMemory(payload);
+                await FrameIO.WriteAsync(output, MessageType.ProtectedDocument, engine.Protect(protect), ct);
+            }
                 break;
             case MessageType.RemoveProtection:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.UnprotectedDocument, engine.RemoveProtection(), ct);
                 break;
             case MessageType.UnlockOwner:
-                engine.UnlockOwner(MessageCodec.DecodePassword(payload));
+                string ownerPassword = MessageCodec.DecodePassword(payload);
+                CryptographicOperations.ZeroMemory(payload);
+                engine.UnlockOwner(ownerPassword);
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
             case MessageType.InspectHidden:

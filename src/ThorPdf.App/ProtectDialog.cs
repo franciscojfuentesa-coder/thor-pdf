@@ -117,6 +117,11 @@ public sealed class ProtectDialog : Window
             },
         };
         Loaded += (_, _) => _open.Focus();
+        // Al cerrar se vacían las cajas (la contraseña solo sigue en la solicitud que se envía al motor).
+        Closed += (_, _) =>
+        {
+            foreach (var box in new[] { _open, _openConfirm, _owner, _ownerConfirm }) box.Clear();
+        };
     }
 
     private static StackPanel Row(string label, Control input) => new()

@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 
 namespace ThorPdf.Worker;
 
@@ -31,8 +31,9 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern uint FPDF_GetLastError();
 
+    /// <summary>La contraseña va ya en UTF-8 terminada en cero, para poder borrarla después (ver LoadWithPassword).</summary>
     [DllImport(Lib, ExactSpelling = true)]
-    public static extern IntPtr FPDF_LoadMemDocument64(IntPtr dataBuf, nuint size, [MarshalAs(UnmanagedType.LPUTF8Str)] string? password);
+    public static extern IntPtr FPDF_LoadMemDocument64(IntPtr dataBuf, nuint size, byte[]? password);
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern void FPDF_CloseDocument(IntPtr document);

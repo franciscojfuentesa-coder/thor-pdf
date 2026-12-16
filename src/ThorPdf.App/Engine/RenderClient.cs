@@ -87,8 +87,8 @@ public sealed class RenderClient : IAsyncDisposable
 
     public async Task<DocumentInfo> OpenAsync(byte[] data, string? password, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.OpenDocument,
-            MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await SendSensitiveAsync(MessageType.OpenDocument,
+            MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct, Limits.MaxResponsePayloadBytes).ConfigureAwait(false);
         Expect(type, MessageType.DocumentInfo);
         return MessageCodec.DecodeDocumentInfo(payload);
     }
@@ -130,7 +130,7 @@ public sealed class RenderClient : IAsyncDisposable
 
     public async Task<byte[]> ProtectAsync(ProtectRequest request, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.Protect, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        var (type, payload) = await SendSensitiveAsync(MessageType.Protect, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
         Expect(type, MessageType.ProtectedDocument);
         return payload;
     }
@@ -142,7 +142,24 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
-    public Task UnlockOwnerAsync(string password, CancellationToken ct) => SendOkAsync(MessageType.UnlockOwner, MessageCodec.EncodePassword(password), ct);
+    public async Task UnlockOwnerAsync(string password, CancellationToken ct)
+    {
+        var (type, _) = await SendSensitiveAsync(MessageType.UnlockOwner, MessageCodec.EncodePassword(password), Limits.RequestTimeout, ct, Limits.MaxResponsePayloadBytes).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
+    /// <summary>Envía una trama que lleva una contraseña y la borra de memoria en cuanto se envió.</summary>
+    private async Task<(MessageType Type, byte[] Payload)> SendSensitiveAsync(MessageType type, byte[] frame, TimeSpan timeout, CancellationToken ct, int maxReply)
+    {
+        try
+        {
+            return await RequestAsync(type, frame, timeout, ct, maxReply).ConfigureAwait(false);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(frame);
+        }
+    }
 
     public async Task<byte[]> RemoveProtectionAsync(CancellationToken ct)
     {
@@ -296,8 +313,8 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Carga otro PDF en el motor de este documento, para combinarlo. Solo vive hasta el siguiente <see cref="BuildDocumentAsync"/>.</summary>
     public async Task<SourceInfo> LoadSourceAsync(byte[] data, string? password, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.LoadSource,
-            MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await SendSensitiveAsync(MessageType.LoadSource,
+            MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct, Limits.MaxResponsePayloadBytes).ConfigureAwait(false);
         Expect(type, MessageType.SourceInfo);
         return MessageCodec.DecodeSourceInfo(payload);
     }

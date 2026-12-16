@@ -48,7 +48,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         if (!IsEncrypted || _buffer == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
-        IntPtr probe = FPDF_LoadMemDocument64(_buffer, _bufferLength, password);
+        IntPtr probe = LoadWithPassword(_buffer, _bufferLength, password);
         if (probe == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PasswordRequired, "La contraseña no es correcta.");
         try
         {
@@ -84,6 +84,8 @@ internal sealed partial class PdfEngine
         string owner = request.PermissionsPassword.Length > 0
             ? request.PermissionsPassword
             : Convert.ToBase64String(RandomNumberGenerator.GetBytes(24)); // nadie la conoce: los permisos quedan fijos
+        // Contraseñas en UTF-8 para qpdf: se borran al terminar (finally), igual que la copia sin cifrar.
+        byte[] userBytes = Z(request.OpenPassword), ownerBytes = Z(owner);
         IntPtr q = QpdfNative.qpdf_init();
         if (q == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo iniciar qpdf.");
         try
@@ -91,7 +93,7 @@ internal sealed partial class PdfEngine
             QpdfNative.qpdf_silence_errors(q);
             Check(q, QpdfNative.qpdf_read_memory(q, Z("documento"), plain, (ulong)plain.Length, null), "leer el documento");
             Check(q, QpdfNative.qpdf_init_write_memory(q), "preparar la escritura");
-            QpdfNative.qpdf_set_r6_encryption_parameters2(q, Z(request.OpenPassword), Z(owner),
+            QpdfNative.qpdf_set_r6_encryption_parameters2(q, userBytes, ownerBytes,
                 allowAccessibility: 1,
                 allowExtract: request.AllowCopy ? 1 : 0,
                 allowAssemble: request.AllowAssemble ? 1 : 0,
@@ -110,6 +112,8 @@ internal sealed partial class PdfEngine
         finally
         {
             CryptographicOperations.ZeroMemory(plain);
+            CryptographicOperations.ZeroMemory(userBytes);
+            CryptographicOperations.ZeroMemory(ownerBytes);
             QpdfNative.qpdf_cleanup(ref q);
         }
     }

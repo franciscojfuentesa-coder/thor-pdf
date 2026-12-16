@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.26] — 2026-12-16
+
+### Seguridad
+- Contraseñas: revisión completa (docs/contrasenas.md). No hay logs, archivos temporales ni argumentos de proceso con
+  contraseñas. Además, ahora se borran de memoria en cuanto dejan de hacer falta: la trama que las lleva al motor (en
+  ambos extremos), los búferes intermedios, la copia entregada a PDFium y a qpdf, y las cajas de la ventana Proteger.
+
 ## [0.3.0-alpha.25] — 2026-12-16
 
 ### Añadido

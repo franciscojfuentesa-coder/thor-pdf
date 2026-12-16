@@ -32,7 +32,7 @@ internal sealed partial class PdfEngine
         try
         {
             Marshal.Copy(plain, 0, buffer, plain.Length);
-            temp = FPDF_LoadMemDocument64(buffer, (nuint)plain.Length, null);
+            temp = FPDF_LoadMemDocument64(buffer, (nuint)plain.Length, (byte[]?)null);
             if (temp == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para ocultar.");
 
             var pages = request.Areas.GroupBy(a => a.PageIndex).ToDictionary(g => g.Key, g => g.ToList());

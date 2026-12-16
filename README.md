@@ -81,6 +81,9 @@ THOR PDF no envía documentos ni datos a ningún servidor, no tiene telemetría 
 Las firmas manuscritas que guarde se almacenan solo en su equipo, en `%LOCALAPPDATA%\ThorPdf\Firmas`, cifradas con DPAPI
 para su usuario de Windows. Para quitarlas, elimínelas desde la ventana «Firmar» o borre esa carpeta.
 
+Las contraseñas de los documentos no se guardan, no se registran en logs ni archivos temporales y no pasan por la
+línea de comandos; ver [docs/contrasenas.md](docs/contrasenas.md).
+
 ## Seguridad
 
 Ver [SECURITY.md](SECURITY.md). Las variables `THORPDF_UNSAFE_NO_APPCONTAINER=1` (desactiva el aislamiento) y `THORPDF_LPAC=1` (aislamiento reforzado experimental) existen solo para diagnóstico.
