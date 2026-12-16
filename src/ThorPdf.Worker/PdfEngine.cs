@@ -125,7 +125,13 @@ internal sealed partial class PdfEngine : IDisposable
                 }
                 FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
                 FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
-                if (form != IntPtr.Zero) FPDF_FFLDraw(form, bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
+                if (form != IntPtr.Zero)
+                {
+                    uint* pixels = (uint*)(p + MessageCodec.PageBitmapHeaderSize);
+                    var overlay = CommentsOverFields(page, width, height, request.Rotation, pixels);
+                    FPDF_FFLDraw(form, bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
+                    overlay?.Restore(pixels, width);
+                }
                 FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
                 bitmap = IntPtr.Zero;
             }
@@ -137,6 +143,94 @@ internal sealed partial class PdfEngine : IDisposable
             if (form != IntPtr.Zero) FORM_OnBeforeClosePage(page, form);
             FPDF_ClosePage(page);
         }
+    }
+
+    /// <summary>
+    /// Comentarios (texto, sellos, dibujos…) que caen encima de campos de formulario. El motor de formularios dibuja
+    /// los campos al final, tapándolos; se guardan aquí los píxeles de esos comentarios para volver a ponerlos encima.
+    /// </summary>
+    private sealed unsafe class CommentOverlay(int left, int top, int width, int height, uint[] withComments, uint[] withoutComments, List<(int L, int T, int R, int B)> rects)
+    {
+        public void Restore(uint* pixels, int stride)
+        {
+            foreach (var (l, t, r, b) in rects)
+            {
+                for (int y = t; y < b; y++)
+                {
+                    int row = (y - top) * width;
+                    for (int x = l; x < r; x++)
+                    {
+                        int i = row + (x - left);
+                        // Solo donde el comentario cambió algo respecto a la página sin comentarios (sus letras o trazos).
+                        if (withComments[i] != withoutComments[i]) pixels[(long)y * stride + x] = withComments[i];
+                    }
+                }
+            }
+        }
+    }
+
+    private static unsafe CommentOverlay? CommentsOverFields(IntPtr page, int width, int height, int rotation, uint* pixels)
+    {
+        int count = Math.Min(FPDFPage_GetAnnotCount(page), Limits.MaxListedAnnotations);
+        if (count <= 1) return null;
+        var fields = new List<FS_RECTF>();
+        var comments = new List<FS_RECTF>();
+        for (int i = 0; i < count; i++)
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, i);
+            if (annot == IntPtr.Zero) continue;
+            try
+            {
+                int subtype = FPDFAnnot_GetSubtype(annot);
+                if (subtype is 2 or 16 || FPDFAnnot_GetRect(annot, out var rect) == 0) continue; // enlaces y ventanas emergentes
+                (subtype == FPDF_ANNOT_WIDGET ? fields : comments).Add(rect);
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(annot);
+            }
+        }
+        static bool Overlaps(FS_RECTF a, FS_RECTF b) =>
+            Math.Min(a.Left, a.Right) < Math.Max(b.Left, b.Right) && Math.Max(a.Left, a.Right) > Math.Min(b.Left, b.Right) &&
+            Math.Min(a.Bottom, a.Top) < Math.Max(b.Bottom, b.Top) && Math.Max(a.Bottom, a.Top) > Math.Min(b.Bottom, b.Top);
+
+        var rects = new List<(int L, int T, int R, int B)>();
+        foreach (var c in comments.Where(c => fields.Any(f => Overlaps(c, f))))
+        {
+            FPDF_PageToDevice(page, 0, 0, width, height, rotation, c.Left, c.Top, out int x1, out int y1);
+            FPDF_PageToDevice(page, 0, 0, width, height, rotation, c.Right, c.Bottom, out int x2, out int y2);
+            int l = Math.Clamp(Math.Min(x1, x2) - 2, 0, width), r = Math.Clamp(Math.Max(x1, x2) + 2, 0, width);
+            int t = Math.Clamp(Math.Min(y1, y2) - 2, 0, height), b = Math.Clamp(Math.Max(y1, y2) + 2, 0, height);
+            if (r > l && b > t) rects.Add((l, t, r, b));
+        }
+        if (rects.Count == 0) return null;
+
+        int left = rects.Min(q => q.L), top = rects.Min(q => q.T);
+        int w = rects.Max(q => q.R) - left, h = rects.Max(q => q.B) - top;
+        if ((long)w * h > 16L * 1024 * 1024) return null; // zona enorme: se deja como antes
+        var with = new uint[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            new ReadOnlySpan<uint>(pixels + (long)(top + y) * width + left, w).CopyTo(with.AsSpan(y * w, w));
+        }
+
+        // La misma zona, sin comentarios: se dibuja la página entera desplazada sobre un mapa de bits pequeño.
+        var without = new uint[w * h];
+        fixed (uint* q = without)
+        {
+            IntPtr small = FPDFBitmap_CreateEx(w, h, FPDFBitmap_BGRx, (IntPtr)q, w * 4);
+            if (small == IntPtr.Zero) return null;
+            try
+            {
+                FPDFBitmap_FillRect(small, 0, 0, w, h, 0xFFFFFFFF);
+                FPDF_RenderPageBitmap(small, page, -left, -top, width, height, rotation, 0);
+            }
+            finally
+            {
+                FPDFBitmap_Destroy(small);
+            }
+        }
+        return new CommentOverlay(left, top, w, h, with, without, rects);
     }
 
     public unsafe PageText ExtractText(ExtractTextRequest request)

@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.23] — 2026-12-16
+
+### Corregido
+- Un cuadro de texto, sello, firma o dibujo puesto encima de un campo de formulario quedaba tapado por el campo:
+  el motor de formularios dibuja los campos al final. Ahora los comentarios que caen sobre campos se vuelven a
+  poner encima, letra a letra, sin tapar el resto del campo.
+
 ## [0.3.0-alpha.22] — 2026-12-16
 
 ### Añadido
