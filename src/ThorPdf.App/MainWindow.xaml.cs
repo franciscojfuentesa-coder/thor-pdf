@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using ThorPdf.App.Engine;
@@ -834,6 +835,142 @@ public partial class MainWindow : Window
             return null;
         }
         return doc;
+    }
+
+    // ---------------------------------------------------------------- Exportar (fase 4)
+
+    /// <summary>
+    /// Exporta páginas como imágenes. El motor aislado dibuja cada página; aquí solo se codifica la imagen ya
+    /// dibujada (píxeles propios, no datos del archivo), así que ningún dato del PDF se interpreta fuera del motor.
+    /// </summary>
+    private async void ExportImages_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (ExportImagesDialog.Ask(this, doc.PageCount, doc.CurrentPage) is not { } choice) return;
+        var folderDialog = new Microsoft.Win32.OpenFolderDialog { Title = "Carpeta donde guardar las imágenes" };
+        if (doc.FilePath is { } path) folderDialog.InitialDirectory = Path.GetDirectoryName(path);
+        if (folderDialog.ShowDialog(this) != true) return;
+        string folder = folderDialog.FolderName;
+        string baseName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title));
+        string ext = choice.Format == ImageExportFormat.Png ? ".png" : ".jpg";
+        int digits = Math.Max(3, doc.PageCount.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+
+        var names = choice.Pages.Select(i => Path.Combine(folder, $"{baseName} - página {(i + 1).ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}")).ToList();
+        int existing = names.Count(File.Exists);
+        if (existing > 0 && MessageBox.Show(this, $"{existing} de los archivos ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?",
+                "Exportar imágenes", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        _organizing = true;
+        try
+        {
+            for (int n = 0; n < choice.Pages.Length; n++)
+            {
+                int index = choice.Pages[n];
+                StatusText.Text = $"Exportando página {index + 1} ({n + 1} de {choice.Pages.Length})…";
+                var page = doc.Pages[index];
+                double scale = choice.Dpi / 72.0;
+                double w = page.WidthPt * scale, h = page.HeightPt * scale;
+                if (w * h > Limits.MaxBitmapPixels) scale *= Math.Sqrt(Limits.MaxBitmapPixels / (w * h));
+                int pw = Math.Max(1, (int)(page.WidthPt * scale)), ph = Math.Max(1, (int)(page.HeightPt * scale));
+                var bitmap = await client.RenderAsync(new RenderPageRequest(index, pw, ph, 0), CancellationToken.None);
+                byte[] encoded = EncodeImage(bitmap, choice.Format, choice.Dpi);
+                await WriteFileAtomicAsync(names[n], encoded);
+            }
+            StatusText.Text = $"{choice.Pages.Length} imagen(es) guardada(s) en {folder}";
+            if (MessageBox.Show(this, $"Se guardaron {choice.Pages.Length} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?", "Exportar imágenes",
+                    MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();
+            }
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ErrorDialog.Show(this, "No se pudieron exportar las imágenes.", ex);
+        }
+        finally
+        {
+            _organizing = false;
+        }
+    }
+
+    private static byte[] EncodeImage(PageBitmap bitmap, ImageExportFormat format, int dpi)
+    {
+        int size = bitmap.Width * bitmap.Height * 4;
+        byte[] pixels = bitmap.Offset == 0 ? bitmap.Pixels : bitmap.Pixels.AsSpan(bitmap.Offset, size).ToArray();
+        var source = BitmapSource.Create(bitmap.Width, bitmap.Height, dpi, dpi, PixelFormats.Bgr32, null, pixels, bitmap.Width * 4);
+        BitmapEncoder encoder = format == ImageExportFormat.Png ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
+        encoder.Frames.Add(BitmapFrame.Create(source));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        return ms.ToArray();
+    }
+
+    /// <summary>Exporta el texto de todas las páginas a un .txt (UTF-8), con un separador por página.</summary>
+    private async void ExportText_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Exportar texto",
+            Filter = "Texto (*.txt)|*.txt",
+            FileName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title)) + ".txt",
+        };
+        if (doc.FilePath is { } path) dialog.InitialDirectory = Path.GetDirectoryName(path);
+        if (dialog.ShowDialog(this) != true) return;
+
+        _organizing = true;
+        try
+        {
+            var sb = new System.Text.StringBuilder();
+            int empty = 0;
+            for (int i = 0; i < doc.PageCount; i++)
+            {
+                StatusText.Text = $"Leyendo el texto de la página {i + 1} de {doc.PageCount}…";
+                string text = await client.ExtractTextAsync(i, CancellationToken.None);
+                if (text.Trim().Length == 0) empty++;
+                if (i > 0) sb.AppendLine().AppendLine();
+                sb.Append("===== Página ").Append(i + 1).AppendLine(" =====").AppendLine();
+                sb.Append(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal));
+            }
+            byte[] bytes = [.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(sb.ToString())];
+            await WriteFileAtomicAsync(dialog.FileName, bytes);
+            StatusText.Text = $"Texto exportado: {dialog.FileName}";
+            if (empty > 0)
+            {
+                MessageBox.Show(this, $"{empty} de {doc.PageCount} páginas no tienen texto (probablemente son imágenes escaneadas). " +
+                    "Para esas páginas hará falta el reconocimiento de texto (OCR), que llega en esta misma fase.",
+                    "Exportar texto", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
+        {
+            ErrorDialog.Show(this, "No se pudo exportar el texto.", ex);
+        }
+        finally
+        {
+            _organizing = false;
+        }
+    }
+
+    /// <summary>Escritura atómica genérica: archivo temporal junto al destino y reemplazo al final.</summary>
+    private static async Task WriteFileAtomicAsync(string target, byte[] data)
+    {
+        string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");
+        try
+        {
+            await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.WriteThrough))
+            {
+                await fs.WriteAsync(data);
+            }
+            File.Move(temp, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
     }
 
     private void SaveCopy_Click(object sender, RoutedEventArgs e)

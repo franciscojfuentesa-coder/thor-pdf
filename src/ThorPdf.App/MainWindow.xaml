@@ -164,6 +164,10 @@
                     <MenuItem Header="_Guardar con comentarios…" Command="ApplicationCommands.Save" InputGestureText="Ctrl+S"
                               ToolTip="Guarda el documento con los comentarios añadidos como un archivo nuevo (o reemplaza el original si lo elige)." />
                     <MenuItem Header="Guardar una _copia…" Click="SaveCopy_Click" ToolTip="Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia." />
+                    <MenuItem Header="_Exportar">
+                        <MenuItem Header="Páginas como _imágenes (PNG o JPEG)…" Click="ExportImages_Click" />
+                        <MenuItem Header="_Texto (.txt)…" Click="ExportText_Click" />
+                    </MenuItem>
                     <Separator />
                     <MenuItem Header="_Imprimir…" Command="ApplicationCommands.Print" />
                     <MenuItem Header="_Propiedades del documento…" Command="local:AppCommands.Properties" />

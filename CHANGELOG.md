@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-alpha.1] — 2026-12-16
+
+Comienza la fase 4 (conversiones, OCR y traductor local).
+
+### Añadido
+- Archivo → Exportar → Páginas como imágenes: PNG o JPEG, a 72, 150 o 300 ppp, todas las páginas o un rango; un
+  archivo por página en la carpeta elegida. El motor aislado dibuja las páginas y el programa solo codifica la imagen.
+- Archivo → Exportar → Texto (.txt): el texto de todas las páginas, en UTF-8 y separado por página; avisa si hay
+  páginas sin texto (escaneadas), que necesitarán OCR.
+
 ## [0.3.0] — 2026-12-16
 
 Fase 3 completa y probada en Windows 11 (plan de pruebas de la beta: todo pasa). Sin cambios de código respecto de la

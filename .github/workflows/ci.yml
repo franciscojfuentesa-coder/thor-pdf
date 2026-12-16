@@ -86,10 +86,13 @@ jobs:
             echo "La versión $tag ya está publicada; no se modifica."
             exit 0
           fi
+          # Solo las versiones con sufijo (-alpha, -beta) son de prueba; 0.3.0, 1.0.0… se publican como versión normal.
+          pre=""
+          case "$version" in *-*) pre="--prerelease" ;; esac
           gh release create "$tag" "$zip" "$sums" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $pre \
             --title "THOR PDF $version" \
-            --notes "THOR PDF: lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado: visor completo, organizar páginas, combinar, dividir, comprimir y procesar por lotes.
+            --notes "THOR PDF: lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado: visor, organizar páginas, comprimir, comentar, firmar, rellenar formularios, proteger, limpiar y ocultar información.
 
           Versión de prueba **sin firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearla; se puede probar en Windows Sandbox. Descomprima el ZIP y abra ThorPdf.exe. Cambios: ver CHANGELOG.md.
 
