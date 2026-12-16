@@ -990,6 +990,21 @@ public partial class MainWindow : Window
             StatusText.Text = $"Guardado: {target}";
             if (openResult) OfferToOpen(target);
         }
+        catch (System.Runtime.InteropServices.COMException ex) when (ex.Message.Contains("impresora", StringComparison.OrdinalIgnoreCase) ||
+                                                                       ex.Message.Contains("printer", StringComparison.OrdinalIgnoreCase))
+        {
+            // Excel (y a veces Word) necesita una impresora instalada para calcular las páginas, aunque no imprima nada.
+            Mouse.OverrideCursor = null;
+            StatusText.Text = "No se pudo convertir: Office necesita una impresora instalada.";
+            MessageBox.Show(this,
+                "Office necesita que haya al menos una impresora instalada en Windows para calcular las páginas del PDF " +
+                "(no imprime nada). La impresora virtual «Microsoft Print to PDF» sirve y viene con Windows:\n\n" +
+                "1. Pulse Windows + R, escriba  optionalfeatures  y pulse Enter.\n" +
+                "2. Marque «Microsoft Print to PDF» y pulse Aceptar.\n" +
+                "3. Vuelva a convertir el documento.\n\n" +
+                "Si ya está marcada, revise en Configuración → Bluetooth y dispositivos → Impresoras y escáneres que aparezca en la lista.",
+                "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException
             or TimeoutException or OfficeNotInstalledException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {

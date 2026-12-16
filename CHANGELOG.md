@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-alpha.5] — 2026-12-16
+
+### Cambiado
+- Office → PDF: si Excel (o Word) falla porque no hay ninguna impresora instalada, se explica cómo activar la impresora
+  virtual «Microsoft Print to PDF», que Office necesita para calcular las páginas.
+
 ## [0.4.0-alpha.4] — 2026-12-16
 
 ### Añadido

@@ -56,6 +56,7 @@ Se usa versionado semántico.
 - [x] Auditoría de contraseñas (docs/contrasenas.md)
 - [ ] Redacción vectorial (conservar el texto no ocultado como texto): después de 1.0
 - [ ] Editar el texto de un cuadro de texto existente
+- [ ] Crear campos de formulario en un PDF que no los tiene (p. ej. tablas de un Word convertido), incluida la detección automática
 
 ### Fase 4 a 7
 Ver el análisis inicial (backlog E4-1 a E7-2).
