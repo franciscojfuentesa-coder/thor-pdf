@@ -12,16 +12,16 @@
 #include "translator/service.h"
 #include "translator/translation_model.h"
 
-using namespace marian::bergamot;
+namespace mb = marian::bergamot;
 
 namespace {
 struct Engine {
-  std::unique_ptr<BlockingService> service;
-  std::shared_ptr<TranslationModel> model;
+  std::unique_ptr<mb::BlockingService> service;
+  std::shared_ptr<mb::TranslationModel> model;
 };
 
-AlignedMemory Copy(const void* data, size_t size, size_t alignment) {
-  AlignedMemory memory(size, alignment);
+mb::AlignedMemory Copy(const void* data, size_t size, size_t alignment) {
+  mb::AlignedMemory memory(size, alignment);
   std::memcpy(memory.begin(), data, size);
   return memory;
 }
@@ -57,19 +57,19 @@ __declspec(dllexport) void* thor_translator_create(const void* model, size_t mod
       SetError(error, errorCapacity, "Faltan el modelo o el vocabulario.");
       return nullptr;
     }
-    MemoryBundle bundle;
+    mb::MemoryBundle bundle;
     bundle.models.emplace_back(Copy(model, modelSize, 256));
     if (lex != nullptr && lexSize > 0) bundle.shortlist = Copy(lex, lexSize, 64);
-    auto shared = std::make_shared<AlignedMemory>(Copy(vocab, vocabSize, 64));
+    auto shared = std::make_shared<mb::AlignedMemory>(Copy(vocab, vocabSize, 64));
     bundle.vocabs.push_back(shared);  // origen y destino comparten vocabulario
     bundle.vocabs.push_back(shared);
 
     auto engine = std::make_unique<Engine>();
-    BlockingService::Config serviceConfig;
+    mb::BlockingService::Config serviceConfig;
     serviceConfig.cacheSize = 0;
     serviceConfig.logger.level = "off";
-    engine->service = std::make_unique<BlockingService>(serviceConfig);
-    engine->model = std::make_shared<TranslationModel>(std::string(kConfig), std::move(bundle));
+    engine->service = std::make_unique<mb::BlockingService>(serviceConfig);
+    engine->model = std::make_shared<mb::TranslationModel>(std::string(kConfig), std::move(bundle));
     return engine.release();
   } catch (const std::exception& ex) {
     SetError(error, errorCapacity, ex.what());
@@ -88,7 +88,7 @@ __declspec(dllexport) char* thor_translator_translate(void* handle, const char* 
       return nullptr;
     }
     std::vector<std::string> sources{std::string(text)};
-    std::vector<ResponseOptions> options(1);
+    std::vector<mb::ResponseOptions> options(1);
     auto responses = engine->service->translateMultiple(engine->model, std::move(sources), options);
     const std::string& out = responses.at(0).target.text;
     char* result = static_cast<char*>(std::malloc(out.size() + 1));
