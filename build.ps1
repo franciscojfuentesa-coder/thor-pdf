@@ -46,6 +46,10 @@ Step 'Obteniendo y verificando Tesseract (OCR)'
 & (Join-Path $root 'native\fetch-tesseract.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar Tesseract.' }
 
+Step 'Compilando el traductor local (bergamot) y verificando sus modelos'
+pwsh -NoProfile -File (Join-Path $root 'native\build-bergamot.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el traductor.' }
+
 Step 'Restaurando paquetes'
 Run dotnet @('restore', 'ThorPdf.slnx')
 
@@ -79,6 +83,14 @@ Copy-Item (Join-Path $root 'native\tesseract\win-x64') $ocr -Recurse
 Remove-Item (Join-Path $ocr '.version') -ErrorAction SilentlyContinue
 if (-not (Test-Path (Join-Path $ocr 'libtesseract-5.dll')) -or -not (Test-Path (Join-Path $ocr 'tessdata\spa.traineddata'))) {
     throw 'Tesseract no quedó en la publicación.'
+}
+
+# Traductor: motor, manifiesto (SHA-256) y modelos inglés↔español en su propia carpeta.
+$translator = Join-Path $out 'traductor'
+Copy-Item (Join-Path $root 'native\bergamot\win-x64') $translator -Recurse
+Remove-Item (Join-Path $translator '.version') -ErrorAction SilentlyContinue
+if (-not (Test-Path (Join-Path $translator 'thorbergamot.dll')) -or -not (Test-Path (Join-Path $translator 'manifest.json'))) {
+    throw 'El traductor no quedó en la publicación.'
 }
 
 # Avisos legales junto a los binarios.

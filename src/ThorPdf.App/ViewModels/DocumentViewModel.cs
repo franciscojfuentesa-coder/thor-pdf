@@ -215,6 +215,19 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Texto bajo la lista de comentarios (vacía, truncada…).</summary>
     public string CommentsStatus { get => _commentsStatus; private set => Set(ref _commentsStatus, value); }
 
+    // Panel «Traducir» (el estado es por documento; el traductor es uno solo para toda la aplicación).
+    private int _translateDirection;
+    private string _translationText = "";
+    private string _translationStatus = "Seleccione texto o use «Traducir página». Todo ocurre en este equipo, sin conexión.";
+    private bool _isTranslating;
+
+    /// <summary>0 = inglés → español, 1 = español → inglés.</summary>
+    public int TranslateDirection { get => _translateDirection; set => Set(ref _translateDirection, value); }
+    public string TranslationText { get => _translationText; set => Set(ref _translationText, value); }
+    public string TranslationStatus { get => _translationStatus; set => Set(ref _translationStatus, value); }
+    public bool IsTranslating { get => _isTranslating; set { if (Set(ref _isTranslating, value)) OnPropertyChanged(nameof(CanTranslate)); } }
+    public bool CanTranslate => !_isTranslating;
+
     /// <summary>Filas que muestra el visor según el modo de vista.</summary>
     public ObservableCollection<PageRow> Rows { get; } = [];
     public ViewMode Mode { get; private set; } = ViewMode.Continuous;

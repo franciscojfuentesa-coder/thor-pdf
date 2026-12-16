@@ -13,8 +13,10 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 90
     env:
       CI: 'true'
+      CMAKE_POLICY_VERSION_MINIMUM: '3.5'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
@@ -25,6 +27,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      # El traductor (bergamot) tarda ~20 min en compilar: se guarda en caché mientras no cambien sus fuentes ni el bloqueo.
+      - uses: actions/cache@v4
+        with:
+          path: native/bergamot/win-x64
+          key: bergamot-${{ hashFiles('native/bergamot/*.cpp', 'native/bergamot/*.txt', 'native/bergamot/*.json', 'native/build-bergamot.ps1') }}
       - name: Compilar, probar y empaquetar
         shell: pwsh
         env:

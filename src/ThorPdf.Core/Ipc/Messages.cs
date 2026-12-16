@@ -138,6 +138,11 @@ public sealed record OcrPageRequest(int PageIndex, string Languages, bool SkipIf
 
 public sealed record OcrPageResult(int Words, bool Skipped);
 
+/// <summary>Traducción local. Pair: «en-es» o «es-en».</summary>
+public sealed record TranslateRequest(string Pair, string Text);
+
+public sealed record TranslateResult(string Text);
+
 /// <summary>Tamaño de página al crear un PDF desde imágenes.</summary>
 public enum ImagePageSize
 {
@@ -495,6 +500,26 @@ public static class MessageCodec
         Require(parts.Length is >= 1 and <= 2 && parts.All(p => OcrLanguages.Contains(p)) && parts.Distinct().Count() == parts.Length, "Idioma de OCR inválido.");
         return m;
     });
+
+    public static readonly string[] TranslatePairs = ["en-es", "es-en"];
+
+    public static byte[] Encode(TranslateRequest m) => Write(64 + m.Text.Length * 3, w =>
+    {
+        WriteString(w, m.Pair);
+        WriteString(w, m.Text);
+    });
+
+    public static TranslateRequest DecodeTranslate(byte[] payload) => Read(payload, r =>
+    {
+        var m = new TranslateRequest(ReadString(r, 8), ReadString(r, Limits.MaxTranslateChars));
+        Require(TranslatePairs.Contains(m.Pair), "Idiomas de traducción inválidos.");
+        Require(m.Text.Trim().Length > 0 && !m.Text.Contains('\0'), "Texto vacío o inválido.");
+        return m;
+    });
+
+    public static byte[] Encode(TranslateResult m) => Write(64 + m.Text.Length * 3, w => WriteString(w, m.Text));
+
+    public static TranslateResult DecodeTranslateResult(byte[] payload) => Read(payload, r => new TranslateResult(ReadString(r, Limits.MaxTranslateChars * 3)));
 
     public static byte[] Encode(OcrPageResult m) => Write(w =>
     {

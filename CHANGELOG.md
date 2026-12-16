@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-alpha.7] — 2026-12-16
+
+### Añadido
+- Traductor local inglés ↔ español en el panel «Traducir»: traduce el texto seleccionado o la página actual, sin
+  conexión, con el motor de Firefox Translations (bergamot) y sus modelos base. Carga bajo demanda (solo la dirección
+  usada, la primera vez) y verificación de tamaño y SHA-256 de cada archivo de modelo en memoria antes de cargarlo.
+  Corre en un motor aislado propio; carpeta `traductor` con manifiesto, para poder actualizar los modelos.
+- Decisión y detalles: docs/adr/0007-traductor-local-bergamot.md. El ZIP crece unos 80 MB.
+
 ## [0.4.0-alpha.6] — 2026-12-16
 
 ### Cambiado

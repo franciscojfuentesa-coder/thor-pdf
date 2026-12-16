@@ -1,0 +1,5 @@
+Modelos de traducción inglés↔español de Firefox Translations (Mozilla), versión base.
+Licencia: Mozilla Public License 2.0 — https://mozilla.org/MPL/2.0/
+Origen: https://github.com/mozilla/translations y el servicio de modelos de Firefox (Remote Settings).
+Motor: bergamot-translator / Marian (MPL-2.0 / MIT), compilado por THOR PDF a partir del commit fijado en
+native/bergamot/bergamot.lock.json.

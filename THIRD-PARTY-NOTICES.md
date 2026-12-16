@@ -35,3 +35,12 @@ Las licencias exactas de cada versión se verifican al fijarla y se registran en
   (MIT), libb2 (CC0), expat (MIT) y las bibliotecas de ejecución de GCC/MinGW-w64 (GPL-3.0 con excepción de
   biblioteca de ejecución; winpthreads: MIT/BSD). Los textos completos están en los proyectos de origen y en
   https://packages.msys2.org.
+
+## Traductor local (carpeta `traductor`)
+
+- Motor: bergamot-translator y Marian (fork de Mozilla), https://github.com/mozilla/translations — MPL-2.0 (Marian: MIT).
+  Incluye, enlazados estáticamente: SentencePiece (Apache-2.0), intgemm (MIT), onnxjs/Eigen (MIT / MPL-2.0),
+  ssplit-cpp (Apache-2.0), PCRE2 (BSD-3-Clause con excepción), ruy y simd_utils (Apache-2.0 / zlib).
+- Modelos inglés↔español (versión base) de Firefox Translations — MPL-2.0 (ver `traductor/LICENSE-modelos.txt`).
+- El código fuente correspondiente está en el commit indicado en `native/bergamot/bergamot.lock.json`; el puente de
+  THOR PDF está en `native/bergamot/`.

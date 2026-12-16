@@ -71,6 +71,8 @@ public enum MessageType : byte
     ImagesPdf = 112,
     OcrPage = 113,
     OcrPageResult = 114,
+    Translate = 115,
+    Translated = 116,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

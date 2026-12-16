@@ -32,3 +32,12 @@ La aplicación y el motor no usan paquetes NuGet de terceros en esta alfa.
 - Nota: libcurl, libssh2 y libarchive son dependencias de libtesseract (lectura de imágenes por URL o comprimidas);
   THOR PDF no las usa y el motor aislado no tiene red.
 
+## Traductor local: bergamot-translator (desde 0.4.0-alpha.7)
+
+- Origen del motor: https://github.com/mozilla/translations (commit fijado), compilado en CI por
+  `native/build-bergamot.ps1` (en caché mientras no cambien sus fuentes). Modelos base inglés↔español descargados del
+  servicio de modelos de Firefox y verificados por tamaño y SHA-256 contra `native/bergamot/bergamot.lock.json`.
+- En tiempo de ejecución, el motor aislado vuelve a verificar cada archivo de modelo contra `traductor/manifest.json`
+  antes de cargarlo. Decisión y hallazgos: `docs/adr/0007-traductor-local-bergamot.md`.
+- Nota: pcre2 lo descarga la propia compilación de ssplit-cpp (versión fijada en su CMake) al construir el motor.
+

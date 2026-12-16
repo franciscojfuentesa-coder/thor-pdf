@@ -135,6 +135,14 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    /// <summary>Traducción local: la primera vez en cada dirección carga y verifica el modelo (unos segundos).</summary>
+    public async Task<string> TranslateAsync(TranslateRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.Translate, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Translated);
+        return MessageCodec.DecodeTranslateResult(payload).Text;
+    }
+
     /// <summary>OCR de una página: puede tardar varios segundos por página (300 ppp).</summary>
     public async Task<OcrPageResult> OcrPageAsync(OcrPageRequest request, CancellationToken ct)
     {

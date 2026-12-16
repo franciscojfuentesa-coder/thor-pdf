@@ -303,3 +303,17 @@ public class OcrCodecTests
         Assert.Equal(r, MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(r)));
     }
 }
+
+public class TranslateCodecTests
+{
+    [Fact]
+    public void Translate_RoundTripsAndValidatesPair()
+    {
+        var m = new TranslateRequest("en-es", "Hello, world.");
+        Assert.Equal(m, MessageCodec.DecodeTranslate(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeTranslate(MessageCodec.Encode(m with { Pair = "de-es" })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeTranslate(MessageCodec.Encode(m with { Text = "  " })));
+        var r = new TranslateResult("Hola, mundo.");
+        Assert.Equal(r, MessageCodec.DecodeTranslateResult(MessageCodec.Encode(r)));
+    }
+}

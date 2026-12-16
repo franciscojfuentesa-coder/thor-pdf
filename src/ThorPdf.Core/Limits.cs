@@ -102,6 +102,9 @@ public static class Limits
 
     /// <summary>Crear PDF desde imágenes: cantidad de imágenes y píxeles por imagen ya decodificada.</summary>
     public const int MaxImagesPerPdf = 500;
+
+    /// <summary>Texto máximo por traducción (unas 6-8 páginas de texto corrido).</summary>
+    public const int MaxTranslateChars = 30_000;
     public const long MaxImagePixels = 120_000_000;
     public const float MinFreeTextSize = 6;
     public const float MaxFreeTextSize = 72;

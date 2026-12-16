@@ -901,6 +901,92 @@ public partial class MainWindow : Window
         window.ShowDialog();
     }
 
+    // ---------------------------------------------------------------- Traductor local
+
+    // Un solo motor aislado para traducir en toda la aplicación: los modelos se cargan la primera vez y quedan en él.
+    private RenderClient? _translator;
+    private readonly SemaphoreSlim _translatorGate = new(1, 1);
+
+    private void TranslateSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc) return;
+        if (doc.SelectedText.Trim().Length == 0)
+        {
+            doc.TranslationStatus = "Primero seleccione texto en la página (arrastrando con el ratón).";
+            return;
+        }
+        _ = TranslateAsync(doc, doc.SelectedText, "la selección");
+    }
+
+    private async void TranslatePage_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc) return;
+        try
+        {
+            string text = await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None);
+            if (text.Trim().Length == 0)
+            {
+                doc.TranslationStatus = "Esta página no tiene texto (¿es un escaneo?). Use primero Herramientas → Reconocer texto (OCR).";
+                return;
+            }
+            await TranslateAsync(doc, text, $"la página {doc.CurrentPage}");
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException)
+        {
+            doc.TranslationStatus = "No se pudo leer el texto de la página.";
+        }
+    }
+
+    private void TranslateCopy_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { TranslationText.Length: > 0 } doc) return;
+        try
+        {
+            Clipboard.SetText(doc.TranslationText);
+            doc.TranslationStatus = "Traducción copiada.";
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            doc.TranslationStatus = "No se pudo acceder al portapapeles; inténtelo de nuevo.";
+        }
+    }
+
+    private async Task TranslateAsync(DocumentViewModel doc, string text, string what)
+    {
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "traductor", "manifest.json")))
+        {
+            doc.TranslationStatus = "No se encontró el traductor (carpeta «traductor» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo.";
+            return;
+        }
+        if (text.Length > Limits.MaxTranslateChars) text = text[..Limits.MaxTranslateChars];
+        string pair = doc.TranslateDirection == 1 ? "es-en" : "en-es";
+        doc.IsTranslating = true;
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        doc.TranslationStatus = $"Traduciendo {what}… (la primera vez se carga y verifica el modelo; tarda unos segundos)";
+        await _translatorGate.WaitAsync();
+        try
+        {
+            if (_translator is null || _translator.IsFaulted)
+            {
+                if (_translator is not null) await _translator.DisposeAsync();
+                _translator = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
+            }
+            string result = await _translator.TranslateAsync(new TranslateRequest(pair, text), CancellationToken.None);
+            doc.TranslationText = result.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+            doc.TranslationStatus = $"Traducido {what} ({(pair == "en-es" ? "inglés → español" : "español → inglés")}) en {timer.Elapsed.TotalSeconds:0.0} s. " +
+                                    "Traducción automática: revísela antes de usarla.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            doc.TranslationStatus = "No se pudo traducir: " + ex.Message;
+        }
+        finally
+        {
+            _translatorGate.Release();
+            doc.IsTranslating = false;
+        }
+    }
+
     // ---------------------------------------------------------------- Office ↔ PDF
 
     private async void OfficeToPdf_Click(object sender, RoutedEventArgs e) => await OfficeToPdfAsync(null);

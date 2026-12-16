@@ -480,6 +480,22 @@
                                             </ListBox>
                                         </DockPanel>
                                     </TabItem>
+                                    <TabItem Header="Traducir">
+                                        <DockPanel Margin="4,6">
+                                            <StackPanel DockPanel.Dock="Top">
+                                                <ComboBox SelectedIndex="{Binding TranslateDirection}" AutomationProperties.Name="Dirección de la traducción">
+                                                    <ComboBoxItem Content="Inglés → Español" />
+                                                    <ComboBoxItem Content="Español → Inglés" />
+                                                </ComboBox>
+                                                <Button Content="Traducir selección" Margin="0,6,0,0" Click="TranslateSelection_Click" IsEnabled="{Binding CanTranslate}" />
+                                                <Button Content="Traducir página actual" Margin="0,4,0,0" Click="TranslatePage_Click" IsEnabled="{Binding CanTranslate}" />
+                                                <TextBlock Text="{Binding TranslationStatus}" TextWrapping="Wrap" Opacity="0.75" FontSize="12" Margin="2,8,2,4" />
+                                            </StackPanel>
+                                            <Button DockPanel.Dock="Bottom" Content="Copiar traducción" Margin="0,4,0,0" Click="TranslateCopy_Click" />
+                                            <TextBox Text="{Binding TranslationText}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                                                     VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Traducción" />
+                                        </DockPanel>
+                                    </TabItem>
                                     <TabItem Header="Comentarios" Selector.Selected="CommentsTab_Selected">
                                         <DockPanel>
                                             <Button DockPanel.Dock="Top" Content="Actualizar lista" Margin="4,6,4,2" Click="CommentsRefresh_Click" />
