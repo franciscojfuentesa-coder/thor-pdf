@@ -2,6 +2,30 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.4] — 2026-12-16
+
+Cierre funcional: conversiones sin Microsoft Office.
+
+### Añadido
+- Exportar a **Excel (.xlsx)** sin Office: una hoja por página; las columnas se reconstruyen por los huecos verticales
+  entre textos; los números sin ambigüedad quedan como números (deduce si el punto es separador de miles, p. ej.
+  «1.250.000»); códigos con ceros iniciales, fechas y montos con símbolo quedan como texto.
+- Exportar a **PowerPoint (.pptx)** sin Office: una diapositiva por página con la imagen exacta de la página (150 ppp)
+  y su texto en las notas del orador.
+- Exportar a **Word (.docx)** sin Office: párrafos (une líneas cortadas y guiones de fin de línea), tamaños de letra y
+  tablas reales. Si Microsoft Word está instalado se sigue usando Word; también se usa la conversión integrada para
+  PDF protegidos, que Word no abre.
+- Guardar como: Excel y PowerPoint añadidos a los formatos.
+- **Office → PDF con LibreOffice** (gratuito) si Microsoft Office no está instalado. THOR no descarga nada: si no hay
+  ningún programa de oficina, explica las dos opciones.
+- Doble clic en un **cuadro de texto** ya puesto para cambiar su texto, tamaño o color.
+- Nuevo mensaje del motor `GetPageLayout` (palabras con posición), validado al recibirlo; 21 pruebas automáticas nuevas
+  (diseño de página, números, Excel, Word, PowerPoint, protocolo).
+
+### Cambiado
+- El motor del traductor se cierra tras 5 minutos sin uso y libera la memoria de los modelos; se vuelve a cargar solo.
+- SECURITY.md: sección sobre conversiones con programas de oficina (corren fuera del aislamiento).
+
 ## [0.4.0-beta.3] — 2026-12-16
 
 ### Cambiado

@@ -11,6 +11,16 @@ Todo documento se trata como potencialmente malicioso. El proceso principal (bro
 
 El broker valida cada respuesta del motor (tamaños, rangos, codificación). Una respuesta inválida o un tiempo excedido detiene ese motor sin afectar a otras pestañas.
 
+## Conversiones con programas de oficina
+
+- **PDF → Excel, Word y PowerPoint** se hacen sin Office: el motor aislado entrega las palabras con su posición y THOR
+  arma el archivo. Los archivos generados no llevan macros ni metadatos.
+- **Office → PDF** (y PDF → Word, si Word está instalado) usa Microsoft Office o LibreOffice instalados por el usuario.
+  Estos programas corren **fuera del aislamiento**, con los permisos del usuario. THOR los abre sin ventana, con las
+  macros desactivadas (Office: `AutomationSecurity = ForceDisable`; LibreOffice: perfil temporal nuevo, con la
+  seguridad de macros por defecto) y sin agregar el archivo a recientes. Convierta solo documentos de confianza.
+- THOR nunca descarga ni instala programas de oficina.
+
 ## Limitaciones conocidas de la alfa 1
 
 - El aislamiento **no está verificado** hasta registrar la autoprueba en Windows 11 (`docs/pruebas/verificacion-alfa.md`).

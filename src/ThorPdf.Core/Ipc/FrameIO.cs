@@ -73,6 +73,8 @@ public enum MessageType : byte
     OcrPageResult = 114,
     Translate = 115,
     Translated = 116,
+    GetPageLayout = 117,
+    PageLayout = 118,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

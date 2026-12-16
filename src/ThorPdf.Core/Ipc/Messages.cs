@@ -143,6 +143,15 @@ public sealed record TranslateRequest(string Pair, string Text);
 
 public sealed record TranslateResult(string Text);
 
+/// <summary>
+/// Palabra con su caja en coordenadas relativas de la página tal como se ve (0–1, origen arriba a la izquierda) y el
+/// tamaño de letra en puntos. Se usa para reconstruir tablas y párrafos al convertir.
+/// </summary>
+public readonly record struct LayoutWord(string Text, float X0, float Y0, float X1, float Y1, float FontSize);
+
+/// <summary>Palabras de una página y su tamaño visible en puntos (ancho y alto ya girados según /Rotate).</summary>
+public sealed record PageLayout(float WidthPt, float HeightPt, LayoutWord[] Words);
+
 /// <summary>Tamaño de página al crear un PDF desde imágenes.</summary>
 public enum ImagePageSize
 {
@@ -515,6 +524,36 @@ public static class MessageCodec
         Require(TranslatePairs.Contains(m.Pair), "Idiomas de traducción inválidos.");
         Require(m.Text.Trim().Length > 0 && !m.Text.Contains('\0'), "Texto vacío o inválido.");
         return m;
+    });
+
+    public static byte[] Encode(PageLayout m) => Write(64 + m.Words.Length * 40, w =>
+    {
+        w.Write(m.WidthPt);
+        w.Write(m.HeightPt);
+        w.Write(m.Words.Length);
+        foreach (var word in m.Words)
+        {
+            WriteString(w, word.Text);
+            w.Write(word.X0); w.Write(word.Y0); w.Write(word.X1); w.Write(word.Y1); w.Write(word.FontSize);
+        }
+    });
+
+    public static PageLayout DecodePageLayout(byte[] payload) => Read(payload, r =>
+    {
+        float width = r.ReadSingle(), height = r.ReadSingle();
+        Require(float.IsFinite(width) && float.IsFinite(height) && width >= 1 && height >= 1 && width <= 20_000 && height <= 20_000, "Tamaño de página inválido.");
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxLayoutWords, "Demasiadas palabras en la página.");
+        var words = new LayoutWord[count];
+        for (int i = 0; i < count; i++)
+        {
+            var word = new LayoutWord(ReadString(r, Limits.MaxLayoutWordChars), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(word.Text.Length > 0 && IsUnit(word.X0) && IsUnit(word.Y0) && IsUnit(word.X1) && IsUnit(word.Y1) &&
+                    word.X1 >= word.X0 && word.Y1 >= word.Y0 && float.IsFinite(word.FontSize) && word.FontSize >= 0 && word.FontSize <= 2000,
+                "Palabra con posición inválida.");
+            words[i] = word;
+        }
+        return new PageLayout(width, height, words);
     });
 
     public static byte[] Encode(TranslateResult m) => Write(64 + m.Text.Length * 3, w => WriteString(w, m.Text));

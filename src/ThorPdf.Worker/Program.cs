@@ -73,6 +73,12 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.PageText, MessageCodec.Encode(text), ct);
                 break;
             }
+            case MessageType.GetPageLayout:
+            {
+                var layout = engine.GetPageLayout(MessageCodec.DecodeExtractText(payload));
+                await FrameIO.WriteAsync(output, MessageType.PageLayout, MessageCodec.Encode(layout), ct);
+                break;
+            }
             case MessageType.GetOutline:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.Outline, MessageCodec.Encode(engine.GetOutline()), ct);

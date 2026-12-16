@@ -765,6 +765,24 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>Cuadro de texto: el ancho por defecto es un 40 % de la página, sin pasarse del borde derecho.</summary>
+    /// <summary>
+    /// Cambia el texto de un cuadro ya puesto: se agrega el nuevo en la misma esquina y con el mismo ancho, y luego se
+    /// quita el anterior (agregar primero conserva la numeración del que se quita).
+    /// </summary>
+    public async Task ReplaceFreeTextAsync(PageViewModel page, AnnotationInfo old, string text, float fontSize, uint rgb)
+    {
+        if (_client is not { } client || old.Subtype != 3) return;
+        float width = Math.Clamp(old.Bounds.Width, 0.05f, 1f - Math.Clamp(old.Bounds.X, 0f, 0.95f));
+        await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, Math.Clamp(old.Bounds.X, 0f, 0.98f), Math.Clamp(old.Bounds.Y, 0f, 0.98f),
+            Math.Max(0.02f, width), fontSize, rgb, text), _lifetime.Token);
+        await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(page.Index, old.Index, old.Subtype), _lifetime.Token);
+        _undoDepth = 0; // al quitar un comentario el motor vacía el historial de deshacer
+        _unsavedAnnotations++;
+        OnPropertyChanged(nameof(TabTitle));
+        RefreshPage(page);
+        await LoadCommentsAsync();
+    }
+
     public async Task AddFreeTextAsync(PageViewModel page, double u, double v, string text, float fontSize, uint rgb)
     {
         if (_client is not { } client) return;

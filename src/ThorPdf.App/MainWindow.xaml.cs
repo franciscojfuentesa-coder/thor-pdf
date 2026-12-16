@@ -592,6 +592,11 @@ public partial class MainWindow : Window
             MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out bool onCorner) is { } movable)
         {
             e.Handled = true;
+            if (e.ClickCount == 2 && movable.Subtype == 3) // doble clic en un cuadro de texto: editar su texto
+            {
+                _ = EditFreeTextAsync(moveDoc, movePage, movable);
+                return;
+            }
             MoveStart(moveDoc, movePage, moveBorder, movable, e.GetPosition(moveBorder), onCorner);
             return;
         }
@@ -903,9 +908,42 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Traductor local
 
-    // Un solo motor aislado para traducir en toda la aplicación: los modelos se cargan la primera vez y quedan en él.
+    // Un solo motor aislado para traducir en toda la aplicación: los modelos se cargan la primera vez y quedan en él
+    // mientras se usa. Tras unos minutos sin traducir, el motor se cierra y libera la memoria de los modelos.
     private RenderClient? _translator;
     private readonly SemaphoreSlim _translatorGate = new(1, 1);
+    private static readonly TimeSpan TranslatorIdle = TimeSpan.FromMinutes(5);
+    private DispatcherTimer? _translatorTimer;
+
+    private void ScheduleTranslatorRelease()
+    {
+        _translatorTimer ??= CreateTranslatorTimer();
+        _translatorTimer.Stop();
+        _translatorTimer.Start();
+    }
+
+    private DispatcherTimer CreateTranslatorTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TranslatorIdle };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            if (!await _translatorGate.WaitAsync(0)) { timer.Start(); return; } // traduciendo: se reintenta luego
+            try
+            {
+                if (_translator is { } translator)
+                {
+                    _translator = null;
+                    await translator.DisposeAsync();
+                }
+            }
+            finally
+            {
+                _translatorGate.Release();
+            }
+        };
+        return timer;
+    }
 
     private void TranslateSelection_Click(object sender, RoutedEventArgs e)
     {
@@ -984,6 +1022,7 @@ public partial class MainWindow : Window
         {
             _translatorGate.Release();
             doc.IsTranslating = false;
+            ScheduleTranslatorRelease();
         }
     }
 
@@ -1010,9 +1049,14 @@ public partial class MainWindow : Window
             MessageBox.Show(this, "Ese tipo de archivo no se puede convertir.", "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (!OfficeConverter.IsInstalled(app))
+        // Microsoft Office es opcional: sin él se usa LibreOffice (gratuito) si está instalado.
+        string? libreOffice = OfficeConverter.IsInstalled(app) ? null : OfficeConverter.FindLibreOffice();
+        if (!OfficeConverter.IsInstalled(app) && libreOffice is null)
         {
-            MessageBox.Show(this, $"Para convertir este archivo hace falta Microsoft {app} instalado en este equipo.",
+            MessageBox.Show(this,
+                $"Para convertir este archivo hace falta un programa de oficina instalado en este equipo: Microsoft {app} o " +
+                "LibreOffice, que es gratuito (libreoffice.org).\n\nTHOR PDF no descarga ni instala nada por su cuenta: si quiere usar " +
+                "LibreOffice, instálelo usted y vuelva a intentarlo.",
                 "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1024,22 +1068,23 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(source),
         };
         if (save.ShowDialog(this) != true) return;
-        await RunOfficeJobAsync(() => OfficeConverter.ToPdfAsync(source, save.FileName), $"Convirtiendo con Microsoft {app}…", save.FileName, openResult: true);
+        if (libreOffice is not null)
+        {
+            await RunOfficeJobAsync(() => OfficeConverter.LibreOfficeToPdfAsync(libreOffice, source, save.FileName), "Convirtiendo con LibreOffice…", save.FileName, openResult: true);
+        }
+        else
+        {
+            await RunOfficeJobAsync(() => OfficeConverter.ToPdfAsync(source, save.FileName), $"Convirtiendo con Microsoft {app}…", save.FileName, openResult: true);
+        }
     }
 
     private async void ExportWord_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true } doc || _organizing) return;
-        if (!OfficeConverter.IsInstalled(OfficeApp.Word))
+        // Sin Word, o con un PDF protegido (que Word no abre), se usa la conversión integrada: Office es opcional.
+        if (!OfficeConverter.IsInstalled(OfficeApp.Word) || doc.IsEncrypted)
         {
-            MessageBox.Show(this, "Para exportar a Word hace falta Microsoft Word instalado en este equipo.", "Exportar a Word",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        if (doc.IsEncrypted)
-        {
-            MessageBox.Show(this, "Word no puede convertir un PDF protegido. Guarde primero una copia sin contraseña (Herramientas → Quitar contraseña).",
-                "Exportar a Word", MessageBoxButton.OK, MessageBoxImage.Information);
+            await AskAndConvertAsync(BuiltInFormat.Word);
             return;
         }
         if (doc.HasUnsavedChanges &&
@@ -1092,11 +1137,12 @@ public partial class MainWindow : Window
                 "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException
-            or TimeoutException or OfficeNotInstalledException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+            or TimeoutException or OfficeNotInstalledException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
+            or System.ComponentModel.Win32Exception)
         {
             Mouse.OverrideCursor = null;
             StatusText.Text = "No se pudo convertir.";
-            ErrorDialog.Show(this, "Office no pudo convertir el documento (¿está protegido con contraseña o dañado?).", ex);
+            ErrorDialog.Show(this, "El programa de oficina no pudo convertir el documento (¿está protegido con contraseña o dañado?).", ex);
         }
         finally
         {
@@ -1268,6 +1314,8 @@ public partial class MainWindow : Window
             Title = "Guardar como",
             Filter = "Documento PDF (*.pdf)|*.pdf|" +
                      "Documento de Word (*.docx)|*.docx|" +
+                     "Libro de Excel, una hoja por página (*.xlsx)|*.xlsx|" +
+                     "Presentación de PowerPoint, una diapositiva por página (*.pptx)|*.pptx|" +
                      "Texto (*.txt)|*.txt|" +
                      "Imágenes PNG, una por página (*.png)|*.png|" +
                      "Imágenes JPEG, una por página (*.jpg)|*.jpg",
@@ -1284,12 +1332,18 @@ public partial class MainWindow : Window
                 await SaveAsWordAsync(doc, client, target);
                 break;
             case 3:
-                await ExportTextCoreAsync(doc, client, target);
+                await ConvertBuiltInAsync(doc, client, BuiltInFormat.Excel, target);
                 break;
             case 4:
+                await ConvertBuiltInAsync(doc, client, BuiltInFormat.PowerPoint, target);
+                break;
             case 5:
+                await ExportTextCoreAsync(doc, client, target);
+                break;
+            case 6:
+            case 7:
             {
-                var format = dialog.FilterIndex == 4 ? ImageExportFormat.Png : ImageExportFormat.Jpeg;
+                var format = dialog.FilterIndex == 6 ? ImageExportFormat.Png : ImageExportFormat.Jpeg;
                 string folder = Path.GetDirectoryName(target)!;
                 string stem = Path.GetFileNameWithoutExtension(target), ext = format == ImageExportFormat.Png ? ".png" : ".jpg";
                 int digits = Math.Max(3, doc.PageCount.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
@@ -1341,16 +1395,9 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task SaveAsWordAsync(DocumentViewModel doc, RenderClient client, string target)
     {
-        if (!OfficeConverter.IsInstalled(OfficeApp.Word))
+        if (!OfficeConverter.IsInstalled(OfficeApp.Word) || doc.IsEncrypted)
         {
-            MessageBox.Show(this, "Para guardar como Word hace falta Microsoft Word instalado en este equipo.", "Guardar como Word",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        if (doc.IsEncrypted)
-        {
-            MessageBox.Show(this, "Word no puede convertir un PDF protegido. Quite primero la contraseña (Herramientas → Quitar contraseña).",
-                "Guardar como Word", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target); // sin Word: conversión integrada
             return;
         }
         string temp = Path.Combine(Path.GetTempPath(), $"thorpdf-{Guid.NewGuid():N}.pdf");
@@ -2597,13 +2644,32 @@ public partial class MainWindow : Window
         SetTool(_tool == AnnotTool.Note ? AnnotTool.None : AnnotTool.Note);
     }
 
+    private async Task EditFreeTextAsync(DocumentViewModel doc, PageViewModel page, AnnotationInfo info)
+    {
+        if (!doc.CanAnnotate)
+        {
+            StatusText.Text = "El autor de este PDF no permite modificar comentarios.";
+            return;
+        }
+        if (FreeTextDialog.Ask(this, info.Contents, (uint)info.Rgb & 0xFFFFFF) is not { } choice) return;
+        try
+        {
+            await doc.ReplaceFreeTextAsync(page, info, choice.Text, choice.FontSize, choice.Rgb);
+            StatusText.Text = "Texto cambiado. Ctrl+S para guardar.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo cambiar el texto.", ex);
+        }
+    }
+
     private async Task PlaceFreeTextAsync(DocumentViewModel doc, PageViewModel page, double u, double v)
     {
         if (FreeTextDialog.Ask(this) is not { } choice) return;
         try
         {
             await doc.AddFreeTextAsync(page, u, v, choice.Text, choice.FontSize, choice.Rgb);
-            StatusText.Text = "Texto añadido. Arrástrelo para moverlo; Ctrl+Z para deshacer, Ctrl+S para guardar.";
+            StatusText.Text = "Texto añadido. Arrástrelo para moverlo, doble clic para cambiar el texto; Ctrl+Z deshace, Ctrl+S guarda.";
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {

@@ -33,6 +33,7 @@ public sealed class FreeTextDialog : Window
     };
 
     private readonly ComboBox _size = new() { Width = 90 };
+    private Button? _ok;
     private readonly ComboBox _color = new() { Width = 130 };
 
     private FreeTextDialog()
@@ -60,6 +61,7 @@ public sealed class FreeTextDialog : Window
         _color.SelectedIndex = s_colorIndex;
 
         var ok = new Button { Content = "Añadir texto", MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
+        _ok = ok;
         ok.Click += (_, _) => Accept();
         var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
 
@@ -115,9 +117,19 @@ public sealed class FreeTextDialog : Window
         DialogResult = true;
     }
 
-    public static FreeTextChoice? Ask(Window owner)
+    /// <summary>Pide el texto. Con <paramref name="initialText"/> sirve para editar un cuadro ya puesto.</summary>
+    public static FreeTextChoice? Ask(Window owner, string? initialText = null, uint? initialRgb = null)
     {
         var dialog = new FreeTextDialog { Owner = owner };
+        if (initialText is not null)
+        {
+            dialog.Title = "Editar cuadro de texto";
+            dialog._text.Text = initialText.Length > Limits.MaxFreeTextChars ? initialText[..Limits.MaxFreeTextChars] : initialText;
+            dialog._text.CaretIndex = dialog._text.Text.Length;
+            int color = Array.FindIndex(Colors, c => c.Rgb == initialRgb);
+            if (color >= 0) dialog._color.SelectedIndex = color;
+            if (dialog._ok is { } ok) ok.Content = "Guardar cambios";
+        }
         if (dialog.ShowDialog() != true) return null;
         return new FreeTextChoice(dialog._text.Text.TrimEnd(), Sizes[s_sizeIndex], Colors[s_colorIndex].Rgb);
     }

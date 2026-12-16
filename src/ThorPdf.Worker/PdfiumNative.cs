@@ -544,6 +544,9 @@ internal static class PdfiumNative
     public static extern int FPDFText_GetLooseCharBox(IntPtr textPage, int index, out FS_RECTF rect);
 
     [DllImport(Lib, ExactSpelling = true)]
+    public static extern double FPDFText_GetFontSize(IntPtr textPage, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, out double left, out double right, out double bottom, out double top);
 
     [DllImport(Lib, ExactSpelling = true)]

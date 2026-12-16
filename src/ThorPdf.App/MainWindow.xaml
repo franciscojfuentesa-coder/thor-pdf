@@ -166,14 +166,16 @@
                     <MenuItem Header="_Guardar con comentarios…" Command="ApplicationCommands.Save" InputGestureText="Ctrl+S"
                               ToolTip="Guarda el documento con los comentarios añadidos como un archivo nuevo (o reemplaza el original si lo elige)." />
                     <MenuItem Header="Guardar _como…" Command="ApplicationCommands.SaveAs" InputGestureText="Ctrl+Mayús+S"
-                              ToolTip="PDF, Word, texto o imágenes, en un solo paso." />
+                              ToolTip="PDF, Word, Excel, PowerPoint, texto o imágenes, en un solo paso." />
                     <MenuItem Header="Guardar una _copia…" Click="SaveCopy_Click" ToolTip="Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia." />
                     <MenuItem Header="Crear PDF desde _imágenes…" Click="ImagesToPdf_Click" />
-                    <MenuItem Header="Convertir documento de _Office a PDF…" Click="OfficeToPdf_Click" ToolTip="Word, Excel o PowerPoint a PDF, usando el Office instalado en este equipo." />
+                    <MenuItem Header="Convertir documento de _Office a PDF…" Click="OfficeToPdf_Click" ToolTip="Word, Excel o PowerPoint a PDF, con Microsoft Office o LibreOffice (gratuito) instalado en este equipo." />
                     <MenuItem Header="_Exportar">
                         <MenuItem Header="Páginas como _imágenes (PNG o JPEG)…" Click="ExportImages_Click" />
                         <MenuItem Header="_Texto (.txt)…" Click="ExportText_Click" />
-                        <MenuItem Header="Documento de _Word (.docx)…" Click="ExportWord_Click" ToolTip="Usa Microsoft Word instalado en este equipo." />
+                        <MenuItem Header="Documento de _Word (.docx)…" Click="ExportWord_Click" ToolTip="Con Microsoft Word si está instalado; si no, con la conversión integrada." />
+                        <MenuItem Header="Libro de _Excel (.xlsx)…" Click="ExportExcel_Click" ToolTip="Una hoja por página; las tablas se reconstruyen por columnas. No necesita Office." />
+                        <MenuItem Header="Presentación de _PowerPoint (.pptx)…" Click="ExportPowerPoint_Click" ToolTip="Una diapositiva por página con su apariencia exacta y el texto en las notas. No necesita Office." />
                     </MenuItem>
                     <Separator />
                     <MenuItem Header="_Imprimir…" Command="ApplicationCommands.Print" />
@@ -297,7 +299,7 @@
                     <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Save" Content="&#xE74E;"
                             ToolTip="Guardar con comentarios (Ctrl+S)" AutomationProperties.Name="Guardar con comentarios" />
                     <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.SaveAs" Content="&#xE792;"
-                            ToolTip="Guardar como: PDF, Word, texto o imágenes (Ctrl+Mayús+S)" AutomationProperties.Name="Guardar como" />
+                            ToolTip="Guardar como: PDF, Word, Excel, PowerPoint, texto o imágenes (Ctrl+Mayús+S)" AutomationProperties.Name="Guardar como" />
                     <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Print" Content="&#xE749;"
                             ToolTip="Imprimir (Ctrl+P)" AutomationProperties.Name="Imprimir" />
                     <Separator />

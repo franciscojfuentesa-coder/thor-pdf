@@ -267,6 +267,14 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageBitmap(payload, request.Page);
     }
 
+    public async Task<PageLayout> GetPageLayoutAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetPageLayout,
+            MessageCodec.Encode(new ExtractTextRequest(pageIndex)), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageLayout);
+        return MessageCodec.DecodePageLayout(payload);
+    }
+
     public async Task<string> ExtractTextAsync(int pageIndex, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.ExtractText,
