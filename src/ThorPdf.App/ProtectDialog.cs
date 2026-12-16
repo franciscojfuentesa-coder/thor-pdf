@@ -93,9 +93,9 @@ public sealed class ProtectDialog : Window
             return;
         }
         bool restricts = new[] { _print, _copy, _annotate, _modify, _assemble }.Any(c => c.IsChecked != true);
-        if (_open.Password.Length == 0 && !restricts)
+        if (_open.Password.Length == 0 && _owner.Password.Length == 0 && !restricts)
         {
-            _error.Text = "Ponga una contraseña para abrir o quite algún permiso; si no, no habría nada que proteger.";
+            _error.Text = "Ponga alguna contraseña o quite algún permiso; si no, no habría nada que proteger.";
             return;
         }
         if (_open.Password.Length is > 0 and < 6) { _error.Text = "Use al menos 6 caracteres en la contraseña para abrir."; return; }

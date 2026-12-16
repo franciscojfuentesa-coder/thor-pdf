@@ -57,6 +57,7 @@
 | Lienzo de firma corregido (0.3.0-alpha.13) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Pidió mover y ajustar la firma ya puesta (alpha.14) |
 | Mover y ajustar firmas y comentarios (0.3.0-alpha.14) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | Limpiar datos ocultos (0.3.0-alpha.15) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
+| Proteger con contraseña (0.3.0-alpha.16) | 2026-12-16 | Windows Sandbox | Francisco | **falla / por aclarar** | No pudo proteger «solo con permisos»; el formulario no se dejó rellenar (también en el original, según indica). En pruebas con PDFium el formulario de ejemplo se rellena bien; se agregan avisos visibles en alpha.17 para ver el motivo |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

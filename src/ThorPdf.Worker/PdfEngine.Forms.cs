@@ -152,6 +152,20 @@ internal sealed partial class PdfEngine
                     if (FORM_SetFocusedAnnot(_form, annot) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo activar el campo.");
                     FORM_SelectAllText(_form, page);
                     FORM_ReplaceSelection(_form, page, request.Text);
+                    FORM_ForceToKillFocus(_form);
+                    {
+                        // Comprobación: el campo puede limitar el largo o rechazar el texto.
+                        IntPtr form = _form;
+                        string now = ReadUtf16((b, l) => FPDFAnnot_GetFormFieldValue(form, annot, b, l));
+                        static string Norm(string s) => s.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+                        if (Norm(now) != Norm(request.Text))
+                        {
+                            throw new EngineException(WorkerErrorCode.InvalidRequest,
+                                now.Length > 0 && Norm(request.Text).StartsWith(Norm(now), StringComparison.Ordinal)
+                                    ? $"El campo admite como máximo {now.Length} caracteres; quedó «{now}»."
+                                    : "El campo no aceptó el texto.");
+                        }
+                    }
                     break;
                 case FormFieldAction.SetChecked when type is FormFieldType.CheckBox or FormFieldType.RadioButton:
                     if ((FPDFAnnot_IsChecked(_form, annot) != 0) != request.Checked)

@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.17] — 2026-12-16
+
+### Cambiado
+- Formulario: si un campo no se puede rellenar (permiso del autor, campo que rechaza o recorta el texto) se muestra
+  una ventana con el motivo, no solo un mensaje en la barra de estado. El motor comprueba el valor que quedó.
+- Proteger: se permite poner solo la contraseña de permisos aunque se dejen todos los permisos marcados.
+
 ## [0.3.0-alpha.16] — 2026-12-16
 
 ### Añadido

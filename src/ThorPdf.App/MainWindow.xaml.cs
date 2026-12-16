@@ -1638,7 +1638,9 @@ public partial class MainWindow : Window
         if (action == FormFieldAction.SetText && entry.Text == entry.Info.Value) return; // sin cambios
         if (!doc.CanFillForms)
         {
-            StatusText.Text = "El autor de este PDF no permite rellenar el formulario.";
+            // Un aviso visible: en la barra de estado pasaba inadvertido.
+            MessageBox.Show(this, "El autor de este PDF no permite rellenar el formulario (permiso «rellenar formularios» desactivado al protegerlo).",
+                "Formulario", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         try
@@ -1649,6 +1651,7 @@ public partial class MainWindow : Window
         catch (EngineErrorException ex) when (ex.Code is WorkerErrorCode.InvalidRequest or WorkerErrorCode.AssemblyNotAllowed)
         {
             StatusText.Text = ex.Message;
+            MessageBox.Show(this, $"«{entry.Label}»: {ex.Message}", "Formulario", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
