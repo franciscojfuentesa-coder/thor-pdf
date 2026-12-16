@@ -40,8 +40,9 @@ public sealed class FormFieldEntry : ObservableObject
     private bool _checked;
     private int _selectedIndex;
 
-    public FormFieldEntry(FormFieldInfo first, List<FormFieldInfo> widgets)
+    public FormFieldEntry(FormFieldInfo first, List<FormFieldInfo> widgets, bool documentAllowsFilling = true)
     {
+        DocumentAllowsFilling = documentAllowsFilling;
         Info = first;
         Widgets = widgets;
         _text = first.Value;
@@ -77,12 +78,15 @@ public sealed class FormFieldEntry : ObservableObject
         }
     }
 
-    public bool IsReadOnly => (Info.Flags & 1) != 0;
+    /// <summary>Falso si el autor protegió el PDF sin permiso de rellenar: los controles se muestran bloqueados.</summary>
+    public bool DocumentAllowsFilling { get; }
+
+    public bool IsReadOnly => (Info.Flags & 1) != 0 || !DocumentAllowsFilling;
     public bool IsRequired => (Info.Flags & 2) != 0;
     public bool IsMultiline => (Info.Flags & 4096) != 0;
     public bool IsEditable => !IsReadOnly && Info.Type != FormFieldType.Signature;
 
-    public string Header => $"{Label}{(IsRequired ? " *" : "")} · pág. {Info.PageIndex + 1}{(IsReadOnly ? " · solo lectura" : "")}";
+    public string Header => $"{Label}{(IsRequired ? " *" : "")} · pág. {Info.PageIndex + 1}{((Info.Flags & 1) != 0 ? " · solo lectura" : "")}";
 
     public bool IsText => Info.Type == FormFieldType.Text;
     public bool ShowsMultilineHint => IsText && IsMultiline && !IsReadOnly;
@@ -484,7 +488,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             foreach (var group in widgets.GroupBy(f => f.Type == FormFieldType.RadioButton ? "radio:" + f.Name : $"w:{f.PageIndex}:{f.Index}"))
             {
                 var all = group.ToList();
-                FormFields.Add(new FormFieldEntry(all[0], all));
+                FormFields.Add(new FormFieldEntry(all[0], all, CanFillForms));
             }
             FormStatus = FormFields.Count == 0
                 ? FormKind == FormKind.Xfa

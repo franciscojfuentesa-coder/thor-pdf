@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.21] — 2026-12-16
+
+### Cambiado
+- Panel Formulario: si el autor no permite rellenar, los campos aparecen bloqueados desde el principio en lugar de
+  dejar escribir y avisar después.
+
 ## [0.3.0-alpha.20] — 2026-12-16
 
 ### Cambiado
