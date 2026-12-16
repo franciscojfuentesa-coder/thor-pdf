@@ -72,9 +72,9 @@ __declspec(dllexport) void* thor_translator_create(const char* sourceLanguage, c
     serviceConfig.logger.level = "off";
     engine->service = std::make_unique<mb::BlockingService>(serviceConfig);
     engine->model = std::make_shared<mb::TranslationModel>(std::string(kConfig), std::move(bundle));
-    // Igual que Firefox: idiomas registrados (la segmentación en oraciones depende del idioma de origen).
-    engine->model->registerSourceLanguage(sourceLanguage != nullptr ? sourceLanguage : "en");
-    engine->model->registerTargetLanguage(targetLanguage != nullptr ? targetLanguage : "es");
+    // Los idiomas solo se registran en la compilación web del motor; aquí se reciben por si una versión futura los usa.
+    (void)sourceLanguage;
+    (void)targetLanguage;
     return engine.release();
   } catch (const std::exception& ex) {
     SetError(error, errorCapacity, ex.what());
