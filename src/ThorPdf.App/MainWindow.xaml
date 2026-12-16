@@ -85,6 +85,25 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- Zonas marcadas para ocultar: negro translúcido con borde rojo (aún no aplicadas) -->
+                            <ItemsControl ItemsSource="{Binding RedactionRects}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="{Binding W}" Height="{Binding H}" Fill="#AA000000" Stroke="#E0322D" StrokeThickness="1.5" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <ItemsControl ItemsSource="{Binding SelectionRects}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -232,6 +251,14 @@
                     </MenuItem>
                     <MenuItem Header="Co_mprimir PDF…" Click="Compress_Click" />
                     <MenuItem Header="_Limpiar datos ocultos…" Click="Sanitize_Click" />
+                    <MenuItem Header="_Ocultar información (redacción)">
+                        <MenuItem Header="_Marcar zonas a ocultar" Click="RedactTool_Click" />
+                        <MenuItem Header="Marcar el _texto seleccionado" Click="RedactSelection_Click" />
+                        <MenuItem Header="_Quitar la última marca" Click="RedactUndo_Click" />
+                        <MenuItem Header="Quitar _todas las marcas" Click="RedactClear_Click" />
+                        <Separator />
+                        <MenuItem Header="_Aplicar y guardar como…" Click="RedactApply_Click" />
+                    </MenuItem>
                     <MenuItem Header="P_roteger con contraseña…" Click="Protect_Click" />
                     <MenuItem Header="_Quitar contraseña…" Click="Unprotect_Click" />
                     <MenuItem Header="_Procesar varios archivos…" Click="Batch_Click" />

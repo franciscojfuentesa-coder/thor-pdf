@@ -504,6 +504,73 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    // ---------------------------------------------------------------- Ocultación permanente (redacción)
+
+    private readonly List<PageViewModel> _redactionOrder = [];
+
+    public int RedactionCount => Pages.Sum(p => p.RedactionHits.Count);
+
+    /// <summary>Marca una zona (en 0..1 de la vista) para ocultar.</summary>
+    public void AddRedaction(PageViewModel page, double u1, double v1, double u2, double v2)
+    {
+        var (ax, ay) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
+        var (bx, by) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
+        AddRedactionHit(page, new HitRect(0, (float)Math.Min(ax, bx), (float)Math.Min(ay, by), (float)Math.Abs(bx - ax), (float)Math.Abs(by - ay)));
+    }
+
+    /// <summary>Marca para ocultar las líneas del texto seleccionado (con un pequeño margen).</summary>
+    public int AddRedactionFromSelection()
+    {
+        int added = 0;
+        foreach (var page in Pages)
+        {
+            if (page.SelectionHits is not { Length: > 0 } hits) continue;
+            foreach (var r in hits)
+            {
+                const float Pad = 0.002f;
+                AddRedactionHit(page, new HitRect(0, Math.Max(0, r.X - Pad), Math.Max(0, r.Y - Pad),
+                    Math.Min(1 - Math.Max(0, r.X - Pad), r.Width + 2 * Pad), Math.Min(1 - Math.Max(0, r.Y - Pad), r.Height + 2 * Pad)));
+                added++;
+            }
+        }
+        if (added > 0) ClearSelection();
+        return added;
+    }
+
+    private void AddRedactionHit(PageViewModel page, HitRect hit)
+    {
+        if (hit.Width < 0.002f || hit.Height < 0.002f || RedactionCount >= Limits.MaxRedactAreas) return;
+        page.RedactionHits.Add(hit);
+        _redactionOrder.Add(page);
+        page.RefreshRedactions(_rotation);
+        OnPropertyChanged(nameof(RedactionCount));
+    }
+
+    public bool UndoLastRedaction()
+    {
+        if (_redactionOrder.Count == 0) return false;
+        var page = _redactionOrder[^1];
+        _redactionOrder.RemoveAt(_redactionOrder.Count - 1);
+        if (page.RedactionHits.Count > 0) page.RedactionHits.RemoveAt(page.RedactionHits.Count - 1);
+        page.RefreshRedactions(_rotation);
+        OnPropertyChanged(nameof(RedactionCount));
+        return true;
+    }
+
+    public void ClearRedactions()
+    {
+        foreach (var page in Pages)
+        {
+            page.RedactionHits.Clear();
+            page.RedactionRects.Clear();
+        }
+        _redactionOrder.Clear();
+        OnPropertyChanged(nameof(RedactionCount));
+    }
+
+    public RedactRequest BuildRedactRequest() => new([.. Pages.SelectMany(p => p.RedactionHits.Select(h =>
+        new RedactArea(p.Index, h.X, h.Y, Math.Min(1, h.X + h.Width), Math.Min(1, h.Y + h.Height))))]);
+
     /// <summary>Los campos ya se leyeron (para rellenarlos con clic en la página).</summary>
     public bool FormFieldsLoaded { get; private set; }
 
@@ -777,6 +844,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             p.Thumb = null;
             if (p.SearchHits is not null) p.RefreshHighlights(_rotation, p.Index == currentPage ? current : -1);
             if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
+            if (p.RedactionHits.Count > 0) p.RefreshRedactions(_rotation);
             if (p.RawLinks is not null) p.RefreshLinks(_rotation);
             if (p.IsRealized) RequestRender(p);
             if (p.IsThumbRealized) RequestThumbnail(p);

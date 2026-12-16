@@ -260,3 +260,16 @@ public class FreeTextCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFreeText(MessageCodec.Encode(m with { Width = 0 })));
     }
 }
+
+public class RedactCodecTests
+{
+    [Fact]
+    public void Redact_RoundTripsAndValidates()
+    {
+        var m = new RedactRequest([new RedactArea(0, 0.1f, 0.2f, 0.5f, 0.3f), new RedactArea(2, 0, 0, 1, 1)]);
+        var back = MessageCodec.DecodeRedact(MessageCodec.Encode(m));
+        Assert.Equal(m.Areas, back.Areas);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRedact(MessageCodec.Encode(new RedactRequest([]))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRedact(MessageCodec.Encode(new RedactRequest([new RedactArea(0, 0.5f, 0.2f, 0.1f, 0.3f)]))));
+    }
+}

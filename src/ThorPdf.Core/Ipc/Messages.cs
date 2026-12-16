@@ -130,6 +130,11 @@ public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, 
 /// <summary>Nota adhesiva en el punto (X, Y) relativo de la página sin girar.</summary>
 public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text);
 
+/// <summary>Zona a ocultar de forma permanente: rectángulo en 0..1 de la página tal como se ve (sin girar la vista).</summary>
+public readonly record struct RedactArea(int PageIndex, float X1, float Y1, float X2, float Y2);
+
+public sealed record RedactRequest(RedactArea[] Areas);
+
 /// <summary>
 /// Cuadro de texto libre. X, Y: esquina superior izquierda (0..1 de la página sin girar). Width: ancho máximo de las
 /// líneas como fracción del ancho de la página; el texto se reparte en líneas que caben en ese ancho.
@@ -450,6 +455,34 @@ public static class MessageCodec
         w.Write(m.Y);
         w.Write(m.Rgb);
         WriteString(w, m.Text);
+    });
+
+    public static byte[] Encode(RedactRequest m) => Write(w =>
+    {
+        w.Write(m.Areas.Length);
+        foreach (var a in m.Areas)
+        {
+            w.Write(a.PageIndex);
+            w.Write(a.X1);
+            w.Write(a.Y1);
+            w.Write(a.X2);
+            w.Write(a.Y2);
+        }
+    });
+
+    public static RedactRequest DecodeRedact(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count > 0 && count <= Limits.MaxRedactAreas, "Número de zonas inválido.");
+        var areas = new RedactArea[count];
+        for (int i = 0; i < count; i++)
+        {
+            var a = new RedactArea(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(a.PageIndex >= 0 && a.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+            Require(IsUnit(a.X1) && IsUnit(a.Y1) && IsUnit(a.X2) && IsUnit(a.Y2) && a.X2 > a.X1 && a.Y2 > a.Y1, "Zona inválida.");
+            areas[i] = a;
+        }
+        return new RedactRequest(areas);
     });
 
     public static byte[] Encode(AddFreeTextRequest m) => Write(w =>

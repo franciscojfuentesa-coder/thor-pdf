@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.25] — 2026-12-16
+
+### Añadido
+- Ocultación permanente (redacción), en Herramientas → Ocultar información: marcar zonas arrastrando sobre la
+  página o a partir del texto seleccionado, quitar marcas, y «Aplicar y guardar como…». Se genera una copia nueva.
+  Cada página con zonas marcadas se convierte en imagen (200 ppp) con las zonas en negro y se le quita todo lo
+  demás (texto, imágenes, dibujos, comentarios, campos); qpdf reescribe el archivo descartando todo objeto que ya
+  no se usa, y se quitan la estructura de accesibilidad y las miniaturas, que podrían repetir lo ocultado. Si una
+  página ocultada tenía campos, el formulario completo se fija en las páginas (sus valores no quedan escondidos).
+
 ## [0.3.0-alpha.24] — 2026-12-16
 
 ### Añadido

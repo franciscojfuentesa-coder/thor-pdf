@@ -173,6 +173,26 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFPathSegment_GetClose(IntPtr segment);
 
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPageObj_NewImageObj(IntPtr document);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFImageObj_SetMatrix(IntPtr imageObject, double a, double b, double c, double d, double e, double f);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_InsertObject(IntPtr page, IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_RemoveObject(IntPtr page, IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_Flatten(IntPtr page, int flag);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_GetPageBoundingBox(IntPtr page, out FS_RECTF rect);
+
+    public const int FLAT_NORMALDISPLAY = 0;
+
     public const int FPDF_ANNOT_FREETEXT = 3;
     public const int FPDF_ANNOT_APPEARANCEMODE_NORMAL = 0;
     public const int FPDF_SEGMENT_LINETO = 0;

@@ -96,6 +96,9 @@ public static class Limits
 
     /// <summary>Cuadro de texto libre: su apariencia se guarda como trazos vectoriales, así que se limita el tamaño.</summary>
     public const int MaxFreeTextChars = 2_000;
+
+    /// <summary>Zonas a ocultar (redacción) en una sola operación.</summary>
+    public const int MaxRedactAreas = 2_000;
     public const float MinFreeTextSize = 6;
     public const float MaxFreeTextSize = 72;
 

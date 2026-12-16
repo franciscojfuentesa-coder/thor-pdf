@@ -118,6 +118,20 @@ public sealed class PageViewModel : ObservableObject
         }
     }
 
+    /// <summary>Zonas marcadas para ocultar (normalizadas a la página sin rotar) y su dibujo en la vista.</summary>
+    public List<HitRect> RedactionHits { get; } = [];
+    public ObservableCollection<SelectionRect> RedactionRects { get; } = [];
+
+    public void RefreshRedactions(int rotation)
+    {
+        RedactionRects.Clear();
+        foreach (var r in RedactionHits)
+        {
+            var (x, y, w, h) = Rotate(r.X, r.Y, r.Width, r.Height, rotation);
+            RedactionRects.Add(new SelectionRect(x * 1000, y * 1000, Math.Max(w * 1000, 2), Math.Max(h * 1000, 2)));
+        }
+    }
+
     public void RefreshLinks(int rotation)
     {
         Links.Clear();

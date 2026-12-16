@@ -144,6 +144,9 @@ while (true)
                 engine.AddSignature(MessageCodec.DecodeAddSignature(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.Redact:
+                await FrameIO.WriteAsync(output, MessageType.RedactedDocument, engine.Redact(MessageCodec.DecodeRedact(payload)), ct);
+                break;
             case MessageType.AddFreeText:
                 engine.AddFreeText(MessageCodec.DecodeAddFreeText(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);

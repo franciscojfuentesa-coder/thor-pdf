@@ -1173,7 +1173,7 @@ public partial class MainWindow : Window
     private const uint NoColor = 0x1000000;
     private const float StrokeWidth = 2f;
 
-    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp, Signature, FreeText }
+    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp, Signature, FreeText, Redact }
 
     private Signatures.SignatureChoice? _signature;
 
@@ -1240,7 +1240,7 @@ public partial class MainWindow : Window
 
     private void SetTool(AnnotTool tool)
     {
-        if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature or AnnotTool.FreeText) && ColorForDrawing() is null) return;
+        if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature or AnnotTool.FreeText or AnnotTool.Redact) && ColorForDrawing() is null) return;
         _tool = tool;
         if (GetPagesHost() is { } host)
         {
@@ -1250,6 +1250,7 @@ public partial class MainWindow : Window
         StatusText.Text = tool switch
         {
             AnnotTool.Note => "Haga clic en la página donde quiere poner la nota (Esc para cancelar).",
+            AnnotTool.Redact => "Arrastre sobre lo que quiere ocultar; puede marcar varias zonas. Esc para terminar. Se aplica con Herramientas → Ocultar información → Aplicar.",
             AnnotTool.FreeText => "Haga clic donde debe empezar el texto (esquina superior izquierda). Esc para cancelar.",
             AnnotTool.Ink => "Dibuje sobre la página con el botón izquierdo. Esc o el mismo botón para terminar.",
             AnnotTool.Rectangle => "Arrastre sobre la página para dibujar un rectángulo (Esc para terminar).",
@@ -1287,7 +1288,7 @@ public partial class MainWindow : Window
                 _ = RunAnnotationAsync(() => doc.AddStampAsync(page, _stampKind, u, v, ColorForDrawing() ?? 0xE0322D), "Sello añadido.");
                 return;
         }
-        uint? color = _tool == AnnotTool.Signature ? _signature?.Rgb : ColorForDrawing();
+        uint? color = _tool switch { AnnotTool.Signature => _signature?.Rgb, AnnotTool.Redact => 0xE0322D, _ => ColorForDrawing() };
         if (color is not { } rgb || border.Child is not Panel panel) return;
         _drawBorder = border;
         _drawPage = page;
@@ -1300,6 +1301,7 @@ public partial class MainWindow : Window
         {
             AnnotTool.Rectangle => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = thickness },
             AnnotTool.Signature => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = 1, StrokeDashArray = [4, 3] },
+            AnnotTool.Redact => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = 1.5, Fill = new SolidColorBrush(Color.FromArgb(0x88, 0, 0, 0)) },
             AnnotTool.Ellipse => new System.Windows.Shapes.Ellipse { Stroke = brush, StrokeThickness = thickness },
             _ => new System.Windows.Shapes.Polyline { Stroke = brush, StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round },
         };
@@ -1371,6 +1373,12 @@ public partial class MainWindow : Window
         if (points.Count < 2) return;
         var (u1, v1) = points[0];
         var (u2, v2) = points[^1];
+        if (tool == AnnotTool.Redact)
+        {
+            doc.AddRedaction(page, u1, v1, u2, v2);
+            StatusText.Text = $"{doc.RedactionCount} zona(s) marcada(s). Siga marcando o aplique con Herramientas → Ocultar información → Aplicar.";
+            return;
+        }
         Func<Task> action = tool switch
         {
             AnnotTool.Ink => () => doc.AddInkAsync(page, points, rgb, StrokeWidth),
@@ -1675,6 +1683,76 @@ public partial class MainWindow : Window
         {
             ErrorDialog.Show(this, "No se pudo cambiar el campo.", ex);
         }
+    }
+
+    // ---------------------------------------------------------------- Ocultación permanente (redacción)
+
+    private DocumentViewModel? RedactableDocument()
+    {
+        if (Current is not { IsLoaded: true, Client: not null } doc || _organizing) return null;
+        return doc;
+    }
+
+    private void RedactTool_Click(object sender, RoutedEventArgs e)
+    {
+        if (RedactableDocument() is null) return;
+        SetTool(_tool == AnnotTool.Redact ? AnnotTool.None : AnnotTool.Redact);
+    }
+
+    private void RedactSelection_Click(object sender, RoutedEventArgs e)
+    {
+        if (RedactableDocument() is not { } doc) return;
+        int added = doc.AddRedactionFromSelection();
+        StatusText.Text = added > 0
+            ? $"Texto marcado para ocultar ({doc.RedactionCount} zona(s) en total). Aplique con Herramientas → Ocultar información → Aplicar."
+            : "Primero seleccione el texto que quiere ocultar (arrastrando sobre él).";
+    }
+
+    private void RedactUndo_Click(object sender, RoutedEventArgs e)
+    {
+        if (RedactableDocument() is not { } doc) return;
+        StatusText.Text = doc.UndoLastRedaction() ? $"Marca quitada. Quedan {doc.RedactionCount}." : "No hay marcas para quitar.";
+    }
+
+    private void RedactClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (RedactableDocument() is not { } doc) return;
+        doc.ClearRedactions();
+        StatusText.Text = "Marcas de ocultación quitadas.";
+    }
+
+    private async void RedactApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (RedactableDocument() is not { Client: { } client } doc) return;
+        if (_tool == AnnotTool.Redact) SetTool(AnnotTool.None);
+        if (doc.RedactionCount == 0)
+        {
+            MessageBox.Show(this, "No hay zonas marcadas. Use «Marcar zonas a ocultar» o «Marcar el texto seleccionado» primero.",
+                "Ocultar información", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var request = doc.BuildRedactRequest();
+        int pages = request.Areas.Select(a => a.PageIndex).Distinct().Count();
+        string text =
+            $"Se ocultarán {request.Areas.Length} zona(s) en {pages} página(s) y se guardará una copia nueva; el original no cambia.
+
+" +
+            "Para que no quede nada recuperable, cada página con zonas marcadas se convierte en imagen: en esas páginas el texto " +
+            "ya no se podrá seleccionar ni buscar, y sus comentarios y campos quedan fijos en la imagen. Si alguna de esas páginas " +
+            "tenía campos de formulario, el resto del formulario también queda fijo (no rellenable).
+
+" +
+            "Revise el resultado antes de compartirlo. Recomendación: después use «Limpiar datos ocultos» en la copia por si el " +
+            "título, los metadatos o el índice repiten lo ocultado.
+
+¿Continuar?";
+        if (MessageBox.Show(this, text, "Ocultar información de forma permanente", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        if (AskTarget(doc, " - oculto", "Guardar la copia con la información oculta como") is not { } target) return;
+        await RunFileJobAsync(() => client.RedactAsync(request, CancellationToken.None), target, "Copia con información oculta guardada", doc, unlockOwner: true);
+        if (File.Exists(target)) doc.ClearRedactions();
     }
 
     // ---------------------------------------------------------------- Formularios sobre la página

@@ -62,6 +62,25 @@ internal static class QpdfNative
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int qpdf_write(IntPtr qpdf);
 
+    // Manejo de objetos (qpdf_oh): se usa para quitar claves del catálogo y de las páginas.
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_get_root(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_has_key(IntPtr qpdf, uint oh, byte[] key);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_remove_key(IntPtr qpdf, uint oh, byte[] key);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_get_num_pages(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_get_page_n(IntPtr qpdf, UIntPtr index);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_release_all(IntPtr qpdf);
+
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern UIntPtr qpdf_get_buffer_length(IntPtr qpdf);
 
