@@ -1859,6 +1859,58 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void Protect_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (ProtectDialog.Ask(this, doc.Title) is not { } request) return;
+        if (AskTarget(doc, " - protegido", "Guardar el PDF protegido como") is not { } target) return;
+        await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, "PDF protegido guardado", doc);
+    }
+
+    private async void Unprotect_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (!doc.IsEncrypted)
+        {
+            MessageBox.Show(this, "Este documento no está protegido con contraseña.", "Quitar contraseña", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (MessageBox.Show(this, "Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?",
+                "Quitar contraseña", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
+        if (AskTarget(doc, " - sin contraseña", "Guardar la copia sin contraseña como") is not { } target) return;
+        await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, "Copia sin contraseña guardada", doc);
+    }
+
+    /// <summary>Genera un PDF en el motor y lo guarda de forma atómica; muestra los errores de forma comprensible.</summary>
+    private async Task RunFileJobAsync(Func<Task<byte[]>> job, string target, string done, DocumentViewModel doc)
+    {
+        _organizing = true;
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            byte[] pdf = await job();
+            await WriteAtomicAsync(target, pdf);
+            Mouse.OverrideCursor = null;
+            StatusText.Text = $"{done}: {target}";
+            OfferToOpen(target);
+        }
+        catch (EngineErrorException ex) when (ex.Code is WorkerErrorCode.AssemblyNotAllowed or WorkerErrorCode.InvalidRequest)
+        {
+            Mouse.OverrideCursor = null;
+            MessageBox.Show(this, ex.Message, doc.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Mouse.OverrideCursor = null;
+            ErrorDialog.Show(this, "No se pudo generar el documento.", ex);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _organizing = false;
+        }
+    }
+
     private void Batch_Click(object sender, RoutedEventArgs e)
     {
         string[] initial = Current is { FilePath: { } path } ? [path] : [];

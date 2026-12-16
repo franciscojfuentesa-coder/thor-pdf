@@ -231,3 +231,17 @@ public class SanitizeCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSanitize([1, 0, 0]));
     }
 }
+
+public class ProtectCodecTests
+{
+    [Fact]
+    public void Protect_RoundTrips()
+    {
+        var m = new ProtectRequest("ábrete", "dueño", true, false, false, true, false);
+        Assert.Equal(m, MessageCodec.DecodeProtect(MessageCodec.Encode(m)));
+        var info = new DocumentInfo(1, [new PageSize(10, 10)], IsEncrypted: true, Form: FormKind.AcroForm);
+        var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(info));
+        Assert.True(back.IsEncrypted);
+        Assert.Equal(FormKind.AcroForm, back.Form);
+    }
+}

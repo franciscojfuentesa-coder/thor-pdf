@@ -1,0 +1,76 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+namespace ThorPdf.Worker;
+
+/// <summary>
+/// API en C de qpdf (qpdf-c.h), cargada dentro del motor aislado: lee y escribe en memoria, sin archivos.
+/// El nombre de la DLL cambia con la versión (p. ej. libqpdf30.dll), así que se busca junto al motor.
+/// </summary>
+internal static class QpdfNative
+{
+    private const string Lib = "qpdf";
+
+    public const int QPDF_ERRORS = 1 << 1;
+    public const int PrintFull = 0;
+    public const int PrintNone = 2;
+
+    static QpdfNative()
+    {
+        NativeLibrary.SetDllImportResolver(typeof(QpdfNative).Assembly, Resolve);
+    }
+
+    /// <summary>Fuerza el constructor estático (registro del resolvedor) antes de la primera llamada.</summary>
+    public static bool IsAvailable => FindLibrary() is not null;
+
+    private static string? FindLibrary()
+    {
+        string dir = AppContext.BaseDirectory;
+        return Directory.EnumerateFiles(dir, "*qpdf*.dll")
+            .Where(f => !Path.GetFileName(f).Contains("test", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => f.Length)
+            .FirstOrDefault();
+    }
+
+    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path)
+    {
+        if (name != Lib) return IntPtr.Zero;
+        string? file = FindLibrary();
+        return file is not null && NativeLibrary.TryLoad(file, out var handle) ? handle : IntPtr.Zero;
+    }
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_init();
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_cleanup(ref IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_silence_errors(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_read_memory(IntPtr qpdf, byte[] description, byte[] buffer, ulong size, byte[]? password);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_init_write_memory(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_set_r6_encryption_parameters2(IntPtr qpdf, byte[] userPassword, byte[] ownerPassword,
+        int allowAccessibility, int allowExtract, int allowAssemble, int allowAnnotateAndForm, int allowFormFilling,
+        int allowModifyOther, int print, int encryptMetadata);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_write(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern UIntPtr qpdf_get_buffer_length(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_get_buffer(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_get_error(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_get_error_full_text(IntPtr qpdf, IntPtr error);
+}

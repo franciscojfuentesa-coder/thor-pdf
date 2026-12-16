@@ -58,6 +58,10 @@ public enum MessageType : byte
     HiddenReport = 100,
     Sanitize = 101,
     SanitizedDocument = 102,
+    Protect = 103,
+    ProtectedDocument = 104,
+    RemoveProtection = 105,
+    UnprotectedDocument = 106,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

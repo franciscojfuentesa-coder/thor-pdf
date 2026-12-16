@@ -27,6 +27,9 @@ jobs:
           global-json-file: global.json
       - name: Compilar, probar y empaquetar
         shell: pwsh
+        env:
+          # Solo lectura de la API pública de GitHub (versiones de qpdf/PDFium), para no chocar con el límite anónimo.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           # Los errores se publican como anotaciones (::error::), visibles sin iniciar sesión en GitHub.
           $ErrorActionPreference = 'Stop'

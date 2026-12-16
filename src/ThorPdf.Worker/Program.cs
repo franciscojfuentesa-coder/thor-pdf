@@ -152,6 +152,13 @@ while (true)
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList, MessageCodec.Encode(engine.ListAnnotations()), ct);
                 break;
+            case MessageType.Protect:
+                await FrameIO.WriteAsync(output, MessageType.ProtectedDocument, engine.Protect(MessageCodec.DecodeProtect(payload)), ct);
+                break;
+            case MessageType.RemoveProtection:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.UnprotectedDocument, engine.RemoveProtection(), ct);
+                break;
             case MessageType.InspectHidden:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.HiddenReport, MessageCodec.Encode(engine.InspectHidden()), ct);

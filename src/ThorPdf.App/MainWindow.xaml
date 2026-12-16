@@ -231,6 +231,8 @@
                     </MenuItem>
                     <MenuItem Header="Co_mprimir PDF…" Click="Compress_Click" />
                     <MenuItem Header="_Limpiar datos ocultos…" Click="Sanitize_Click" />
+                    <MenuItem Header="P_roteger con contraseña…" Click="Protect_Click" />
+                    <MenuItem Header="_Quitar contraseña…" Click="Unprotect_Click" />
                     <MenuItem Header="_Procesar varios archivos…" Click="Batch_Click" />
                     <Separator />
                     <MenuItem Header="_Seguridad y autoprueba del aislamiento…" Command="local:AppCommands.Security" />

@@ -6,3 +6,4 @@ artifacts/
 *.suo
 TestResults/
 native/pdfium/win-x64/
+native/qpdf/win-x64/

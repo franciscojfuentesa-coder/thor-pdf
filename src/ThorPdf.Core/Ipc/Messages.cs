@@ -12,7 +12,14 @@ public readonly record struct PageSize(float WidthPt, float HeightPt);
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
 /// </summary>
 public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true,
-    bool CanFillForms = true, FormKind Form = FormKind.None);
+    bool CanFillForms = true, FormKind Form = FormKind.None, bool IsEncrypted = false);
+
+/// <summary>
+/// Proteger con contraseña (AES-256). OpenPassword vacío: se abre sin contraseña pero con los permisos indicados.
+/// PermissionsPassword vacío: el motor genera una aleatoria (los permisos no se podrán cambiar después).
+/// </summary>
+public sealed record ProtectRequest(string OpenPassword, string PermissionsPassword, bool AllowPrint, bool AllowCopy,
+    bool AllowModify, bool AllowAnnotate, bool AllowAssemble);
 
 /// <summary>Tipo de formulario del documento. XFA (formularios dinámicos) no se admite: el motor se compila sin XFA.</summary>
 public enum FormKind
@@ -253,7 +260,7 @@ public static class MessageCodec
                 w.Write(p.WidthPt);
                 w.Write(p.HeightPt);
             }
-            w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0) | (m.CanFillForms ? 4 : 0) | ((int)m.Form << 3)));
+            w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0) | (m.CanFillForms ? 4 : 0) | ((int)m.Form << 3) | (m.IsEncrypted ? 32 : 0)));
         });
     }
 
@@ -714,6 +721,23 @@ public static class MessageCodec
         return m;
     });
 
+    public static byte[] Encode(ProtectRequest m) => Write(w =>
+    {
+        WriteString(w, m.OpenPassword);
+        WriteString(w, m.PermissionsPassword);
+        w.Write((byte)((m.AllowPrint ? 1 : 0) | (m.AllowCopy ? 2 : 0) | (m.AllowModify ? 4 : 0) | (m.AllowAnnotate ? 8 : 0) | (m.AllowAssemble ? 16 : 0)));
+    });
+
+    public static ProtectRequest DecodeProtect(byte[] payload) => Read(payload, r =>
+    {
+        string open = ReadString(r, Limits.MaxPasswordChars);
+        string owner = ReadString(r, Limits.MaxPasswordChars);
+        byte flags = r.ReadByte();
+        Require(flags < 32, "Permisos inválidos.");
+        Require(!open.Contains('\0') && !owner.Contains('\0'), "Contraseña inválida.");
+        return new ProtectRequest(open, owner, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0);
+    });
+
     public static byte[] Encode(HiddenDataReport m)
     {
         ArgumentNullException.ThrowIfNull(m);
@@ -902,8 +926,8 @@ public static class MessageCodec
         Require((long)count * 8 + 1 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
         var pages = ReadPageSizes(r, count);
         byte flag = r.ReadByte();
-        Require((flag >> 3) <= (int)FormKind.Xfa, "Indicador de permisos inválido.");
-        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)(flag >> 3));
+        Require(flag < 64 && ((flag >> 3) & 3) <= (int)FormKind.Xfa, "Indicador de permisos inválido.");
+        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)((flag >> 3) & 3), (flag & 32) != 0);
     });
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>

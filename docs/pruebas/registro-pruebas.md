@@ -56,6 +56,7 @@
 | Firmas manuscritas (0.3.0-alpha.12) | 2026-12-16 | Windows Sandbox | Francisco | **pasa con observación** | Al dibujar, la segunda parte de la firma no quedaba donde estaba el puntero. Corregido en alpha.13 |
 | Lienzo de firma corregido (0.3.0-alpha.13) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Pidió mover y ajustar la firma ya puesta (alpha.14) |
 | Mover y ajustar firmas y comentarios (0.3.0-alpha.14) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
+| Limpiar datos ocultos (0.3.0-alpha.15) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

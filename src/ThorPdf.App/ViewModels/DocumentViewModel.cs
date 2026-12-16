@@ -202,6 +202,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public string FormStatus { get => _formStatus; private set => Set(ref _formStatus, value); }
 
     public bool CanFillForms { get; private set; } = true;
+    public bool IsEncrypted { get; private set; }
     public FormKind FormKind { get; private set; }
 
     private bool _commentsPanelOpen;
@@ -343,6 +344,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         CanAssemble = info.CanAssemble;
         CanAnnotate = info.CanAnnotate;
         CanFillForms = info.CanFillForms;
+        IsEncrypted = info.IsEncrypted;
         FormKind = info.Form;
         Pages.Clear();
         for (int i = 0; i < info.PageCount; i++)

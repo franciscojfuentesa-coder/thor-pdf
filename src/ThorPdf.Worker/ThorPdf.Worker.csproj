@@ -27,6 +27,11 @@
     <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
   </ItemGroup>
 
+  <!-- qpdf (cifrado): DLL de la API en C y sus dependencias, descargadas y verificadas por native/fetch-qpdf.ps1. -->
+  <ItemGroup Condition="Exists('..\..\native\qpdf\win-x64')">
+    <None Include="..\..\native\qpdf\win-x64\*.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" LinkBase="." />
+  </ItemGroup>
+
   <!-- pdfium.dll lo descarga y verifica native/fetch-pdfium.ps1 (variante sin motor JavaScript). -->
   <ItemGroup Condition="Exists('..\..\native\pdfium\win-x64\pdfium.dll')">
     <None Include="..\..\native\pdfium\win-x64\pdfium.dll" Link="pdfium.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

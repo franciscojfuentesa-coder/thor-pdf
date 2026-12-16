@@ -13,3 +13,10 @@ El ícono de la aplicación (`assets/thor-pdf-icon-original.png`) fue aportado p
 Solo para desarrollo (no se distribuyen): xUnit (Apache-2.0), Microsoft.NET.Test.Sdk (MIT).
 
 Las licencias exactas de cada versión se verifican al fijarla y se registran en `docs/dependencias.md`.
+
+## qpdf
+
+- Proyecto: https://github.com/qpdf/qpdf — Licencia: Apache-2.0 (texto incluido como LICENSE-qpdf.txt).
+- Uso: API en C de libqpdf, cargada dentro del motor aislado, para cifrar documentos (AES-256).
+- Se distribuye la compilación oficial mingw64 para Windows con sus dependencias (bibliotecas de ejecución de
+  GCC/MinGW, zlib, libjpeg), cada una con su propia licencia libre incluida en el paquete de qpdf.

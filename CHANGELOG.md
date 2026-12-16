@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.16] — 2026-12-16
+
+### Añadido
+- Herramientas › Proteger con contraseña: cifrado AES-256 (revisión 6) con contraseña para abrir y/o permisos
+  (imprimir, copiar, comentar y rellenar, modificar, reorganizar). Usa la API en C de qpdf dentro del motor aislado.
+- Herramientas › Quitar contraseña: copia sin cifrado (requiere haber abierto con todos los permisos).
+- Nueva dependencia: qpdf (Apache-2.0), descargada y verificada por `native/fetch-qpdf.ps1`.
+
 ## [0.3.0-alpha.15] — 2026-12-16
 
 ### Añadido

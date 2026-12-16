@@ -38,6 +38,10 @@ Step 'Obteniendo y verificando PDFium'
 & (Join-Path $root 'native\fetch-pdfium.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar PDFium.' }
 
+Step 'Obteniendo y verificando qpdf (cifrado)'
+& (Join-Path $root 'native\fetch-qpdf.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar qpdf.' }
+
 Step 'Restaurando paquetes'
 Run dotnet @('restore', 'ThorPdf.slnx')
 
@@ -63,11 +67,13 @@ foreach ($proj in @('src\ThorPdf.App\ThorPdf.App.csproj', 'src\ThorPdf.Worker\Th
 }
 
 if (-not (Test-Path (Join-Path $out 'pdfium.dll'))) { throw 'pdfium.dll no quedó en la publicación.' }
+if (-not (Get-ChildItem $out -Filter '*qpdf*.dll')) { throw 'libqpdf no quedó en la publicación.' }
 
 # Avisos legales junto a los binarios.
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $out 'LICENSE.txt')
 Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') $out
 Copy-Item (Join-Path $root 'native\pdfium\win-x64\LICENSE-pdfium.txt') $out -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $root 'native\qpdf\win-x64\LICENSE-qpdf.txt') $out -ErrorAction SilentlyContinue
 
 Step 'Empaquetando y calculando hashes'
 $zip = Join-Path $root "artifacts\$name.zip"
