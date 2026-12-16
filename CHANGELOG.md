@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-beta.1] — 2026-12-16
+
+Fase 3 completa: comentarios (marcado, notas, dibujo, formas, sellos, cuadro de texto), firma manuscrita, formularios
+(panel y clic sobre la página), proteger y quitar protección, limpiar datos ocultos y ocultación permanente.
+Desde aquí, solo correcciones hasta la 0.3.0 final. Plan de pruebas: docs/pruebas/plan-0.3-beta.md.
+
+### Corregido
+- Limpiar datos ocultos → «Quitar comentarios»: los comentarios quitados ya no se ven, pero su texto seguía dentro
+  del archivo como objeto sin usar. Ahora qpdf reescribe el resultado solo con lo que se usa.
+
 ## [0.3.0-alpha.26] — 2026-12-16
 
 ### Seguridad

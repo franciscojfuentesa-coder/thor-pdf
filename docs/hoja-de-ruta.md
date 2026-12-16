@@ -10,7 +10,7 @@ aunque las fases más difíciles tarden).
 |---|---|
 | 0.1.0-alpha.N | Fase 0 (base y seguridad), fase 1 (visor) y fase 2 en curso |
 | 0.2.0 | Fase 2 completa: organizar páginas, comprimir, lotes — **publicada el 2026-12-09** |
-| 0.3.0 | Fase 3: comentarios, formularios, cifrado y permisos, limpieza de metadatos, redacción permanente |
+| 0.3.0 | Fase 3: comentarios, formularios, cifrado y permisos, limpieza de metadatos, redacción permanente — **beta.1 el 2026-12-16** |
 | 0.4.0 | Fase 4: OCR español/inglés, conversiones, traductor de texto (panel) |
 | 1.0.0 | Fases 0–4 estables, firmado, instalador y Microsoft Store (MSIX) |
 | 1.1, 1.2… | Fase 5 (edición de texto), fase 6 (firma digital, comparar), fase 7 (actualizaciones, ARM64) |
@@ -45,8 +45,20 @@ Se usa versionado semántico.
 - [x] Comprimir y optimizar (imágenes; pendiente medir SSIM sobre corpus)
 - [x] Procesar varios archivos (lotes)
 
-### Fase 3 a 7
-Ver el análisis inicial (backlog E3-1 a E7-2).
+### Fase 3 — Comentar, formularios y seguridad del documento
+- [x] Resaltar, subrayar, tachar y quitar marcado; notas; dibujo; formas; sellos; cuadro de texto; panel Comentarios
+- [x] Mover y cambiar de tamaño comentarios; deshacer; guardar con comentarios
+- [x] Firma manuscrita guardada (DPAPI), ajustable y movible
+- [x] Rellenar formularios (panel y clic sobre la página); comentarios por encima de los campos
+- [x] Proteger: contraseña para abrir y restricciones por separado (AES-256, qpdf); quitar protección
+- [x] Limpiar datos ocultos (metadatos, adjuntos, scripts, comentarios) sin dejar restos en el archivo
+- [x] Ocultación permanente (redacción) por rasterizado de las páginas afectadas
+- [x] Auditoría de contraseñas (docs/contrasenas.md)
+- [ ] Redacción vectorial (conservar el texto no ocultado como texto): después de 1.0
+- [ ] Editar el texto de un cuadro de texto existente
+
+### Fase 4 a 7
+Ver el análisis inicial (backlog E4-1 a E7-2).
 
 ## Épica nueva: traductor local (E4-5)
 

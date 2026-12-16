@@ -84,6 +84,9 @@ internal sealed partial class PdfEngine
             }
 
             byte[] pdf = Save(dest);
+            // PDFium guarda también los objetos que ya nadie usa (p. ej. los comentarios recién quitados, con su texto):
+            // qpdf reescribe el archivo solo con lo que se usa.
+            if (QpdfNative.IsAvailable) pdf = RewriteWithoutLeftovers(pdf, [], removeForm: false, stripStructure: false);
             try
             {
                 // PDFium anota «PDFium» y la fecha de guardado en la información del documento: se vacía.

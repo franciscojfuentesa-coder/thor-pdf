@@ -66,7 +66,7 @@ internal sealed partial class PdfEngine
             byte[] saved = Save(temp);
             try
             {
-                return RewriteWithoutLeftovers(saved, pages.Keys, hadFields);
+                return RewriteWithoutLeftovers(saved, pages.Keys, hadFields, stripStructure: true);
             }
             finally
             {
@@ -189,7 +189,7 @@ internal sealed partial class PdfEngine
     /// qpdf reescribe el documento solo con los objetos que se usan (el contenido viejo queda fuera) y quita
     /// lo que podría repetir el texto ocultado: estructura de accesibilidad, miniaturas y, si hacía falta, el formulario.
     /// </summary>
-    private static byte[] RewriteWithoutLeftovers(byte[] pdf, IEnumerable<int> redactedPages, bool removeForm)
+    private static byte[] RewriteWithoutLeftovers(byte[] pdf, IEnumerable<int> redactedPages, bool removeForm, bool stripStructure)
     {
         IntPtr q = QpdfNative.qpdf_init();
         try
@@ -197,7 +197,7 @@ internal sealed partial class PdfEngine
             QpdfNative.qpdf_silence_errors(q);
             Check(q, QpdfNative.qpdf_read_memory(q, Z("documento"), pdf, (ulong)pdf.Length, null), "leer el documento");
             uint root = QpdfNative.qpdf_get_root(q);
-            var rootKeys = new List<string> { "/StructTreeRoot", "/MarkInfo" };
+            var rootKeys = stripStructure ? new List<string> { "/StructTreeRoot", "/MarkInfo" } : new List<string>();
             if (removeForm) rootKeys.Add("/AcroForm");
             foreach (string key in rootKeys)
             {

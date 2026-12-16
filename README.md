@@ -4,30 +4,30 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 0.1.0-alpha.15 (fase 1: visor).** Versión de prueba. No usar todavía con documentos críticos.
+> **Estado: 0.3.0-beta.1 (fase 3 completa, en pruebas).** Versión de prueba. No usar todavía con documentos críticos.
 
-## Qué hace esta alfa
+## Qué hace esta versión
 
-- Abrir PDF (diálogo, arrastrar y soltar, o línea de comandos), incluidos PDF con contraseña.
-- Varios documentos en pestañas; cada uno con su propio motor aislado.
-- Desplazamiento continuo con carga diferida de páginas, zoom (Ctrl+rueda, Ctrl++ / Ctrl+−), ajustar al ancho, ajustar a la página, tamaño real.
-- Ir a página, primera y última página, pantalla completa (F11).
-- Copiar el texto de la página actual (Ctrl+Mayús+C).
-- Buscar texto con resaltado de coincidencias (Ctrl+F, F3 / Mayús+F3).
-- Panel lateral con miniaturas e índice (marcadores) del documento (F4).
-- Girar la vista (Ctrl+R / Ctrl+Mayús+R) sin modificar el archivo.
-- Propiedades y metadatos, incluido cifrado y restricciones declaradas (Ctrl+D).
-- Imprimir con selección de páginas (Ctrl+P). Se imprimen imágenes de las páginas, nunca el PDF original.
-- Tema claro u oscuro según Windows.
+**Visor (fase 1)**
+- Abrir PDF (diálogo, arrastrar y soltar, línea de comandos), incluidos PDF con contraseña; pestañas, cada una con su motor aislado.
+- Zoom, ajustes, vista continua, una página o dos páginas; ir a página; pantalla completa (F11); girar la vista.
+- Buscar (Ctrl+F), seleccionar y copiar texto, miniaturas e índice, propiedades (Ctrl+D), imprimir (Ctrl+P).
+- Enlaces seguros (los externos piden confirmación) y adjuntos (se guardan, nunca se abren ni ejecutan).
 - Panel **Seguridad** con autoprueba del aislamiento.
 
-- Seleccionar texto arrastrando con el ratón y copiarlo (Ctrl+C).
-- Enlaces: los internos saltan de página; los externos piden confirmación mostrando la dirección; las acciones que lanzan programas se bloquean.
-- Lista de archivos adjuntos y guardado de una copia (nunca se abren ni ejecutan).
+**Organizar (fase 2)**
+- Extraer, reordenar, eliminar, girar, dividir y combinar páginas, también con miniaturas arrastrables.
+- Comprimir y procesar varios archivos a la vez. El original nunca se modifica.
 
-- Modos de vista: continua, una página y dos páginas.
+**Comentar, formularios y seguridad (fase 3)**
+- Resaltar, subrayar, tachar (y quitar), notas, dibujo a mano, formas, sellos, cuadro de texto; mover, ajustar y deshacer.
+- Firma manuscrita guardada en el equipo (cifrada), con tamaño ajustable.
+- Rellenar formularios desde el panel o con clic directamente en los campos de la página.
+- Proteger con contraseña para abrir y/o restricciones (AES-256); quitar la protección con la contraseña de permisos.
+- Limpiar datos ocultos y ocultar información de forma permanente (redacción).
 
-Todavía no: edición, anotaciones, conversión, OCR, firma, instalador. Ver la [hoja de ruta](docs/hoja-de-ruta.md).
+Todavía no: OCR, conversiones, traductor (fase 4), edición del texto original, firma digital con certificado, instalador.
+Ver la [hoja de ruta](docs/hoja-de-ruta.md).
 
 ## Compilar en Windows 11
 
