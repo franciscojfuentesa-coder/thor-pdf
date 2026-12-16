@@ -2,6 +2,11 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.1] — 2026-12-16
+
+Fase 4 completa: exportar imágenes y texto, crear PDF desde imágenes, OCR español/inglés, Office ↔ PDF y traductor
+local inglés ↔ español. Desde aquí, solo correcciones hasta la 0.4.0 final. Plan de pruebas: docs/pruebas/plan-0.4-beta.md.
+
 ## [0.4.0-alpha.7] — 2026-12-16
 
 ### Añadido

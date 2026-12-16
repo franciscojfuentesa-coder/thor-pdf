@@ -76,6 +76,7 @@
 | OCR en Windows Sandbox (0.4 alfa 3) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | PDF con restricciones pide la contraseña de permisos (esperado) |
 | Office → PDF y PDF → Word (0.4 alfa 4) | 2026-12-16 | PC (Office 2019) | Francisco | **pasa** (Word, PDF→Word) / **falla** (Excel) | Excel exige una impresora instalada: mensaje guiado en alfa 5 |
 | Excel → PDF con ajuste a una página de ancho (0.4 alfa 6) | 2026-12-16 | Windows Sandbox + Office 2019 | Francisco | **pasa** | Requiere una impresora virtual (Microsoft PS Class Driver en la Sandbox) |
+| Traductor local inglés ↔ español (0.4 alfa 7) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

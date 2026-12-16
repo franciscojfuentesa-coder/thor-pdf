@@ -11,7 +11,7 @@ aunque las fases más difíciles tarden).
 | 0.1.0-alpha.N | Fase 0 (base y seguridad), fase 1 (visor) y fase 2 en curso |
 | 0.2.0 | Fase 2 completa: organizar páginas, comprimir, lotes — **publicada el 2026-12-09** |
 | 0.3.0 | Fase 3: comentarios, formularios, cifrado y permisos, limpieza de metadatos, redacción permanente — **publicada el 2026-12-16** |
-| 0.4.0 | Fase 4: OCR español/inglés, conversiones, traductor de texto (panel) |
+| 0.4.0 | Fase 4: OCR español/inglés, conversiones, traductor de texto (panel) — **beta.1 el 2026-12-16** |
 | 1.0.0 | Fases 0–4 estables, firmado, instalador y Microsoft Store (MSIX) |
 | 1.1, 1.2… | Fase 5 (edición de texto), fase 6 (firma digital, comparar), fase 7 (actualizaciones, ARM64) |
 
@@ -58,8 +58,17 @@ Se usa versionado semántico.
 - [ ] Editar el texto de un cuadro de texto existente
 - [ ] Crear campos de formulario en un PDF que no los tiene (p. ej. tablas de un Word convertido), incluida la detección automática
 
-### Fase 4 a 7
-Ver el análisis inicial (backlog E4-1 a E7-2).
+### Fase 4 — Convertir, OCR y traducir
+- [x] Exportar páginas como imágenes (PNG/JPEG) y el texto (.txt)
+- [x] Crear PDF desde imágenes (JPEG sin recomprimir con orientación EXIF; PNG/TIFF/WebP… en el motor aislado)
+- [x] OCR español/inglés con Tesseract y capa de texto invisible (motor aislado)
+- [x] Office → PDF y PDF → Word con el Microsoft Office instalado (macros desactivadas, solo lectura)
+- [x] Traductor local inglés ↔ español (bergamot, modelos base verificados por SHA-256, carga bajo demanda) — ADR-0007
+- [ ] Medir la calidad de traducción (COMET/chrF) y de OCR sobre un corpus propio
+- [ ] Crear campos de formulario en PDF que no los tienen
+
+### Fase 5 a 7
+Ver el análisis inicial (backlog E5-1 a E7-2).
 
 ## Épica nueva: traductor local (E4-5)
 

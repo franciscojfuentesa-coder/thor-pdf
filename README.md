@@ -4,7 +4,7 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 0.3.0 (fases 1 a 3).** Versión previa a la 1.0. No usar todavía con documentos críticos.
+> **Estado: 0.4.0-beta.1 (fases 1 a 4, en pruebas).** Versión previa a la 1.0. No usar todavía con documentos críticos.
 
 ## Qué hace esta versión
 
@@ -26,7 +26,13 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 - Proteger con contraseña para abrir y/o restricciones (AES-256); quitar la protección con la contraseña de permisos.
 - Limpiar datos ocultos y ocultar información de forma permanente (redacción).
 
-Todavía no: OCR, conversiones, traductor (fase 4), edición del texto original, firma digital con certificado, instalador.
+**Convertir, OCR y traducir (fase 4)**
+- Exportar páginas como imágenes o texto; crear un PDF desde fotos e imágenes.
+- Reconocer texto (OCR) en español e inglés para que los escaneos se puedan buscar y copiar.
+- Word, Excel y PowerPoint a PDF, y PDF a Word, con el Office instalado.
+- Traductor inglés ↔ español sin conexión (motor de Firefox Translations).
+
+Todavía no: edición del texto original, firma digital con certificado, instalador.
 Ver la [hoja de ruta](docs/hoja-de-ruta.md).
 
 ## Compilar en Windows 11
