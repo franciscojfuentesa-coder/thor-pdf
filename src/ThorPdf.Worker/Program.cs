@@ -159,6 +159,10 @@ while (true)
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.UnprotectedDocument, engine.RemoveProtection(), ct);
                 break;
+            case MessageType.UnlockOwner:
+                engine.UnlockOwner(MessageCodec.DecodePassword(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, [], ct);
+                break;
             case MessageType.InspectHidden:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.HiddenReport, MessageCodec.Encode(engine.InspectHidden()), ct);

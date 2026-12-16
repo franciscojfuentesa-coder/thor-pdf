@@ -19,6 +19,7 @@ internal sealed class EngineException(WorkerErrorCode code, string message) : Ex
 internal sealed partial class PdfEngine : IDisposable
 {
     private IntPtr _buffer;
+    private nuint _bufferLength;
     private IntPtr _document;
     private int _pageCount;
 
@@ -30,6 +31,8 @@ internal sealed partial class PdfEngine : IDisposable
 
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
         (_buffer, _document) = Load(request);
+        _bufferLength = (nuint)request.Data.Length;
+        _ownerUnlocked = false;
 
         int count = FPDF_GetPageCount(_document);
         if (count <= 0 || count > Limits.MaxPages)
@@ -855,6 +858,8 @@ internal sealed partial class PdfEngine : IDisposable
             Marshal.FreeHGlobal(_buffer);
             _buffer = IntPtr.Zero;
         }
+        _bufferLength = 0;
+        _ownerUnlocked = false;
         _pageCount = 0;
     }
 

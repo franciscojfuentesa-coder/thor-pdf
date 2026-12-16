@@ -1867,7 +1867,7 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         if (ProtectDialog.Ask(this, doc.Title) is not { } request) return;
         if (AskTarget(doc, " - protegido", "Guardar el PDF protegido como") is not { } target) return;
-        await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, "PDF protegido guardado", doc);
+        await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, "PDF protegido guardado", doc, unlockOwner: true);
     }
 
     private async void Unprotect_Click(object sender, RoutedEventArgs e)
@@ -1881,17 +1881,44 @@ public partial class MainWindow : Window
         if (MessageBox.Show(this, "Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?",
                 "Quitar contraseña", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
         if (AskTarget(doc, " - sin contraseña", "Guardar la copia sin contraseña como") is not { } target) return;
-        await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, "Copia sin contraseña guardada", doc);
+        await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, "Copia sin contraseña guardada", doc, unlockOwner: true);
     }
 
     /// <summary>Genera un PDF en el motor y lo guarda de forma atómica; muestra los errores de forma comprensible.</summary>
-    private async Task RunFileJobAsync(Func<Task<byte[]>> job, string target, string done, DocumentViewModel doc)
+    private async Task RunFileJobAsync(Func<Task<byte[]>> job, string target, string done, DocumentViewModel doc, bool unlockOwner = false)
     {
         _organizing = true;
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf = await job();
+            byte[] pdf;
+            try
+            {
+                pdf = await job();
+            }
+            catch (EngineErrorException ex) when (unlockOwner && doc.IsEncrypted && doc.Client is { } client && ex.Code == WorkerErrorCode.AssemblyNotAllowed)
+            {
+                // Documento con restricciones: se pide la contraseña de permisos y se reintenta.
+                Mouse.OverrideCursor = null;
+                bool wrong = false;
+                while (true)
+                {
+                    string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true);
+                    if (password is null) return;
+                    if (password.Length == 0) { wrong = true; continue; }
+                    try
+                    {
+                        await client.UnlockOwnerAsync(password, CancellationToken.None);
+                        break;
+                    }
+                    catch (EngineErrorException bad) when (bad.Code == WorkerErrorCode.PasswordRequired)
+                    {
+                        wrong = true;
+                    }
+                }
+                Mouse.OverrideCursor = Cursors.Wait;
+                pdf = await job();
+            }
             await WriteAtomicAsync(target, pdf);
             Mouse.OverrideCursor = null;
             StatusText.Text = $"{done}: {target}";

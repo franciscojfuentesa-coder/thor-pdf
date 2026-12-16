@@ -133,6 +133,8 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    public Task UnlockOwnerAsync(string password, CancellationToken ct) => SendOkAsync(MessageType.UnlockOwner, MessageCodec.EncodePassword(password), ct);
+
     public async Task<byte[]> RemoveProtectionAsync(CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.RemoveProtection, ReadOnlyMemory<byte>.Empty, Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);

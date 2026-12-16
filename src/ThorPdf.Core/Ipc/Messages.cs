@@ -19,7 +19,7 @@ public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssem
 /// PermissionsPassword vacío: el motor genera una aleatoria (los permisos no se podrán cambiar después).
 /// </summary>
 public sealed record ProtectRequest(string OpenPassword, string PermissionsPassword, bool AllowPrint, bool AllowCopy,
-    bool AllowModify, bool AllowAnnotate, bool AllowAssemble);
+    bool AllowModify, bool AllowAnnotate, bool AllowAssemble, bool AllowFillForms);
 
 /// <summary>Tipo de formulario del documento. XFA (formularios dinámicos) no se admite: el motor se compila sin XFA.</summary>
 public enum FormKind
@@ -725,7 +725,7 @@ public static class MessageCodec
     {
         WriteString(w, m.OpenPassword);
         WriteString(w, m.PermissionsPassword);
-        w.Write((byte)((m.AllowPrint ? 1 : 0) | (m.AllowCopy ? 2 : 0) | (m.AllowModify ? 4 : 0) | (m.AllowAnnotate ? 8 : 0) | (m.AllowAssemble ? 16 : 0)));
+        w.Write((byte)((m.AllowPrint ? 1 : 0) | (m.AllowCopy ? 2 : 0) | (m.AllowModify ? 4 : 0) | (m.AllowAnnotate ? 8 : 0) | (m.AllowAssemble ? 16 : 0) | (m.AllowFillForms ? 32 : 0)));
     });
 
     public static ProtectRequest DecodeProtect(byte[] payload) => Read(payload, r =>
@@ -733,9 +733,9 @@ public static class MessageCodec
         string open = ReadString(r, Limits.MaxPasswordChars);
         string owner = ReadString(r, Limits.MaxPasswordChars);
         byte flags = r.ReadByte();
-        Require(flags < 32, "Permisos inválidos.");
+        Require(flags < 64, "Permisos inválidos.");
         Require(!open.Contains('\0') && !owner.Contains('\0'), "Contraseña inválida.");
-        return new ProtectRequest(open, owner, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0);
+        return new ProtectRequest(open, owner, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0, (flags & 16) != 0, (flags & 32) != 0);
     });
 
     public static byte[] Encode(HiddenDataReport m)
@@ -964,6 +964,15 @@ public static class MessageCodec
         var m = new ExtractTextRequest(r.ReadInt32());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
         return m;
+    });
+
+    public static byte[] EncodePassword(string password) => Write(w => WriteString(w, password));
+
+    public static string DecodePassword(byte[] payload) => Read(payload, r =>
+    {
+        string password = ReadString(r, Limits.MaxPasswordChars);
+        Require(password.Length > 0 && !password.Contains('\0'), "Contraseña inválida.");
+        return password;
     });
 
     public static PageText DecodePageText(byte[] payload) => Read(payload, r => new PageText(ReadString(r, Limits.MaxPageTextChars)));

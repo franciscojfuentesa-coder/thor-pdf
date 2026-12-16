@@ -24,12 +24,45 @@ internal sealed partial class PdfEngine
     /// <summary>Solo quien tiene todos los permisos (sin restricciones o con la contraseña de permisos) puede cambiar la protección.</summary>
     private void RequireFullPermissions()
     {
-        if (!IsEncrypted) return;
-        const uint Needed = (1 << 2) | (1 << 3) | (1 << 4) | (1 << 10);
-        if ((FPDF_GetDocPermissions(_document) & Needed) != Needed)
+        if (!IsEncrypted || _ownerUnlocked) return;
+        if (!HasAllPermissions(_document))
         {
             throw new EngineException(WorkerErrorCode.AssemblyNotAllowed,
                 "Para cambiar la protección de este PDF hay que abrirlo con su contraseña de permisos (propietario).");
+        }
+    }
+
+    /// <summary>Imprimir, modificar, copiar, comentar, rellenar, accesibilidad, reorganizar e imprimir en alta calidad.</summary>
+    private const uint AllPermissionBits = 0x0F3C;
+
+    private static bool HasAllPermissions(IntPtr document) => (FPDF_GetDocPermissions(document) & AllPermissionBits) == AllPermissionBits;
+
+    /// <summary>Verdadero si se comprobó la contraseña de permisos del documento abierto.</summary>
+    private bool _ownerUnlocked;
+
+    /// <summary>
+    /// Comprueba la contraseña de permisos abriendo una segunda copia del archivo original. Si da todos los
+    /// permisos, se puede cambiar o quitar la protección sin perder los cambios hechos en el documento abierto.
+    /// </summary>
+    public void UnlockOwner(string password)
+    {
+        RequireDocument();
+        if (!IsEncrypted || _buffer == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
+        IntPtr probe = FPDF_LoadMemDocument64(_buffer, _bufferLength, password);
+        if (probe == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PasswordRequired, "La contraseña no es correcta.");
+        try
+        {
+            // Con la contraseña de propietario PDFium concede todos los permisos; con la de abrir, solo los del autor.
+            if (!HasAllPermissions(probe))
+            {
+                throw new EngineException(WorkerErrorCode.PasswordRequired,
+                    "Esa es la contraseña para abrir, no la de permisos. Para cambiar la protección se necesita la contraseña de permisos.");
+            }
+            _ownerUnlocked = true;
+        }
+        finally
+        {
+            FPDF_CloseDocument(probe);
         }
     }
 
@@ -63,7 +96,7 @@ internal sealed partial class PdfEngine
                 allowExtract: request.AllowCopy ? 1 : 0,
                 allowAssemble: request.AllowAssemble ? 1 : 0,
                 allowAnnotateAndForm: request.AllowAnnotate ? 1 : 0,
-                allowFormFilling: request.AllowAnnotate ? 1 : 0,
+                allowFormFilling: request.AllowAnnotate || request.AllowFillForms ? 1 : 0,
                 allowModifyOther: request.AllowModify ? 1 : 0,
                 print: request.AllowPrint ? QpdfNative.PrintFull : QpdfNative.PrintNone,
                 encryptMetadata: 1);

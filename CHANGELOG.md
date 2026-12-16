@@ -2,12 +2,25 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.19] — 2026-12-16
+
+### Cambiado
+- Proteger con contraseña ahora ofrece dos protecciones independientes, que se pueden usar por separado o juntas:
+  «Pedir contraseña para abrir» (cifra el contenido; nadie lo ve sin ella) y «Restringir lo que se puede hacer»
+  (con su propia contraseña de permisos). Si solo se pide contraseña para abrir, ya no hace falta la de permisos.
+- Al restringir, todo parte bloqueado salvo imprimir y copiar; «Rellenar formularios» y «Comentar» son opciones
+  separadas. Antes, por defecto se dejaba rellenar y comentar, por eso Edge permitía editar el formulario.
+
+### Añadido
+- Cambiar o quitar la protección de un PDF con restricciones: THOR PDF pide la contraseña de permisos y la
+  comprueba sin perder los cambios sin guardar.
+
 ## [0.3.0-alpha.18] — 2026-12-16
 
 ### Corregido
 - Proteger con contraseña fallaba con «unable to find /Root dictionary» en PDF que ya traían una actualización
   incremental (por ejemplo, formularios generados con ReportLab). PDFium, al guardar de forma incremental, escribía
-  la referencia al catálogo con una generación distinta de la real. Ahora se proteje a partir de una copia
+  la referencia al catálogo con una generación distinta de la real. Ahora se protege a partir de una copia
   reescrita por completo, y «Guardar con comentarios» comprueba el resultado incremental y, si el catálogo no es
   coherente, guarda el archivo completo. No tenía relación con el nombre del archivo.
 - La ventana de error ya no pierde los botones al achicarla: el detalle se reduce y tiene barra de desplazamiento.

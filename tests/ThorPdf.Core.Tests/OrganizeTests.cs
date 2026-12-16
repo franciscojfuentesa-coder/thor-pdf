@@ -1,4 +1,4 @@
-using ThorPdf.Core;
+﻿using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
 using Xunit;
 
@@ -237,8 +237,10 @@ public class ProtectCodecTests
     [Fact]
     public void Protect_RoundTrips()
     {
-        var m = new ProtectRequest("ábrete", "dueño", true, false, false, true, false);
+        var m = new ProtectRequest("ábrete", "dueño", true, false, false, true, false, true);
         Assert.Equal(m, MessageCodec.DecodeProtect(MessageCodec.Encode(m)));
+        Assert.Equal("dueño", MessageCodec.DecodePassword(MessageCodec.EncodePassword("dueño")));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodePassword(MessageCodec.EncodePassword("")));
         var info = new DocumentInfo(1, [new PageSize(10, 10)], IsEncrypted: true, Form: FormKind.AcroForm);
         var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(info));
         Assert.True(back.IsEncrypted);

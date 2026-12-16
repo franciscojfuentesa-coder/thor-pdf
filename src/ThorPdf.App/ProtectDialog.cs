@@ -4,19 +4,26 @@ using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App;
 
-/// <summary>Contraseña para abrir, contraseña de permisos y qué se permite (cifrado AES-256).</summary>
+/// <summary>
+/// Dos protecciones independientes (cifrado AES-256): contraseña para abrir, y restricciones con su propia
+/// contraseña de permisos. Se puede usar una, la otra o ambas.
+/// </summary>
 public sealed class ProtectDialog : Window
 {
+    private readonly CheckBox _useOpen = new() { Content = "Pedir contraseña para abrir el documento", IsChecked = true, FontWeight = FontWeights.SemiBold };
     private readonly PasswordBox _open = new() { Width = 240 };
     private readonly PasswordBox _openConfirm = new() { Width = 240 };
+
+    private readonly CheckBox _useRestrict = new() { Content = "Restringir lo que se puede hacer con el documento", IsChecked = false, FontWeight = FontWeights.SemiBold };
     private readonly PasswordBox _owner = new() { Width = 240 };
     private readonly PasswordBox _ownerConfirm = new() { Width = 240 };
     private readonly CheckBox _print = new() { Content = "Imprimir", IsChecked = true };
     private readonly CheckBox _copy = new() { Content = "Copiar texto e imágenes", IsChecked = true };
-    private readonly CheckBox _annotate = new() { Content = "Comentar y rellenar formularios", IsChecked = true };
+    private readonly CheckBox _fill = new() { Content = "Rellenar formularios", IsChecked = false };
+    private readonly CheckBox _annotate = new() { Content = "Comentar (resaltar, notas, dibujos, firmas)", IsChecked = false };
     private readonly CheckBox _modify = new() { Content = "Modificar el contenido", IsChecked = false };
     private readonly CheckBox _assemble = new() { Content = "Reorganizar páginas (extraer, combinar, girar)", IsChecked = false };
-    private readonly TextBlock _error = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
+    private readonly TextBlock _error = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
 
     public ProtectRequest? Result { get; private set; }
 
@@ -35,32 +42,70 @@ public sealed class ProtectDialog : Window
         var ok = new Button { Content = "Proteger y guardar como…", IsDefault = true, MinWidth = 170, Margin = new Thickness(0, 0, 8, 0) };
         ok.Click += (_, _) => Accept();
         var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
-        var perms = new StackPanel { Margin = new Thickness(150, 4, 0, 0) };
-        foreach (var c in new[] { _print, _copy, _annotate, _modify, _assemble })
+
+        var openPanel = new StackPanel
         {
-            c.Margin = new Thickness(0, 2, 0, 0);
+            Margin = new Thickness(24, 0, 0, 0),
+            Children =
+            {
+                Hint("Sin esta contraseña nadie puede ver el contenido, en ningún programa. Quien la tenga podrá hacer " +
+                     "todo, salvo lo que restrinja abajo."),
+                Row("Contraseña:", _open),
+                Row("Repetir:", _openConfirm),
+            },
+        };
+
+        var perms = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        perms.Children.Add(new TextBlock { Text = "Quien abra el documento podrá:", Margin = new Thickness(0, 8, 0, 2) });
+        foreach (var c in new[] { _print, _copy, _fill, _annotate, _modify, _assemble })
+        {
+            c.Margin = new Thickness(12, 2, 0, 0);
             perms.Children.Add(c);
         }
+        // Comentar implica poder rellenar (así lo define el estándar PDF).
+        _annotate.Checked += (_, _) => _fill.IsChecked = true;
+        _fill.Unchecked += (_, _) => _annotate.IsChecked = false;
+
+        var restrictPanel = new StackPanel
+        {
+            Margin = new Thickness(24, 0, 0, 0),
+            Children =
+            {
+                Hint("La contraseña de permisos sirve para quitar estas restricciones más adelante. Acrobat, Edge y " +
+                     "THOR PDF las respetan, pero algunos programas las ignoran: no son un candado como la de abrir."),
+                Row("Contraseña de permisos:", _owner),
+                Row("Repetir:", _ownerConfirm),
+                perms,
+            },
+        };
+
+        void Sync()
+        {
+            openPanel.IsEnabled = _useOpen.IsChecked == true;
+            restrictPanel.IsEnabled = _useRestrict.IsChecked == true;
+        }
+        _useOpen.Checked += (_, _) => Sync();
+        _useOpen.Unchecked += (_, _) => Sync();
+        _useRestrict.Checked += (_, _) => Sync();
+        _useRestrict.Unchecked += (_, _) => Sync();
+        Sync();
 
         Content = new StackPanel
         {
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = $"«{title}»", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) },
-                Row("Contraseña para abrir:", _open),
-                Row("Repetir:", _openConfirm),
-                Hint("Déjela vacía si cualquiera puede abrirlo, pero con los permisos de abajo."),
-                Row("Contraseña de permisos:", _owner),
-                Row("Repetir:", _ownerConfirm),
-                Hint("Permite cambiar o quitar la protección más adelante. Si la deja vacía, se genera una al azar que nadie conoce."),
-                new TextBlock { Text = "Quien lo abra podrá:", Margin = new Thickness(0, 12, 0, 0) },
-                perms,
+                new TextBlock { Text = $"«{title}»", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) },
+                _useOpen,
+                openPanel,
+                new Separator { Margin = new Thickness(0, 14, 0, 10) },
+                _useRestrict,
+                restrictPanel,
                 new TextBlock
                 {
-                    Text = "Cifrado AES-256. Guarde la contraseña en un lugar seguro: si la olvida, no hay forma de recuperar el documento. " +
-                           "El original no se modifica. Los permisos los respetan los lectores serios, pero no todos los programas.",
-                    TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Opacity = 0.75, Margin = new Thickness(0, 12, 0, 0),
+                    Text = "Cifrado AES-256. Guarde las contraseñas en un lugar seguro: si olvida la de abrir, no hay forma de " +
+                           "recuperar el documento. El original no se modifica.",
+                    TextWrapping = TextWrapping.Wrap, MaxWidth = 480, Opacity = 0.75, Margin = new Thickness(0, 14, 0, 0),
                 },
                 _error,
                 new StackPanel
@@ -77,30 +122,32 @@ public sealed class ProtectDialog : Window
     {
         Orientation = Orientation.Horizontal,
         Margin = new Thickness(0, 6, 0, 0),
-        Children = { new TextBlock { Text = label, Width = 150, VerticalAlignment = VerticalAlignment.Center }, input },
+        Children = { new TextBlock { Text = label, Width = 160, VerticalAlignment = VerticalAlignment.Center }, input },
     };
 
-    private static TextBlock Hint(string text) => new() { Text = text, Opacity = 0.7, FontSize = 12, Margin = new Thickness(150, 2, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 310 };
+    private static TextBlock Hint(string text) => new() { Text = text, Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 456 };
 
     private void Accept()
     {
         _error.Text = "";
-        if (_open.Password != _openConfirm.Password) { _error.Text = "Las contraseñas para abrir no coinciden."; return; }
-        if (_owner.Password != _ownerConfirm.Password) { _error.Text = "Las contraseñas de permisos no coinciden."; return; }
-        if (_open.Password.Length > 0 && _open.Password == _owner.Password)
+        bool useOpen = _useOpen.IsChecked == true, restrict = _useRestrict.IsChecked == true;
+        if (!useOpen && !restrict) { _error.Text = "Elija al menos una de las dos protecciones."; return; }
+        string open = useOpen ? _open.Password : "";
+        string owner = restrict ? _owner.Password : "";
+        if (useOpen)
         {
-            _error.Text = "Use contraseñas distintas: con la de permisos se puede quitar toda la protección.";
-            return;
+            if (open.Length < 6) { _error.Text = "Use al menos 6 caracteres en la contraseña para abrir."; return; }
+            if (open != _openConfirm.Password) { _error.Text = "Las contraseñas para abrir no coinciden."; return; }
         }
-        bool restricts = new[] { _print, _copy, _annotate, _modify, _assemble }.Any(c => c.IsChecked != true);
-        if (_open.Password.Length == 0 && _owner.Password.Length == 0 && !restricts)
+        if (restrict)
         {
-            _error.Text = "Ponga alguna contraseña o quite algún permiso; si no, no habría nada que proteger.";
-            return;
+            if (owner.Length < 6) { _error.Text = "Use al menos 6 caracteres en la contraseña de permisos."; return; }
+            if (owner != _ownerConfirm.Password) { _error.Text = "Las contraseñas de permisos no coinciden."; return; }
+            if (owner == open) { _error.Text = "Use contraseñas distintas: con la de permisos se puede quitar toda la protección."; return; }
         }
-        if (_open.Password.Length is > 0 and < 6) { _error.Text = "Use al menos 6 caracteres en la contraseña para abrir."; return; }
-        Result = new ProtectRequest(_open.Password, _owner.Password, _print.IsChecked == true, _copy.IsChecked == true,
-            _modify.IsChecked == true, _annotate.IsChecked == true, _assemble.IsChecked == true);
+        // Sin restricciones se permite todo; la contraseña de permisos la genera el motor al azar.
+        bool All(CheckBox c) => !restrict || c.IsChecked == true;
+        Result = new ProtectRequest(open, owner, All(_print), All(_copy), All(_modify), All(_annotate), All(_assemble), All(_fill));
         DialogResult = true;
     }
 
