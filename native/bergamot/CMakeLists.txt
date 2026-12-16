@@ -5,3 +5,6 @@ target_link_libraries(thorbergamot PRIVATE bergamot-translator-source)
 
 add_executable(thorbergamot-smoke smoke_test.cpp)
 target_link_libraries(thorbergamot-smoke PRIVATE thorbergamot)
+if(DEFINED SMOKE_STACK)
+  target_link_options(thorbergamot-smoke PRIVATE /STACK:${SMOKE_STACK})
+endif()

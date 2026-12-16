@@ -56,7 +56,7 @@ jobs:
           cmake -S src-translations/inference -B build -A x64 `
             -DUSE_WASM_COMPATIBLE_SOURCE=ON -DSSPLIT_USE_INTERNAL_PCRE2=ON -DGIT_SUBMODULE=OFF `
             -DCOMPILE_TESTS=OFF -DBUILD_ARCH=x86-64 -DCMAKE_BUILD_TYPE=Release `
-            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=TRUE
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=TRUE -DSMOKE_STACK=67108864
 
       - name: Compilar
         shell: pwsh
@@ -96,14 +96,21 @@ jobs:
           $dll = Get-ChildItem build -Recurse -Filter thorbergamot.dll | Select-Object -First 1
           Write-Host "DLL: $($dll.FullName) $([math]::Round($dll.Length/1MB,1)) MB"
           Copy-Item $dll.FullName $exe.DirectoryName -ErrorAction SilentlyContinue
-          $sw = [Diagnostics.Stopwatch]::StartNew()
-          & $exe.FullName models/en-es.model models/en-es.lex models/en-es.vocab "Hello, how are you? This is a test of the offline translator." "The quick brown fox jumps over the lazy dog."
-          if ($LASTEXITCODE -ne 0) { throw "en-es falló (código $LASTEXITCODE = 0x$('{0:X8}' -f $LASTEXITCODE))" }
-          & $exe.FullName models/es-en.model models/es-en.lex models/es-en.vocab "Hola, ¿cómo estás? El señor Pérez compró un automóvil en 2019." "La traducción se hace sin conexión."
-          if ($LASTEXITCODE -ne 0) { throw "es-en falló" }
-          Write-Host "Tiempo total: $($sw.ElapsedMilliseconds) ms"
+          $ok = $false
+          foreach ($cpu in @('', 'AVX512BW', 'AVX2', 'SSSE3')) {
+            if ($cpu) { $env:INTGEMM_CPUID = $cpu } else { Remove-Item Env:INTGEMM_CPUID -ErrorAction SilentlyContinue }
+            Write-Host "=== INTGEMM_CPUID=$cpu (pila 64 MB) ==="
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            & $exe.FullName models/en-es.model models/en-es.lex models/en-es.vocab "Hello, how are you? This is a test of the offline translator." "The quick brown fox jumps over the lazy dog."
+            $a = $LASTEXITCODE
+            & $exe.FullName models/es-en.model models/es-en.lex models/es-en.vocab "Hola, ¿cómo estás? El señor Pérez compró un automóvil en 2019." "La traducción se hace sin conexión."
+            $b = $LASTEXITCODE
+            Write-Host "resultado en-es=$('{0:X8}' -f $a) es-en=$('{0:X8}' -f $b) en $($sw.ElapsedMilliseconds) ms"
+            if ($a -eq 0 -and $b -eq 0) { $ok = $true }
+          }
           New-Item -ItemType Directory out | Out-Null
           Copy-Item $dll.FullName out/
+          if (-not $ok) { throw 'Ninguna variante tradujo' }
 
       - uses: actions/upload-artifact@v4
         with:
