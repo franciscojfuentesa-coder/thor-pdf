@@ -57,7 +57,13 @@ jobs:
 
       - name: Compilar
         shell: pwsh
-        run: cmake --build build --config Release --target thorbergamot thorbergamot-smoke --parallel
+        run: |
+          # pcre2 (para separar oraciones) se instala como pcre2-8-static.lib, pero ssplit lo busca como pcre2-8.lib.
+          cmake --build build --config Release --target pcre2 --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'pcre2 no compiló' }
+          Copy-Item build/lib/pcre2-8-static.lib build/lib/pcre2-8.lib -Force
+          cmake --build build --config Release --target thorbergamot thorbergamot-smoke --parallel
+          if ($LASTEXITCODE -ne 0) { throw 'El traductor no compiló' }
 
       - name: Diagnóstico de bibliotecas (si falla la compilación)
         if: failure()
