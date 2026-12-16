@@ -18,7 +18,8 @@ internal sealed partial class PdfEngine
     private bool IsEncrypted => FPDF_GetSecurityHandlerRevision(_document) != -1;
 
     /// <summary>El documento actual, con cambios y sin cifrado (para volver a cifrarlo o entregarlo sin protección).</summary>
-    private byte[] SaveDecrypted() => IsEncrypted ? Save(_document, FPDF_REMOVE_SECURITY) : SaveWithChanges();
+    /// <summary>Reescrito completo (no incremental): qpdf necesita una estructura limpia para volver a cifrarla.</summary>
+    private byte[] SaveDecrypted() => IsEncrypted ? Save(_document, FPDF_REMOVE_SECURITY) : Save(_document);
 
     /// <summary>Solo quien tiene todos los permisos (sin restricciones o con la contraseña de permisos) puede cambiar la protección.</summary>
     private void RequireFullPermissions()

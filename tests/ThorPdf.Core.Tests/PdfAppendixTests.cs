@@ -99,3 +99,16 @@ public class BlankInfoTests
         Assert.Contains("startxref", text, StringComparison.Ordinal);
     }
 }
+
+public class RootCheckTests
+{
+    [Fact]
+    public void RootLooksValid_DetectsWrongGeneration()
+    {
+        string ok = PdfAppendixTests.PdfiumOutput;
+        Assert.True(PdfAppendix.RootLooksValid(System.Text.Encoding.Latin1.GetBytes(ok)));
+        string bad = ok.Replace("/Root 1 0 R", "/Root 1 1 R", StringComparison.Ordinal);
+        Assert.NotEqual(ok, bad);
+        Assert.False(PdfAppendix.RootLooksValid(System.Text.Encoding.Latin1.GetBytes(bad)));
+    }
+}

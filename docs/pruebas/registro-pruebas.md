@@ -58,6 +58,7 @@
 | Mover y ajustar firmas y comentarios (0.3.0-alpha.14) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | Limpiar datos ocultos (0.3.0-alpha.15) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | Proteger con contraseña (0.3.0-alpha.16) | 2026-12-16 | Windows Sandbox | Francisco | **falla / por aclarar** | No pudo proteger «solo con permisos»; el formulario no se dejó rellenar (también en el original, según indica). En pruebas con PDFium el formulario de ejemplo se rellena bien; se agregan avisos visibles en alpha.17 para ver el motivo |
+| Proteger formulario con actualización incremental (0.3 alfa 18) | 2026-12-16 | Linux (qpdf --check) | Claude | **pasa** | El guardado completo produce un catálogo válido; el incremental de PDFium se detecta y se descarta |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

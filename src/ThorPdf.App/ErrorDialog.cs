@@ -23,7 +23,7 @@ public static class ErrorDialog
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             FontFamily = new FontFamily("Consolas, Cascadia Mono, Courier New"),
-            Height = 260,
+            MinHeight = 60,
             Margin = new Thickness(0, 12, 0, 0),
         };
         var copy = new Button { Content = "Copiar detalle", MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
@@ -33,7 +33,9 @@ public static class ErrorDialog
         {
             Title = "THOR PDF — Error",
             Width = 720,
-            SizeToContent = SizeToContent.Height,
+            Height = 440,
+            MinWidth = 420,
+            MinHeight = 260,
             WindowStartupLocation = owner is { IsVisible: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
             ShowInTaskbar = owner is not { IsVisible: true },
             ResizeMode = ResizeMode.CanResize,
@@ -47,23 +49,29 @@ public static class ErrorDialog
         };
         close.Click += (_, _) => window.Close();
 
-        window.Content = new StackPanel
+        // Botones abajo y mensajes arriba siempre visibles; el detalle ocupa el resto y se achica con la ventana.
+        var buttons = new StackPanel
         {
-            Margin = new Thickness(16),
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 12, 0, 0),
+            Children = { copy, close },
+        };
+        var header = new StackPanel
+        {
             Children =
             {
                 new TextBlock { Text = summary + " El documento original no se ha modificado.", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
                 new TextBlock { Text = ex.GetType().Name + ": " + ex.Message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
-                text,
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Right,
-                    Margin = new Thickness(0, 12, 0, 0),
-                    Children = { copy, close },
-                },
             },
         };
+        var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };
+        DockPanel.SetDock(header, Dock.Top);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(header);
+        root.Children.Add(buttons);
+        root.Children.Add(text);
+        window.Content = root;
         window.ShowDialog();
     }
 }

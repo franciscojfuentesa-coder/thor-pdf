@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.18] — 2026-12-16
+
+### Corregido
+- Proteger con contraseña fallaba con «unable to find /Root dictionary» en PDF que ya traían una actualización
+  incremental (por ejemplo, formularios generados con ReportLab). PDFium, al guardar de forma incremental, escribía
+  la referencia al catálogo con una generación distinta de la real. Ahora se proteje a partir de una copia
+  reescrita por completo, y «Guardar con comentarios» comprueba el resultado incremental y, si el catálogo no es
+  coherente, guarda el archivo completo. No tenía relación con el nombre del archivo.
+- La ventana de error ya no pierde los botones al achicarla: el detalle se reduce y tiene barra de desplazamiento.
+
 ## [0.3.0-alpha.17] — 2026-12-16
 
 ### Cambiado

@@ -128,6 +128,61 @@ public static partial class PdfAppendix
         return copy;
     }
 
+    /// <summary>
+    /// Comprueba que el último tráiler apunte a un catálogo que existe con ese número y generación. PDFium, al
+    /// guardar de forma incremental un PDF cuyo catálogo tiene generación distinta de 0, escribe «/Root n 0 R»:
+    /// Edge lo tolera, pero lectores estrictos (como qpdf o Acrobat en algunos casos) no encuentran el catálogo.
+    /// </summary>
+    public static bool RootLooksValid(byte[] pdf)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        int tailStart = Math.Max(0, pdf.Length - 1024);
+        string tail = Latin1.GetString(pdf, tailStart, pdf.Length - tailStart);
+        int sx = tail.LastIndexOf("startxref", StringComparison.Ordinal);
+        var m = sx < 0 ? null : StartXrefRegex().Match(tail, sx);
+        if (m is not { Success: true }) return false;
+        long offset = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+
+        (int Num, int Gen)? root = null;
+        var latest = new Dictionary<int, (int Gen, bool InUse)>();
+        var rootGens = new HashSet<int>();
+        var visited = new HashSet<long>();
+        // Se recorre la cadena de tablas clásicas (/Prev): la entrada más reciente de cada objeto manda.
+        while (offset > 0 && offset < pdf.Length && visited.Add(offset) && visited.Count < 64)
+        {
+            int len = (int)Math.Min(pdf.Length - offset, 16L * 1024 * 1024);
+            string text = Latin1.GetString(pdf, (int)offset, len);
+            if (!text.StartsWith("xref", StringComparison.Ordinal)) return true; // tabla en flujo: no se comprueba así
+            int t = text.IndexOf("trailer", StringComparison.Ordinal);
+            if (t < 0) return false;
+            int tEnd = text.IndexOf("startxref", t, StringComparison.Ordinal);
+            string trailer = tEnd < 0 ? text[t..] : text[t..tEnd];
+            root ??= RefIn(trailer, "Root");
+
+            int current = -1, remaining = 0;
+            foreach (string line in text[4..t].Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (remaining == 0)
+                {
+                    if (parts.Length != 2 || !int.TryParse(parts[0], out current) || !int.TryParse(parts[1], out remaining)) return false;
+                    continue;
+                }
+                if (parts.Length == 3 && int.TryParse(parts[1], out int gen))
+                {
+                    if (!latest.ContainsKey(current)) latest[current] = (gen, parts[2] == "n");
+                    if (root is { } rr && rr.Num == current && parts[2] == "n") rootGens.Add(gen);
+                }
+                current++;
+                remaining--;
+            }
+            offset = IntIn(trailer, "Prev") ?? 0;
+        }
+        // Además, el catálogo no debe aparecer con otra generación en revisiones anteriores: PDFium lo reescribe con
+        // generación 0 aunque antes fuera 1, y lectores como qpdf no lo encuentran.
+        return root is { } r && latest.TryGetValue(r.Num, out var e) && e.InUse && e.Gen == r.Gen && rootGens.Count <= 1;
+    }
+
     // ---------------------------------------------------------------- Árbol del índice
 
     private sealed class Node(string title, int target)
