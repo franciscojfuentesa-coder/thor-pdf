@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-beta.2] — 2026-12-16
+
+### Corregido
+- Limpiar datos ocultos quitaba el formulario: el archivo limpio mostraba los campos pero ya no se podían rellenar
+  («Este documento no tiene formulario»). Ahora la limpieza se hace con qpdf sobre el documento completo y el
+  formulario se conserva (sin sus scripts). Además de lo que ya quitaba, ahora también se quitan las acciones
+  automáticas de páginas, campos y enlaces que no sean ir a una página o a una web.
+
 ## [0.3.0-beta.1] — 2026-12-16
 
 Fase 3 completa: comentarios (marcado, notas, dibujo, formas, sellos, cuadro de texto), firma manuscrita, formularios

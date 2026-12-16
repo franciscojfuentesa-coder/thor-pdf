@@ -25,7 +25,8 @@ public sealed class SanitizeDialog : Window
         Add("Metadatos XMP (si los tiene).");
         if (report.Attachments > 0) Add($"{report.Attachments} archivos adjuntos.");
         if (report.Scripts > 0) Add($"{report.Scripts} scripts de JavaScript.");
-        if (report.HasForm) Add("Formulario interactivo (los campos quedarán con su apariencia, pero ya no se podrán rellenar).");
+        Add("Acciones automáticas (al abrir o al pasar por la página) y acciones de enlaces que no sean ir a una página o a una web.");
+        if (report.HasForm) Add("Scripts del formulario. El formulario se conserva y se puede seguir rellenando.");
 
         _comments = new CheckBox
         {

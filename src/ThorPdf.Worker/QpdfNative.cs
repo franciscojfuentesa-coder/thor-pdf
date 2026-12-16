@@ -82,6 +82,36 @@ internal static class QpdfNative
     public static extern void qpdf_oh_release_all(IntPtr qpdf);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_get_trailer(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_get_key(IntPtr qpdf, uint oh, byte[] key);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_replace_key(IntPtr qpdf, uint oh, byte[] key, uint item);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_array(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_dictionary(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_get_array_n_items(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_get_array_item(IntPtr qpdf, uint oh, int n);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_name_and_equals(IntPtr qpdf, uint oh, byte[] name);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_array(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_append_item(IntPtr qpdf, uint oh, uint item);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern UIntPtr qpdf_get_buffer_length(IntPtr qpdf);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

@@ -1,4 +1,4 @@
-# Plan de pruebas — 0.3.0-beta.1
+# Plan de pruebas — 0.3.0-beta.2
 
 Objetivo: confirmar que la fase 3 funciona completa y que nada de las fases 1 y 2 se rompió. Todas las pruebas se hacen
 en **Windows Sandbox** con el zip «portable» (clic derecho → Propiedades → **Desbloquear** antes de extraer).
