@@ -1734,18 +1734,12 @@ public partial class MainWindow : Window
         var request = doc.BuildRedactRequest();
         int pages = request.Areas.Select(a => a.PageIndex).Distinct().Count();
         string text =
-            $"Se ocultarán {request.Areas.Length} zona(s) en {pages} página(s) y se guardará una copia nueva; el original no cambia.
-
-" +
+            $"Se ocultarán {request.Areas.Length} zona(s) en {pages} página(s) y se guardará una copia nueva; el original no cambia.\n\n" +
             "Para que no quede nada recuperable, cada página con zonas marcadas se convierte en imagen: en esas páginas el texto " +
             "ya no se podrá seleccionar ni buscar, y sus comentarios y campos quedan fijos en la imagen. Si alguna de esas páginas " +
-            "tenía campos de formulario, el resto del formulario también queda fijo (no rellenable).
-
-" +
+            "tenía campos de formulario, el resto del formulario también queda fijo (no rellenable).\n\n" +
             "Revise el resultado antes de compartirlo. Recomendación: después use «Limpiar datos ocultos» en la copia por si el " +
-            "título, los metadatos o el índice repiten lo ocultado.
-
-¿Continuar?";
+            "título, los metadatos o el índice repiten lo ocultado.\n\n¿Continuar?";
         if (MessageBox.Show(this, text, "Ocultar información de forma permanente", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
