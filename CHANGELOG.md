@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.2] — 2026-12-16
+
+### Añadido
+- Archivo → Guardar como… (Ctrl+Mayús+S): un solo diálogo con todos los formatos: PDF (con comentarios y campos
+  rellenados), Word (.docx, con Word instalado; incluye los cambios sin guardar), texto (.txt) e imágenes PNG o JPEG
+  (una por página, 150 ppp).
+
+### Cambiado
+- Todas las ventanas secundarias (diálogos y avisos propios) se adaptan a la pantalla: nunca superan el área útil del
+  monitor donde se abren, quedan dentro de ella, se pueden cambiar de tamaño y, si el contenido no cabe, se desplaza
+  mientras los botones siguen visibles abajo.
+- Exportar texto: el aviso de páginas sin texto remite a Herramientas → Reconocer texto (OCR).
+
 ## [0.4.0-beta.1] — 2026-12-16
 
 Fase 4 completa: exportar imágenes y texto, crear PDF desde imágenes, OCR español/inglés, Office ↔ PDF y traductor

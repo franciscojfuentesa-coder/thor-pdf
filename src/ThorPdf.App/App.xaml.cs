@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Threading;
 
 namespace ThorPdf.App;
@@ -11,6 +11,8 @@ public partial class App : Application
 
         // Sin informes automáticos: los errores no controlados se muestran al usuario y no salen del equipo.
         DispatcherUnhandledException += OnUnhandled;
+        // Todas las ventanas secundarias se ajustan a la pantalla y mantienen los botones visibles.
+        ResponsiveWindows.Register();
 
         MainWindow window;
         try

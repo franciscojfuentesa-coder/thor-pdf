@@ -32,6 +32,7 @@
         <CommandBinding Command="local:AppCommands.Draw" Executed="Draw_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Undo" Executed="UndoAnnotation_Executed" CanExecute="UndoAnnotation_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Save" Executed="SaveAnnotated_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="ApplicationCommands.SaveAs" Executed="SaveAs_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.OrganizePages" Executed="OrganizerView_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.ToggleSidePanel" Executed="ToggleSidePanel_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="ApplicationCommands.Find" Executed="Find_Executed" CanExecute="HasDocument_CanExecute" />
@@ -43,6 +44,7 @@
     </Window.CommandBindings>
 
     <Window.InputBindings>
+        <KeyBinding Command="ApplicationCommands.SaveAs" Key="S" Modifiers="Ctrl+Shift" />
         <KeyBinding Command="NavigationCommands.IncreaseZoom" Key="OemPlus" Modifiers="Ctrl" />
         <KeyBinding Command="NavigationCommands.IncreaseZoom" Key="Add" Modifiers="Ctrl" />
         <KeyBinding Command="NavigationCommands.DecreaseZoom" Key="OemMinus" Modifiers="Ctrl" />
@@ -163,6 +165,8 @@
                     <MenuItem Header="_Cerrar pestaña" Command="local:AppCommands.CloseTab" />
                     <MenuItem Header="_Guardar con comentarios…" Command="ApplicationCommands.Save" InputGestureText="Ctrl+S"
                               ToolTip="Guarda el documento con los comentarios añadidos como un archivo nuevo (o reemplaza el original si lo elige)." />
+                    <MenuItem Header="Guardar _como…" Command="ApplicationCommands.SaveAs" InputGestureText="Ctrl+Mayús+S"
+                              ToolTip="PDF, Word, texto o imágenes, en un solo paso." />
                     <MenuItem Header="Guardar una _copia…" Click="SaveCopy_Click" ToolTip="Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia." />
                     <MenuItem Header="Crear PDF desde _imágenes…" Click="ImagesToPdf_Click" />
                     <MenuItem Header="Convertir documento de _Office a PDF…" Click="OfficeToPdf_Click" ToolTip="Word, Excel o PowerPoint a PDF, usando el Office instalado en este equipo." />

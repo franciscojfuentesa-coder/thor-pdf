@@ -1132,6 +1132,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        await ExportImagesCoreAsync(doc, client, choice.Pages, choice.Format, choice.Dpi, names, folder);
+    }
+
+    private async Task ExportImagesCoreAsync(DocumentViewModel doc, RenderClient client, int[] pages, ImageExportFormat format, int dpi,
+        List<string> names, string folder)
+    {
+        var choice = (Pages: pages, Format: format, Dpi: dpi);
         _organizing = true;
         try
         {
@@ -1189,7 +1196,11 @@ public partial class MainWindow : Window
         };
         if (doc.FilePath is { } path) dialog.InitialDirectory = Path.GetDirectoryName(path);
         if (dialog.ShowDialog(this) != true) return;
+        await ExportTextCoreAsync(doc, client, dialog.FileName);
+    }
 
+    private async Task ExportTextCoreAsync(DocumentViewModel doc, RenderClient client, string target)
+    {
         _organizing = true;
         try
         {
@@ -1205,12 +1216,12 @@ public partial class MainWindow : Window
                 sb.Append(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal));
             }
             byte[] bytes = [.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(sb.ToString())];
-            await WriteFileAtomicAsync(dialog.FileName, bytes);
-            StatusText.Text = $"Texto exportado: {dialog.FileName}";
+            await WriteFileAtomicAsync(target, bytes);
+            StatusText.Text = $"Texto guardado: {target}";
             if (empty > 0)
             {
                 MessageBox.Show(this, $"{empty} de {doc.PageCount} páginas no tienen texto (probablemente son imágenes escaneadas). " +
-                    "Para esas páginas hará falta el reconocimiento de texto (OCR), que llega en esta misma fase.",
+                    "Para obtener su texto, use primero Herramientas → Reconocer texto (OCR).",
                     "Exportar texto", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
@@ -1239,6 +1250,128 @@ public partial class MainWindow : Window
         finally
         {
             if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    // ---------------------------------------------------------------- Guardar como (todos los formatos)
+
+    /// <summary>
+    /// Guardar como: un solo diálogo con todos los formatos. PDF (con comentarios y campos rellenados), Word, texto o
+    /// imágenes (una por página). El original nunca se modifica salvo que el usuario elija sobrescribirlo como PDF.
+    /// </summary>
+    private async void SaveAs_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        string baseName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title));
+        var dialog = new SaveFileDialog
+        {
+            Title = "Guardar como",
+            Filter = "Documento PDF (*.pdf)|*.pdf|" +
+                     "Documento de Word (*.docx)|*.docx|" +
+                     "Texto (*.txt)|*.txt|" +
+                     "Imágenes PNG, una por página (*.png)|*.png|" +
+                     "Imágenes JPEG, una por página (*.jpg)|*.jpg",
+            FileName = baseName + " - copia",
+            InitialDirectory = Path.GetDirectoryName(doc.FilePath),
+            AddExtension = true,
+            OverwritePrompt = true,
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        string target = dialog.FileName;
+        switch (dialog.FilterIndex)
+        {
+            case 2:
+                await SaveAsWordAsync(doc, client, target);
+                break;
+            case 3:
+                await ExportTextCoreAsync(doc, client, target);
+                break;
+            case 4:
+            case 5:
+            {
+                var format = dialog.FilterIndex == 4 ? ImageExportFormat.Png : ImageExportFormat.Jpeg;
+                string folder = Path.GetDirectoryName(target)!;
+                string stem = Path.GetFileNameWithoutExtension(target), ext = format == ImageExportFormat.Png ? ".png" : ".jpg";
+                int digits = Math.Max(3, doc.PageCount.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+                List<string> names = doc.PageCount == 1
+                    ? [Path.Combine(folder, stem + ext)]
+                    : Enumerable.Range(1, doc.PageCount)
+                        .Select(n => Path.Combine(folder, $"{stem} - página {n.ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}"))
+                        .ToList();
+                int existing = doc.PageCount == 1 ? 0 : names.Count(File.Exists); // el diálogo ya preguntó por el archivo único
+                if (existing > 0 && MessageBox.Show(this, $"{existing} de las imágenes ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?",
+                        "Guardar como imágenes", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+                await ExportImagesCoreAsync(doc, client, [.. Enumerable.Range(0, doc.PageCount)], format, 150, names, folder);
+                break;
+            }
+            default:
+                await SaveAsPdfAsync(doc, target);
+                break;
+        }
+    }
+
+    private async Task SaveAsPdfAsync(DocumentViewModel doc, string target)
+    {
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            byte[] pdf = await doc.SaveWithChangesAsync();
+            await WriteAtomicAsync(target, pdf);
+            Mouse.OverrideCursor = null;
+            doc.MarkSaved();
+            StatusText.Text = $"Guardado: {target}";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+        {
+            Mouse.OverrideCursor = null;
+            ErrorDialog.Show(this, "No se pudo guardar el documento.", ex);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+        }
+    }
+
+    /// <summary>
+    /// A Word con el Word instalado, incluyendo los comentarios y campos rellenados: se pasa por un PDF temporal en la
+    /// carpeta temporal del usuario, que se borra al terminar.
+    /// </summary>
+    private async Task SaveAsWordAsync(DocumentViewModel doc, RenderClient client, string target)
+    {
+        if (!OfficeConverter.IsInstalled(OfficeApp.Word))
+        {
+            MessageBox.Show(this, "Para guardar como Word hace falta Microsoft Word instalado en este equipo.", "Guardar como Word",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (doc.IsEncrypted)
+        {
+            MessageBox.Show(this, "Word no puede convertir un PDF protegido. Quite primero la contraseña (Herramientas → Quitar contraseña).",
+                "Guardar como Word", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        string temp = Path.Combine(Path.GetTempPath(), $"thorpdf-{Guid.NewGuid():N}.pdf");
+        try
+        {
+            byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
+            await File.WriteAllBytesAsync(temp, pdf);
+            await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(temp, target), "Convirtiendo con Microsoft Word…", target, openResult: false);
+            if (File.Exists(target))
+            {
+                MessageBox.Show(this, "Documento de Word guardado:\n" + target + "\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, " +
+                    "sobre todo con tablas, columnas o páginas escaneadas.", "Guardar como Word", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
+        {
+            ErrorDialog.Show(this, "No se pudo guardar como Word.", ex);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { }
         }
     }
 
