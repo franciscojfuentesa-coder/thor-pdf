@@ -572,6 +572,13 @@ public partial class MainWindow : Window
             return;
         }
         if (e.OriginalSource is FrameworkElement { DataContext: LinkOverlay }) return; // clic en un enlace
+        if (sender is Border { DataContext: PageViewModel { Owner: { } moveDoc } movePage } moveBorder &&
+            MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out bool onCorner) is { } movable)
+        {
+            e.Handled = true;
+            MoveStart(moveDoc, movePage, moveBorder, movable, e.GetPosition(moveBorder), onCorner);
+            return;
+        }
         if (sender is not Border { DataContext: PageViewModel { Owner: { } doc } } border) return;
         doc.ClearSelection();
         _dragBorder = border;
@@ -590,6 +597,17 @@ public partial class MainWindow : Window
             ToolMouseMove(e.GetPosition(_drawBorder));
             return;
         }
+        if (_moveBorder is not null && sender == _moveBorder)
+        {
+            MoveDrag(e.GetPosition(_moveBorder));
+            return;
+        }
+        if (_tool == AnnotTool.None && _dragBorder is null && sender is Border { DataContext: PageViewModel { Owner: { } hoverDoc } hoverPage } hoverBorder)
+        {
+            // Sobre una firma, sello, forma, dibujo o nota: el cursor indica que se puede mover (o ajustar en la esquina).
+            var hit = MovableAt(hoverDoc, hoverPage, hoverBorder, e.GetPosition(hoverBorder), out bool corner);
+            hoverBorder.Cursor = hit is null ? Cursors.IBeam : corner ? Cursors.SizeNWSE : Cursors.SizeAll;
+        }
         if (_dragBorder is null || sender != _dragBorder || !_dragBorder.IsMouseCaptured) return;
         var p = e.GetPosition(_dragBorder);
         if (Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) < 4) return;
@@ -602,6 +620,12 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             ToolMouseUp(e.GetPosition(_drawBorder));
+            return;
+        }
+        if (_moveBorder is not null && sender == _moveBorder)
+        {
+            e.Handled = true;
+            MoveEnd(e.GetPosition(_moveBorder));
             return;
         }
         if (_dragBorder is null || sender != _dragBorder) return;
@@ -1338,6 +1362,123 @@ public partial class MainWindow : Window
             _ => () => doc.AddShapeAsync(page, ShapeKind.Line, u1, v1, u2, v2, rgb, StrokeWidth),
         };
         _ = RunAnnotationAsync(action, tool == AnnotTool.Ink ? "Trazo añadido." : "Forma añadida.");
+    }
+
+    // ---------------------------------------------------------------- Mover y ajustar comentarios
+
+    private Border? _moveBorder;
+    private PageViewModel? _movePage;
+    private DocumentViewModel? _moveDoc;
+    private AnnotationInfo? _moveInfo;
+    private Rect _moveOriginal;
+    private Point _moveStart;
+    private bool _moveResize;
+    private System.Windows.Shapes.Rectangle? _movePreview;
+
+    private static bool IsMovableSubtype(int subtype) => subtype is 1 or 5 or 6 or 13 or 15;
+
+    /// <summary>Comentario movible bajo el punto (el de más arriba). Solo sin giro de vista y sin herramienta activa.</summary>
+    private AnnotationInfo? MovableAt(DocumentViewModel doc, PageViewModel page, Border border, Point at, out bool corner)
+    {
+        corner = false;
+        if (_tool != AnnotTool.None || doc.Rotation % 4 != 0 || border.ActualWidth <= 0) return null;
+        if (doc.PageAnnotations(page) is not { } annots) return null;
+        double w = border.ActualWidth, h = border.ActualHeight;
+        for (int i = annots.Length - 1; i >= 0; i--)
+        {
+            var a = annots[i];
+            if (!IsMovableSubtype(a.Subtype)) continue;
+            var r = new Rect(a.Bounds.X * w, a.Bounds.Y * h, a.Bounds.Width * w, a.Bounds.Height * h);
+            if (!r.Contains(at)) continue;
+            corner = a.Subtype != 1 && (r.BottomRight - at).Length <= Math.Max(10, Math.Min(r.Width, r.Height) / 4);
+            return a;
+        }
+        return null;
+    }
+
+    private void MoveStart(DocumentViewModel doc, PageViewModel page, Border border, AnnotationInfo info, Point at, bool resize)
+    {
+        if (border.Child is not Panel panel) return;
+        if (!doc.CanAnnotate)
+        {
+            StatusText.Text = "El autor de este PDF no permite modificar comentarios.";
+            return;
+        }
+        double w = border.ActualWidth, h = border.ActualHeight;
+        _moveOriginal = new Rect(info.Bounds.X * w, info.Bounds.Y * h, info.Bounds.Width * w, info.Bounds.Height * h);
+        _moveBorder = border;
+        _movePage = page;
+        _moveDoc = doc;
+        _moveInfo = info;
+        _moveStart = at;
+        _moveResize = resize;
+        _movePreview = new System.Windows.Shapes.Rectangle
+        {
+            Stroke = SystemColors.HighlightBrush,
+            StrokeThickness = 1.5,
+            StrokeDashArray = [4, 3],
+            Fill = new SolidColorBrush(Color.FromArgb(0x22, 0x00, 0x78, 0xD4)),
+            IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        panel.Children.Add(_movePreview);
+        SetPreviewRect(_moveOriginal);
+        border.CaptureMouse();
+        StatusText.Text = resize ? "Arrastre para cambiar el tamaño." : "Arrastre para mover. Suelte para dejarlo ahí.";
+    }
+
+    private void SetPreviewRect(Rect r)
+    {
+        if (_movePreview is null) return;
+        _movePreview.Margin = new Thickness(r.X, r.Y, 0, 0);
+        _movePreview.Width = Math.Max(1, r.Width);
+        _movePreview.Height = Math.Max(1, r.Height);
+    }
+
+    private Rect MoveTarget(Point at)
+    {
+        if (_moveBorder is null || _moveInfo is null) return _moveOriginal;
+        double bw = _moveBorder.ActualWidth, bh = _moveBorder.ActualHeight;
+        var d = at - _moveStart;
+        Rect r;
+        if (_moveResize)
+        {
+            double w = Math.Max(12, _moveOriginal.Width + d.X), h = Math.Max(8, _moveOriginal.Height + d.Y);
+            if (_moveInfo.Subtype is 13 or 15) h = w * _moveOriginal.Height / Math.Max(1, _moveOriginal.Width); // firma, sello, dibujo: sin deformar
+            r = new Rect(_moveOriginal.X, _moveOriginal.Y, Math.Min(w, bw - _moveOriginal.X), Math.Min(h, bh - _moveOriginal.Y));
+        }
+        else
+        {
+            double x = Math.Clamp(_moveOriginal.X + d.X, 0, Math.Max(0, bw - _moveOriginal.Width));
+            double y = Math.Clamp(_moveOriginal.Y + d.Y, 0, Math.Max(0, bh - _moveOriginal.Height));
+            r = new Rect(x, y, _moveOriginal.Width, _moveOriginal.Height);
+        }
+        return r;
+    }
+
+    private void MoveDrag(Point at) => SetPreviewRect(MoveTarget(at));
+
+    private void MoveEnd(Point at)
+    {
+        if (_moveBorder is not { } border || _moveDoc is not { } doc || _movePage is not { } page || _moveInfo is not { } info) return;
+        var target = MoveTarget(at);
+        bool changed = (at - _moveStart).Length >= 2;
+        if (_movePreview is { Parent: Panel panel }) panel.Children.Remove(_movePreview);
+        border.ReleaseMouseCapture();
+        _movePreview = null;
+        _moveBorder = null;
+        _moveDoc = null;
+        _movePage = null;
+        _moveInfo = null;
+        if (!changed)
+        {
+            StatusText.Text = "Arrastre el comentario para moverlo; desde la esquina inferior derecha, para cambiar su tamaño.";
+            return;
+        }
+        double bw = border.ActualWidth, bh = border.ActualHeight;
+        _ = RunAnnotationAsync(() => doc.MoveAnnotationAsync(page, info, target.Left / bw, target.Top / bh, target.Right / bw, target.Bottom / bh),
+            _moveResize ? "Tamaño ajustado." : "Comentario movido.");
     }
 
     /// <summary>Pone la firma en el recuadro arrastrado o, si fue un clic, centrada en el punto con el ancho elegido.</summary>

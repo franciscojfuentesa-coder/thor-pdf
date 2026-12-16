@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.14] — 2026-12-16
+
+### Añadido
+- Mover y ajustar comentarios sobre la página: firmas, sellos, rectángulos, elipses, dibujos y notas. Arrastrar para
+  mover; desde la esquina inferior derecha, para cambiar el tamaño (firmas, sellos y dibujos mantienen su proporción).
+  Se deshace con Ctrl+Z. Se cambia solo el recuadro: los lectores ajustan la apariencia guardada a él.
+  (Con la vista girada no está disponible.)
+
 ## [0.3.0-alpha.13] — 2026-12-16
 
 ### Corregido

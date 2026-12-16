@@ -21,8 +21,13 @@ internal sealed partial class PdfEngine
     /// <summary>Resaltado, subrayado, subrayado ondulado y tachado.</summary>
     private static bool IsTextMarkup(int subtype) => subtype is 9 or 10 or 11 or 12;
 
-    /// <summary>Cada operación: página, cuántas anotaciones añadió (al final de la lista) y cuáles reemplazó.</summary>
-    private readonly LinkedList<(int Page, int Added, List<HighlightSnapshot> Removed)> _annotUndo = new();
+    /// <summary>
+    /// Cada operación: página, cuántas anotaciones añadió (al final de la lista), cuáles reemplazó y, si fue un
+    /// movimiento, qué anotación movió y su recuadro anterior.
+    /// </summary>
+    private sealed record UndoEntry(int Page, int Added, List<HighlightSnapshot> Removed, int MovedIndex = -1, int MovedSubtype = 0, FS_RECTF OldRect = default);
+
+    private readonly LinkedList<UndoEntry> _annotUndo = new();
 
     private void RequireAnnotationsAllowed()
     {
@@ -32,9 +37,11 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private void PushUndo(int page, int added, List<HighlightSnapshot> removed)
+    private void PushUndo(int page, int added, List<HighlightSnapshot> removed) => PushUndo(new UndoEntry(page, added, removed));
+
+    private void PushUndo(UndoEntry entry)
     {
-        _annotUndo.AddLast((page, added, removed));
+        _annotUndo.AddLast(entry);
         if (_annotUndo.Count > MaxUndo) _annotUndo.RemoveFirst();
     }
 
@@ -510,10 +517,26 @@ internal sealed partial class PdfEngine
         RequireDocument();
         var items = new List<AnnotationInfo>();
         bool truncated = false;
-        for (int p = 0; p < _pageCount && !truncated; p++)
+        for (int p = 0; p < _pageCount && !truncated; p++) truncated = CollectAnnotations(p, items);
+        return new AnnotationListResult([.. items], truncated);
+    }
+
+    /// <summary>Comentarios de una página (para mover y ajustar sobre la página).</summary>
+    public AnnotationListResult ListPageAnnotations(int pageIndex)
+    {
+        RequireDocument();
+        RequirePage(pageIndex);
+        var items = new List<AnnotationInfo>();
+        bool truncated = CollectAnnotations(pageIndex, items);
+        return new AnnotationListResult([.. items], truncated);
+    }
+
+    /// <summary>Agrega los comentarios de la página a la lista. Devuelve true si se alcanzó el máximo.</summary>
+    private bool CollectAnnotations(int p, List<AnnotationInfo> items)
+    {
         {
             IntPtr page = FPDF_LoadPage(_document, p);
-            if (page == IntPtr.Zero) continue;
+            if (page == IntPtr.Zero) return false;
             try
             {
                 int count = FPDFPage_GetAnnotCount(page);
@@ -525,11 +548,7 @@ internal sealed partial class PdfEngine
                     {
                         int subtype = FPDFAnnot_GetSubtype(annot);
                         if (!IsUserComment(subtype) || subtype >= 64) continue;
-                        if (items.Count >= Limits.MaxListedAnnotations)
-                        {
-                            truncated = true;
-                            break;
-                        }
+                        if (items.Count >= Limits.MaxListedAnnotations) return true;
                         int rgb = FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out _) != 0
                             ? (int)(((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)) : -1;
                         string contents = ReadUtf16((buf, len) => FPDFAnnot_GetStringValue(annot, "Contents", buf, len));
@@ -549,7 +568,51 @@ internal sealed partial class PdfEngine
                 FPDF_ClosePage(page);
             }
         }
-        return new AnnotationListResult([.. items], truncated);
+        return false;
+    }
+
+    /// <summary>Tipos que se pueden mover y ajustar: nota, rectángulo, elipse, sello (y firma) y dibujo.</summary>
+    private static bool IsMovable(int subtype) => subtype is 1 or 5 or 6 or 13 or 15;
+
+    /// <summary>
+    /// Mueve o cambia de tamaño un comentario. Basta con cambiar su recuadro: los lectores ajustan la apariencia
+    /// guardada al recuadro nuevo. Las notas solo se mueven (su icono tiene tamaño fijo).
+    /// </summary>
+    public void MoveAnnotation(MoveAnnotationRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, request.Index);
+            if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "El comentario ya no existe.");
+            try
+            {
+                int subtype = FPDFAnnot_GetSubtype(annot);
+                if (subtype != request.Subtype || !IsMovable(subtype))
+                {
+                    throw new EngineException(WorkerErrorCode.InvalidRequest, "Ese comentario no se puede mover.");
+                }
+                if (FPDFAnnot_GetRect(annot, out var old) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo leer el comentario.");
+                var a = ToPage(page, request.X1, request.Y1);
+                var b = ToPage(page, request.X2, request.Y2);
+                var rect = new FS_RECTF { Left = Math.Min(a.X, b.X), Right = Math.Max(a.X, b.X), Bottom = Math.Min(a.Y, b.Y), Top = Math.Max(a.Y, b.Y) };
+                if (subtype == FPDF_ANNOT_TEXT)
+                {
+                    float w = Math.Abs(old.Right - old.Left), h = Math.Abs(old.Top - old.Bottom);
+                    rect = new FS_RECTF { Left = rect.Left, Top = rect.Top, Right = rect.Left + w, Bottom = rect.Top - h };
+                }
+                if (FPDFAnnot_SetRect(annot, ref rect) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo mover el comentario.");
+                PushUndo(new UndoEntry(request.PageIndex, 0, [], request.Index, subtype, old));
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(annot);
+            }
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
     }
 
     /// <summary>Borra un comentario. Como cambia la numeración, se vacía el historial de deshacer.</summary>
@@ -587,12 +650,33 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         if (_annotUndo.Last is not { } last) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay comentario que deshacer.");
-        var (pageIndex, added, removed) = last.Value;
+        var entry = last.Value;
+        var (pageIndex, added, removed) = (entry.Page, entry.Added, entry.Removed);
         _annotUndo.RemoveLast();
         IntPtr page = FPDF_LoadPage(_document, pageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
         try
         {
+            if (entry.MovedIndex >= 0)
+            {
+                IntPtr moved = FPDFPage_GetAnnot(page, entry.MovedIndex);
+                if (moved != IntPtr.Zero)
+                {
+                    try
+                    {
+                        if (FPDFAnnot_GetSubtype(moved) == entry.MovedSubtype)
+                        {
+                            var rect = entry.OldRect;
+                            FPDFAnnot_SetRect(moved, ref rect);
+                        }
+                    }
+                    finally
+                    {
+                        FPDFPage_CloseAnnot(moved);
+                    }
+                }
+                return pageIndex;
+            }
             for (int k = 0; k < added; k++)
             {
                 int count = FPDFPage_GetAnnotCount(page);

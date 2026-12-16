@@ -204,3 +204,15 @@ public class SignatureCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddSignature(MessageCodec.Encode(m with { Strokes = [] })));
     }
 }
+
+public class MoveCodecTests
+{
+    [Fact]
+    public void Move_RoundTripsAndValidates()
+    {
+        var m = new MoveAnnotationRequest(1, 3, 13, 0.1f, 0.2f, 0.3f, 0.25f);
+        Assert.Equal(m, MessageCodec.DecodeMoveAnnotation(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeMoveAnnotation(MessageCodec.Encode(m with { X2 = 0.05f })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeMoveAnnotation(MessageCodec.Encode(m with { Y2 = 1.5f })));
+    }
+}

@@ -152,6 +152,14 @@ while (true)
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList, MessageCodec.Encode(engine.ListAnnotations()), ct);
                 break;
+            case MessageType.ListPageAnnotations:
+                await FrameIO.WriteAsync(output, MessageType.AnnotationList,
+                    MessageCodec.Encode(engine.ListPageAnnotations(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                break;
+            case MessageType.MoveAnnotation:
+                engine.MoveAnnotation(MessageCodec.DecodeMoveAnnotation(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.DeleteAnnotation:
                 engine.DeleteAnnotation(MessageCodec.DecodeDeleteAnnotation(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);

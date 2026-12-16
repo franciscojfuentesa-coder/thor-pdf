@@ -54,6 +54,7 @@
 | Enter al siguiente campo (0.3.0-alpha.10) | 2026-12-11 | Windows Sandbox | Francisco | **pasa con sugerencia** | Pidió Mayús+Enter para volver y quitar Ctrl+Enter como «aplicar». Hecho en alpha.11 |
 | Enter / Mayús+Enter en el formulario (0.3.0-alpha.11) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Pidió firmas manuscritas guardadas y de tamaño ajustable (alpha.12) |
 | Firmas manuscritas (0.3.0-alpha.12) | 2026-12-16 | Windows Sandbox | Francisco | **pasa con observación** | Al dibujar, la segunda parte de la firma no quedaba donde estaba el puntero. Corregido en alpha.13 |
+| Lienzo de firma corregido (0.3.0-alpha.13) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Pidió mover y ajustar la firma ya puesta (alpha.14) |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

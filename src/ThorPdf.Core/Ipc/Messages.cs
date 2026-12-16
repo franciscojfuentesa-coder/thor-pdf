@@ -102,6 +102,9 @@ public sealed record AnnotationListResult(AnnotationInfo[] Items, bool Truncated
 
 public sealed record DeleteAnnotationRequest(int PageIndex, int Index, int Subtype);
 
+/// <summary>Mueve o cambia de tamaño un comentario: nuevo recuadro relativo (página sin girar).</summary>
+public sealed record MoveAnnotationRequest(int PageIndex, int Index, int Subtype, float X1, float Y1, float X2, float Y2);
+
 /// <summary>Rectángulo en coordenadas relativas de la página sin girar (0–1, origen arriba a la izquierda).</summary>
 public readonly record struct RelRect(float X, float Y, float Width, float Height);
 
@@ -702,6 +705,26 @@ public static class MessageCodec
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000, "Campo fuera de rango.");
         Require(Enum.IsDefined(m.Action), "Acción desconocida.");
         Require(m.OptionIndex >= -1 && m.OptionIndex < Limits.MaxFieldOptions, "Opción fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(MoveAnnotationRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Index);
+        w.Write(m.Subtype);
+        w.Write(m.X1);
+        w.Write(m.Y1);
+        w.Write(m.X2);
+        w.Write(m.Y2);
+    });
+
+    public static MoveAnnotationRequest DecodeMoveAnnotation(byte[] payload) => Read(payload, r =>
+    {
+        var m = new MoveAnnotationRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000 && m.Subtype >= 0 && m.Subtype < 64,
+            "Comentario fuera de rango.");
+        Require(IsUnit(m.X1) && IsUnit(m.Y1) && IsUnit(m.X2) && IsUnit(m.Y2) && m.X2 > m.X1 && m.Y2 > m.Y1, "Recuadro fuera de la página.");
         return m;
     });
 

@@ -517,6 +517,44 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (target.PageIndex < Pages.Count) RefreshPage(Pages[target.PageIndex]);
     }
 
+    // Comentarios por página, para moverlos y ajustarlos sobre la página (se cargan al pasar el ratón).
+    private readonly Dictionary<int, AnnotationInfo[]> _pageAnnotations = [];
+    private readonly HashSet<int> _pageAnnotationsLoading = [];
+
+    /// <summary>Comentarios de la página si ya están cargados; si no, empieza a cargarlos y devuelve null.</summary>
+    public AnnotationInfo[]? PageAnnotations(PageViewModel page)
+    {
+        if (_pageAnnotations.TryGetValue(page.Index, out var cached)) return cached;
+        if (_client is { IsFaulted: false } client && _pageAnnotationsLoading.Add(page.Index)) _ = LoadPageAnnotationsAsync(client, page.Index);
+        return null;
+    }
+
+    private async Task LoadPageAnnotationsAsync(RenderClient client, int index)
+    {
+        try
+        {
+            var list = await client.ListPageAnnotationsAsync(index, _lifetime.Token);
+            _pageAnnotations[index] = list.Items;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+        }
+        finally
+        {
+            _pageAnnotationsLoading.Remove(index);
+        }
+    }
+
+    public async Task MoveAnnotationAsync(PageViewModel page, AnnotationInfo info, double u1, double v1, double u2, double v2)
+    {
+        if (_client is not { } client) return;
+        var (ax, ay) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
+        var (bx, by) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
+        await client.MoveAnnotationAsync(new MoveAnnotationRequest(page.Index, info.Index, info.Subtype,
+            (float)Math.Min(ax, bx), (float)Math.Min(ay, by), (float)Math.Max(ax, bx), (float)Math.Max(ay, by)), _lifetime.Token);
+        AnnotationAdded(page);
+    }
+
     /// <summary>Carga la lista de comentarios de todo el documento (al abrir el panel y tras cada cambio).</summary>
     public async Task LoadCommentsAsync()
     {
@@ -648,6 +686,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>
     private void RefreshPage(PageViewModel page)
     {
+        _pageAnnotations.Remove(page.Index);
         for (var node = _imageCache.First; node is not null;)
         {
             var next = node.Next;

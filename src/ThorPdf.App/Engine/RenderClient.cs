@@ -126,6 +126,16 @@ public sealed class RenderClient : IAsyncDisposable
 
     public Task AddStampAsync(AddStampRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddStamp, MessageCodec.Encode(request), ct);
 
+    public async Task<AnnotationListResult> ListPageAnnotationsAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ListPageAnnotations, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.AnnotationList);
+        return MessageCodec.DecodeAnnotationList(payload);
+    }
+
+    public Task MoveAnnotationAsync(MoveAnnotationRequest request, CancellationToken ct) =>
+        SendOkAsync(MessageType.MoveAnnotation, MessageCodec.Encode(request), ct);
+
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.DeleteAnnotation, MessageCodec.Encode(request), ct);
 

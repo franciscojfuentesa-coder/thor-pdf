@@ -52,6 +52,8 @@ public enum MessageType : byte
     FormFields = 94,
     SetFormField = 95,
     AddSignature = 96,
+    ListPageAnnotations = 97,
+    MoveAnnotation = 98,
     Ok = 90,
     Error = 99,
     Shutdown = 100,
