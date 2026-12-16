@@ -110,6 +110,13 @@ jobs:
           }
           if (-not $ok) { throw 'Ninguna variante tradujo' }
 
+      - name: Ubicar el fallo en el código
+        if: failure()
+        shell: pwsh
+        run: |
+          $map = Get-ChildItem build -Recurse -Filter thorbergamot.map | Select-Object -First 1
+          python native/bergamot/resolve_map.py $map.FullName out/smoke-en-es.txt
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
