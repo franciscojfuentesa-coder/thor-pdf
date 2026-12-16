@@ -1,0 +1,93 @@
+# Compila el motor de traducción local (bergamot-translator, el de Firefox) como DLL para Windows y lo prueba
+# traduciendo con los modelos fijados en native/bergamot/bergamot.lock.json (verificados por SHA-256).
+name: Traductor (bergamot)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'native/bergamot/**'
+      - '.github/workflows/bergamot.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Obtener bergamot-translator (commit fijado)
+        shell: pwsh
+        run: |
+          $lock = Get-Content native/bergamot/bergamot.lock.json -Raw | ConvertFrom-Json
+          git init src-translations
+          cd src-translations
+          git remote add origin $lock.translationsRepo
+          git fetch --depth 1 origin $lock.translationsCommit
+          git checkout --quiet FETCH_HEAD
+          $subs = @(
+            'inference/3rd_party/ssplit-cpp',
+            'inference/marian-fork/src/3rd_party/sentencepiece',
+            'inference/marian-fork/src/3rd_party/intgemm',
+            'inference/marian-fork/src/3rd_party/ruy',
+            'inference/marian-fork/src/3rd_party/simd_utils',
+            'inference/marian-fork/src/3rd_party/onnxjs',
+            'inference/marian-fork/src/3rd_party/fbgemm',
+            'inference/marian-fork/src/3rd_party/simple-websocket-server'
+          )
+          git submodule update --init --depth 1 --recursive @subs
+          New-Item -ItemType Directory inference/thor | Out-Null
+          Copy-Item ../native/bergamot/thor_bergamot.cpp, ../native/bergamot/smoke_test.cpp, ../native/bergamot/CMakeLists.txt inference/thor/
+          Add-Content inference/CMakeLists.txt "`nadd_subdirectory(thor)`n"
+
+      - name: Configurar
+        shell: pwsh
+        run: |
+          cmake -S src-translations/inference -B build -A x64 `
+            -DUSE_WASM_COMPATIBLE_SOURCE=ON -DSSPLIT_USE_INTERNAL_PCRE2=ON -DGIT_SUBMODULE=OFF `
+            -DCOMPILE_TESTS=OFF -DBUILD_ARCH=x86-64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compilar
+        shell: pwsh
+        run: cmake --build build --config Release --target thorbergamot thorbergamot-smoke --parallel
+
+      - name: Descargar modelos y verificar SHA-256
+        shell: pwsh
+        run: |
+          $lock = Get-Content native/bergamot/bergamot.lock.json -Raw | ConvertFrom-Json
+          New-Item -ItemType Directory models | Out-Null
+          foreach ($pair in $lock.models.PSObject.Properties) {
+            foreach ($kind in 'model', 'lex', 'vocab') {
+              $f = $pair.Value.$kind
+              $out = "models/$($pair.Name).$kind"
+              Invoke-WebRequest -Uri ($lock.attachmentsBase + $f.location) -OutFile $out -UseBasicParsing
+              $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($hash -ne $f.sha256) { throw "Hash distinto en $($pair.Name) $kind : $hash" }
+              Write-Host "$($pair.Name) $kind OK ($((Get-Item $out).Length) bytes)"
+            }
+          }
+
+      - name: Prueba de traducción
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem build -Recurse -Filter thorbergamot-smoke.exe | Select-Object -First 1
+          $dll = Get-ChildItem build -Recurse -Filter thorbergamot.dll | Select-Object -First 1
+          Write-Host "DLL: $($dll.FullName) $([math]::Round($dll.Length/1MB,1)) MB"
+          Copy-Item $dll.FullName $exe.DirectoryName -ErrorAction SilentlyContinue
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          & $exe.FullName models/en-es.model models/en-es.lex models/en-es.vocab "Hello, how are you? This is a test of the offline translator." "The quick brown fox jumps over the lazy dog."
+          if ($LASTEXITCODE -ne 0) { throw "en-es falló" }
+          & $exe.FullName models/es-en.model models/es-en.lex models/es-en.vocab "Hola, ¿cómo estás? El señor Pérez compró un automóvil en 2019." "La traducción se hace sin conexión."
+          if ($LASTEXITCODE -ne 0) { throw "es-en falló" }
+          Write-Host "Tiempo total: $($sw.ElapsedMilliseconds) ms"
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item $dll.FullName out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thorbergamot-win-x64
+          path: out/
