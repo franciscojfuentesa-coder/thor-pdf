@@ -225,6 +225,11 @@ public partial class MainWindow : Window
             {
                 _ = OpenFileAsync(f);
             }
+            // Documentos de Office arrastrados: se ofrece convertirlos a PDF (uno por vez).
+            if (files.FirstOrDefault(f => OfficeConverter.AppFor(f) is not null && !f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) is { } office)
+            {
+                Dispatcher.BeginInvoke(async () => await OfficeToPdfAsync(office));
+            }
             // Imágenes arrastradas: se ofrece crear un PDF con ellas.
             string[] images = [.. files.Where(f => ImageExtensions.Contains(Path.GetExtension(f).ToLowerInvariant()))];
             if (images.Length > 0)
@@ -894,6 +899,109 @@ public partial class MainWindow : Window
                 OfferToOpen(target);
             }) { Owner = this };
         window.ShowDialog();
+    }
+
+    // ---------------------------------------------------------------- Office ↔ PDF
+
+    private async void OfficeToPdf_Click(object sender, RoutedEventArgs e) => await OfficeToPdfAsync(null);
+
+    private async Task OfficeToPdfAsync(string? initial)
+    {
+        string? source = initial;
+        if (source is null)
+        {
+            var open = new OpenFileDialog
+            {
+                Title = "Elija el documento de Office",
+                Filter = "Documentos de Office|" + string.Join(";", OfficeConverter.WordExtensions.Concat(OfficeConverter.ExcelExtensions)
+                    .Concat(OfficeConverter.PowerPointExtensions).Select(x => "*" + x)) + "|Todos los archivos|*.*",
+            };
+            if (open.ShowDialog(this) != true) return;
+            source = open.FileName;
+        }
+        if (OfficeConverter.AppFor(source) is not { } app)
+        {
+            MessageBox.Show(this, "Ese tipo de archivo no se puede convertir.", "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!OfficeConverter.IsInstalled(app))
+        {
+            MessageBox.Show(this, $"Para convertir este archivo hace falta Microsoft {app} instalado en este equipo.",
+                "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var save = new SaveFileDialog
+        {
+            Title = "Guardar el PDF",
+            Filter = "Documento PDF (*.pdf)|*.pdf",
+            FileName = SafeFileName(Path.GetFileNameWithoutExtension(source)) + ".pdf",
+            InitialDirectory = Path.GetDirectoryName(source),
+        };
+        if (save.ShowDialog(this) != true) return;
+        await RunOfficeJobAsync(() => OfficeConverter.ToPdfAsync(source, save.FileName), $"Convirtiendo con Microsoft {app}…", save.FileName, openResult: true);
+    }
+
+    private async void ExportWord_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc || _organizing) return;
+        if (!OfficeConverter.IsInstalled(OfficeApp.Word))
+        {
+            MessageBox.Show(this, "Para exportar a Word hace falta Microsoft Word instalado en este equipo.", "Exportar a Word",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (doc.IsEncrypted)
+        {
+            MessageBox.Show(this, "Word no puede convertir un PDF protegido. Guarde primero una copia sin contraseña (Herramientas → Quitar contraseña).",
+                "Exportar a Word", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (doc.HasUnsavedChanges &&
+            MessageBox.Show(this, "Word convertirá el archivo tal como está guardado; los cambios sin guardar no se incluirán.\n\n¿Continuar?",
+                "Exportar a Word", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        var save = new SaveFileDialog
+        {
+            Title = "Guardar como documento de Word",
+            Filter = "Documento de Word (*.docx)|*.docx",
+            FileName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title)) + ".docx",
+            InitialDirectory = Path.GetDirectoryName(doc.FilePath),
+        };
+        if (save.ShowDialog(this) != true) return;
+        await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName), "Convirtiendo con Microsoft Word…", save.FileName, openResult: false);
+        if (File.Exists(save.FileName))
+        {
+            MessageBox.Show(this, "Documento de Word guardado:\n" + save.FileName + "\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, " +
+                "sobre todo con tablas, columnas o páginas escaneadas.", "Exportar a Word", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private async Task RunOfficeJobAsync(Func<Task> job, string status, string target, bool openResult)
+    {
+        _organizing = true;
+        Mouse.OverrideCursor = Cursors.Wait;
+        StatusText.Text = status + " (puede tardar un poco la primera vez)";
+        try
+        {
+            await job();
+            Mouse.OverrideCursor = null;
+            StatusText.Text = $"Guardado: {target}";
+            if (openResult) OfferToOpen(target);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException
+            or TimeoutException or OfficeNotInstalledException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Mouse.OverrideCursor = null;
+            StatusText.Text = "No se pudo convertir.";
+            ErrorDialog.Show(this, "Office no pudo convertir el documento (¿está protegido con contraseña o dañado?).", ex);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _organizing = false;
+        }
     }
 
     private void ImagesToPdf_Click(object sender, RoutedEventArgs e) =>

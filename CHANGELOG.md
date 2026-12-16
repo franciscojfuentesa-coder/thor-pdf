@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-alpha.4] — 2026-12-16
+
+### Añadido
+- Archivo → Convertir documento de Office a PDF (o arrastrar el documento a la ventana): Word, Excel y PowerPoint
+  (también RTF, ODT, ODS, ODP y CSV) usando el Microsoft Office instalado. Office abre el archivo en una instancia
+  invisible nueva, con las macros forzadas a desactivadas, en solo lectura, sin agregarlo a recientes ni actualizar
+  vínculos; el PDF conserva los títulos como marcadores.
+- Archivo → Exportar → Documento de Word (.docx): con la conversión de PDF de Microsoft Word.
+
+### Cambiado
+- OCR: si el PDF tiene restricciones, el aviso explica que hace falta la contraseña de permisos para agregarle texto.
+- La barra de estado al abrir muestra el número real de páginas (decía 0).
+
 ## [0.4.0-alpha.3] — 2026-12-16
 
 ### Añadido

@@ -165,9 +165,11 @@
                               ToolTip="Guarda el documento con los comentarios añadidos como un archivo nuevo (o reemplaza el original si lo elige)." />
                     <MenuItem Header="Guardar una _copia…" Click="SaveCopy_Click" ToolTip="Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia." />
                     <MenuItem Header="Crear PDF desde _imágenes…" Click="ImagesToPdf_Click" />
+                    <MenuItem Header="Convertir documento de _Office a PDF…" Click="OfficeToPdf_Click" ToolTip="Word, Excel o PowerPoint a PDF, usando el Office instalado en este equipo." />
                     <MenuItem Header="_Exportar">
                         <MenuItem Header="Páginas como _imágenes (PNG o JPEG)…" Click="ExportImages_Click" />
                         <MenuItem Header="_Texto (.txt)…" Click="ExportText_Click" />
+                        <MenuItem Header="Documento de _Word (.docx)…" Click="ExportWord_Click" ToolTip="Usa Microsoft Word instalado en este equipo." />
                     </MenuItem>
                     <Separator />
                     <MenuItem Header="_Imprimir…" Command="ApplicationCommands.Print" />
