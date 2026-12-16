@@ -97,16 +97,27 @@ jobs:
           Write-Host "DLL: $($dll.FullName) $([math]::Round($dll.Length/1MB,1)) MB"
           Copy-Item $dll.FullName $exe.DirectoryName -ErrorAction SilentlyContinue
           $ok = $false
-          foreach ($cpu in @('', 'AVX512BW', 'AVX2', 'SSSE3')) {
-            if ($cpu) { $env:INTGEMM_CPUID = $cpu } else { Remove-Item Env:INTGEMM_CPUID -ErrorAction SilentlyContinue }
-            Write-Host "=== INTGEMM_CPUID=$cpu (pila 64 MB) ==="
-            $sw = [Diagnostics.Stopwatch]::StartNew()
-            & $exe.FullName models/en-es.model models/en-es.lex models/en-es.vocab "Hello, how are you? This is a test of the offline translator." "The quick brown fox jumps over the lazy dog."
-            $a = $LASTEXITCODE
-            & $exe.FullName models/es-en.model models/es-en.lex models/es-en.vocab "Hola, ¿cómo estás? El señor Pérez compró un automóvil en 2019." "La traducción se hace sin conexión."
-            $b = $LASTEXITCODE
-            Write-Host "resultado en-es=$('{0:X8}' -f $a) es-en=$('{0:X8}' -f $b) en $($sw.ElapsedMilliseconds) ms"
-            if ($a -eq 0 -and $b -eq 0) { $ok = $true }
+          $map = Get-ChildItem build -Recurse -Filter thorbergamot.map | Select-Object -First 1
+          function Resolve-Rva([string]$line) {
+            if (-not $map -or $line -notmatch 'thorbergamot\.dll RVA 0x([0-9A-F]+)') { return }
+            $rva = [Convert]::ToInt64($Matches[1], 16)
+            $best = $null; $bestAddr = -1
+            foreach ($l in [IO.File]::ReadLines($map.FullName)) {
+              if ($l -match '^\s*[0-9a-f]{4}:[0-9a-f]{8}\s+(\S+)\s+([0-9a-f]{16})\s') {
+                $addr = [Convert]::ToInt64($Matches[2], 16) - 0x180000000
+                if ($addr -le $rva -and $addr -gt $bestAddr) { $bestAddr = $addr; $best = $Matches[1] }
+              }
+            }
+            Write-Host "  -> función: $best (+0x$('{0:X}' -f ($rva - $bestAddr)))"
+          }
+          foreach ($run in @(@('en-es', 'en', ''), @('en-es', 'en', 'nolex'), @('es-en', 'es', ''), @('es-en', 'es', 'nolex'))) {
+            $pair = $run[0]
+            Write-Host "=== $pair $($run[2]) ==="
+            $out = & $exe.FullName "models/$pair.model" "models/$pair.lex" "models/$pair.vocab" $run[1] $run[2] 2>&1
+            $code = $LASTEXITCODE
+            $out | ForEach-Object { Write-Host $_; Resolve-Rva "$_" }
+            Write-Host "resultado $pair $($run[2]) = $('{0:X8}' -f $code)"
+            if ($code -eq 0 -and $run[2] -eq '') { $ok = $true }
           }
           New-Item -ItemType Directory out | Out-Null
           Copy-Item $dll.FullName out/

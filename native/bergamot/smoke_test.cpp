@@ -1,4 +1,6 @@
-// Prueba de humo: carga un modelo desde archivos y traduce unas frases. Uso: smoke modelo lex vocab "texto"
+// Prueba de humo: carga un modelo desde archivos y traduce frases fijas (UTF-8). Uso: smoke modelo lex vocab en|es
+// Si hay un fallo de memoria, informa el módulo y la dirección relativa (RVA) para ubicarlo en el archivo .map.
+#include <windows.h>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -17,19 +19,46 @@ static std::vector<char> Read(const char* path) {
   return std::vector<char>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+static LONG WINAPI OnCrash(EXCEPTION_POINTERS* info) {
+  void* address = info->ExceptionRecord->ExceptionAddress;
+  HMODULE module = nullptr;
+  char name[MAX_PATH] = "?";
+  if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                         static_cast<LPCSTR>(address), &module)) {
+    GetModuleFileNameA(module, name, MAX_PATH);
+  }
+  std::printf("FALLO 0x%08lX en %s RVA 0x%llX\n", info->ExceptionRecord->ExceptionCode, name,
+              static_cast<unsigned long long>(reinterpret_cast<char*>(address) - reinterpret_cast<char*>(module)));
+  if (info->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+    std::printf("  acceso %s a 0x%llX\n", info->ExceptionRecord->ExceptionInformation[0] ? "escritura" : "lectura",
+                static_cast<unsigned long long>(info->ExceptionRecord->ExceptionInformation[1]));
+  }
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+
 int main(int argc, char** argv) {
-  if (argc < 5) return 2;
   std::setvbuf(stdout, nullptr, _IONBF, 0);
+  SetUnhandledExceptionFilter(OnCrash);
+  if (argc < 5) return 2;
   auto model = Read(argv[1]), lex = Read(argv[2]), vocab = Read(argv[3]);
   std::printf("leidos: modelo %zu, lex %zu, vocab %zu bytes\n", model.size(), lex.size(), vocab.size());
+  std::vector<std::string> texts;
+  if (std::string(argv[4]) == "en") {
+    texts = {u8"Hello.", u8"Hello, how are you? This is a test of the offline translator.", u8"The quick brown fox jumps over the lazy dog."};
+  } else {
+    texts = {u8"Hola.", u8"Hola, ¿cómo estás? El señor Pérez compró un automóvil en 2019.", u8"La traducción se hace sin conexión."};
+  }
+  bool noLex = argc > 5 && std::string(argv[5]) == "nolex";
   char error[512] = {0};
-  void* engine = thor_translator_create(model.data(), model.size(), lex.data(), lex.size(), vocab.data(), vocab.size(), error, sizeof(error));
+  void* engine = thor_translator_create(model.data(), model.size(), noLex ? nullptr : lex.data(), noLex ? 0 : lex.size(),
+                                        vocab.data(), vocab.size(), error, sizeof(error));
   if (!engine) { std::printf("ERROR create: %s\n", error); return 1; }
-  std::printf("modelo cargado\n");
-  for (int i = 4; i < argc; i++) {
-    char* out = thor_translator_translate(engine, argv[i], error, sizeof(error));
+  std::printf("modelo cargado%s\n", noLex ? " (sin lista corta)" : "");
+  SetConsoleOutputCP(CP_UTF8);
+  for (const auto& text : texts) {
+    char* out = thor_translator_translate(engine, text.c_str(), error, sizeof(error));
     if (!out) { std::printf("ERROR translate: %s\n", error); return 1; }
-    std::printf("IN : %s\nOUT: %s\n", argv[i], out);
+    std::printf("IN : %s\nOUT: %s\n", text.c_str(), out);
     thor_translator_free(out);
   }
   thor_translator_destroy(engine);
