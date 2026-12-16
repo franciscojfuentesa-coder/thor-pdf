@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.3] — 2026-12-16
+
+### Cambiado
+- Barra de herramientas reordenada por grupos: archivo (Abrir, Guardar, Guardar como, Imprimir) · vista (panel
+  lateral, Buscar) · páginas · zoom · resaltado y colores · herramientas (nota, texto, dibujo, rectángulo, Firmar).
+  Nuevo botón «Guardar como».
+
 ## [0.4.0-beta.2] — 2026-12-16
 
 ### Añadido

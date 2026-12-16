@@ -294,10 +294,17 @@
                     </ToolBar.Resources>
                     <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Open" Content="&#xE8E5;"
                             ToolTip="Abrir (Ctrl+O)" AutomationProperties.Name="Abrir documento" />
+                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Save" Content="&#xE74E;"
+                            ToolTip="Guardar con comentarios (Ctrl+S)" AutomationProperties.Name="Guardar con comentarios" />
+                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.SaveAs" Content="&#xE792;"
+                            ToolTip="Guardar como: PDF, Word, texto o imágenes (Ctrl+Mayús+S)" AutomationProperties.Name="Guardar como" />
                     <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Print" Content="&#xE749;"
                             ToolTip="Imprimir (Ctrl+P)" AutomationProperties.Name="Imprimir" />
+                    <Separator />
                     <Button Style="{StaticResource IconButton}" Command="local:AppCommands.ToggleSidePanel" Content="&#xE8A0;"
                             ToolTip="Panel lateral: miniaturas, índice y adjuntos (F4)" AutomationProperties.Name="Panel lateral" />
+                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Find" Content="&#xE721;"
+                            ToolTip="Buscar (Ctrl+F)" AutomationProperties.Name="Buscar" />
                     <Separator />
                     <Button Style="{StaticResource IconButton}" Command="NavigationCommands.PreviousPage" Content="&#xE76B;"
                             ToolTip="Página anterior (Ctrl+RePág)" AutomationProperties.Name="Página anterior" />
@@ -348,20 +355,16 @@
                             <TextBlock Text="&#x2205;" FontSize="10" Foreground="#444" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </Button>
+                    <Separator />
                     <Button Style="{StaticResource IconButton}" Command="local:AppCommands.StickyNote" Content="&#xE70B;"
                             ToolTip="Nota adhesiva: luego haga clic en la página (Ctrl+Mayús+N)" AutomationProperties.Name="Nota adhesiva" />
                     <Button Style="{StaticResource IconButton}" Click="Tool_Click" Tag="FreeText" Content="&#xE8D2;"
                             ToolTip="Cuadro de texto: luego haga clic en la página" AutomationProperties.Name="Cuadro de texto" />
                     <Button Style="{StaticResource IconButton}" Command="local:AppCommands.Draw" Content="&#xE70F;"
                             ToolTip="Dibujo a mano alzada (Ctrl+Mayús+D)" AutomationProperties.Name="Dibujo a mano alzada" />
-                    <Button Click="Sign_Click" Content="Firmar" Padding="8,2" Margin="2,0" ToolTip="Firmar con su firma guardada" AutomationProperties.Name="Firmar" />
                     <Button Style="{StaticResource IconButton}" Click="Tool_Click" Tag="Rectangle" Content="&#xE739;"
                             ToolTip="Rectángulo (más formas y sellos en el menú Comentar)" AutomationProperties.Name="Rectángulo" />
-                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Save" Content="&#xE74E;"
-                            ToolTip="Guardar con comentarios (Ctrl+S)" AutomationProperties.Name="Guardar con comentarios" />
-                    <Separator />
-                    <Button Style="{StaticResource IconButton}" Command="ApplicationCommands.Find" Content="&#xE721;"
-                            ToolTip="Buscar (Ctrl+F)" AutomationProperties.Name="Buscar" />
+                    <Button Click="Sign_Click" Content="Firmar" Padding="8,2" Margin="2,0" ToolTip="Firmar con su firma guardada" AutomationProperties.Name="Firmar" />
                 </ToolBar>
             </ToolBarTray>
         </StackPanel>
