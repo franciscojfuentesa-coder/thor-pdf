@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-alpha.6] — 2026-12-16
+
+### Cambiado
+- Excel → PDF: las hojas sin un ajuste de página propio se ajustan a una página de ancho (y en horizontal si son más
+  anchas que altas), en lugar de cortarse en muchas páginas. Solo en memoria: el Excel original no se modifica.
+
 ## [0.4.0-alpha.5] — 2026-12-16
 
 ### Cambiado

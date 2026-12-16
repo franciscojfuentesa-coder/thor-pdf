@@ -148,6 +148,7 @@ public static class OfficeConverter
                     dynamic book = office.Workbooks.Open(Filename: source, UpdateLinks: 0, ReadOnly: true, AddToMru: false, Notify: false);
                     try
                     {
+                        FitSheetsToPageWidth(book);
                         book.ExportAsFixedFormat(Type: 0, Filename: temp, Quality: 0, IncludeDocProperties: false, IgnorePrintAreas: false, OpenAfterPublish: false);
                     }
                     finally
@@ -179,6 +180,42 @@ public static class OfficeConverter
         finally
         {
             if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    /// <summary>
+    /// Excel corta por defecto las hojas anchas en varias páginas verticales. Si la hoja no tiene un ajuste propio, se
+    /// ajusta su ancho a una página (y en horizontal si es más ancha que alta). Solo en memoria: el archivo no se guarda.
+    /// </summary>
+    private static void FitSheetsToPageWidth(dynamic book)
+    {
+        try
+        {
+            foreach (dynamic sheet in book.Worksheets)
+            {
+                try
+                {
+                    dynamic setup = sheet.PageSetup;
+                    bool hasOwnFit = setup.Zoom is bool zoom && !zoom; // el autor ya eligió «ajustar a N páginas»
+                    if (hasOwnFit) continue;
+                    dynamic used = sheet.UsedRange;
+                    double width = used.Width, height = used.Height;
+                    if (width > height) setup.Orientation = 2; // xlLandscape
+                    setup.Zoom = false;
+                    setup.FitToPagesWide = 1;
+                    setup.FitToPagesTall = false;
+                }
+                catch (COMException)
+                {
+                    // Hojas de gráfico o protegidas: se dejan como están.
+                }
+                catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+                {
+                }
+            }
+        }
+        catch (COMException)
+        {
         }
     }
 
