@@ -147,7 +147,7 @@ public partial class MainWindow : Window
             }
 
             long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
-            string openSummary = $"{doc.Title}: {doc.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
+            string openSummary = $"{doc.Title}: {opened.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
                                  $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})" +
                                  opened.Form switch
                                  {
@@ -870,7 +870,9 @@ public partial class MainWindow : Window
                     bool wrong = false;
                     while (true)
                     {
-                        string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true);
+                        string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true,
+                            purpose: "El autor de este PDF no permite modificarlo. Para agregarle el texto reconocido se necesita su contraseña de permisos " +
+                                     "(si no la tiene, no se puede aplicar OCR a este documento):");
                         if (string.IsNullOrEmpty(password)) return null;
                         try
                         {
