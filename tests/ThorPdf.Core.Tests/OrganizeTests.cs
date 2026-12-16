@@ -247,3 +247,16 @@ public class ProtectCodecTests
         Assert.Equal(FormKind.AcroForm, back.Form);
     }
 }
+
+public class FreeTextCodecTests
+{
+    [Fact]
+    public void FreeText_RoundTripsAndValidates()
+    {
+        var m = new AddFreeTextRequest(0, 0.1f, 0.2f, 0.4f, 12, 0x1F4FD8, "Hola\nseñor");
+        Assert.Equal(m, MessageCodec.DecodeAddFreeText(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFreeText(MessageCodec.Encode(m with { FontSize = 200 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFreeText(MessageCodec.Encode(m with { Text = "   " })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFreeText(MessageCodec.Encode(m with { Width = 0 })));
+    }
+}

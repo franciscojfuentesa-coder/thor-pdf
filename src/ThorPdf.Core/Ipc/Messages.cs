@@ -130,6 +130,12 @@ public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, 
 /// <summary>Nota adhesiva en el punto (X, Y) relativo de la página sin girar.</summary>
 public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text);
 
+/// <summary>
+/// Cuadro de texto libre. X, Y: esquina superior izquierda (0..1 de la página sin girar). Width: ancho máximo de las
+/// líneas como fracción del ancho de la página; el texto se reparte en líneas que caben en ese ancho.
+/// </summary>
+public sealed record AddFreeTextRequest(int PageIndex, float X, float Y, float Width, float FontSize, uint Rgb, string Text);
+
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
 public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation);
 
@@ -444,6 +450,30 @@ public static class MessageCodec
         w.Write(m.Y);
         w.Write(m.Rgb);
         WriteString(w, m.Text);
+    });
+
+    public static byte[] Encode(AddFreeTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X);
+        w.Write(m.Y);
+        w.Write(m.Width);
+        w.Write(m.FontSize);
+        w.Write(m.Rgb);
+        WriteString(w, m.Text);
+    });
+
+    public static AddFreeTextRequest DecodeAddFreeText(byte[] payload) => Read(payload, r =>
+    {
+        var m = new AddFreeTextRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadUInt32(),
+            ReadString(r, Limits.MaxFreeTextChars));
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(IsUnit(m.X) && IsUnit(m.Y), "Posición fuera de la página.");
+        Require(float.IsFinite(m.Width) && m.Width >= 0.02f && m.Width <= 1, "Ancho inválido.");
+        Require(float.IsFinite(m.FontSize) && m.FontSize >= Limits.MinFreeTextSize && m.FontSize <= Limits.MaxFreeTextSize, "Tamaño de letra inválido.");
+        Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
+        Require(m.Text.Trim().Length > 0 && !m.Text.Contains('\0'), "Texto vacío o inválido.");
+        return m;
     });
 
     public static AddNoteRequest DecodeAddNote(byte[] payload) => Read(payload, r =>

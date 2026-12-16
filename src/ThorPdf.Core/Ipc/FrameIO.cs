@@ -64,6 +64,7 @@ public enum MessageType : byte
     UnprotectedDocument = 106,
     /// <summary>Contraseña de permisos (propietario) para cambiar o quitar la protección. Respuesta: Ok.</summary>
     UnlockOwner = 107,
+    AddFreeText = 108,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

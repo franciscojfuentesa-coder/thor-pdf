@@ -150,6 +150,36 @@ internal static class PdfiumNative
     public static extern int FPDFAnnot_AddInkStroke(IntPtr annot, FS_POINTF[] points, UIntPtr count);
 
     [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_SetAP(IntPtr annot, int appearanceMode, [MarshalAs(UnmanagedType.LPWStr)] string? value);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFFont_GetGlyphWidth(IntPtr font, uint glyph, float fontSize, out float width);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFFont_GetGlyphPath(IntPtr font, uint glyph, float fontSize);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFGlyphPath_CountGlyphSegments(IntPtr glyphPath);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFGlyphPath_GetGlyphPathSegment(IntPtr glyphPath, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPathSegment_GetPoint(IntPtr segment, out float x, out float y);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPathSegment_GetType(IntPtr segment);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPathSegment_GetClose(IntPtr segment);
+
+    public const int FPDF_ANNOT_FREETEXT = 3;
+    public const int FPDF_ANNOT_APPEARANCEMODE_NORMAL = 0;
+    public const int FPDF_SEGMENT_LINETO = 0;
+    public const int FPDF_SEGMENT_BEZIERTO = 1;
+    public const int FPDF_SEGMENT_MOVETO = 2;
+
+    [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFAnnot_SetBorder(IntPtr annot, float horizontalRadius, float verticalRadius, float borderWidth);
 
     [DllImport(Lib, ExactSpelling = true)]

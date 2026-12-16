@@ -1160,7 +1160,7 @@ public partial class MainWindow : Window
     private const uint NoColor = 0x1000000;
     private const float StrokeWidth = 2f;
 
-    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp, Signature }
+    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp, Signature, FreeText }
 
     private Signatures.SignatureChoice? _signature;
 
@@ -1227,7 +1227,7 @@ public partial class MainWindow : Window
 
     private void SetTool(AnnotTool tool)
     {
-        if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature) && ColorForDrawing() is null) return;
+        if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature or AnnotTool.FreeText) && ColorForDrawing() is null) return;
         _tool = tool;
         if (GetPagesHost() is { } host)
         {
@@ -1237,6 +1237,7 @@ public partial class MainWindow : Window
         StatusText.Text = tool switch
         {
             AnnotTool.Note => "Haga clic en la página donde quiere poner la nota (Esc para cancelar).",
+            AnnotTool.FreeText => "Haga clic donde debe empezar el texto (esquina superior izquierda). Esc para cancelar.",
             AnnotTool.Ink => "Dibuje sobre la página con el botón izquierdo. Esc o el mismo botón para terminar.",
             AnnotTool.Rectangle => "Arrastre sobre la página para dibujar un rectángulo (Esc para terminar).",
             AnnotTool.Ellipse => "Arrastre sobre la página para dibujar una elipse (Esc para terminar).",
@@ -1263,6 +1264,10 @@ public partial class MainWindow : Window
             case AnnotTool.Note:
                 SetTool(AnnotTool.None);
                 _ = PlaceNoteAsync(doc, page, u, v);
+                return;
+            case AnnotTool.FreeText:
+                SetTool(AnnotTool.None);
+                _ = PlaceFreeTextAsync(doc, page, u, v);
                 return;
             case AnnotTool.Stamp:
                 SetTool(AnnotTool.None);
@@ -1375,7 +1380,7 @@ public partial class MainWindow : Window
     private bool _moveResize;
     private System.Windows.Shapes.Rectangle? _movePreview;
 
-    private static bool IsMovableSubtype(int subtype) => subtype is 1 or 5 or 6 or 13 or 15;
+    private static bool IsMovableSubtype(int subtype) => subtype is 1 or 3 or 5 or 6 or 13 or 15;
 
     /// <summary>Comentario movible bajo el punto (el de más arriba). Solo sin giro de vista y sin herramienta activa.</summary>
     private AnnotationInfo? MovableAt(DocumentViewModel doc, PageViewModel page, Border border, Point at, out bool corner)
@@ -1445,7 +1450,7 @@ public partial class MainWindow : Window
         if (_moveResize)
         {
             double w = Math.Max(12, _moveOriginal.Width + d.X), h = Math.Max(8, _moveOriginal.Height + d.Y);
-            if (_moveInfo.Subtype is 13 or 15) h = w * _moveOriginal.Height / Math.Max(1, _moveOriginal.Width); // firma, sello, dibujo: sin deformar
+            if (_moveInfo.Subtype is 3 or 13 or 15) h = w * _moveOriginal.Height / Math.Max(1, _moveOriginal.Width); // firma, sello, dibujo: sin deformar
             r = new Rect(_moveOriginal.X, _moveOriginal.Y, Math.Min(w, bw - _moveOriginal.X), Math.Min(h, bh - _moveOriginal.Y));
         }
         else
@@ -1764,6 +1769,20 @@ public partial class MainWindow : Window
     {
         if (AnnotatableDocument() is null) return;
         SetTool(_tool == AnnotTool.Note ? AnnotTool.None : AnnotTool.Note);
+    }
+
+    private async Task PlaceFreeTextAsync(DocumentViewModel doc, PageViewModel page, double u, double v)
+    {
+        if (FreeTextDialog.Ask(this) is not { } choice) return;
+        try
+        {
+            await doc.AddFreeTextAsync(page, u, v, choice.Text, choice.FontSize, choice.Rgb);
+            StatusText.Text = "Texto añadido. Arrástrelo para moverlo; Ctrl+Z para deshacer, Ctrl+S para guardar.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo añadir el texto.", ex);
+        }
     }
 
     private async Task PlaceNoteAsync(DocumentViewModel doc, PageViewModel page, double u, double v)

@@ -94,6 +94,11 @@ public static class Limits
     /// <summary>Largo máximo del texto de una nota.</summary>
     public const int MaxNoteChars = 10_000;
 
+    /// <summary>Cuadro de texto libre: su apariencia se guarda como trazos vectoriales, así que se limita el tamaño.</summary>
+    public const int MaxFreeTextChars = 2_000;
+    public const float MinFreeTextSize = 6;
+    public const float MaxFreeTextSize = 72;
+
     /// <summary>Documentos adicionales (para combinar) que puede cargar un trabajador a la vez.</summary>
     public const int MaxSources = 64;
 

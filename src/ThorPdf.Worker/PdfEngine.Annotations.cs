@@ -572,7 +572,7 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>Tipos que se pueden mover y ajustar: nota, rectángulo, elipse, sello (y firma) y dibujo.</summary>
-    private static bool IsMovable(int subtype) => subtype is 1 or 5 or 6 or 13 or 15;
+    private static bool IsMovable(int subtype) => subtype is 1 or 3 or 5 or 6 or 13 or 15;
 
     /// <summary>
     /// Mueve o cambia de tamaño un comentario. Basta con cambiar su recuadro: los lectores ajustan la apariencia

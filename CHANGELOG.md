@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.22] — 2026-12-16
+
+### Añadido
+- Cuadro de texto (Comentar → Cuadro de texto, o el botón de la «T» en la barra): clic en la página, se escribe
+  el texto y se elige tamaño (8–36 pt) y color. Las líneas largas se reparten solas. Se puede mover y cambiar de
+  tamaño arrastrándolo, deshacer con Ctrl+Z, y aparece en el panel Comentarios.
+- Es una anotación «FreeText» estándar: la apariencia se guarda con el contorno de las letras, así que se ve igual
+  en cualquier lector, y además lleva el texto y el estilo para que Acrobat pueda editarlo.
+
 ## [0.3.0-alpha.21] — 2026-12-16
 
 ### Cambiado

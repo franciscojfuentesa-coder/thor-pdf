@@ -107,7 +107,7 @@ public sealed record CommentEntry(AnnotationInfo Info)
     public string Kind => Info.Subtype switch
     {
         1 => "Nota",
-        3 => "Texto libre",
+        3 => "Cuadro de texto",
         4 => "Línea",
         5 => "Rectángulo",
         6 => "Elipse",
@@ -652,6 +652,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (_client is not { } client) return;
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
         await client.AddNoteAsync(new AddNoteRequest(page.Index, (float)x, (float)y, rgb, text), _lifetime.Token);
+        AnnotationAdded(page);
+    }
+
+    /// <summary>Cuadro de texto: el ancho por defecto es un 40 % de la página, sin pasarse del borde derecho.</summary>
+    public async Task AddFreeTextAsync(PageViewModel page, double u, double v, string text, float fontSize, uint rgb)
+    {
+        if (_client is not { } client) return;
+        var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 0.98), Math.Clamp(v, 0, 0.98), _rotation);
+        // Con la vista girada el ancho se mide sobre la página sin girar: se usa el mismo 40 % por simplicidad.
+        double width = _rotation % 4 == 0 ? Math.Clamp(0.98 - x, 0.05, 0.4) : 0.4;
+        await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, (float)x, (float)y, (float)width, fontSize, rgb, text), _lifetime.Token);
         AnnotationAdded(page);
     }
 

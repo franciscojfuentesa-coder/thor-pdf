@@ -1,0 +1,124 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using ThorPdf.Core;
+
+namespace ThorPdf.App;
+
+/// <summary>Texto, tamaño y color de un cuadro de texto libre.</summary>
+public sealed record FreeTextChoice(string Text, float FontSize, uint Rgb);
+
+public sealed class FreeTextDialog : Window
+{
+    private static readonly (string Name, uint Rgb)[] Colors =
+    [
+        ("Negro", 0x000000), ("Azul", 0x1F4FD8), ("Rojo", 0xD42020), ("Verde", 0x1E8C3A), ("Gris", 0x606060),
+    ];
+
+    private static readonly float[] Sizes = [8, 10, 12, 14, 18, 24, 36];
+
+    // Se recuerdan entre usos durante la sesión.
+    private static int s_sizeIndex = 2;
+    private static int s_colorIndex;
+
+    private readonly TextBox _text = new()
+    {
+        AcceptsReturn = true,
+        TextWrapping = TextWrapping.Wrap,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        MinHeight = 110,
+        Width = 400,
+        MaxLength = Limits.MaxFreeTextChars,
+    };
+
+    private readonly ComboBox _size = new() { Width = 90 };
+    private readonly ComboBox _color = new() { Width = 130 };
+
+    private FreeTextDialog()
+    {
+        Title = "Cuadro de texto";
+        SizeToContent = SizeToContent.WidthAndHeight;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+        System.Windows.Automation.AutomationProperties.SetName(_text, "Texto del cuadro");
+        System.Windows.Automation.AutomationProperties.SetName(_size, "Tamaño de letra");
+        System.Windows.Automation.AutomationProperties.SetName(_color, "Color del texto");
+
+        foreach (float s in Sizes) _size.Items.Add($"{s} pt");
+        _size.SelectedIndex = s_sizeIndex;
+        foreach (var (name, rgb) in Colors)
+        {
+            var swatch = new Border
+            {
+                Width = 14, Height = 14, Margin = new Thickness(0, 0, 6, 0), BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1),
+                Background = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)),
+            };
+            _color.Items.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { swatch, new TextBlock { Text = name } } });
+        }
+        _color.SelectedIndex = s_colorIndex;
+
+        var ok = new Button { Content = "Añadir texto", MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
+        ok.Click += (_, _) => Accept();
+        var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+
+        Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Children =
+            {
+                new TextBlock { Text = "Texto (Enter: nueva línea · Ctrl+Enter: añadir):", Margin = new Thickness(0, 0, 0, 6) },
+                _text,
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Margin = new Thickness(0, 10, 0, 0),
+                    Children =
+                    {
+                        new TextBlock { Text = "Tamaño:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) },
+                        _size,
+                        new TextBlock { Text = "Color:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 6, 0) },
+                        _color,
+                    },
+                },
+                new TextBlock
+                {
+                    Text = "Las líneas largas se reparten solas. Después puede moverlo o cambiarle el tamaño arrastrándolo.",
+                    TextWrapping = TextWrapping.Wrap, MaxWidth = 400, Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 8, 0, 0),
+                },
+                new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, 12, 0, 0),
+                    Children = { ok, cancel },
+                },
+            },
+        };
+        _text.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                e.Handled = true;
+                Accept();
+            }
+        };
+        Loaded += (_, _) => _text.Focus();
+    }
+
+    private void Accept()
+    {
+        if (_text.Text.Trim().Length == 0) return;
+        s_sizeIndex = Math.Max(0, _size.SelectedIndex);
+        s_colorIndex = Math.Max(0, _color.SelectedIndex);
+        DialogResult = true;
+    }
+
+    public static FreeTextChoice? Ask(Window owner)
+    {
+        var dialog = new FreeTextDialog { Owner = owner };
+        if (dialog.ShowDialog() != true) return null;
+        return new FreeTextChoice(dialog._text.Text.TrimEnd(), Sizes[s_sizeIndex], Colors[s_colorIndex].Rgb);
+    }
+}
