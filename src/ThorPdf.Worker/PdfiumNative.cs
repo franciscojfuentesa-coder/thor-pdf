@@ -468,6 +468,9 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFDoc_GetAttachmentCount(IntPtr document);
 
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFDoc_GetJavaScriptActionCount(IntPtr document);
+
     // ---- Selección de texto ----
 
     /// <summary>Unicode del carácter en la posición indicada (0 si no tiene).</summary>

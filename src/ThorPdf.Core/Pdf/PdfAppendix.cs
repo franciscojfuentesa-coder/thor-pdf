@@ -105,6 +105,29 @@ public static partial class PdfAppendix
         return ms.ToArray();
     }
 
+    /// <summary>
+    /// Vacía en su lugar el diccionario de información (/Info) de un PDF recién guardado por PDFium (que anota
+    /// «PDFium» y la fecha): el contenido se reemplaza por espacios del mismo largo, así la tabla de referencias
+    /// sigue siendo válida. Devuelve una copia; lanza <see cref="FormatException"/> si la estructura no es la esperada.
+    /// </summary>
+    public static byte[] BlankInfo(byte[] pdf)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        var xref = ReadXref(pdf, out _, out string trailer);
+        if (RefIn(trailer, "Info") is not { } info) return (byte[])pdf.Clone();
+        if (!xref.TryGetValue(info.Num, out var entry)) throw new FormatException("/Info no está en la tabla.");
+        int start = (int)entry.Offset;
+        string text = Latin1.GetString(pdf, start, Math.Min(pdf.Length - start, 64 * 1024));
+        var header = ObjHeaderRegex().Match(text);
+        if (!header.Success || header.Index != 0) throw new FormatException("Cabecera de /Info inesperada.");
+        int open = text.IndexOf("<<", header.Length, StringComparison.Ordinal);
+        if (open < 0) throw new FormatException("/Info no es un diccionario.");
+        int close = MatchDict(text, open);
+        var copy = (byte[])pdf.Clone();
+        for (int i = start + open + 2; i < start + close; i++) copy[i] = (byte)' ';
+        return copy;
+    }
+
     // ---------------------------------------------------------------- Árbol del índice
 
     private sealed class Node(string title, int target)

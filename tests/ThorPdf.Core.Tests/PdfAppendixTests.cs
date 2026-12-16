@@ -7,7 +7,7 @@ namespace ThorPdf.Core.Tests;
 public class PdfAppendixTests
 {
     // Salida real de PDFium (FPDF_SaveAsCopy) para un documento de 3 páginas.
-    private const string PdfiumOutput = @"%PDF-1.7
+    internal const string PdfiumOutput = @"%PDF-1.7
 %¡³Å×
 1 0 obj
 <</Pages 2 0 R /Type/Catalog>>
@@ -83,5 +83,19 @@ startxref
         byte[] once = PdfAppendix.Append(Sample, [new("A", 0, 0)], []);
         Assert.Throws<FormatException>(() => PdfAppendix.Append(once, [new("B", 0, 0)], []));
         Assert.Throws<FormatException>(() => PdfAppendix.Append(Encoding.Latin1.GetBytes("%PDF-1.7\nbasura"), [new("A", 0, 0)], []));
+    }
+}
+
+public class BlankInfoTests
+{
+    [Fact]
+    public void BlankInfo_KeepsLengthAndRemovesValues()
+    {
+        byte[] pdf = System.Text.Encoding.Latin1.GetBytes(PdfAppendixTests.PdfiumOutput);
+        byte[] blank = PdfAppendix.BlankInfo(pdf);
+        string text = System.Text.Encoding.Latin1.GetString(blank);
+        Assert.Equal(pdf.Length, blank.Length);
+        Assert.DoesNotContain("PDFium", text, StringComparison.Ordinal);
+        Assert.Contains("startxref", text, StringComparison.Ordinal);
     }
 }

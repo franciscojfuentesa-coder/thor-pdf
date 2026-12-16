@@ -216,3 +216,18 @@ public class MoveCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeMoveAnnotation(MessageCodec.Encode(m with { Y2 = 1.5f })));
     }
 }
+
+public class SanitizeCodecTests
+{
+    [Fact]
+    public void HiddenReport_AndSanitize_RoundTrip()
+    {
+        var report = new HiddenDataReport(["Autor: Ana", "Programa: Word"], 2, 1, 5, 10, true);
+        var back = MessageCodec.DecodeHiddenReport(MessageCodec.Encode(report));
+        Assert.Equal(report.InfoFields, back.InfoFields);
+        Assert.Equal((2, 1, 5, 10, true), (back.Attachments, back.Scripts, back.Comments, back.OutlineItems, back.HasForm));
+        var s = new SanitizeRequest(true, false);
+        Assert.Equal(s, MessageCodec.DecodeSanitize(MessageCodec.Encode(s)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSanitize([1, 0, 0]));
+    }
+}

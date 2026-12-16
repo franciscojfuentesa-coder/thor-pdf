@@ -152,6 +152,13 @@ while (true)
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList, MessageCodec.Encode(engine.ListAnnotations()), ct);
                 break;
+            case MessageType.InspectHidden:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.HiddenReport, MessageCodec.Encode(engine.InspectHidden()), ct);
+                break;
+            case MessageType.Sanitize:
+                await FrameIO.WriteAsync(output, MessageType.SanitizedDocument, engine.Sanitize(MessageCodec.DecodeSanitize(payload)), ct);
+                break;
             case MessageType.ListPageAnnotations:
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList,
                     MessageCodec.Encode(engine.ListPageAnnotations(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);

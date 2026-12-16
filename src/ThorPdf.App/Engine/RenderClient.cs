@@ -126,6 +126,20 @@ public sealed class RenderClient : IAsyncDisposable
 
     public Task AddStampAsync(AddStampRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddStamp, MessageCodec.Encode(request), ct);
 
+    public async Task<HiddenDataReport> InspectHiddenAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.InspectHidden, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.HiddenReport);
+        return MessageCodec.DecodeHiddenReport(payload);
+    }
+
+    public async Task<byte[]> SanitizeAsync(SanitizeRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.Sanitize, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        Expect(type, MessageType.SanitizedDocument);
+        return payload;
+    }
+
     public async Task<AnnotationListResult> ListPageAnnotationsAsync(int pageIndex, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.ListPageAnnotations, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);

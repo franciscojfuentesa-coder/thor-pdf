@@ -1825,6 +1825,40 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void Sanitize_Click(object sender, RoutedEventArgs e)
+    {
+        if (OrganizableDocument() is not { Client: { } client } doc) return;
+        _organizing = true;
+        try
+        {
+            StatusText.Text = "Buscando datos ocultos…";
+            var report = await client.InspectHiddenAsync(CancellationToken.None);
+            StatusText.Text = "Listo.";
+            if (SanitizeDialog.Ask(this, doc.Title, report) is not { } options) return;
+            if (AskTarget(doc, " - limpio", "Guardar el documento limpio como") is not { } target) return;
+            Mouse.OverrideCursor = Cursors.Wait;
+            byte[] pdf = await client.SanitizeAsync(options, CancellationToken.None);
+            await WriteAtomicAsync(target, pdf);
+            Mouse.OverrideCursor = null;
+            StatusText.Text = $"Documento limpio guardado: {target}";
+            OfferToOpen(target);
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
+        {
+            ShowAssemblyRestricted(this, doc.Title);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            StatusText.Text = "No se pudo limpiar el documento.";
+            ErrorDialog.Show(this, "No se pudo limpiar el documento.", ex);
+        }
+        finally
+        {
+            Mouse.OverrideCursor = null;
+            _organizing = false;
+        }
+    }
+
     private void Batch_Click(object sender, RoutedEventArgs e)
     {
         string[] initial = Current is { FilePath: { } path } ? [path] : [];

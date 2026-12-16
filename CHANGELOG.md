@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.15] — 2026-12-16
+
+### Añadido
+- Herramientas › Limpiar datos ocultos: muestra lo que contiene el documento (autor, programa, fechas, adjuntos,
+  scripts, formulario, comentarios, índice) y guarda una copia sin información del documento, XMP, adjuntos, scripts
+  ni acciones; opcionalmente sin comentarios y con o sin índice. Se vacía también la marca «PDFium» y la fecha que
+  PDFium agrega al guardar.
+
+### Corregido
+- Protocolo: los tipos de respuesta Ok/Error/Shutdown (90/99/100) coincidían con números de mensajes nuevos; pasan a
+  250/251/252.
+
 ## [0.3.0-alpha.14] — 2026-12-16
 
 ### Añadido

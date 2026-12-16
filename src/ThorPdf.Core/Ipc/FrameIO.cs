@@ -1,4 +1,4 @@
-using System.Buffers.Binary;
+﻿using System.Buffers.Binary;
 
 namespace ThorPdf.Core.Ipc;
 
@@ -54,9 +54,14 @@ public enum MessageType : byte
     AddSignature = 96,
     ListPageAnnotations = 97,
     MoveAnnotation = 98,
-    Ok = 90,
-    Error = 99,
-    Shutdown = 100,
+    InspectHidden = 99,
+    HiddenReport = 100,
+    Sanitize = 101,
+    SanitizedDocument = 102,
+    // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
+    Ok = 250,
+    Error = 251,
+    Shutdown = 252,
 }
 
 /// <summary>Error de protocolo: la otra parte envió datos inválidos. Se trata como hostil.</summary>

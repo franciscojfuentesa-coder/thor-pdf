@@ -102,6 +102,12 @@ public sealed record AnnotationListResult(AnnotationInfo[] Items, bool Truncated
 
 public sealed record DeleteAnnotationRequest(int PageIndex, int Index, int Subtype);
 
+/// <summary>Datos ocultos encontrados: campos de información con valor (nombre: valor), adjuntos, scripts, comentarios, índice.</summary>
+public sealed record HiddenDataReport(string[] InfoFields, int Attachments, int Scripts, int Comments, int OutlineItems, bool HasForm);
+
+/// <summary>Qué quitar además de lo que siempre se quita (información, XMP, adjuntos, scripts y acciones del documento).</summary>
+public sealed record SanitizeRequest(bool RemoveComments, bool KeepOutline);
+
 /// <summary>Mueve o cambia de tamaño un comentario: nuevo recuadro relativo (página sin girar).</summary>
 public sealed record MoveAnnotationRequest(int PageIndex, int Index, int Subtype, float X1, float Y1, float X2, float Y2);
 
@@ -707,6 +713,40 @@ public static class MessageCodec
         Require(m.OptionIndex >= -1 && m.OptionIndex < Limits.MaxFieldOptions, "Opción fuera de rango.");
         return m;
     });
+
+    public static byte[] Encode(HiddenDataReport m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return Write(w =>
+        {
+            w.Write(m.InfoFields.Length);
+            foreach (var f in m.InfoFields) WriteString(w, Truncate(f, Limits.MaxMessageChars));
+            w.Write(m.Attachments);
+            w.Write(m.Scripts);
+            w.Write(m.Comments);
+            w.Write(m.OutlineItems);
+            w.Write(m.HasForm);
+        });
+    }
+
+    public static HiddenDataReport DecodeHiddenReport(byte[] payload) => Read(payload, r =>
+    {
+        int n = r.ReadInt32();
+        Require(n >= 0 && n <= 64, "Demasiados campos de información.");
+        var fields = new string[n];
+        for (int i = 0; i < n; i++) fields[i] = ReadString(r, Limits.MaxMessageChars);
+        var m = new HiddenDataReport(fields, r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean());
+        Require(m.Attachments >= 0 && m.Scripts >= 0 && m.Comments >= 0 && m.OutlineItems >= 0, "Recuentos inválidos.");
+        return m;
+    });
+
+    public static byte[] Encode(SanitizeRequest m) => Write(w =>
+    {
+        w.Write(m.RemoveComments);
+        w.Write(m.KeepOutline);
+    });
+
+    public static SanitizeRequest DecodeSanitize(byte[] payload) => Read(payload, r => new SanitizeRequest(r.ReadBoolean(), r.ReadBoolean()));
 
     public static byte[] Encode(MoveAnnotationRequest m) => Write(w =>
     {
