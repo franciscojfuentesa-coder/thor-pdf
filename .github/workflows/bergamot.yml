@@ -49,7 +49,8 @@ jobs:
         run: |
           cmake -S src-translations/inference -B build -A x64 `
             -DUSE_WASM_COMPATIBLE_SOURCE=ON -DSSPLIT_USE_INTERNAL_PCRE2=ON -DGIT_SUBMODULE=OFF `
-            -DCOMPILE_TESTS=OFF -DBUILD_ARCH=x86-64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+            -DCOMPILE_TESTS=OFF -DBUILD_ARCH=x86-64 -DCMAKE_BUILD_TYPE=Release `
+            "-DCMAKE_POLICY_VERSION_MINIMUM=3.5" -DCMAKE_DISABLE_FIND_PACKAGE_Doxygen=TRUE
 
       - name: Compilar
         shell: pwsh
