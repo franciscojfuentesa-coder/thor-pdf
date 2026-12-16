@@ -46,6 +46,9 @@ jobs:
           New-Item -ItemType Directory inference/thor | Out-Null
           Copy-Item ../native/bergamot/thor_bergamot.cpp, ../native/bergamot/smoke_test.cpp, ../native/bergamot/CMakeLists.txt inference/thor/
           Add-Content inference/CMakeLists.txt "`nadd_subdirectory(thor)`n"
+          # pcre2 se enlaza estático: ssplit debe compilarse con PCRE2_STATIC (si no, busca las funciones en una DLL).
+          $third = 'inference/3rd_party/CMakeLists.txt'
+          Set-Content $third ("add_compile_definitions(PCRE2_STATIC)`n" + (Get-Content $third -Raw))
 
       - name: Configurar
         shell: pwsh
