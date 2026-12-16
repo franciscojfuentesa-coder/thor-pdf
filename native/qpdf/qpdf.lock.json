@@ -1,0 +1,8 @@
+{
+  "source": "https://github.com/qpdf/qpdf",
+  "tag": "v12.4.3",
+  "asset": "qpdf-12.4.3-mingw64.zip",
+  "archiveSha256": "a57bcfb65b55586401a53a70a723c5ab831cbfcd88333ed230e401ba10b885fb",
+  "pinnedOn": "2026-12-16",
+  "note": "Hash coincidente con el resumen SHA-256 que publica GitHub para el archivo (verificado en CI)."
+}
