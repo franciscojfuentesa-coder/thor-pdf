@@ -490,6 +490,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 var all = group.ToList();
                 FormFields.Add(new FormFieldEntry(all[0], all, CanFillForms));
             }
+            FormFieldsLoaded = true;
             FormStatus = FormFields.Count == 0
                 ? FormKind == FormKind.Xfa
                     ? "Este es un formulario dinámico (XFA). THOR PDF no puede rellenarlo: su motor se compila sin XFA por seguridad."
@@ -501,6 +502,34 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         {
             FormStatus = "No se pudo leer el formulario.";
         }
+    }
+
+    /// <summary>Los campos ya se leyeron (para rellenarlos con clic en la página).</summary>
+    public bool FormFieldsLoaded { get; private set; }
+
+    private Task? _formLoad;
+
+    /// <summary>Lee los campos una sola vez, en segundo plano, la primera vez que hacen falta sobre la página.</summary>
+    public void EnsureFormFields()
+    {
+        if (FormKind != FormKind.AcroForm || FormFieldsLoaded || _formLoad is { IsCompleted: false }) return;
+        _formLoad = LoadFormFieldsAsync();
+    }
+
+    /// <summary>Campo (y control, para botones de opción) en un punto de la página sin girar (0..1).</summary>
+    public (FormFieldEntry Entry, int Widget)? FormFieldAt(int pageIndex, double u, double v)
+    {
+        if (!FormFieldsLoaded) return null;
+        foreach (var entry in FormFields)
+        {
+            for (int i = 0; i < entry.Widgets.Count; i++)
+            {
+                var w = entry.Widgets[i];
+                var b = w.Bounds;
+                if (w.PageIndex == pageIndex && u >= b.X && u <= b.X + b.Width && v >= b.Y && v <= b.Y + b.Height) return (entry, i);
+            }
+        }
+        return null;
     }
 
     /// <summary>Envía al motor el valor que el usuario puso en el panel.</summary>

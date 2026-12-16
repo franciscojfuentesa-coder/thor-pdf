@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.24] — 2026-12-16
+
+### Añadido
+- Rellenar formularios directamente sobre la página: clic en una casilla o botón de opción para marcarlo; clic en
+  un campo de texto o lista para escribir o elegir encima del propio campo. Enter aplica, Tab pasa al campo
+  siguiente (Mayús+Tab al anterior), Esc cancela y Ctrl+Enter agrega una línea en campos de varias líneas.
+  El panel Formulario sigue disponible y se mantiene sincronizado.
+
 ## [0.3.0-alpha.23] — 2026-12-16
 
 ### Corregido

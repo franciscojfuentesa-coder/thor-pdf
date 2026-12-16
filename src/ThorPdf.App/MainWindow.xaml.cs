@@ -572,11 +572,20 @@ public partial class MainWindow : Window
             return;
         }
         if (e.OriginalSource is FrameworkElement { DataContext: LinkOverlay }) return; // clic en un enlace
+        if (IsInFieldEditor(e.OriginalSource)) return;
+        CloseFieldEditor(commit: true);
         if (sender is Border { DataContext: PageViewModel { Owner: { } moveDoc } movePage } moveBorder &&
             MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out bool onCorner) is { } movable)
         {
             e.Handled = true;
             MoveStart(moveDoc, movePage, moveBorder, movable, e.GetPosition(moveBorder), onCorner);
+            return;
+        }
+        if (sender is Border { DataContext: PageViewModel { Owner: { } formDoc } formPage } formBorder &&
+            FieldAt(formDoc, formPage, formBorder, e.GetPosition(formBorder)) is { } field)
+        {
+            e.Handled = true;
+            ActivateField(formDoc, formPage, formBorder, field.Entry, field.Widget);
             return;
         }
         if (sender is not Border { DataContext: PageViewModel { Owner: { } doc } } border) return;
@@ -606,7 +615,11 @@ public partial class MainWindow : Window
         {
             // Sobre una firma, sello, forma, dibujo o nota: el cursor indica que se puede mover (o ajustar en la esquina).
             var hit = MovableAt(hoverDoc, hoverPage, hoverBorder, e.GetPosition(hoverBorder), out bool corner);
-            hoverBorder.Cursor = hit is null ? Cursors.IBeam : corner ? Cursors.SizeNWSE : Cursors.SizeAll;
+            var field = hit is null ? FieldAt(hoverDoc, hoverPage, hoverBorder, e.GetPosition(hoverBorder)) : null;
+            hoverBorder.Cursor = hit is not null ? (corner ? Cursors.SizeNWSE : Cursors.SizeAll)
+                : field is { Entry.IsText: true } ? Cursors.IBeam
+                : field is not null ? Cursors.Hand
+                : Cursors.IBeam;
         }
         if (_dragBorder is null || sender != _dragBorder || !_dragBorder.IsMouseCaptured) return;
         var p = e.GetPosition(_dragBorder);
@@ -1662,6 +1675,208 @@ public partial class MainWindow : Window
         {
             ErrorDialog.Show(this, "No se pudo cambiar el campo.", ex);
         }
+    }
+
+    // ---------------------------------------------------------------- Formularios sobre la página
+
+    private FrameworkElement? _fieldEditor;
+    private Panel? _fieldEditorPanel;
+    private Border? _fieldEditorBorder;
+    private FormFieldEntry? _fieldEditorEntry;
+    private PageViewModel? _fieldEditorPage;
+    private DocumentViewModel? _fieldEditorDoc;
+    private string? _fieldEditorOriginal;
+
+    /// <summary>Campo editable bajo el puntero (con la vista sin girar; si no, se usa el panel Formulario).</summary>
+    private static (FormFieldEntry Entry, int Widget)? FieldAt(DocumentViewModel doc, PageViewModel page, Border border, Point at)
+    {
+        if (doc.FormKind != FormKind.AcroForm || doc.Rotation % 4 != 0 || border.ActualWidth <= 0 || border.ActualHeight <= 0) return null;
+        doc.EnsureFormFields();
+        var hit = doc.FormFieldAt(page.Index, at.X / border.ActualWidth, at.Y / border.ActualHeight);
+        return hit is { Entry: { IsEditable: true } entry } h && (entry.IsText || entry.IsCheck || entry.IsChoice) ? h : null;
+    }
+
+    private bool IsInFieldEditor(object source)
+    {
+        if (_fieldEditor is null) return false;
+        for (var d = source as DependencyObject; d is not null; d = d is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            if (d == _fieldEditor) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Clic en un campo de la página: las casillas y botones de opción cambian al momento; los campos de texto y las
+    /// listas muestran un editor encima del propio campo. Se aplica con Enter (o al salir); Tab pasa al siguiente.
+    /// </summary>
+    private void ActivateField(DocumentViewModel doc, PageViewModel page, Border border, FormFieldEntry entry, int widget)
+    {
+        if (!doc.CanFillForms)
+        {
+            MessageBox.Show(this, "El autor de este PDF no permite rellenar el formulario (permiso «rellenar formularios» desactivado al protegerlo).",
+                "Formulario", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (entry.IsCheck)
+        {
+            entry.Checked = !entry.Checked;
+            _ = CommitFormAsync(entry, FormFieldAction.SetChecked);
+            return;
+        }
+        if (entry.Info.Type == FormFieldType.RadioButton)
+        {
+            if (entry.SelectedIndex == widget) return;
+            entry.SelectedIndex = widget;
+            _ = CommitFormAsync(entry, FormFieldAction.SelectOption);
+            return;
+        }
+        if (border.Child is not Panel panel) return;
+
+        var b = entry.Widgets[widget].Bounds;
+        double w = border.ActualWidth, h = border.ActualHeight;
+        var rect = new Rect(b.X * w, b.Y * h, Math.Max(24, b.Width * w), Math.Max(16, b.Height * h));
+        FrameworkElement editor;
+        if (entry.IsText)
+        {
+            var box = new TextBox
+            {
+                Text = entry.Text,
+                AcceptsReturn = false,
+                TextWrapping = entry.IsMultiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                VerticalScrollBarVisibility = entry.IsMultiline ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled,
+                VerticalContentAlignment = entry.IsMultiline ? VerticalAlignment.Top : VerticalAlignment.Center,
+                FontSize = Math.Clamp((entry.IsMultiline ? Math.Min(rect.Height, 40) : rect.Height) * 0.55, 9, 28),
+                Padding = new Thickness(2, 0, 2, 0),
+                MinHeight = 0,
+            };
+            box.PreviewKeyDown += FieldEditor_PreviewKeyDown;
+            box.LostKeyboardFocus += (_, _) => Dispatcher.BeginInvoke(() => { if (_fieldEditor == box) CloseFieldEditor(commit: true); });
+            editor = box;
+            _fieldEditorOriginal = entry.Text;
+        }
+        else
+        {
+            var combo = new ComboBox { ItemsSource = entry.Options, SelectedIndex = entry.SelectedIndex, MinHeight = 0 };
+            combo.DropDownClosed += (_, _) => Dispatcher.BeginInvoke(() => { if (_fieldEditor == combo) CloseFieldEditor(commit: true); });
+            combo.PreviewKeyDown += FieldEditor_PreviewKeyDown;
+            editor = combo;
+            _fieldEditorOriginal = null;
+        }
+        editor.HorizontalAlignment = HorizontalAlignment.Left;
+        editor.VerticalAlignment = VerticalAlignment.Top;
+        editor.Margin = new Thickness(rect.X, rect.Y, 0, 0);
+        editor.Width = rect.Width;
+        editor.Height = rect.Height;
+        System.Windows.Automation.AutomationProperties.SetName(editor, entry.AccessibleName);
+        panel.Children.Add(editor);
+        _fieldEditor = editor;
+        _fieldEditorPanel = panel;
+        _fieldEditorBorder = border;
+        _fieldEditorEntry = entry;
+        _fieldEditorPage = page;
+        _fieldEditorDoc = doc;
+        border.SizeChanged += FieldEditorBorder_SizeChanged; // con zoom el editor quedaría desplazado: se aplica y cierra
+        editor.Focus();
+        if (editor is TextBox t) t.SelectAll();
+        else if (editor is ComboBox c) c.IsDropDownOpen = true;
+        StatusText.Text = entry.IsText
+            ? $"«{entry.Label}»: Enter para aplicar, Tab para el siguiente campo, Esc para cancelar."
+            : $"«{entry.Label}»: elija una opción.";
+    }
+
+    private void FieldEditorBorder_SizeChanged(object sender, SizeChangedEventArgs e) => CloseFieldEditor(commit: true);
+
+    private void FieldEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_fieldEditorEntry is not { } entry) return;
+        switch (e.Key)
+        {
+            case Key.Escape:
+                e.Handled = true;
+                CloseFieldEditor(commit: false);
+                break;
+            case Key.Enter when sender is TextBox box && entry.IsMultiline && (Keyboard.Modifiers & ModifierKeys.Control) != 0:
+                // Igual que en el panel: Ctrl+Enter agrega una línea.
+                e.Handled = true;
+                int caret = box.CaretIndex;
+                box.SelectedText = Environment.NewLine;
+                box.CaretIndex = caret + Environment.NewLine.Length;
+                box.SelectionLength = 0;
+                break;
+            case Key.Enter when sender is TextBox:
+                e.Handled = true;
+                CloseFieldEditor(commit: true);
+                break;
+            case Key.Tab:
+                e.Handled = true;
+                var (doc, page, border) = (_fieldEditorDoc, _fieldEditorPage, _fieldEditorBorder);
+                CloseFieldEditor(commit: true);
+                if (doc is not null && page is not null && border is not null) OpenSiblingField(doc, entry, (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1);
+                break;
+        }
+    }
+
+    /// <summary>Abre el editor del campo de texto o lista siguiente (o anterior) de la misma página visible.</summary>
+    private void OpenSiblingField(DocumentViewModel doc, FormFieldEntry from, int step)
+    {
+        int index = doc.FormFields.IndexOf(from);
+        for (int i = index + step; i >= 0 && i < doc.FormFields.Count; i += step)
+        {
+            var next = doc.FormFields[i];
+            if (!next.IsEditable || !(next.IsText || next.Info.Type is FormFieldType.ComboBox or FormFieldType.ListBox)) continue;
+            int pageIndex = next.Info.PageIndex;
+            if (pageIndex >= doc.Pages.Count) return;
+            GoToPage(pageIndex + 1, next.Info.Bounds.Y);
+            // La página puede necesitar dibujarse primero: se abre cuando su borde ya está en pantalla.
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+            {
+                if (FindPageBorder(doc.Pages[pageIndex]) is { } border) ActivateField(doc, doc.Pages[pageIndex], border, next, 0);
+            });
+            return;
+        }
+        StatusText.Text = step > 0 ? "Último campo del formulario. Ctrl+S para guardar." : "Primer campo del formulario.";
+    }
+
+    private Border? FindPageBorder(PageViewModel page)
+    {
+        if (GetPagesHost() is not DependencyObject host) return null;
+        var stack = new Stack<DependencyObject>();
+        stack.Push(host);
+        while (stack.Count > 0)
+        {
+            var d = stack.Pop();
+            if (d is Border { DataContext: PageViewModel p } b && p == page && b.IsVisible) return b;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) stack.Push(VisualTreeHelper.GetChild(d, i));
+        }
+        return null;
+    }
+
+    private void CloseFieldEditor(bool commit)
+    {
+        if (_fieldEditor is not { } editor || _fieldEditorEntry is not { } entry) return;
+        _fieldEditor = null;
+        if (_fieldEditorBorder is { } border) border.SizeChanged -= FieldEditorBorder_SizeChanged;
+        _fieldEditorPanel?.Children.Remove(editor);
+        if (commit)
+        {
+            if (editor is TextBox box && box.Text != _fieldEditorOriginal)
+            {
+                entry.Text = box.Text;
+                _ = CommitFormAsync(entry, FormFieldAction.SetText);
+            }
+            else if (editor is ComboBox combo && combo.SelectedIndex >= 0 && combo.SelectedIndex != entry.SelectedIndex)
+            {
+                entry.SelectedIndex = combo.SelectedIndex;
+                _ = CommitFormAsync(entry, FormFieldAction.SelectOption);
+            }
+        }
+        _fieldEditorPanel = null;
+        _fieldEditorBorder = null;
+        _fieldEditorEntry = null;
+        _fieldEditorPage = null;
+        _fieldEditorDoc = null;
+        GetPagesHost()?.Focus();
     }
 
     // ---------------------------------------------------------------- Panel de comentarios
