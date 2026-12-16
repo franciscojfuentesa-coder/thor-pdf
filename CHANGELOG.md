@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.20] — 2026-12-16
+
+### Cambiado
+- Proteger → Restringir: las casillas ahora indican lo que se **bloquea** (antes, lo que se permitía, y era fácil
+  confundirse: con todo marcado el documento quedaba sin restricciones). Por defecto se bloquea rellenar, comentar,
+  modificar y reorganizar. Si no se marca nada, se avisa en lugar de guardar un PDF sin restricciones.
+
 ## [0.3.0-alpha.19] — 2026-12-16
 
 ### Cambiado

@@ -17,12 +17,13 @@ public sealed class ProtectDialog : Window
     private readonly CheckBox _useRestrict = new() { Content = "Restringir lo que se puede hacer con el documento", IsChecked = false, FontWeight = FontWeights.SemiBold };
     private readonly PasswordBox _owner = new() { Width = 240 };
     private readonly PasswordBox _ownerConfirm = new() { Width = 240 };
-    private readonly CheckBox _print = new() { Content = "Imprimir", IsChecked = true };
-    private readonly CheckBox _copy = new() { Content = "Copiar texto e imágenes", IsChecked = true };
-    private readonly CheckBox _fill = new() { Content = "Rellenar formularios", IsChecked = false };
-    private readonly CheckBox _annotate = new() { Content = "Comentar (resaltar, notas, dibujos, firmas)", IsChecked = false };
-    private readonly CheckBox _modify = new() { Content = "Modificar el contenido", IsChecked = false };
-    private readonly CheckBox _assemble = new() { Content = "Reorganizar páginas (extraer, combinar, girar)", IsChecked = false };
+    // Casillas marcadas = acción BLOQUEADA (más claro que «permitir»: lo que se marca es lo que se impide).
+    private readonly CheckBox _print = new() { Content = "Imprimir", IsChecked = false };
+    private readonly CheckBox _copy = new() { Content = "Copiar texto e imágenes", IsChecked = false };
+    private readonly CheckBox _fill = new() { Content = "Rellenar formularios", IsChecked = true };
+    private readonly CheckBox _annotate = new() { Content = "Comentar (resaltar, notas, dibujos, firmas)", IsChecked = true };
+    private readonly CheckBox _modify = new() { Content = "Modificar el contenido", IsChecked = true };
+    private readonly CheckBox _assemble = new() { Content = "Reorganizar páginas (extraer, combinar, girar)", IsChecked = true };
     private readonly TextBlock _error = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
 
     public ProtectRequest? Result { get; private set; }
@@ -56,15 +57,15 @@ public sealed class ProtectDialog : Window
         };
 
         var perms = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-        perms.Children.Add(new TextBlock { Text = "Quien abra el documento podrá:", Margin = new Thickness(0, 8, 0, 2) });
+        perms.Children.Add(new TextBlock { Text = "Marque lo que quiere BLOQUEAR:", Margin = new Thickness(0, 8, 0, 2) });
         foreach (var c in new[] { _print, _copy, _fill, _annotate, _modify, _assemble })
         {
             c.Margin = new Thickness(12, 2, 0, 0);
             perms.Children.Add(c);
         }
-        // Comentar implica poder rellenar (así lo define el estándar PDF).
-        _annotate.Checked += (_, _) => _fill.IsChecked = true;
-        _fill.Unchecked += (_, _) => _annotate.IsChecked = false;
+        // Poder comentar implica poder rellenar (así lo define el estándar PDF): bloquear rellenar bloquea comentar.
+        _fill.Checked += (_, _) => _annotate.IsChecked = true;
+        _annotate.Unchecked += (_, _) => _fill.IsChecked = false;
 
         var restrictPanel = new StackPanel
         {
@@ -144,10 +145,15 @@ public sealed class ProtectDialog : Window
             if (owner.Length < 6) { _error.Text = "Use al menos 6 caracteres en la contraseña de permisos."; return; }
             if (owner != _ownerConfirm.Password) { _error.Text = "Las contraseñas de permisos no coinciden."; return; }
             if (owner == open) { _error.Text = "Use contraseñas distintas: con la de permisos se puede quitar toda la protección."; return; }
+            if (new[] { _print, _copy, _fill, _annotate, _modify, _assemble }.All(c => c.IsChecked != true))
+            {
+                _error.Text = "No marcó nada para bloquear: así el documento no tendría ninguna restricción.";
+                return;
+            }
         }
         // Sin restricciones se permite todo; la contraseña de permisos la genera el motor al azar.
-        bool All(CheckBox c) => !restrict || c.IsChecked == true;
-        Result = new ProtectRequest(open, owner, All(_print), All(_copy), All(_modify), All(_annotate), All(_assemble), All(_fill));
+        bool Allowed(CheckBox c) => !restrict || c.IsChecked != true;
+        Result = new ProtectRequest(open, owner, Allowed(_print), Allowed(_copy), Allowed(_modify), Allowed(_annotate), Allowed(_assemble), Allowed(_fill));
         DialogResult = true;
     }
 
