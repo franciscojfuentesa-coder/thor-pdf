@@ -8,7 +8,7 @@
 #include <vector>
 
 extern "C" {
-void* thor_translator_create(const void*, size_t, const void*, size_t, const void*, size_t, char*, int);
+void* thor_translator_create(const char*, const char*, const void*, size_t, const void*, size_t, const void*, size_t, char*, int);
 char* thor_translator_translate(void*, const char*, char*, int);
 void thor_translator_free(char*);
 void thor_translator_destroy(void*);
@@ -50,7 +50,8 @@ int main(int argc, char** argv) {
   }
   bool noLex = argc > 5 && std::string(argv[5]) == "nolex";
   char error[512] = {0};
-  void* engine = thor_translator_create(model.data(), model.size(), noLex ? nullptr : lex.data(), noLex ? 0 : lex.size(),
+  bool fromEnglish = std::string(argv[4]) == "en";
+  void* engine = thor_translator_create(fromEnglish ? "en" : "es", fromEnglish ? "es" : "en", model.data(), model.size(), noLex ? nullptr : lex.data(), noLex ? 0 : lex.size(),
                                         vocab.data(), vocab.size(), error, sizeof(error));
   if (!engine) { std::printf("ERROR create: %s\n", error); return 1; }
   std::printf("modelo cargado%s\n", noLex ? " (sin lista corta)" : "");

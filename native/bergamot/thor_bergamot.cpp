@@ -45,12 +45,14 @@ const char* kConfig =
     "cpu-threads: 0\n"
     "quiet: true\n"
     "quiet-translation: true\n"
-    "gemm-precision: int8shiftAlphaAll\n";
+    "gemm-precision: int8shiftAlphaAll\n"
+    "alignment: soft\n";
 }  // namespace
 
 extern "C" {
 
-__declspec(dllexport) void* thor_translator_create(const void* model, size_t modelSize, const void* lex, size_t lexSize,
+__declspec(dllexport) void* thor_translator_create(const char* sourceLanguage, const char* targetLanguage,
+                                                   const void* model, size_t modelSize, const void* lex, size_t lexSize,
                                                    const void* vocab, size_t vocabSize, char* error, int errorCapacity) {
   try {
     if (model == nullptr || modelSize == 0 || vocab == nullptr || vocabSize == 0) {
@@ -70,6 +72,9 @@ __declspec(dllexport) void* thor_translator_create(const void* model, size_t mod
     serviceConfig.logger.level = "off";
     engine->service = std::make_unique<mb::BlockingService>(serviceConfig);
     engine->model = std::make_shared<mb::TranslationModel>(std::string(kConfig), std::move(bundle));
+    // Igual que Firefox: idiomas registrados (la segmentación en oraciones depende del idioma de origen).
+    engine->model->registerSourceLanguage(sourceLanguage != nullptr ? sourceLanguage : "en");
+    engine->model->registerTargetLanguage(targetLanguage != nullptr ? targetLanguage : "es");
     return engine.release();
   } catch (const std::exception& ex) {
     SetError(error, errorCapacity, ex.what());
