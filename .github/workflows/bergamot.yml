@@ -59,6 +59,11 @@ jobs:
         shell: pwsh
         run: cmake --build build --config Release --target thorbergamot thorbergamot-smoke --parallel
 
+      - name: Diagnóstico de bibliotecas (si falla la compilación)
+        if: failure()
+        shell: pwsh
+        run: Get-ChildItem build -Recurse -Include *pcre2*.lib, *pcre2*.a | ForEach-Object { $_.FullName }
+
       - name: Descargar modelos y verificar SHA-256
         shell: pwsh
         run: |
