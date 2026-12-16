@@ -98,7 +98,7 @@ jobs:
           Copy-Item $dll.FullName $exe.DirectoryName -ErrorAction SilentlyContinue
           $sw = [Diagnostics.Stopwatch]::StartNew()
           & $exe.FullName models/en-es.model models/en-es.lex models/en-es.vocab "Hello, how are you? This is a test of the offline translator." "The quick brown fox jumps over the lazy dog."
-          if ($LASTEXITCODE -ne 0) { throw "en-es falló" }
+          if ($LASTEXITCODE -ne 0) { throw "en-es falló (código $LASTEXITCODE = 0x$('{0:X8}' -f $LASTEXITCODE))" }
           & $exe.FullName models/es-en.model models/es-en.lex models/es-en.vocab "Hola, ¿cómo estás? El señor Pérez compró un automóvil en 2019." "La traducción se hace sin conexión."
           if ($LASTEXITCODE -ne 0) { throw "es-en falló" }
           Write-Host "Tiempo total: $($sw.ElapsedMilliseconds) ms"

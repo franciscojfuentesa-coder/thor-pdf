@@ -19,10 +19,13 @@ static std::vector<char> Read(const char* path) {
 
 int main(int argc, char** argv) {
   if (argc < 5) return 2;
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
   auto model = Read(argv[1]), lex = Read(argv[2]), vocab = Read(argv[3]);
+  std::printf("leidos: modelo %zu, lex %zu, vocab %zu bytes\n", model.size(), lex.size(), vocab.size());
   char error[512] = {0};
   void* engine = thor_translator_create(model.data(), model.size(), lex.data(), lex.size(), vocab.data(), vocab.size(), error, sizeof(error));
   if (!engine) { std::printf("ERROR create: %s\n", error); return 1; }
+  std::printf("modelo cargado\n");
   for (int i = 4; i < argc; i++) {
     char* out = thor_translator_translate(engine, argv[i], error, sizeof(error));
     if (!out) { std::printf("ERROR translate: %s\n", error); return 1; }
