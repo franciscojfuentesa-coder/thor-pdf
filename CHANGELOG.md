@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.13] — 2026-12-16
+
+### Corregido
+- Recuadro para dibujar la firma: los trazos siguientes podían aparecer desplazados respecto del puntero. Se reemplaza
+  InkCanvas (entrada de lápiz sensible a la escala de pantalla) por un lienzo propio que usa la posición exacta del ratón.
+
 ## [0.3.0-alpha.12] — 2026-12-16
 
 ### Añadido

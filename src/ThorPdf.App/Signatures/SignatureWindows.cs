@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Ink;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
@@ -39,13 +38,12 @@ internal static class SignaturePreview
 /// <summary>Panel para dibujar una firma nueva con el ratón, un lápiz o el dedo.</summary>
 public sealed class SignaturePadWindow : Window
 {
-    private readonly InkCanvas _ink = new()
-    {
-        Width = 560,
-        Height = 220,
-        Background = Brushes.White,
-        DefaultDrawingAttributes = new DrawingAttributes { Color = Color.FromRgb(0x1F, 0x3A, 0x93), Width = 2.5, Height = 2.5, FitToCurve = true },
-    };
+    // Lienzo propio con eventos del ratón (el lápiz y el dedo llegan también como ratón). Se evita InkCanvas porque su
+    // entrada de lápiz puede desplazarse respecto del puntero con ciertas escalas de pantalla (p. ej. en Windows Sandbox).
+    private readonly Canvas _ink = new() { Width = 560, Height = 220, Background = Brushes.White, ClipToBounds = true, Cursor = System.Windows.Input.Cursors.Pen };
+    private readonly List<List<Point>> _strokes = [];
+    private Polyline? _current;
+    private static readonly Brush InkBrush = new SolidColorBrush(Color.FromRgb(0x1F, 0x3A, 0x93));
     private readonly TextBox _name = new() { Width = 260, Text = "Mi firma" };
 
     public SavedSignature? Result { get; private set; }
@@ -61,7 +59,42 @@ public sealed class SignaturePadWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(_name, "Nombre de la firma");
 
         var clear = new Button { Content = "Borrar y empezar de nuevo", Padding = new Thickness(10, 3, 10, 3) };
-        clear.Click += (_, _) => _ink.Strokes.Clear();
+        clear.Click += (_, _) =>
+        {
+            _ink.Children.Clear();
+            _strokes.Clear();
+        };
+        _ink.MouseLeftButtonDown += (_, e) =>
+        {
+            var p = e.GetPosition(_ink);
+            _strokes.Add([p]);
+            _current = new Polyline
+            {
+                Stroke = InkBrush, StrokeThickness = 2.5,
+                StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Points = [p, new Point(p.X + 0.1, p.Y)],
+            };
+            _ink.Children.Add(_current);
+            _ink.CaptureMouse();
+            e.Handled = true;
+        };
+        _ink.MouseMove += (_, e) =>
+        {
+            if (_current is null || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+            var p = e.GetPosition(_ink);
+            p = new Point(Math.Clamp(p.X, 0, _ink.Width), Math.Clamp(p.Y, 0, _ink.Height));
+            var stroke = _strokes[^1];
+            if ((p - stroke[^1]).Length < 0.75) return;
+            if (stroke.Count == 1) _current.Points.Clear();
+            if (_current.Points.Count == 0) _current.Points.Add(stroke[0]);
+            stroke.Add(p);
+            _current.Points.Add(p);
+        };
+        _ink.MouseLeftButtonUp += (_, _) =>
+        {
+            _current = null;
+            _ink.ReleaseMouseCapture();
+        };
         var save = new Button { Content = "Guardar firma", IsDefault = true, MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
         save.Click += (_, _) => Accept();
         var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
@@ -97,7 +130,7 @@ public sealed class SignaturePadWindow : Window
 
     private void Accept()
     {
-        var strokes = _ink.Strokes.Select(s => s.StylusPoints.Select(p => new Point(p.X, p.Y)).ToList()).Where(s => s.Count > 0).ToList();
+        var strokes = _strokes.Where(s => s.Count > 0).ToList();
         if (strokes.Count == 0)
         {
             MessageBox.Show(this, "Primero dibuje su firma en el recuadro.", "Nueva firma", MessageBoxButton.OK, MessageBoxImage.Information);
