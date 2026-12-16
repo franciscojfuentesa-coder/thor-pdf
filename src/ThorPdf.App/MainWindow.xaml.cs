@@ -1136,7 +1136,18 @@ public partial class MainWindow : Window
     private const uint NoColor = 0x1000000;
     private const float StrokeWidth = 2f;
 
-    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp }
+    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp, Signature }
+
+    private Signatures.SignatureChoice? _signature;
+
+    private void Sign_Click(object sender, RoutedEventArgs e)
+    {
+        if (AnnotatableDocument() is null) return;
+        var window = new Signatures.SignaturesWindow { Owner = this };
+        if (window.ShowDialog() != true || window.Choice is not { } choice) return;
+        _signature = choice;
+        SetTool(AnnotTool.Signature);
+    }
 
     private uint _annotColor = 0xFFE600;
     private AnnotTool _tool;
@@ -1192,7 +1203,7 @@ public partial class MainWindow : Window
 
     private void SetTool(AnnotTool tool)
     {
-        if (tool != AnnotTool.None && tool != AnnotTool.Note && ColorForDrawing() is null) return;
+        if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature) && ColorForDrawing() is null) return;
         _tool = tool;
         if (GetPagesHost() is { } host)
         {
@@ -1208,6 +1219,7 @@ public partial class MainWindow : Window
             AnnotTool.Arrow => "Arrastre desde el inicio hasta la punta de la flecha (Esc para terminar).",
             AnnotTool.Line => "Arrastre para dibujar una línea (Esc para terminar).",
             AnnotTool.Stamp => "Haga clic en la página donde quiere poner el sello (Esc para cancelar).",
+            AnnotTool.Signature => "Haga clic donde quiere la firma, o arrastre un recuadro para darle el tamaño exacto (Esc para cancelar).",
             _ => "Listo.",
         };
     }
@@ -1233,7 +1245,8 @@ public partial class MainWindow : Window
                 _ = RunAnnotationAsync(() => doc.AddStampAsync(page, _stampKind, u, v, ColorForDrawing() ?? 0xE0322D), "Sello añadido.");
                 return;
         }
-        if (ColorForDrawing() is not { } rgb || border.Child is not Panel panel) return;
+        uint? color = _tool == AnnotTool.Signature ? _signature?.Rgb : ColorForDrawing();
+        if (color is not { } rgb || border.Child is not Panel panel) return;
         _drawBorder = border;
         _drawPage = page;
         _drawDoc = doc;
@@ -1244,6 +1257,7 @@ public partial class MainWindow : Window
         _drawPreview = _tool switch
         {
             AnnotTool.Rectangle => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = thickness },
+            AnnotTool.Signature => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = 1, StrokeDashArray = [4, 3] },
             AnnotTool.Ellipse => new System.Windows.Shapes.Ellipse { Stroke = brush, StrokeThickness = thickness },
             _ => new System.Windows.Shapes.Polyline { Stroke = brush, StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round },
         };
@@ -1263,8 +1277,19 @@ public partial class MainWindow : Window
         {
             if ((at - _drawPoints[^1]).Length >= 1.5 && _drawPoints.Count < Limits.MaxInkPoints) _drawPoints.Add(at);
         }
-        else if (_drawPoints.Count == 1) _drawPoints.Add(at);
-        else _drawPoints[^1] = at;
+        else
+        {
+            if (_tool == AnnotTool.Signature && _signature is { } sig)
+            {
+                // La firma conserva su proporción: el alto sale del ancho arrastrado.
+                var a0 = _drawPoints[0];
+                double w = Math.Abs(at.X - a0.X);
+                double h = w / sig.Signature.Aspect;
+                at = new Point(at.X, a0.Y + (at.Y >= a0.Y ? h : -h));
+            }
+            if (_drawPoints.Count == 1) _drawPoints.Add(at);
+            else _drawPoints[^1] = at;
+        }
         UpdatePreview();
     }
 
@@ -1293,6 +1318,13 @@ public partial class MainWindow : Window
         var points = _drawPoints.Select(p => (p.X / border.ActualWidth, p.Y / border.ActualHeight)).ToList();
         var tool = _tool;
         uint rgb = _annotColor;
+        if (tool == AnnotTool.Signature)
+        {
+            var box = (_drawPoints[0], _drawPoints[^1]);
+            CancelDrawing();
+            PlaceSignature(doc, page, border, box.Item1, box.Item2);
+            return;
+        }
         CancelDrawing();
         if (points.Count < 2) return;
         var (u1, v1) = points[0];
@@ -1306,6 +1338,30 @@ public partial class MainWindow : Window
             _ => () => doc.AddShapeAsync(page, ShapeKind.Line, u1, v1, u2, v2, rgb, StrokeWidth),
         };
         _ = RunAnnotationAsync(action, tool == AnnotTool.Ink ? "Trazo añadido." : "Forma añadida.");
+    }
+
+    /// <summary>Pone la firma en el recuadro arrastrado o, si fue un clic, centrada en el punto con el ancho elegido.</summary>
+    private void PlaceSignature(DocumentViewModel doc, PageViewModel page, Border border, Point a, Point b)
+    {
+        if (_signature is not { } choice) return;
+        SetTool(AnnotTool.None);
+        double bw = border.ActualWidth, bh = border.ActualHeight;
+        bool odd = ((doc.Rotation % 4) + 4) % 2 == 1;
+        double ptPerPx = (odd ? page.HeightPt : page.WidthPt) / bw;
+        double x1 = Math.Min(a.X, b.X), y1 = Math.Min(a.Y, b.Y), x2 = Math.Max(a.X, b.X), y2 = Math.Max(a.Y, b.Y);
+        if (x2 - x1 < 8)
+        {
+            double w = choice.WidthCm / 2.54 * 72 / ptPerPx, h = w / choice.Signature.Aspect;
+            x1 = a.X - w / 2; y1 = a.Y - h / 2; x2 = x1 + w; y2 = y1 + h;
+        }
+        // Dentro de la página.
+        double dx = Math.Max(0, -x1) - Math.Max(0, x2 - bw), dy = Math.Max(0, -y1) - Math.Max(0, y2 - bh);
+        x1 += dx; x2 += dx; y1 += dy; y2 += dy;
+        x1 = Math.Max(0, x1); y1 = Math.Max(0, y1); x2 = Math.Min(bw, x2); y2 = Math.Min(bh, y2);
+        if (x2 - x1 < 4 || y2 - y1 < 2) return;
+        float stroke = (float)Math.Clamp((x2 - x1) * ptPerPx / 110, 0.6, 6);
+        _ = RunAnnotationAsync(() => doc.AddSignatureAsync(page, x1 / bw, y1 / bh, x2 / bw, y2 / bh, choice.Signature.Strokes, choice.Rgb, stroke),
+            "Firma añadida.");
     }
 
     private void CancelDrawing()

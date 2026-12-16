@@ -113,7 +113,7 @@ public sealed record CommentEntry(AnnotationInfo Info)
         10 => "Subrayado",
         11 => "Subrayado ondulado",
         12 => "Tachado",
-        13 => "Sello",
+        13 => Info.Contents == "Firma" ? "Firma" : "Sello",
         14 => "Marca de inserción",
         15 => "Dibujo",
         17 => "Archivo adjunto",
@@ -566,6 +566,19 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         var (x1, y1) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
         var (x2, y2) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
         await client.AddShapeAsync(new AddShapeRequest(page.Index, kind, rgb, width, (float)x1, (float)y1, (float)x2, (float)y2), _lifetime.Token);
+        AnnotationAdded(page);
+    }
+
+    public async Task AddSignatureAsync(PageViewModel page, double u1, double v1, double u2, double v2,
+        IReadOnlyList<List<System.Windows.Point>> strokes, uint rgb, float width)
+    {
+        if (_client is not { } client) return;
+        var (ax, ay) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
+        var (bx, by) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
+        var request = new AddSignatureRequest(page.Index, rgb, width,
+            (float)Math.Min(ax, bx), (float)Math.Min(ay, by), (float)Math.Max(ax, bx), (float)Math.Max(ay, by),
+            [.. strokes.Take(Limits.MaxSignatureStrokes).Select(s => s.Select(p => new RelPoint((float)Math.Clamp(p.X, 0, 1), (float)Math.Clamp(p.Y, 0, 1))).ToArray())]);
+        await client.AddSignatureAsync(request, _lifetime.Token);
         AnnotationAdded(page);
     }
 

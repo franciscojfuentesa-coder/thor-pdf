@@ -189,6 +189,18 @@ internal static class PdfiumNative
     public static extern IntPtr FPDFPageObj_CreateNewRect(float x, float y, float w, float h);
 
     [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPageObj_CreateNewPath(float x, float y);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPath_LineTo(IntPtr path, float x, float y);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetLineCap(IntPtr pageObject, int lineCap);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetLineJoin(IntPtr pageObject, int lineJoin);
+
+    [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFPath_SetDrawMode(IntPtr path, int fillMode, int stroke);
 
     [DllImport(Lib, ExactSpelling = true)]

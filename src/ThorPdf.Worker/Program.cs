@@ -140,6 +140,10 @@ while (true)
                 engine.AddShape(MessageCodec.DecodeAddShape(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.AddSignature:
+                engine.AddSignature(MessageCodec.DecodeAddSignature(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.AddStamp:
                 engine.AddStamp(MessageCodec.DecodeAddStamp(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);

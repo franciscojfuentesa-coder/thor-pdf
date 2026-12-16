@@ -79,6 +79,10 @@ public static class Limits
     public const int MaxInkStrokes = 64;
     public const int MaxInkPoints = 5_000;
 
+    /// <summary>Firma manuscrita: trazos y puntos en total.</summary>
+    public const int MaxSignatureStrokes = 200;
+    public const int MaxSignaturePoints = 50_000;
+
     /// <summary>Campos de formulario que se listan y opciones por campo.</summary>
     public const int MaxFormFields = 5_000;
     public const int MaxFieldOptions = 1_000;

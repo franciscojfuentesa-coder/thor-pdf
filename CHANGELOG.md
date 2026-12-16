@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.3.0-alpha.12] — 2026-12-16
+
+### Añadido
+- Firmar con firma manuscrita (Comentar › Firmar con mi firma…, o botón «Firmar»): dibujar la firma con ratón, lápiz o
+  dedo; guardar hasta 20 firmas en el equipo, cifradas con DPAPI para el usuario de Windows
+  (%LOCALAPPDATA%\ThorPdf\Firmas); elegir color (azul o negro) y ancho; ponerla con un clic o arrastrando un recuadro
+  (mantiene la proporción). Se inserta como sello vectorial (nítido a cualquier tamaño). No es una firma digital.
+
 ## [0.3.0-alpha.11] — 2026-12-11
 
 ### Cambiado

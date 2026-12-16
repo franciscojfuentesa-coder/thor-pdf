@@ -122,6 +122,8 @@ public sealed class RenderClient : IAsyncDisposable
 
     public Task AddShapeAsync(AddShapeRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddShape, MessageCodec.Encode(request), ct);
 
+    public Task AddSignatureAsync(AddSignatureRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddSignature, MessageCodec.Encode(request), ct);
+
     public Task AddStampAsync(AddStampRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddStamp, MessageCodec.Encode(request), ct);
 
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>

@@ -431,6 +431,75 @@ internal sealed partial class PdfEngine
         }
     }
 
+    // ---------------------------------------------------------------- Firma manuscrita
+
+    /// <summary>
+    /// Firma manuscrita: los trazos se dibujan como líneas vectoriales dentro de un sello, así se ve nítida a cualquier
+    /// tamaño y en cualquier lector. Es una imagen de la firma, no una firma digital con certificado.
+    /// </summary>
+    public void AddSignature(AddSignatureRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            uint r = (request.Rgb >> 16) & 0xFF, g = (request.Rgb >> 8) & 0xFF, b = request.Rgb & 0xFF;
+            float bw = request.X2 - request.X1, bh = request.Y2 - request.Y1;
+            FS_POINTF Map(RelPoint p)
+            {
+                var (x, y) = ToPage(page, request.X1 + p.X * bw, request.Y1 + p.Y * bh);
+                return new FS_POINTF { X = x, Y = y };
+            }
+
+            var paths = new List<IntPtr>();
+            var all = new List<FS_POINTF>();
+            try
+            {
+                foreach (var stroke in request.Strokes)
+                {
+                    var pts = stroke.Select(Map).ToList();
+                    if (pts.Count == 1) pts.Add(new FS_POINTF { X = pts[0].X + 0.1f, Y = pts[0].Y }); // un punto suelto
+                    IntPtr path = FPDFPageObj_CreateNewPath(pts[0].X, pts[0].Y);
+                    if (path == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear la firma.");
+                    paths.Add(path);
+                    foreach (var pt in pts.Skip(1)) FPDFPath_LineTo(path, pt.X, pt.Y);
+                    FPDFPageObj_SetStrokeColor(path, r, g, b, 255);
+                    FPDFPageObj_SetStrokeWidth(path, request.Width);
+                    FPDFPageObj_SetLineCap(path, 1); // redondeado
+                    FPDFPageObj_SetLineJoin(path, 1);
+                    FPDFPath_SetDrawMode(path, 0, 1);
+                    all.AddRange(pts);
+                }
+
+                IntPtr annot = FPDFPage_CreateAnnot(page, FPDF_ANNOT_STAMP);
+                if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear la firma.");
+                try
+                {
+                    SetRectAround(annot, all, request.Width);
+                    FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
+                    FPDFAnnot_SetStringValue(annot, "Contents", "Firma");
+                    for (int i = 0; i < paths.Count; i++)
+                    {
+                        if (FPDFAnnot_AppendObject(annot, paths[i]) == 0) FPDFPageObj_Destroy(paths[i]);
+                        paths[i] = IntPtr.Zero; // ahora pertenece a la anotación
+                    }
+                }
+                finally
+                {
+                    FPDFPage_CloseAnnot(annot);
+                }
+            }
+            finally
+            {
+                foreach (var path in paths.Where(x => x != IntPtr.Zero)) FPDFPageObj_Destroy(path);
+            }
+            PushUndo(request.PageIndex, 1, []);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
     // ---------------------------------------------------------------- Panel de comentarios
 
     /// <summary>Tipos que no son comentarios para el usuario: enlaces, ventanas emergentes y campos de formulario.</summary>

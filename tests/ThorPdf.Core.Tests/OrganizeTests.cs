@@ -189,3 +189,18 @@ public class FormCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSetFormField(MessageCodec.Encode(m with { OptionIndex = -2 })));
     }
 }
+
+public class SignatureCodecTests
+{
+    [Fact]
+    public void Signature_RoundTripsAndValidates()
+    {
+        var m = new AddSignatureRequest(0, 0x1F3A93, 1.5f, 0.1f, 0.7f, 0.4f, 0.8f, [[new RelPoint(0, 0.5f), new RelPoint(1, 0.5f)], [new RelPoint(0.5f, 0.5f)]]);
+        var back = MessageCodec.DecodeAddSignature(MessageCodec.Encode(m));
+        Assert.Equal(m.Strokes[0], back.Strokes[0]);
+        Assert.Equal(m.Strokes[1], back.Strokes[1]);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddSignature(MessageCodec.Encode(m with { X2 = 0.05f })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddSignature(MessageCodec.Encode(m with { Strokes = [[new RelPoint(1.2f, 0)]] })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddSignature(MessageCodec.Encode(m with { Strokes = [] })));
+    }
+}

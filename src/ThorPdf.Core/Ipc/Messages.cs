@@ -86,6 +86,12 @@ public readonly record struct RelPoint(float X, float Y);
 /// <summary>Forma entre dos puntos relativos (para la flecha, de (X1,Y1) a la punta (X2,Y2)).</summary>
 public sealed record AddShapeRequest(int PageIndex, ShapeKind Kind, uint Rgb, float Width, float X1, float Y1, float X2, float Y2);
 
+/// <summary>
+/// Firma manuscrita (imagen vectorial de trazos) dentro del recuadro (X1,Y1)-(X2,Y2) relativo a la página sin girar.
+/// Los puntos de los trazos van de 0 a 1 dentro del recuadro (origen arriba a la izquierda). No es una firma digital.
+/// </summary>
+public sealed record AddSignatureRequest(int PageIndex, uint Rgb, float Width, float X1, float Y1, float X2, float Y2, RelPoint[][] Strokes);
+
 /// <summary>Sello centrado en el punto relativo (X, Y).</summary>
 public sealed record AddStampRequest(int PageIndex, StampKind Kind, uint Rgb, float X, float Y);
 
@@ -480,6 +486,63 @@ public static class MessageCodec
             result[s] = points;
         }
         return new AddInkRequest(page, rgb, width, result);
+    });
+
+    public static byte[] Encode(AddSignatureRequest m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        return Write(w =>
+        {
+            w.Write(m.PageIndex);
+            w.Write(m.Rgb);
+            w.Write(m.Width);
+            w.Write(m.X1);
+            w.Write(m.Y1);
+            w.Write(m.X2);
+            w.Write(m.Y2);
+            w.Write(m.Strokes.Length);
+            foreach (var stroke in m.Strokes)
+            {
+                w.Write(stroke.Length);
+                foreach (var p in stroke)
+                {
+                    w.Write(p.X);
+                    w.Write(p.Y);
+                }
+            }
+        });
+    }
+
+    public static AddSignatureRequest DecodeAddSignature(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        uint rgb = r.ReadUInt32();
+        float width = r.ReadSingle();
+        float x1 = r.ReadSingle(), y1 = r.ReadSingle(), x2 = r.ReadSingle(), y2 = r.ReadSingle();
+        int strokes = r.ReadInt32();
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        Require(rgb <= 0xFFFFFF, "Color inválido.");
+        Require(IsStrokeWidth(width), "Grosor fuera de rango.");
+        Require(IsUnit(x1) && IsUnit(y1) && IsUnit(x2) && IsUnit(y2) && x2 > x1 && y2 > y1, "Recuadro fuera de la página.");
+        Require(strokes >= 1 && strokes <= Limits.MaxSignatureStrokes, "Número de trazos fuera de rango.");
+        var result = new RelPoint[strokes][];
+        long total = 0;
+        for (int s = 0; s < strokes; s++)
+        {
+            int n = r.ReadInt32();
+            total += n;
+            Require(n >= 1 && total <= Limits.MaxSignaturePoints, "Número de puntos fuera de rango.");
+            Require((long)n * 8 <= r.BaseStream.Length - r.BaseStream.Position, "Trazo incompleto.");
+            var points = new RelPoint[n];
+            for (int i = 0; i < n; i++)
+            {
+                var p = new RelPoint(r.ReadSingle(), r.ReadSingle());
+                Require(IsUnit(p.X) && IsUnit(p.Y), "Punto fuera del recuadro.");
+                points[i] = p;
+            }
+            result[s] = points;
+        }
+        return new AddSignatureRequest(page, rgb, width, x1, y1, x2, y2, result);
     });
 
     public static byte[] Encode(AddShapeRequest m) => Write(w =>

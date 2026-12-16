@@ -51,6 +51,7 @@ public enum MessageType : byte
     ListFormFields = 93,
     FormFields = 94,
     SetFormField = 95,
+    AddSignature = 96,
     Ok = 90,
     Error = 99,
     Shutdown = 100,
