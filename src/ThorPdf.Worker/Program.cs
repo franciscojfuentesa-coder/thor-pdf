@@ -161,7 +161,7 @@ while (true)
                 break;
             case MessageType.UnlockOwner:
                 engine.UnlockOwner(MessageCodec.DecodePassword(payload));
-                await FrameIO.WriteAsync(output, MessageType.Ok, [], ct);
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
             case MessageType.InspectHidden:
                 MessageCodec.RequireEmpty(payload);
