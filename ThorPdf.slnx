@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ThorPdf.Core.Tests/ThorPdf.Core.Tests.csproj" />
+    <Project Path="tests/ThorPdf.Engine.Tests/ThorPdf.Engine.Tests.csproj" />
   </Folder>
 </Solution>

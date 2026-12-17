@@ -116,6 +116,18 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void NoNetworkingCode_ExceptTheIsolationSelfTest()
+    {
+        // THOR no se conecta a nada. La única excepción es la autoprueba, que intenta conectarse para comprobar que
+        // el aislamiento lo bloquea. Abrir un enlace lo hace el navegador del usuario tras su confirmación.
+        string[] forbidden = ["HttpClient", "WebClient", "WebRequest", "TcpClient", "UdpClient", "new Socket(", "Dns.", "System.Net.Http"];
+        var hits = Sources()
+            .Where(s => !s.File.EndsWith("SandboxSelfTest.cs", StringComparison.Ordinal))
+            .SelectMany(s => forbidden.Where(f => s.Text.Contains(f, StringComparison.Ordinal)).Select(f => $"{Path.GetFileName(s.File)}: {f}"));
+        Assert.Empty(hits);
+    }
+
+    [Fact]
     public void WorkerCommandLine_OnlyCarriesPipeHandlesAndProbe()
     {
         var sandbox = Sources().Where(s => s.File.EndsWith("SandboxedProcess.cs", StringComparison.Ordinal)).Select(s => s.Text).SingleOrDefault();

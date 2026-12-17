@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <!--
     Proceso trabajador de render. Corre dentro de un AppContainer sin red, con
     token restringido y Job Object. Recibe bytes del documento por una tubería
@@ -27,6 +27,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Pruebas de integración del motor real (tests/ThorPdf.Engine.Tests). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="ThorPdf.Engine.Tests" />
   </ItemGroup>
 
   <!-- qpdf (cifrado): DLL de la API en C y sus dependencias, descargadas y verificadas por native/fetch-qpdf.ps1. -->
