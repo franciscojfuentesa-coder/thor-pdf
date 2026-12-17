@@ -17,7 +17,8 @@ internal static class QpdfDump
         NativeLibrary.SetDllImportResolver(typeof(QpdfDump).Assembly, (name, _, _) =>
         {
             if (name != Lib) return IntPtr.Zero;
-            string? file = Directory.EnumerateFiles(AppContext.BaseDirectory, "*qpdf*.dll").OrderBy(f => f.Length).FirstOrDefault();
+            // La misma DLL y carpeta que usa el motor (carpeta «qpdf»).
+            string? file = ThorPdf.Worker.QpdfNative.FindLibrary();
             return file is not null && NativeLibrary.TryLoad(file, out var h) ? h : IntPtr.Zero;
         });
     }
