@@ -96,7 +96,8 @@
 | Medir rendimiento (0.4 beta 9) | 2026-12-17 | Windows Sandbox, 24 núcleos, 8 GB | Francisco | **medido** | Inicio 696 ms; PDF de 100 páginas: apertura 291 ms (lectura 13 · motor 217 · análisis 56), primera página 40 ms, dibujo medio 143 ms/página; RAM: interfaz 238 MB, motor 82 MB, total 320 MB en uso (180 MB privados); instalación 288 MB |
 | Traductor se cierra sin uso (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Tras 6 minutos queda un ThorPdf.Worker menos |
 | Exportar 100 páginas a PowerPoint sin congelar (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | |
-| PDFium chromium/8206 (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa (parcial)** | Abrir 100 páginas, seleccionar y traducir sin cambios; falta formulario, firma, imprimir y ocultar |
+| PDFium chromium/8206 (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Abrir 100 páginas, seleccionar, traducir, formulario, PDF firmado, imprimir y ocultar sin cambios |
+| Reabrir documento tras caída del motor (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Motor finalizado desde el Administrador de tareas; aviso y «Reabrir documento» en la misma página |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
