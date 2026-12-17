@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using ThorPdf.Core;
 using ThorPdf.Core.Imaging;
@@ -19,12 +19,14 @@ internal sealed partial class PdfEngine
     private const double RedactDpi = 200;
     private const long MaxRedactPixels = 40L * 1000 * 1000;
 
-    public unsafe byte[] Redact(RedactRequest request)
+    public unsafe ProcessedDocument Redact(RedactRequest request)
     {
         RequireDocument();
         RequireFullPermissions();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         foreach (var a in request.Areas) RequirePage(a.PageIndex);
+        // El texto que había bajo las zonas, para comprobar después que no quede en ninguna otra parte del archivo.
+        var phrases = TextUnderAreas(request.Areas);
 
         byte[] plain = SaveDecrypted();
         IntPtr buffer = Marshal.AllocHGlobal(plain.Length);
@@ -66,7 +68,8 @@ internal sealed partial class PdfEngine
             byte[] saved = Save(temp);
             try
             {
-                return RewriteWithoutLeftovers(saved, pages.Keys, hadFields, stripStructure: true);
+                byte[] result = RewriteWithoutLeftovers(saved, pages.Keys, hadFields, stripStructure: true);
+                return new ProcessedDocument(result, [.. VerifyRedaction(result, phrases, hadFields)]);
             }
             finally
             {
@@ -197,7 +200,10 @@ internal sealed partial class PdfEngine
             QpdfNative.qpdf_silence_errors(q);
             Check(q, QpdfNative.qpdf_read_memory(q, Z("documento"), pdf, (ulong)pdf.Length, null), "leer el documento");
             uint root = QpdfNative.qpdf_get_root(q);
-            var rootKeys = stripStructure ? new List<string> { "/StructTreeRoot", "/MarkInfo" } : new List<string>();
+            // La información del documento y los metadatos XMP pueden repetir lo ocultado (por ejemplo, en el título).
+            uint trailer = QpdfNative.qpdf_get_trailer(q);
+            if (stripStructure && QpdfNative.qpdf_oh_has_key(q, trailer, Z("/Info")) != 0) QpdfNative.qpdf_oh_remove_key(q, trailer, Z("/Info"));
+            var rootKeys = stripStructure ? new List<string> { "/StructTreeRoot", "/MarkInfo", "/Metadata", "/PieceInfo" } : new List<string>();
             if (removeForm) rootKeys.Add("/AcroForm");
             foreach (string key in rootKeys)
             {
@@ -208,7 +214,7 @@ internal sealed partial class PdfEngine
             {
                 if (index < 0 || index >= pageCount) continue;
                 uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)index);
-                foreach (string key in new[] { "/Thumb", "/PieceInfo", "/StructParents" })
+                foreach (string key in new[] { "/Thumb", "/PieceInfo", "/StructParents", "/Metadata" })
                 {
                     if (QpdfNative.qpdf_oh_has_key(q, page, Z(key)) != 0) QpdfNative.qpdf_oh_remove_key(q, page, Z(key));
                 }
@@ -226,5 +232,179 @@ internal sealed partial class PdfEngine
         {
             QpdfNative.qpdf_cleanup(ref q);
         }
+    }
+
+    private const int MaxPhrases = 200;
+    private static readonly char[] LineBreaks = ['\r', '\n'];
+    private const int MaxPhraseChars = 120;
+
+    /// <summary>Texto (por líneas) bajo las zonas marcadas, en el documento abierto.</summary>
+    private unsafe List<string> TextUnderAreas(RedactArea[] areas)
+    {
+        var phrases = new List<string>();
+        foreach (var group in areas.GroupBy(a => a.PageIndex))
+        {
+            IntPtr page = FPDF_LoadPage(_document, group.Key);
+            if (page == IntPtr.Zero) continue;
+            IntPtr text = IntPtr.Zero;
+            try
+            {
+                text = FPDFText_LoadPage(page);
+                if (text == IntPtr.Zero) continue;
+                foreach (var a in group)
+                {
+                    FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)Math.Round(a.X1 * NormScale), (int)Math.Round(a.Y1 * NormScale), out double x1, out double y1);
+                    FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)Math.Round(a.X2 * NormScale), (int)Math.Round(a.Y2 * NormScale), out double x2, out double y2);
+                    double left = Math.Min(x1, x2), right = Math.Max(x1, x2), top = Math.Max(y1, y2), bottom = Math.Min(y1, y2);
+                    int needed = FPDFText_GetBoundedText(text, left, top, right, bottom, null, 0);
+                    if (needed <= 0) continue;
+                    needed = Math.Min(needed, 100_000);
+                    var buffer = new char[needed + 1];
+                    int written;
+                    fixed (char* b = buffer) written = FPDFText_GetBoundedText(text, left, top, right, bottom, b, needed);
+                    string found = new(buffer, 0, Math.Clamp(written, 0, needed));
+                    Array.Clear(buffer);
+                    foreach (string line in found.Split(LineBreaks, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string phrase = NormalizeForSearch(line);
+                        if (phrase.Count(char.IsLetterOrDigit) < 3) continue; // demasiado corto: daría falsos avisos
+                        if (phrase.Length > MaxPhraseChars) phrase = phrase[..MaxPhraseChars];
+                        if (!phrases.Contains(phrase)) phrases.Add(phrase);
+                        if (phrases.Count >= MaxPhrases) return phrases;
+                    }
+                }
+            }
+            finally
+            {
+                if (text != IntPtr.Zero) FPDFText_ClosePage(text);
+                FPDF_ClosePage(page);
+            }
+        }
+        return phrases;
+    }
+
+    /// <summary>Minúsculas y espacios simples, para comparar texto sin importar saltos de línea ni mayúsculas.</summary>
+    private static string NormalizeForSearch(string s) =>
+        string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
+    /// <summary>
+    /// Abre el resultado y busca cada fragmento ocultado en el texto de todas las páginas, los comentarios, el índice y
+    /// la información del documento. Devuelve las notas para el usuario.
+    /// </summary>
+    private unsafe List<string> VerifyRedaction(byte[] result, List<string> phrases, bool formRemoved)
+    {
+        var notes = new List<string>
+        {
+            "Se quitaron la información del documento (título, autor, etc.), los metadatos XMP y la estructura de accesibilidad, " +
+            "que podían repetir lo ocultado. Las páginas ocultadas se convirtieron en imagen: tampoco queda su capa de texto OCR.",
+        };
+        if (phrases.Count == 0)
+        {
+            notes.Add("Las zonas marcadas no tenían texto seleccionable (por ejemplo, una imagen o un escaneo sin OCR): no hay texto " +
+                      "que buscar en el resto del documento. Revise a la vista que no se repita en otras páginas.");
+            return notes;
+        }
+
+        IntPtr buffer = Marshal.AllocHGlobal(result.Length);
+        IntPtr doc = IntPtr.Zero;
+        var found = new Dictionary<string, string>();
+        try
+        {
+            Marshal.Copy(result, 0, buffer, result.Length);
+            doc = FPDF_LoadMemDocument64(buffer, (nuint)result.Length, (byte[]?)null);
+            if (doc == IntPtr.Zero)
+            {
+                notes.Add("No se pudo abrir el resultado para verificarlo: revíselo antes de compartirlo.");
+                return notes;
+            }
+            void Look(string haystack, string where)
+            {
+                if (haystack.Length == 0) return;
+                string normalized = NormalizeForSearch(haystack);
+                foreach (string p in phrases)
+                {
+                    if (!found.ContainsKey(p) && normalized.Contains(p, StringComparison.Ordinal)) found[p] = where;
+                }
+            }
+
+            int pages = FPDF_GetPageCount(doc);
+            for (int i = 0; i < pages && found.Count < phrases.Count; i++)
+            {
+                IntPtr page = FPDF_LoadPage(doc, i);
+                if (page == IntPtr.Zero) continue;
+                IntPtr text = IntPtr.Zero;
+                try
+                {
+                    text = FPDFText_LoadPage(page);
+                    if (text != IntPtr.Zero)
+                    {
+                        int n = Math.Min(FPDFText_CountChars(text), Limits.MaxPageTextChars);
+                        if (n > 0)
+                        {
+                            var chars = new char[n + 1];
+                            int written;
+                            fixed (char* c = chars) written = FPDFText_GetText(text, 0, n, c);
+                            Look(new string(chars, 0, Math.Clamp(written - 1, 0, n)), $"en el texto de la página {i + 1}");
+                        }
+                    }
+                    for (int k = 0; k < FPDFPage_GetAnnotCount(page); k++)
+                    {
+                        IntPtr annot = FPDFPage_GetAnnot(page, k);
+                        if (annot == IntPtr.Zero) continue;
+                        try
+                        {
+                            Look(ReadUtf16((b, len) => FPDFAnnot_GetStringValue(annot, "Contents", b, len)), $"en un comentario de la página {i + 1}");
+                            Look(ReadUtf16((b, len) => FPDFAnnot_GetStringValue(annot, "V", b, len)), $"en un campo de la página {i + 1}");
+                        }
+                        finally
+                        {
+                            FPDFPage_CloseAnnot(annot);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (text != IntPtr.Zero) FPDFText_ClosePage(text);
+                    FPDF_ClosePage(page);
+                }
+            }
+
+            // Índice (marcadores), con límite de elementos y protección contra ciclos.
+            var seen = new HashSet<IntPtr>();
+            var stack = new Stack<IntPtr>();
+            stack.Push(FPDFBookmark_GetFirstChild(doc, IntPtr.Zero));
+            while (stack.Count > 0 && seen.Count < Limits.MaxOutlineItems)
+            {
+                IntPtr b = stack.Pop();
+                if (b == IntPtr.Zero || !seen.Add(b)) continue;
+                Look(ReadUtf16((buf, len) => FPDFBookmark_GetTitle(b, buf, len)), "en el índice (marcadores)");
+                stack.Push(FPDFBookmark_GetNextSibling(doc, b));
+                stack.Push(FPDFBookmark_GetFirstChild(doc, b));
+            }
+        }
+        finally
+        {
+            if (doc != IntPtr.Zero) FPDF_CloseDocument(doc);
+            new Span<byte>((void*)buffer, result.Length).Clear();
+            Marshal.FreeHGlobal(buffer);
+        }
+
+        if (found.Count == 0)
+        {
+            notes.Add($"Verificación: el texto ocultado ({phrases.Count} fragmento(s)) no aparece en ninguna otra parte del documento " +
+                      "(texto de las páginas, comentarios, campos ni índice).");
+        }
+        else
+        {
+            foreach (var (phrase, where) in found.Take(10))
+            {
+                string shown = phrase.Length > 40 ? phrase[..40] + "…" : phrase;
+                notes.Add($"ATENCIÓN: «{shown}» todavía aparece {where}. Márquelo también y vuelva a ocultar sobre esta copia.");
+            }
+            if (found.Count > 10) notes.Add($"…y {found.Count - 10} fragmento(s) más siguen apareciendo.");
+        }
+        notes.Add("Las imágenes de otras páginas no se revisan: si el dato aparece en una foto o escaneo, ocúltelo también.");
+        if (formRemoved) notes.Add("Una página ocultada tenía campos de formulario: el formulario quedó fijo en todas las páginas.");
+        return notes;
     }
 }

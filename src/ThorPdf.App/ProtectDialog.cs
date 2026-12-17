@@ -1,6 +1,8 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Security;
 
 namespace ThorPdf.App;
 
@@ -24,6 +26,8 @@ public sealed class ProtectDialog : Window
     private readonly CheckBox _annotate = new() { Content = "Comentar (resaltar, notas, dibujos, firmas)", IsChecked = true };
     private readonly CheckBox _modify = new() { Content = "Modificar el contenido", IsChecked = true };
     private readonly CheckBox _assemble = new() { Content = "Reorganizar páginas (extraer, combinar, girar)", IsChecked = true };
+    private readonly TextBlock _openStrength = StrengthLabel();
+    private readonly TextBlock _ownerStrength = StrengthLabel();
     private readonly TextBlock _error = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
 
     public ProtectRequest? Result { get; private set; }
@@ -52,6 +56,7 @@ public sealed class ProtectDialog : Window
                 Hint("Sin esta contraseña nadie puede ver el contenido, en ningún programa. Quien la tenga podrá hacer " +
                      "todo, salvo lo que restrinja abajo."),
                 Row("Contraseña:", _open),
+                _openStrength,
                 Row("Repetir:", _openConfirm),
             },
         };
@@ -75,6 +80,7 @@ public sealed class ProtectDialog : Window
                 Hint("La contraseña de permisos sirve para quitar estas restricciones más adelante. Acrobat, Edge y " +
                      "THOR PDF las respetan, pero algunos programas las ignoran: no son un candado como la de abrir."),
                 Row("Contraseña de permisos:", _owner),
+                _ownerStrength,
                 Row("Repetir:", _ownerConfirm),
                 perms,
             },
@@ -116,6 +122,10 @@ public sealed class ProtectDialog : Window
                 },
             },
         };
+        // La fortaleza se evalúa al salir de la caja (no en cada tecla, para no dejar en memoria una copia por cada
+        // pulsación) y solo en memoria: la contraseña no se guarda ni se registra en ningún lado.
+        _open.LostKeyboardFocus += (_, _) => ShowStrength(_openStrength, _open.Password);
+        _owner.LostKeyboardFocus += (_, _) => ShowStrength(_ownerStrength, _owner.Password);
         Loaded += (_, _) => _open.Focus();
         // Al cerrar se vacían las cajas (la contraseña solo sigue en la solicitud que se envía al motor).
         Closed += (_, _) =>
@@ -130,6 +140,25 @@ public sealed class ProtectDialog : Window
         Margin = new Thickness(0, 6, 0, 0),
         Children = { new TextBlock { Text = label, Width = 160, VerticalAlignment = VerticalAlignment.Center }, input },
     };
+
+    private static TextBlock StrengthLabel() => new()
+    {
+        Margin = new Thickness(160, 2, 0, 0), FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 300,
+        Text = $"Recomendado: {PasswordStrength.RecommendedLength} caracteres o más, o una frase de 4 o 5 palabras.", Opacity = 0.7,
+    };
+
+    private static void ShowStrength(TextBlock label, string password)
+    {
+        var result = PasswordStrength.Evaluate(password);
+        label.Opacity = 1;
+        (label.Text, label.Foreground) = result.Level switch
+        {
+            PasswordLevel.Weak => (result.Message, (Brush)Brushes.Firebrick),
+            PasswordLevel.Acceptable => (result.Message, Brushes.DarkGoldenrod),
+            PasswordLevel.Strong => (result.Message, Brushes.SeaGreen),
+            _ => ($"Recomendado: {PasswordStrength.RecommendedLength} caracteres o más, o una frase de 4 o 5 palabras.", SystemColors.ControlTextBrush),
+        };
+    }
 
     private static TextBlock Hint(string text) => new() { Text = text, Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 456 };
 
@@ -155,6 +184,21 @@ public sealed class ProtectDialog : Window
                 _error.Text = "No marcó nada para bloquear: así el documento no tendría ninguna restricción.";
                 return;
             }
+        }
+        // Contraseña débil: se avisa y se pide confirmación explícita (por defecto, No).
+        var weak = new List<string>();
+        if (useOpen && PasswordStrength.Evaluate(open).Level == PasswordLevel.Weak) weak.Add("la contraseña para abrir");
+        if (restrict && PasswordStrength.Evaluate(owner).Level == PasswordLevel.Weak) weak.Add("la contraseña de permisos");
+        if (weak.Count > 0 &&
+            MessageBox.Show(this,
+                $"{char.ToUpperInvariant(weak[0][0])}{string.Join(" y ", weak)[1..]} {(weak.Count > 1 ? "son débiles" : "es débil")}: " +
+                "alguien con el archivo podría adivinarla " +
+                "probando contraseñas en su propio computador, sin límite de intentos.\n\n" +
+                $"Se recomienda una contraseña de {PasswordStrength.RecommendedLength} caracteres o más, o una frase de 4 o 5 palabras.\n\n" +
+                "¿Usar de todos modos la contraseña débil?",
+                "Contraseña débil", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
         }
         // Sin restricciones se permite todo; la contraseña de permisos la genera el motor al azar.
         bool Allowed(CheckBox c) => !restrict || c.IsChecked != true;

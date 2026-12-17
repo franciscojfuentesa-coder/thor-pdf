@@ -46,7 +46,7 @@ internal sealed partial class PdfEngine : IDisposable
         int formType = FPDF_GetFormType(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
-            FormsAllowed(_document), form, IsEncrypted);
+            FormsAllowed(_document), form, IsEncrypted, FPDF_GetSignatureCount(_document) > 0);
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)

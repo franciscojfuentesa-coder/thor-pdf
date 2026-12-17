@@ -2,6 +2,30 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.5] — 2026-12-16
+
+Etapa de seguridad y privacidad: cierre de las brechas críticas y altas de la auditoría.
+
+### Añadido
+- **Aviso de contraseña débil** al proteger: evaluación (largo, variedad, contraseñas comunes, repeticiones y
+  secuencias) y confirmación explícita para usar una débil. Recomienda 16 caracteres o una frase.
+- **Redacción:** quita también la información del documento, los metadatos XMP y los datos privados; al terminar busca
+  el texto ocultado en toda la copia (páginas, comentarios, campos, índice) y avisa si aún aparece. Informe final.
+- **Limpieza profunda:** informe previo ampliado (XMP, datos privados, campos con datos, firmas, capas y cuántas están
+  ocultas); opciones para el formulario (conservar, vaciar o fijar en la página; al vaciar se borran también los
+  valores por defecto) y para quitar el contenido de capas ocultas (convierte en imagen las páginas con capas);
+  verificación del resultado e informe con lo hecho, lo conservado y **lo que no se pudo analizar o no se revisa**.
+- **Firmas digitales:** aviso antes de limpiar, ocultar o proteger un documento firmado (la firma deja de ser válida).
+- **Programas externos:** aviso, una vez por sesión, antes de abrir un documento con Microsoft Office o LibreOffice,
+  que corren fuera del aislamiento.
+- **Autoprueba del aislamiento:** carga PDFium, qpdf, Tesseract y Bergamot en el motor antes de las pruebas y muestra
+  cuáles quedaron cargados; nueva prueba de escritura en el registro.
+- Pruebas automáticas: evaluador de contraseñas, mensajes nuevos del protocolo y guardas sobre el código fuente (sin
+  APIs de registro, línea de comandos del motor sin datos).
+
+### Cambiado
+- SECURITY.md reescrito para el estado actual; docs/contrasenas.md revalidado en esta versión.
+
 ## [0.4.0-beta.4] — 2026-12-16
 
 Cierre funcional: conversiones sin Microsoft Office.

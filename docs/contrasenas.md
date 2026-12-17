@@ -1,7 +1,19 @@
 # Contraseñas: dónde pasan y dónde no
 
-Revisión del código de THOR PDF 0.3.0-alpha.26 sobre el manejo de las contraseñas de los documentos (para abrir, de
-permisos y las que se ponen al proteger).
+Revisión del código de THOR PDF sobre el manejo de las contraseñas de los documentos (para abrir, de permisos y las que
+se ponen al proteger). Primera revisión: 0.3.0-alpha.26. **Revalidada en 0.4.0-beta.5** (2026-12-16), sin regresiones.
+
+## Cómo se revisó (0.4.0-beta.5)
+
+| Búsqueda en `src/` | Resultado |
+|---|---|
+| Registros: `File.AppendAllText`, `Console.Write`, `Debug.Write`, `Trace.Write`, `EventLog`, `ILogger` | Ninguno. Lo comprueba en cada compilación la prueba automática `SourceGuardTests.NoLoggingApis`. |
+| Archivos escritos: `File.WriteAll*` | Solo el PDF de salida (escritura atómica), las firmas manuscritas guardadas (DPAPI) y, para «Guardar como Word» con Word instalado, un PDF temporal del documento **sin cifrar**, que se borra al terminar. Los documentos protegidos nunca pasan por ese temporal: van a la conversión integrada. |
+| Línea de comandos del motor | Solo `--in`, `--out` (identificadores de tuberías) y `--probe` (carpeta de la autoprueba). Lo comprueba `SourceGuardTests.WorkerCommandLine_OnlyCarriesPipeHandlesAndProbe`. |
+| Variables de entorno | Solo se leen interruptores de diagnóstico (`THORPDF_UNSAFE_NO_APPCONTAINER`, `THORPDF_LPAC`); no se escribe ninguna. |
+| Configuración y registro de Windows | No se guardan contraseñas. |
+| Mensajes de error del motor | Textos fijos («La contraseña no es correcta.»); nunca incluyen la contraseña. Los errores de qpdf describen el archivo, no las contraseñas. |
+| Aviso de contraseña débil | Los textos del aviso nunca repiten la contraseña (prueba `SecurityTests.Message_NeverContainsThePassword`). La fortaleza se evalúa al salir de la caja, no en cada tecla, para no dejar una copia en memoria por pulsación. |
 
 ## Garantías
 

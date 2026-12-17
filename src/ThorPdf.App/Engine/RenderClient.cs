@@ -158,11 +158,11 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
-    public async Task<byte[]> RedactAsync(RedactRequest request, CancellationToken ct)
+    public async Task<ProcessedDocument> RedactAsync(RedactRequest request, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.Redact, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        var (type, payload) = await RequestAsync(MessageType.Redact, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxFramePayloadBytes).ConfigureAwait(false);
         Expect(type, MessageType.RedactedDocument);
-        return payload;
+        return MessageCodec.DecodeProcessedDocument(payload);
     }
 
     public async Task UnlockOwnerAsync(string password, CancellationToken ct)
@@ -198,11 +198,11 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeHiddenReport(payload);
     }
 
-    public async Task<byte[]> SanitizeAsync(SanitizeRequest request, CancellationToken ct)
+    public async Task<ProcessedDocument> SanitizeAsync(SanitizeRequest request, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.Sanitize, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        var (type, payload) = await RequestAsync(MessageType.Sanitize, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxFramePayloadBytes).ConfigureAwait(false);
         Expect(type, MessageType.SanitizedDocument);
-        return payload;
+        return MessageCodec.DecodeProcessedDocument(payload);
     }
 
     public async Task<AnnotationListResult> ListPageAnnotationsAsync(int pageIndex, CancellationToken ct)

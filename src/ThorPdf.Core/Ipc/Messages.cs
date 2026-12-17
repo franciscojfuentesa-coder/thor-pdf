@@ -12,7 +12,7 @@ public readonly record struct PageSize(float WidthPt, float HeightPt);
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
 /// </summary>
 public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true,
-    bool CanFillForms = true, FormKind Form = FormKind.None, bool IsEncrypted = false);
+    bool CanFillForms = true, FormKind Form = FormKind.None, bool IsEncrypted = false, bool IsSigned = false);
 
 /// <summary>
 /// Proteger con contraseña (AES-256). OpenPassword vacío: se abre sin contraseña pero con los permisos indicados.
@@ -110,10 +110,47 @@ public sealed record AnnotationListResult(AnnotationInfo[] Items, bool Truncated
 public sealed record DeleteAnnotationRequest(int PageIndex, int Index, int Subtype);
 
 /// <summary>Datos ocultos encontrados: campos de información con valor (nombre: valor), adjuntos, scripts, comentarios, índice.</summary>
-public sealed record HiddenDataReport(string[] InfoFields, int Attachments, int Scripts, int Comments, int OutlineItems, bool HasForm);
+public sealed record HiddenDataReport(string[] InfoFields, int Attachments, int Scripts, int Comments, int OutlineItems, bool HasForm)
+{
+    /// <summary>Metadatos XMP en el catálogo.</summary>
+    public bool HasXmp { get; init; }
+
+    /// <summary>Datos privados de aplicaciones (/PieceInfo) en el documento o sus páginas.</summary>
+    public int PrivateData { get; init; }
+
+    /// <summary>Campos de formulario con algo escrito o marcado.</summary>
+    public int FilledFields { get; init; }
+
+    /// <summary>Firmas digitales (campos de firma con valor).</summary>
+    public int Signatures { get; init; }
+
+    /// <summary>Capas (grupos de contenido opcional) y cuántas están ocultas al abrir.</summary>
+    public int Layers { get; init; }
+    public int HiddenLayers { get; init; }
+
+    /// <summary>Páginas (índices desde 0) cuyo contenido usa capas.</summary>
+    public int[] LayerPages { get; init; } = [];
+
+    /// <summary>Lo que no se pudo analizar o no se revisa, en frases para el usuario.</summary>
+    public string[] NotAnalyzed { get; init; } = [];
+}
+
+/// <summary>Qué hacer con el formulario al limpiar.</summary>
+public enum FormCleanup
+{
+    /// <summary>Conservar campos y valores (solo se quitan sus scripts).</summary>
+    Keep = 0,
+    /// <summary>Vaciar los campos: se borra lo escrito y lo marcado (y las firmas), el formulario sigue rellenable.</summary>
+    ClearValues = 1,
+    /// <summary>Fijar lo escrito en la página y quitar el formulario.</summary>
+    Flatten = 2,
+}
 
 /// <summary>Qué quitar además de lo que siempre se quita (información, XMP, adjuntos, scripts y acciones del documento).</summary>
-public sealed record SanitizeRequest(bool RemoveComments, bool KeepOutline);
+public sealed record SanitizeRequest(bool RemoveComments, bool KeepOutline, FormCleanup Form = FormCleanup.Keep, bool RasterizeLayerPages = false);
+
+/// <summary>Documento resultante (limpieza u ocultación) y notas para el usuario: verificación y lo que no se revisó.</summary>
+public sealed record ProcessedDocument(byte[] Pdf, string[] Notes);
 
 /// <summary>Mueve o cambia de tamaño un comentario: nuevo recuadro relativo (página sin girar).</summary>
 public sealed record MoveAnnotationRequest(int PageIndex, int Index, int Subtype, float X1, float Y1, float X2, float Y2);
@@ -305,7 +342,8 @@ public static class MessageCodec
                 w.Write(p.WidthPt);
                 w.Write(p.HeightPt);
             }
-            w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0) | (m.CanFillForms ? 4 : 0) | ((int)m.Form << 3) | (m.IsEncrypted ? 32 : 0)));
+            w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0) | (m.CanFillForms ? 4 : 0) | ((int)m.Form << 3) | (m.IsEncrypted ? 32 : 0) |
+                           (m.IsSigned ? 64 : 0)));
         });
     }
 
@@ -964,8 +1002,47 @@ public static class MessageCodec
             w.Write(m.Comments);
             w.Write(m.OutlineItems);
             w.Write(m.HasForm);
+            w.Write(m.HasXmp);
+            w.Write(m.PrivateData);
+            w.Write(m.FilledFields);
+            w.Write(m.Signatures);
+            w.Write(m.Layers);
+            w.Write(m.HiddenLayers);
+            var pages = m.LayerPages.Take(Limits.MaxPages).ToArray();
+            w.Write(pages.Length);
+            foreach (int p in pages) w.Write(p);
+            var notes = m.NotAnalyzed.Take(MaxNotes).ToArray();
+            w.Write(notes.Length);
+            foreach (string n in notes) WriteString(w, Truncate(n, Limits.MaxMessageChars));
         });
     }
+
+    private const int MaxNotes = 32;
+
+    /// <summary>Las notas van truncadas para que todo quepa en una trama (documento máximo + 64 KiB).</summary>
+    private const int MaxNoteChars = 600;
+
+    public static byte[] Encode(ProcessedDocument m) => Write(m.Pdf.Length + 4096, w =>
+    {
+        var notes = m.Notes.Take(MaxNotes).ToArray();
+        w.Write(notes.Length);
+        foreach (string n in notes) WriteString(w, Truncate(n, MaxNoteChars));
+        w.Write(m.Pdf.Length);
+        w.Write(m.Pdf);
+    });
+
+    public static ProcessedDocument DecodeProcessedDocument(byte[] payload) => Read(payload, r =>
+    {
+        int n = r.ReadInt32();
+        Require(n >= 0 && n <= MaxNotes, "Demasiadas notas.");
+        var notes = new string[n];
+        for (int i = 0; i < n; i++) notes[i] = ReadString(r, MaxNoteChars);
+        int length = r.ReadInt32();
+        Require(length > 0 && length <= Limits.MaxDocumentBytes && length == r.BaseStream.Length - r.BaseStream.Position, "Documento con tamaño inválido.");
+        byte[] pdf = r.ReadBytes(length);
+        Require(pdf.AsSpan().StartsWith("%PDF-"u8), "El resultado no es un PDF.");
+        return new ProcessedDocument(pdf, notes);
+    });
 
     public static HiddenDataReport DecodeHiddenReport(byte[] payload) => Read(payload, r =>
     {
@@ -973,8 +1050,30 @@ public static class MessageCodec
         Require(n >= 0 && n <= 64, "Demasiados campos de información.");
         var fields = new string[n];
         for (int i = 0; i < n; i++) fields[i] = ReadString(r, Limits.MaxMessageChars);
-        var m = new HiddenDataReport(fields, r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean());
-        Require(m.Attachments >= 0 && m.Scripts >= 0 && m.Comments >= 0 && m.OutlineItems >= 0, "Recuentos inválidos.");
+        var m = new HiddenDataReport(fields, r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean())
+        {
+            HasXmp = r.ReadBoolean(),
+            PrivateData = r.ReadInt32(),
+            FilledFields = r.ReadInt32(),
+            Signatures = r.ReadInt32(),
+            Layers = r.ReadInt32(),
+            HiddenLayers = r.ReadInt32(),
+        };
+        int pageCount = r.ReadInt32();
+        Require(pageCount >= 0 && pageCount <= Limits.MaxPages, "Demasiadas páginas con capas.");
+        var layerPages = new int[pageCount];
+        for (int i = 0; i < pageCount; i++)
+        {
+            layerPages[i] = r.ReadInt32();
+            Require(layerPages[i] >= 0 && layerPages[i] < Limits.MaxPages, "Página con capas fuera de rango.");
+        }
+        int noteCount = r.ReadInt32();
+        Require(noteCount >= 0 && noteCount <= MaxNotes, "Demasiadas notas.");
+        var notes = new string[noteCount];
+        for (int i = 0; i < noteCount; i++) notes[i] = ReadString(r, Limits.MaxMessageChars);
+        m = m with { LayerPages = layerPages, NotAnalyzed = notes };
+        Require(m.Attachments >= 0 && m.Scripts >= 0 && m.Comments >= 0 && m.OutlineItems >= 0 && m.PrivateData >= 0 && m.FilledFields >= 0 &&
+                m.Signatures >= 0 && m.Layers >= 0 && m.HiddenLayers >= 0 && m.HiddenLayers <= m.Layers, "Recuentos inválidos.");
         return m;
     });
 
@@ -982,9 +1081,16 @@ public static class MessageCodec
     {
         w.Write(m.RemoveComments);
         w.Write(m.KeepOutline);
+        w.Write((int)m.Form);
+        w.Write(m.RasterizeLayerPages);
     });
 
-    public static SanitizeRequest DecodeSanitize(byte[] payload) => Read(payload, r => new SanitizeRequest(r.ReadBoolean(), r.ReadBoolean()));
+    public static SanitizeRequest DecodeSanitize(byte[] payload) => Read(payload, r =>
+    {
+        var m = new SanitizeRequest(r.ReadBoolean(), r.ReadBoolean(), (FormCleanup)r.ReadInt32(), r.ReadBoolean());
+        Require(Enum.IsDefined(m.Form), "Opción de formulario inválida.");
+        return m;
+    });
 
     public static byte[] Encode(MoveAnnotationRequest m) => Write(w =>
     {
@@ -1140,8 +1246,8 @@ public static class MessageCodec
         Require((long)count * 8 + 1 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
         var pages = ReadPageSizes(r, count);
         byte flag = r.ReadByte();
-        Require(flag < 64 && ((flag >> 3) & 3) <= (int)FormKind.Xfa, "Indicador de permisos inválido.");
-        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)((flag >> 3) & 3), (flag & 32) != 0);
+        Require(flag < 128 && ((flag >> 3) & 3) <= (int)FormKind.Xfa, "Indicador de permisos inválido.");
+        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)((flag >> 3) & 3), (flag & 32) != 0, (flag & 64) != 0);
     });
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
 using static ThorPdf.Worker.PdfiumNative;
@@ -5,8 +6,9 @@ using static ThorPdf.Worker.PdfiumNative;
 namespace ThorPdf.Worker;
 
 /// <summary>
-/// Limpiar datos ocultos: información del documento (autor, programa, fechas), metadatos XMP, adjuntos, scripts y
-/// acciones automáticas; opcionalmente comentarios e índice. El formulario se conserva (sin sus scripts).
+/// Limpiar datos ocultos: información del documento (autor, programa, fechas), metadatos XMP, datos privados, adjuntos,
+/// scripts y acciones automáticas; según lo elegido, comentarios, índice, valores del formulario y capas ocultas. El
+/// resultado se verifica y se informa lo que queda y lo que no se revisó.
 /// </summary>
 internal sealed partial class PdfEngine
 {
@@ -25,37 +27,198 @@ internal sealed partial class PdfEngine
             string value = ReadUtf16((buf, len) => FPDF_GetMetaText(_document, tag, buf, len)).Trim();
             if (value.Length > 0) fields.Add($"{label}: {value}");
         }
-        int comments = 0;
         var list = new List<AnnotationInfo>();
         for (int p = 0; p < _pageCount && list.Count < Limits.MaxListedAnnotations; p++) CollectAnnotations(p, list);
-        comments = list.Count;
+
+        var notes = new List<string>();
+        StructureReport? structure = null;
+        if (QpdfNative.IsAvailable)
+        {
+            byte[]? plain = null;
+            try
+            {
+                plain = SaveDecrypted();
+                structure = InspectStructure(plain);
+            }
+            catch (EngineException ex)
+            {
+                notes.Add("No se pudo analizar la estructura interna del archivo (" + ex.Message + "). Los recuentos de metadatos XMP, " +
+                          "formularios, firmas y capas pueden estar incompletos.");
+            }
+            finally
+            {
+                if (plain is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain);
+            }
+        }
+        else
+        {
+            notes.Add("No se encontró qpdf: no se analizaron metadatos XMP, formularios, firmas ni capas.");
+        }
+        if (list.Count >= Limits.MaxListedAnnotations) notes.Add($"Hay más de {Limits.MaxListedAnnotations} comentarios: solo se contaron los primeros.");
+        notes.AddRange(StructureNotes(structure));
+        notes.Add("No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.");
+
         return new HiddenDataReport([.. fields], Math.Max(0, FPDFDoc_GetAttachmentCount(_document)),
-            Math.Max(0, FPDFDoc_GetJavaScriptActionCount(_document)), comments, GetOutline().Items.Length, FPDF_GetFormType(_document) != 0);
+            Math.Max(0, FPDFDoc_GetJavaScriptActionCount(_document)), list.Count, GetOutline().Items.Length, FPDF_GetFormType(_document) != 0)
+        {
+            HasXmp = structure?.HasXmp ?? false,
+            PrivateData = structure?.PrivateData ?? 0,
+            FilledFields = structure?.FilledFields ?? 0,
+            Signatures = Math.Max(structure?.Signatures ?? 0, Math.Max(0, FPDF_GetSignatureCount(_document))),
+            Layers = structure?.Layers ?? 0,
+            HiddenLayers = structure?.HiddenLayers ?? 0,
+            LayerPages = structure?.LayerPages ?? [],
+            NotAnalyzed = [.. notes],
+        };
     }
 
-    public byte[] Sanitize(SanitizeRequest request)
+    /// <summary>Avisos sobre lo que la estructura tiene y THOR no interpreta del todo.</summary>
+    private static IEnumerable<string> StructureNotes(StructureReport? s)
+    {
+        if (s is null) yield break;
+        if (s.HasXfa) yield return "El documento tiene un formulario dinámico XFA: THOR no interpreta su contenido; la limpieza lo quita.";
+        if (s.Warnings > 0) yield return $"El archivo tiene {s.Warnings} problema(s) de estructura que qpdf debe reparar al leerlo: revise que el resultado se vea completo.";
+        if (s.MaxDepthHits > 0) yield return "El formulario tiene campos anidados a demasiada profundidad: los más profundos no se analizaron.";
+    }
+
+    public ProcessedDocument Sanitize(SanitizeRequest request)
     {
         RequireDocument();
         RequireAssemblyAllowed(_document);
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         byte[] plain = SaveDecrypted();
+        byte[]? prepared = null;
         try
         {
-            return DeepClean(plain, request);
+            var before = InspectStructure(plain);
+            var notes = new List<string>();
+            bool removeForm = false, removeLayers = false;
+            int[] rasterized = request.RasterizeLayerPages ? before.LayerPages : [];
+
+            // Pasos con PDFium antes de qpdf: convertir en imagen las páginas con capas y fijar el formulario.
+            if (rasterized.Length > 0 || request.Form == FormCleanup.Flatten)
+            {
+                (prepared, bool hadFields) = PrepareWithPdfium(plain, rasterized, request.Form == FormCleanup.Flatten, request.RemoveComments);
+                removeForm = request.Form == FormCleanup.Flatten || hadFields;
+                if (hadFields && request.Form != FormCleanup.Flatten)
+                {
+                    notes.Add("Una página con capas tenía campos de formulario: el formulario quedó fijo en todas las páginas (ya no se puede rellenar).");
+                }
+                removeLayers = rasterized.Length > 0;
+            }
+
+            byte[] result = DeepClean(prepared ?? plain, request, removeForm, removeLayers);
+            var after = InspectStructure(result);
+
+            // Informe de lo hecho y de lo que queda, verificado sobre el resultado.
+            if (rasterized.Length > 0)
+            {
+                notes.Add($"{rasterized.Length} página(s) con capas se convirtieron en imagen: el contenido de las capas ocultas ya no está; " +
+                          "en esas páginas el texto ya no se puede seleccionar.");
+            }
+            if (before.Signatures > 0)
+            {
+                notes.Add(request.Form == FormCleanup.Keep && after.Signatures > 0
+                    ? $"La copia conserva {after.Signatures} firma(s) digital(es), pero ya no son válidas: el documento cambió después de firmarse."
+                    : $"Se quitaron {before.Signatures} firma(s) digital(es) junto con los datos del formulario.");
+            }
+            if (request.Form == FormCleanup.ClearValues && before.FilledFields > 0) notes.Add($"Se vaciaron {before.FilledFields} campo(s) del formulario.");
+            if (request.Form == FormCleanup.Flatten && before.HasForm) notes.Add("Lo escrito en el formulario quedó fijo en la página y el formulario se quitó.");
+            if (request.Form == FormCleanup.Keep && after.FilledFields > 0)
+            {
+                notes.Add($"Se conservaron {after.FilledFields} campo(s) con datos escritos, como eligió.");
+            }
+            if (after.LayerPages.Length > 0 || after.Layers > 0)
+            {
+                notes.Add($"El documento conserva {Math.Max(after.Layers, after.LayerPages.Length)} capa(s) ({after.HiddenLayers} oculta(s) al abrir): su contenido sigue en el archivo.");
+            }
+            if (after.HasJavaScript || after.HasEmbeddedFiles || after.HasXmp)
+            {
+                notes.Add("Aviso: la verificación encontró restos (" + string.Join(", ", new[]
+                {
+                    after.HasJavaScript ? "scripts" : null, after.HasEmbeddedFiles ? "adjuntos" : null, after.HasXmp ? "metadatos XMP" : null,
+                }.OfType<string>()) + "). Revise el archivo con otra herramienta antes de compartirlo.");
+            }
+            else
+            {
+                notes.Add("Verificación del resultado: sin información del documento, metadatos XMP, adjuntos ni scripts.");
+            }
+            notes.AddRange(StructureNotes(before));
+            notes.Add("No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.");
+            return new ProcessedDocument(result, [.. notes]);
         }
         finally
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(plain);
+            if (prepared is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(prepared);
         }
     }
 
     /// <summary>
-    /// Limpieza con qpdf sobre el documento completo (así se conserva el formulario). Se quitan: la información del
-    /// documento, los metadatos XMP, los adjuntos, los scripts y acciones automáticas (del documento, de las páginas,
-    /// de los campos y de los enlaces que no sean ir a una página o a una web) y, si se pide, los comentarios y el
-    /// índice. Al escribir, qpdf deja fuera todo objeto que ya no se usa, así que lo quitado no queda en el archivo.
+    /// Sobre una copia en memoria: convierte en imagen las páginas indicadas (el contenido de las capas ocultas
+    /// desaparece) y, si se pide o si alguna de esas páginas tenía campos, fija el formulario en las demás páginas.
+    /// Antes de fijar se quitan los comentarios si el usuario pidió quitarlos, para que no queden fijos.
     /// </summary>
-    private static byte[] DeepClean(byte[] pdf, SanitizeRequest request)
+    private unsafe (byte[] Pdf, bool HadFields) PrepareWithPdfium(byte[] plain, int[] rasterize, bool flatten, bool removeComments)
+    {
+        IntPtr buffer = Marshal.AllocHGlobal(plain.Length);
+        IntPtr temp = IntPtr.Zero;
+        try
+        {
+            Marshal.Copy(plain, 0, buffer, plain.Length);
+            temp = FPDF_LoadMemDocument64(buffer, (nuint)plain.Length, (byte[]?)null);
+            if (temp == IntPtr.Zero) throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo preparar la copia para limpiar.");
+            bool hadFields = false;
+            foreach (int index in rasterize) hadFields |= RasterizePage(temp, index, []);
+
+            if (flatten || hadFields)
+            {
+                var done = new HashSet<int>(rasterize);
+                int count = FPDF_GetPageCount(temp);
+                for (int i = 0; i < count; i++)
+                {
+                    if (done.Contains(i)) continue;
+                    IntPtr page = FPDF_LoadPage(temp, i);
+                    if (page == IntPtr.Zero) continue;
+                    try
+                    {
+                        if (removeComments)
+                        {
+                            for (int k = FPDFPage_GetAnnotCount(page) - 1; k >= 0; k--)
+                            {
+                                IntPtr annot = FPDFPage_GetAnnot(page, k);
+                                if (annot == IntPtr.Zero) continue;
+                                int subtype = FPDFAnnot_GetSubtype(annot);
+                                FPDFPage_CloseAnnot(annot);
+                                if (subtype is not (FPDF_ANNOT_WIDGET or 2)) _ = FPDFPage_RemoveAnnot(page, k); // 2 = enlace
+                            }
+                        }
+                        _ = FPDFPage_Flatten(page, FLAT_NORMALDISPLAY);
+                    }
+                    finally
+                    {
+                        FPDF_ClosePage(page);
+                    }
+                }
+            }
+            return (Save(temp), hadFields);
+        }
+        finally
+        {
+            if (temp != IntPtr.Zero) FPDF_CloseDocument(temp);
+            new Span<byte>((void*)buffer, plain.Length).Clear();
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>
+    /// Limpieza con qpdf sobre el documento completo (así se conserva el formulario si se pide). Se quitan: la
+    /// información del documento, los metadatos XMP, los datos privados de aplicaciones, los adjuntos, los scripts y
+    /// acciones automáticas (del documento, de las páginas, de los campos y de los enlaces que no sean ir a una página o
+    /// a una web) y, según lo elegido, los comentarios, el índice, los valores del formulario y las capas. Al escribir,
+    /// qpdf deja fuera todo objeto que ya no se usa, así que lo quitado no queda en el archivo.
+    /// </summary>
+    private static byte[] DeepClean(byte[] pdf, SanitizeRequest request, bool removeForm, bool removeLayers)
     {
         IntPtr q = QpdfNative.qpdf_init();
         try
@@ -68,17 +231,30 @@ internal sealed partial class PdfEngine
             c.Remove(trailer, "/Info");
             foreach (string key in new[] { "/Metadata", "/OpenAction", "/AA", "/PieceInfo", "/SpiderInfo", "/Perms" }) c.Remove(root, key);
             if (!request.KeepOutline) c.Remove(root, "/Outlines");
+            if (removeLayers) c.Remove(root, "/OCProperties");
             if (c.Has(root, "/Names"))
             {
                 uint names = c.Get(root, "/Names");
                 c.Remove(names, "/JavaScript");
                 c.Remove(names, "/EmbeddedFiles");
             }
-            if (c.Has(root, "/AcroForm"))
+            if (removeForm)
+            {
+                c.Remove(root, "/AcroForm");
+            }
+            else if (c.Has(root, "/AcroForm"))
             {
                 uint form = c.Get(root, "/AcroForm");
                 c.Remove(form, "/XFA");
-                if (c.Has(form, "/Fields")) c.CleanFieldTree(c.Get(form, "/Fields"), 0);
+                if (c.Has(form, "/Fields"))
+                {
+                    c.CleanFieldTree(c.Get(form, "/Fields"), 0);
+                    if (request.Form == FormCleanup.ClearValues)
+                    {
+                        c.ClearFieldValues(c.Get(form, "/Fields"), null, 0);
+                        QpdfNative.qpdf_oh_replace_key(q, form, Z("/NeedAppearances"), QpdfNative.qpdf_oh_new_bool(q, 1));
+                    }
+                }
             }
 
             int pages = QpdfNative.qpdf_get_num_pages(q);
@@ -99,8 +275,10 @@ internal sealed partial class PdfEngine
                     uint subtype = c.Get(annot, "/Subtype");
                     bool widget = c.IsName(subtype, "/Widget"), link = c.IsName(subtype, "/Link");
                     if (c.IsName(subtype, "/FileAttachment")) continue; // adjunto
+                    if (widget && removeForm) continue;               // campo de un formulario quitado
                     if (request.RemoveComments && !widget && !link) continue;
                     c.CleanActions(annot);
+                    c.Remove(annot, "/PieceInfo");
                     QpdfNative.qpdf_oh_append_item(q, keep, annot);
                 }
                 QpdfNative.qpdf_oh_replace_key(q, page, Z("/Annots"), keep);
@@ -111,7 +289,7 @@ internal sealed partial class PdfEngine
             ulong length = (ulong)QpdfNative.qpdf_get_buffer_length(q);
             if (length == 0 || length > Limits.MaxDocumentBytes) throw new EngineException(WorkerErrorCode.OutOfMemory, "Resultado de tamaño inválido.");
             var result = new byte[length];
-            System.Runtime.InteropServices.Marshal.Copy(QpdfNative.qpdf_get_buffer(q), result, 0, (int)length);
+            Marshal.Copy(QpdfNative.qpdf_get_buffer(q), result, 0, (int)length);
             QpdfNative.qpdf_oh_release_all(q);
             return result;
         }
@@ -122,8 +300,12 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>Ayudas para recorrer objetos con la API en C de qpdf.</summary>
-    private sealed class QpdfCleaner(IntPtr q)
+    private sealed partial class QpdfCleaner
     {
+        private readonly IntPtr q;
+
+        public QpdfCleaner(IntPtr qpdf) => q = qpdf;
+
         public bool Has(uint oh, string key) => QpdfNative.qpdf_oh_is_dictionary(q, oh) != 0 && QpdfNative.qpdf_oh_has_key(q, oh, Z(key)) != 0;
 
         public uint Get(uint oh, string key) => QpdfNative.qpdf_oh_get_key(q, oh, Z(key));

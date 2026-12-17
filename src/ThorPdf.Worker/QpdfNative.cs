@@ -109,6 +109,40 @@ internal static class QpdfNative
     public static extern uint qpdf_oh_new_array(IntPtr qpdf);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_name(IntPtr qpdf, byte[] name);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_bool(IntPtr qpdf, int value);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_string(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_name(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_null(IntPtr qpdf, uint oh);
+
+    /// <summary>Bytes de una cadena PDF (no se copian: válidos hasta la próxima llamada a qpdf).</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_oh_get_binary_string_value(IntPtr qpdf, uint oh, out UIntPtr length);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_begin_dict_key_iter(IntPtr qpdf, uint dict);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_dict_more_keys(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_oh_dict_next_key(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_more_warnings(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_next_warning(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern void qpdf_oh_append_item(IntPtr qpdf, uint oh, uint item);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

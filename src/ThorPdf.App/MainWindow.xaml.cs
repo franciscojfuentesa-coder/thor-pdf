@@ -1028,6 +1028,26 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Office ↔ PDF
 
+    private bool _externalAppAcknowledged;
+
+    /// <summary>
+    /// Aviso antes de abrir un documento con un programa externo (Office o LibreOffice), que no corre en el motor
+    /// aislado. Se pide una vez por sesión.
+    /// </summary>
+    private bool ConfirmExternalApp(string app)
+    {
+        if (_externalAppAcknowledged) return true;
+        var answer = MessageBox.Show(this,
+            $"Para esta conversión THOR abrirá el documento con {app}. Ese programa corre FUERA del motor aislado de THOR, con los " +
+            "permisos de su usuario de Windows (puede leer sus archivos y usar la red).\n\n" +
+            $"THOR lo abre sin ventana, en solo lectura y con las macros desactivadas, pero un documento malicioso podría aprovechar " +
+            $"un fallo de {app}. Convierta solo documentos de confianza y mantenga {app} actualizado.\n\n" +
+            "¿Continuar? (No se volverá a preguntar hasta que cierre THOR.)",
+            "Programa externo fuera del aislamiento", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        _externalAppAcknowledged = answer == MessageBoxResult.Yes;
+        return _externalAppAcknowledged;
+    }
+
     private async void OfficeToPdf_Click(object sender, RoutedEventArgs e) => await OfficeToPdfAsync(null);
 
     private async Task OfficeToPdfAsync(string? initial)
@@ -1060,6 +1080,7 @@ public partial class MainWindow : Window
                 "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        if (!ConfirmExternalApp(libreOffice is not null ? "LibreOffice" : $"Microsoft {app}")) return;
         var save = new SaveFileDialog
         {
             Title = "Guardar el PDF",
@@ -1087,6 +1108,7 @@ public partial class MainWindow : Window
             await AskAndConvertAsync(BuiltInFormat.Word);
             return;
         }
+        if (!ConfirmExternalApp("Microsoft Word")) return;
         if (doc.HasUnsavedChanges &&
             MessageBox.Show(this, "Word convertirá el archivo tal como está guardado; los cambios sin guardar no se incluirán.\n\n¿Continuar?",
                 "Exportar a Word", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -1400,6 +1422,7 @@ public partial class MainWindow : Window
             await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target); // sin Word: conversión integrada
             return;
         }
+        if (!ConfirmExternalApp("Microsoft Word")) return;
         string temp = Path.Combine(Path.GetTempPath(), $"thorpdf-{Guid.NewGuid():N}.pdf");
         try
         {
@@ -2324,14 +2347,16 @@ public partial class MainWindow : Window
             "Para que no quede nada recuperable, cada página con zonas marcadas se convierte en imagen: en esas páginas el texto " +
             "ya no se podrá seleccionar ni buscar, y sus comentarios y campos quedan fijos en la imagen. Si alguna de esas páginas " +
             "tenía campos de formulario, el resto del formulario también queda fijo (no rellenable).\n\n" +
-            "Revise el resultado antes de compartirlo. Recomendación: después use «Limpiar datos ocultos» en la copia por si el " +
-            "título, los metadatos o el índice repiten lo ocultado.\n\n¿Continuar?";
+            "También se quitan la información del documento (título, autor…), los metadatos XMP y la estructura de accesibilidad, " +
+            "que podrían repetir lo ocultado. Al terminar, THOR busca el texto ocultado en el resto de la copia y le avisa si aparece.\n\n" +
+            (doc.IsSigned ? "⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n" : "") +
+            "¿Continuar?";
         if (MessageBox.Show(this, text, "Ocultar información de forma permanente", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
         if (AskTarget(doc, " - oculto", "Guardar la copia con la información oculta como") is not { } target) return;
-        await RunFileJobAsync(() => client.RedactAsync(request, CancellationToken.None), target, "Copia con información oculta guardada", doc, unlockOwner: true);
+        await RunFileJobAsync(() => client.RedactAsync(request, CancellationToken.None), target, "Información ocultada", doc, unlockOwner: true);
         if (File.Exists(target)) doc.ClearRedactions();
     }
 
@@ -2751,11 +2776,12 @@ public partial class MainWindow : Window
             if (SanitizeDialog.Ask(this, doc.Title, report) is not { } options) return;
             if (AskTarget(doc, " - limpio", "Guardar el documento limpio como") is not { } target) return;
             Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf = await client.SanitizeAsync(options, CancellationToken.None);
-            await WriteAtomicAsync(target, pdf);
+            StatusText.Text = "Limpiando y verificando el resultado…";
+            var result = await client.SanitizeAsync(options, CancellationToken.None);
+            await WriteAtomicAsync(target, result.Pdf);
             Mouse.OverrideCursor = null;
             StatusText.Text = $"Documento limpio guardado: {target}";
-            OfferToOpen(target);
+            if (ReportWindow.Show(this, "Limpieza terminada", target, result.Notes)) _ = OpenFileAsync(target);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
@@ -2776,6 +2802,12 @@ public partial class MainWindow : Window
     private async void Protect_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (doc.IsSigned &&
+            MessageBox.Show(this, "El documento tiene firma digital. Al protegerlo se crea una copia modificada y en ella la firma dejará de ser válida " +
+                "(el original no cambia).\n\n¿Continuar?", "Proteger con contraseña", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
         if (ProtectDialog.Ask(this, doc.Title) is not { } request) return;
         if (AskTarget(doc, " - protegido", "Guardar el PDF protegido como") is not { } target) return;
         await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, "PDF protegido guardado", doc, unlockOwner: true);
@@ -2796,13 +2828,17 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Genera un PDF en el motor y lo guarda de forma atómica; muestra los errores de forma comprensible.</summary>
-    private async Task RunFileJobAsync(Func<Task<byte[]>> job, string target, string done, DocumentViewModel doc, bool unlockOwner = false)
+    private Task RunFileJobAsync(Func<Task<byte[]>> job, string target, string done, DocumentViewModel doc, bool unlockOwner = false) =>
+        RunFileJobAsync(async () => new ProcessedDocument(await job(), []), target, done, doc, unlockOwner);
+
+    /// <summary>Genera un documento en el motor y lo guarda; si trae notas (verificación), las muestra en un informe.</summary>
+    private async Task RunFileJobAsync(Func<Task<ProcessedDocument>> job, string target, string done, DocumentViewModel doc, bool unlockOwner = false)
     {
         _organizing = true;
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf;
+            ProcessedDocument pdf;
             try
             {
                 pdf = await job();
@@ -2830,10 +2866,17 @@ public partial class MainWindow : Window
                 Mouse.OverrideCursor = Cursors.Wait;
                 pdf = await job();
             }
-            await WriteAtomicAsync(target, pdf);
+            await WriteAtomicAsync(target, pdf.Pdf);
             Mouse.OverrideCursor = null;
             StatusText.Text = $"{done}: {target}";
-            OfferToOpen(target);
+            if (pdf.Notes.Length > 0)
+            {
+                if (ReportWindow.Show(this, done, target, pdf.Notes)) _ = OpenFileAsync(target);
+            }
+            else
+            {
+                OfferToOpen(target);
+            }
         }
         catch (EngineErrorException ex) when (ex.Code is WorkerErrorCode.AssemblyNotAllowed or WorkerErrorCode.InvalidRequest)
         {

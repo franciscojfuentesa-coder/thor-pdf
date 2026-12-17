@@ -207,6 +207,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public bool CanFillForms { get; private set; } = true;
     public bool IsEncrypted { get; private set; }
+
+    /// <summary>Tiene firmas digitales: cualquier copia modificada las invalida.</summary>
+    public bool IsSigned { get; private set; }
     public FormKind FormKind { get; private set; }
 
     private bool _commentsPanelOpen;
@@ -362,6 +365,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         CanAnnotate = info.CanAnnotate;
         CanFillForms = info.CanFillForms;
         IsEncrypted = info.IsEncrypted;
+        IsSigned = info.IsSigned;
         FormKind = info.Form;
         Pages.Clear();
         for (int i = 0; i < info.PageCount; i++)

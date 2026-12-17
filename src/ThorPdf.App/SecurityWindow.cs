@@ -162,9 +162,10 @@ public sealed class SecurityWindow : Window
             foreach (var c in checks) sb.AppendLine("  " + c);
 
             int failures = checks.Count(c => c.StartsWith("FALLA", StringComparison.Ordinal));
+            int total = checks.Count(c => c.StartsWith("FALLA", StringComparison.Ordinal) || c.StartsWith("PASA", StringComparison.Ordinal));
             sb.AppendLine();
             sb.AppendLine(failures == 0
-                ? $"RESULTADO: {checks.Length} de {checks.Length} pruebas superadas."
+                ? $"RESULTADO: {total} de {total} pruebas superadas."
                 : $"RESULTADO: {failures} prueba(s) FALLARON. El aislamiento no es efectivo en este equipo.");
             sb.AppendLine("Copie este informe en docs/pruebas/registro-pruebas.md para dejar constancia.");
         }

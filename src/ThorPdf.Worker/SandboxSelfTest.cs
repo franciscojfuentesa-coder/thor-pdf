@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 
 namespace ThorPdf.Worker;
 
@@ -13,6 +14,10 @@ internal static class SandboxSelfTest
     public static string[] Run(string? probeDirectory)
     {
         var results = new List<string>();
+
+        // 0. Se cargan los cuatro motores (PDFium, qpdf, Tesseract y Bergamot) en ESTE proceso antes de las pruebas:
+        // las restricciones se aplican al proceso entero, así que lo que se bloquea abajo se bloquea también para ellos.
+        results.AddRange(LoadEngines());
 
         // 1. Leer la carpeta de perfil del usuario.
         Expect(results, "Lectura de la carpeta del perfil de usuario bloqueada", () =>
@@ -60,7 +65,57 @@ internal static class SandboxSelfTest
             if (p is null) throw new InvalidOperationException("No se creó.");
         });
 
+        // 6. Escribir en el registro del usuario.
+        Expect(results, "Escritura en el registro del usuario bloqueada", () =>
+        {
+            const string probeKey = @"Software\ThorPdfSandboxProbe";
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(probeKey) ?? throw new UnauthorizedAccessException("Sin acceso.");
+            key.SetValue("probe", 1);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(probeKey, throwOnMissingSubKey: false);
+        });
+
         return results.ToArray();
+    }
+
+    /// <summary>Carga los motores nativos y lista los que quedaron cargados en el proceso (líneas INFO o AVISO).</summary>
+    private static IEnumerable<string> LoadEngines()
+    {
+        string dir = AppContext.BaseDirectory;
+        var candidates = new (string Name, string? Path)[]
+        {
+            ("qpdf", Directory.EnumerateFiles(dir, "*qpdf*.dll").Where(f => !Path.GetFileName(f).Contains("test", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.Length).FirstOrDefault()),
+            ("Tesseract", Path.Combine(dir, "ocr", "libtesseract-5.dll")),
+            ("Bergamot", Path.Combine(dir, "traductor", "thorbergamot.dll")),
+        };
+        var notes = new List<string>();
+        foreach (var (name, path) in candidates)
+        {
+            if (path is null || !File.Exists(path))
+            {
+                notes.Add($"AVISO: {name} no está junto al motor; no se incluyó en la prueba.");
+                continue;
+            }
+            if (!NativeLibrary.TryLoad(path, typeof(SandboxSelfTest).Assembly, DllImportSearchPath.UseDllDirectoryForDependencies, out _))
+            {
+                notes.Add($"AVISO: no se pudo cargar {name} dentro del motor aislado.");
+            }
+        }
+        var loaded = new List<string>();
+        try
+        {
+            using var self = Process.GetCurrentProcess();
+            var modules = self.Modules.Cast<ProcessModule>().Select(m => m.ModuleName.ToLowerInvariant()).ToList();
+            if (modules.Any(m => m.Contains("pdfium", StringComparison.Ordinal))) loaded.Add("PDFium");
+            if (modules.Any(m => m.Contains("qpdf", StringComparison.Ordinal))) loaded.Add("qpdf");
+            if (modules.Any(m => m.Contains("tesseract", StringComparison.Ordinal))) loaded.Add("Tesseract");
+            if (modules.Any(m => m.Contains("thorbergamot", StringComparison.Ordinal))) loaded.Add("Bergamot");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            notes.Add("AVISO: no se pudo listar las bibliotecas cargadas (" + ex.GetType().Name + ").");
+        }
+        notes.Insert(0, $"INFO: motores cargados en este proceso aislado durante la prueba: {(loaded.Count > 0 ? string.Join(", ", loaded) : "ninguno detectado")}.");
+        return notes;
     }
 
     private static void Expect(List<string> results, string description, Action forbiddenAction)

@@ -168,7 +168,7 @@ while (true)
                 break;
             }
             case MessageType.Redact:
-                await FrameIO.WriteAsync(output, MessageType.RedactedDocument, engine.Redact(MessageCodec.DecodeRedact(payload)), ct);
+                await FrameIO.WriteAsync(output, MessageType.RedactedDocument, MessageCodec.Encode(engine.Redact(MessageCodec.DecodeRedact(payload))), ct);
                 break;
             case MessageType.AddFreeText:
                 engine.AddFreeText(MessageCodec.DecodeAddFreeText(payload));
@@ -204,7 +204,7 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.HiddenReport, MessageCodec.Encode(engine.InspectHidden()), ct);
                 break;
             case MessageType.Sanitize:
-                await FrameIO.WriteAsync(output, MessageType.SanitizedDocument, engine.Sanitize(MessageCodec.DecodeSanitize(payload)), ct);
+                await FrameIO.WriteAsync(output, MessageType.SanitizedDocument, MessageCodec.Encode(engine.Sanitize(MessageCodec.DecodeSanitize(payload))), ct);
                 break;
             case MessageType.ListPageAnnotations:
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList,

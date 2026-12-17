@@ -4,11 +4,18 @@ using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App;
 
-/// <summary>Muestra los datos ocultos encontrados y qué se quitará; devuelve las opciones elegidas.</summary>
+/// <summary>
+/// Informe previo de la limpieza: lo que se encontró y se quitará, las opciones (comentarios, índice, formulario, capas
+/// ocultas), los avisos (firmas digitales) y lo que no se pudo analizar. Devuelve las opciones elegidas.
+/// </summary>
 public sealed class SanitizeDialog : Window
 {
     private readonly CheckBox _comments;
     private readonly CheckBox _outline;
+    private readonly RadioButton _formKeep = new() { Content = "Conservar los campos y lo escrito en ellos", IsChecked = true, GroupName = "form" };
+    private readonly RadioButton _formClear = new() { Content = "Vaciar los campos (borra lo escrito, las casillas marcadas y las firmas)", GroupName = "form" };
+    private readonly RadioButton _formFlatten = new() { Content = "Fijar lo escrito en la página y quitar el formulario (también fija los comentarios que queden)", GroupName = "form" };
+    private readonly CheckBox _layers;
 
     private SanitizeDialog(string title, HiddenDataReport report)
     {
@@ -19,18 +26,19 @@ public sealed class SanitizeDialog : Window
         ShowInTaskbar = false;
 
         var found = new StackPanel { Margin = new Thickness(12, 4, 0, 0) };
-        void Add(string text) => found.Children.Add(new TextBlock { Text = "• " + text, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 });
-        if (report.InfoFields.Length == 0) Add("Información del documento: vacía.");
-        foreach (var f in report.InfoFields) Add(f);
-        Add("Metadatos XMP (si los tiene).");
-        if (report.Attachments > 0) Add($"{report.Attachments} archivos adjuntos.");
-        if (report.Scripts > 0) Add($"{report.Scripts} scripts de JavaScript.");
-        Add("Acciones automáticas (al abrir o al pasar por la página) y acciones de enlaces que no sean ir a una página o a una web.");
-        if (report.HasForm) Add("Scripts del formulario. El formulario se conserva y se puede seguir rellenando.");
+        void Add(StackPanel panel, string text) => panel.Children.Add(new TextBlock { Text = "• " + text, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
+        if (report.InfoFields.Length == 0) Add(found, "Información del documento: vacía.");
+        foreach (var f in report.InfoFields) Add(found, f);
+        Add(found, report.HasXmp ? "Metadatos XMP." : "Metadatos XMP: no hay.");
+        if (report.PrivateData > 0) Add(found, $"Datos privados de aplicaciones de edición ({report.PrivateData}).");
+        if (report.Attachments > 0) Add(found, $"{report.Attachments} archivo(s) adjunto(s).");
+        if (report.Scripts > 0) Add(found, $"{report.Scripts} script(s) de JavaScript.");
+        Add(found, "Acciones automáticas (al abrir o al pasar por la página) y acciones de enlaces que no sean ir a una página o a una web.");
+        if (report.HasForm) Add(found, "Scripts del formulario.");
 
         _comments = new CheckBox
         {
-            Content = report.Comments > 0 ? $"Quitar también los comentarios ({report.Comments}): resaltados, notas, dibujos, sellos y firmas" : "Quitar también los comentarios (no hay)",
+            Content = report.Comments > 0 ? $"Quitar también los comentarios ({report.Comments}): resaltados, notas, dibujos, sellos y firmas manuscritas" : "Quitar también los comentarios (no hay)",
             IsChecked = report.Comments > 0,
             IsEnabled = report.Comments > 0,
             Margin = new Thickness(0, 12, 0, 0),
@@ -42,6 +50,55 @@ public sealed class SanitizeDialog : Window
             IsEnabled = report.OutlineItems > 0,
             Margin = new Thickness(0, 6, 0, 0),
         };
+
+        var formPanel = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        if (report.HasForm)
+        {
+            formPanel.Children.Add(new TextBlock
+            {
+                Text = report.FilledFields > 0 ? $"Formulario: {report.FilledFields} campo(s) con datos escritos o marcados." : "Formulario: sin datos escritos.",
+                FontWeight = FontWeights.SemiBold,
+            });
+            foreach (var r in new[] { _formKeep, _formClear, _formFlatten })
+            {
+                r.Margin = new Thickness(12, 4, 0, 0);
+                formPanel.Children.Add(r);
+            }
+        }
+
+        _layers = new CheckBox
+        {
+            Content = report.LayerPages.Length > 0
+                ? $"Quitar el contenido de las capas ocultas: convierte en imagen {report.LayerPages.Length} página(s) con capas (su texto ya no se podrá seleccionar)"
+                : "Quitar capas ocultas (no hay)",
+            IsChecked = report.HiddenLayers > 0 && report.LayerPages.Length > 0,
+            IsEnabled = report.LayerPages.Length > 0,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        var layerInfo = new TextBlock
+        {
+            Text = report.Layers > 0 ? $"El documento tiene {report.Layers} capa(s), {report.HiddenLayers} oculta(s) al abrir: lo que está en una capa oculta no se ve, pero sigue en el archivo." : "",
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Opacity = 0.75, Margin = new Thickness(24, 2, 0, 0),
+            Visibility = report.Layers > 0 ? Visibility.Visible : Visibility.Collapsed,
+        };
+
+        var warnings = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        if (report.Signatures > 0)
+        {
+            warnings.Children.Add(new TextBlock
+            {
+                Text = $"⚠ Firma digital: el documento tiene {report.Signatures} firma(s). Cualquier cambio, también esta limpieza, hace que la firma " +
+                       "deje de ser válida en la copia. Si necesita conservar la firma válida, comparta el original.",
+                TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Foreground = System.Windows.Media.Brushes.DarkOrange, FontWeight = FontWeights.SemiBold,
+            });
+        }
+        if (report.NotAnalyzed.Length > 0)
+        {
+            warnings.Children.Add(new TextBlock { Text = "No analizado o no revisado:", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) });
+            var notes = new StackPanel { Margin = new Thickness(12, 2, 0, 0) };
+            foreach (string n in report.NotAnalyzed) Add(notes, n);
+            warnings.Children.Add(notes);
+        }
 
         var ok = new Button { Content = "Limpiar y guardar como…", IsDefault = true, MinWidth = 160, Margin = new Thickness(0, 0, 8, 0) };
         ok.Click += (_, _) => DialogResult = true;
@@ -56,12 +113,15 @@ public sealed class SanitizeDialog : Window
                 found,
                 _comments,
                 _outline,
+                formPanel,
+                _layers,
+                layerInfo,
+                warnings,
                 new TextBlock
                 {
-                    Text = "El texto, las imágenes y el aspecto de las páginas no cambian. El resultado se guarda como un archivo nuevo; " +
-                           "el original no se modifica. El texto visible de las páginas sigue ahí: para tapar información de verdad " +
-                           "se necesita la redacción, que llegará pronto.",
-                    TextWrapping = TextWrapping.Wrap, MaxWidth = 480, Opacity = 0.75, Margin = new Thickness(0, 12, 0, 0),
+                    Text = "El resultado se guarda como un archivo nuevo; el original no se modifica. Al terminar verá un informe de lo " +
+                           "que se hizo, verificado sobre la copia.",
+                    TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Opacity = 0.75, Margin = new Thickness(0, 12, 0, 0),
                 },
                 new StackPanel
                 {
@@ -75,6 +135,11 @@ public sealed class SanitizeDialog : Window
     public static SanitizeRequest? Ask(Window owner, string title, HiddenDataReport report)
     {
         var dialog = new SanitizeDialog(title, report) { Owner = owner };
-        return dialog.ShowDialog() == true ? new SanitizeRequest(dialog._comments.IsChecked == true, dialog._outline.IsChecked == true) : null;
+        if (dialog.ShowDialog() != true) return null;
+        var form = dialog._formClear.IsChecked == true ? FormCleanup.ClearValues
+                 : dialog._formFlatten.IsChecked == true ? FormCleanup.Flatten
+                 : FormCleanup.Keep;
+        return new SanitizeRequest(dialog._comments.IsChecked == true, dialog._outline.IsChecked == true, report.HasForm ? form : FormCleanup.Keep,
+            dialog._layers.IsChecked == true);
     }
 }

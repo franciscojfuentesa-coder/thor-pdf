@@ -78,6 +78,8 @@
 | Excel → PDF con ajuste a una página de ancho (0.4 alfa 6) | 2026-12-16 | Windows Sandbox + Office 2019 | Francisco | **pasa** | Requiere una impresora virtual (Microsoft PS Class Driver en la Sandbox) |
 | Traductor local inglés ↔ español (0.4 alfa 7) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | Conversión integrada a Excel, Word y PowerPoint (0.4 beta 4) | 2026-12-16 | Linux (pypdfium2 + Core) | Claude | **pasa** | Tabla con montos chilenos separada en 5 columnas; guion de fin de línea unido; archivos abiertos con openpyxl, python-docx y python-pptx; 21 pruebas automáticas. Falta abrirlos en Excel, Word, PowerPoint y LibreOffice en Windows |
+| Vaciar campos de formulario (0.4 beta 5) | 2026-12-16 | Linux (pikepdf + pypdfium2) | Claude | **pasa** | Con /V y /AP solo, el valor quedaba en /DV; corregido quitando /DV. El texto ya no está en el archivo y la casilla queda desmarcada |
+| Auditoría de contraseñas (0.4 beta 5) | 2026-12-16 | Código fuente | Claude | **pasa** | Sin registros, temporales con contraseña, argumentos ni variables; guardas automáticas en CI. Falta Process Monitor en Windows |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

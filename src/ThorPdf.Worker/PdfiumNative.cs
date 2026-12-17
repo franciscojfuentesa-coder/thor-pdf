@@ -546,6 +546,14 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern double FPDFText_GetFontSize(IntPtr textPage, int index);
 
+    /// <summary>Texto dentro de un rectángulo (coordenadas de página). Devuelve los caracteres escritos o necesarios.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe int FPDFText_GetBoundedText(IntPtr textPage, double left, double top, double right, double bottom, char* buffer, int length);
+
+    /// <summary>Firmas digitales del documento (fpdf_signature.h).</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_GetSignatureCount(IntPtr document);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, out double left, out double right, out double bottom, out double top);
 
