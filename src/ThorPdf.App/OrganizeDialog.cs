@@ -29,7 +29,7 @@ public sealed class OrganizeDialog : Window
     private readonly TextBox _range = new() { MinWidth = 220 };
     private readonly ComboBox _turns = new() { MinWidth = 220 };
     private readonly TextBox _every = new() { MinWidth = 60, Text = "1" };
-    private readonly TextBlock _error = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
+    private readonly TextBlock _error = new() { Foreground = ThemeBrushes.Danger, TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
     private readonly StackPanel _rangeRow;
     private readonly StackPanel _turnsRow;
     private readonly StackPanel _everyRow;

@@ -28,7 +28,7 @@ public sealed class ProtectDialog : Window
     private readonly CheckBox _assemble = new() { Content = "Reorganizar páginas (extraer, combinar, girar)", IsChecked = true };
     private readonly TextBlock _openStrength = StrengthLabel();
     private readonly TextBlock _ownerStrength = StrengthLabel();
-    private readonly TextBlock _error = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
+    private readonly TextBlock _error = new() { Foreground = ThemeBrushes.Danger, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 };
 
     public ProtectRequest? Result { get; private set; }
 
@@ -151,13 +151,18 @@ public sealed class ProtectDialog : Window
     {
         var result = PasswordStrength.Evaluate(password);
         label.Opacity = 1;
-        (label.Text, label.Foreground) = result.Level switch
+        Brush? color = result.Level switch
         {
-            PasswordLevel.Weak => (result.Message, (Brush)Brushes.Firebrick),
-            PasswordLevel.Acceptable => (result.Message, Brushes.DarkGoldenrod),
-            PasswordLevel.Strong => (result.Message, Brushes.SeaGreen),
-            _ => ($"Recomendado: {PasswordStrength.RecommendedLength} caracteres o más, o una frase de 4 o 5 palabras.", SystemColors.ControlTextBrush),
+            PasswordLevel.Weak => ThemeBrushes.Danger,
+            PasswordLevel.Acceptable => ThemeBrushes.Warning,
+            PasswordLevel.Strong => ThemeBrushes.Success,
+            _ => null,
         };
+        label.Text = result.Level == PasswordLevel.Empty
+            ? $"Recomendado: {PasswordStrength.RecommendedLength} caracteres o más, o una frase de 4 o 5 palabras."
+            : result.Message;
+        if (color is null) label.ClearValue(TextBlock.ForegroundProperty); // color del tema (claro u oscuro)
+        else label.Foreground = color;
     }
 
     private static TextBlock Hint(string text) => new() { Text = text, Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 456 };

@@ -103,6 +103,7 @@
 | Cifrado en otro lector (0.4 rc 1) | 2026-12-17 | Windows | Francisco | **pasa** | |
 | Regresión rápida (0.4 rc 1) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Abrir, comentar, rellenar, imprimir y Guardar como |
 | Sin conexiones de red de THOR (0.4 rc 1) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Get-NetTCPConnection de ThorPdf y ThorPdf.Worker sin resultados con THOR en uso |
+| Redacción de una línea completa con rótulo (0.4 rc 1) | 2026-12-17 | Windows Sandbox, usuario estándar | Francisco | **pasa** | «ATENCIÓN: ana rojas fuentes todavía aparece en la página 2»; línea tapada. Observación: texto del informe ilegible en tema oscuro (corregido en rc 2) |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

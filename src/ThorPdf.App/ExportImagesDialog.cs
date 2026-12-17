@@ -23,7 +23,7 @@ public sealed class ExportImagesDialog : Window
     private readonly RadioButton _png = new() { Content = "PNG (sin pérdida, ideal para texto y gráficos)", IsChecked = true, GroupName = "format" };
     private readonly RadioButton _jpeg = new() { Content = "JPEG (más liviano, ideal para fotos)", GroupName = "format" };
     private readonly ComboBox _dpi = new() { Width = 220 };
-    private readonly TextBlock _error = new() { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 };
+    private readonly TextBlock _error = new() { Foreground = ThemeBrushes.Danger, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 };
     private readonly int _pageCount;
 
     public ImageExportChoice? Result { get; private set; }

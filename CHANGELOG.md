@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-rc.2] — 2026-12-17
+
+### Corregido
+- Tema oscuro: el texto normal del informe final (limpieza y ocultación) salía casi negro sobre fondo oscuro. Ahora
+  toma el color del tema, y los colores de estado (errores y alertas en rojo, advertencias, contraseña fuerte) usan
+  tonos legibles en claro y en oscuro, en todos los diálogos.
+
 ## [0.4.0-rc.1] — 2026-12-17
 
 Versión candidata estable (etapa 4: pruebas y estabilización).

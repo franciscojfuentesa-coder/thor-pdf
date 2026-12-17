@@ -22,14 +22,15 @@ public sealed class ReportWindow : Window
         foreach (string note in notes)
         {
             bool alert = note.StartsWith("ATENCIÓN", StringComparison.Ordinal) || note.StartsWith("Aviso", StringComparison.Ordinal);
-            list.Children.Add(new TextBlock
+            var line = new TextBlock
             {
                 Text = "• " + note,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0),
-                Foreground = alert ? Brushes.Firebrick : SystemColors.ControlTextBrush,
                 FontWeight = alert ? FontWeights.SemiBold : FontWeights.Normal,
-            });
+            };
+            if (alert) line.Foreground = ThemeBrushes.Danger; // el texto normal toma el color del tema (claro u oscuro)
+            list.Children.Add(line);
         }
 
         var open = new Button { Content = "Abrir la copia", IsDefault = true, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };

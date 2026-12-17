@@ -89,7 +89,7 @@ public sealed class SanitizeDialog : Window
             {
                 Text = $"⚠ Firma digital: el documento tiene {report.Signatures} firma(s). Cualquier cambio, también esta limpieza, hace que la firma " +
                        "deje de ser válida en la copia. Si necesita conservar la firma válida, comparta el original.",
-                TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Foreground = System.Windows.Media.Brushes.DarkOrange, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Foreground = ThemeBrushes.Warning, FontWeight = FontWeights.SemiBold,
             });
         }
         if (report.NotAnalyzed.Length > 0)
