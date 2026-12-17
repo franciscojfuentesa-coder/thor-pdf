@@ -6,7 +6,7 @@ Estado al 2026-12-17. Presupuesto adicional: $0.
 
 | Canal | Paquete | Firma | Estado |
 |---|---|---|---|
-| Microsoft Store | MSIX (`THOR-PDF-<versión>-store.msix`, artefacto «thor-pdf-msix» del CI) | Microsoft lo firma al certificar (gratis) | Preparado; **requiere cuenta de Partner Center** |
+| Microsoft Store | MSIX (`THOR-PDF-<versión>-store.msix`, artefacto «thor-pdf-msix» del CI) | Microsoft lo firma al certificar (gratis) | Cuenta creada y nombre «THOR PDF» reservado (ID de la Store 9PCGN08WX336) |
 | GitHub Releases | ZIP portable + `SHA256SUMS.txt` + SBOM + licencias + atestación de procedencia | Sin firma Authenticode | Publicado en cada versión |
 | Instalador firmado fuera de la Store | — | Requiere SignPath Foundation | **Bloqueado**: postulación rechazada (2026-12-09) |
 
@@ -55,7 +55,11 @@ SECURITY.md y la vigilancia semanal activa; decisión del autor.
 - [x] MSIX para la Store y copias de prueba generados en el CI
 - [x] Política de privacidad, requisitos, manual básico y ficha de la Store
 - [x] Validación del MSIX en Windows Sandbox (instalar, actualizar, desinstalar) — 1.0.0-rc.2, 2026-12-17
-- [ ] Cuenta de Partner Center, nombre reservado y variables del repositorio
+- [x] Cuenta de Partner Center, nombre reservado y variables del repositorio — 2026-12-17
+
+  Identidad del producto (pública, va dentro del paquete): Name `FranciscoCaudilloFuentes.THORPDF` · Publisher
+  `CN=E8474D21-E38A-4B41-A2EE-02D778BA7173` · PublisherDisplayName `Francisco Caudillo Fuentes` · ID 9PCGN08WX336.
+  Enlace de la Store: https://apps.microsoft.com/detail/9PCGN08WX336 (activo cuando se publique).
 - [ ] Capturas de pantalla para la ficha
 - [ ] Decisión sobre el riesgo de Tesseract
 - [ ] Versión 1.0.0 en GitHub y envío a la Store
