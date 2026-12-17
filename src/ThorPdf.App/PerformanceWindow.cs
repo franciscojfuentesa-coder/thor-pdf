@@ -1,0 +1,147 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using ThorPdf.App.ViewModels;
+
+namespace ThorPdf.App;
+
+/// <summary>
+/// Mediciones básicas, solo en este equipo y sin enviarse a ningún lado: inicio de THOR, apertura y dibujo de cada
+/// documento abierto, memoria y CPU de THOR y de sus motores aislados, y espacio que ocupa la instalación.
+/// </summary>
+public sealed class PerformanceWindow : Window
+{
+    /// <summary>Milisegundos desde que arrancó el proceso hasta que la ventana principal quedó visible.</summary>
+    public static long StartupMilliseconds { get; set; } = -1;
+
+    private readonly TextBox _report = new()
+    {
+        IsReadOnly = true, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 13,
+        TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8),
+    };
+
+    private readonly IReadOnlyList<DocumentViewModel> _documents;
+
+    public PerformanceWindow(IReadOnlyList<DocumentViewModel> documents)
+    {
+        _documents = documents;
+        Title = "Rendimiento — THOR PDF";
+        Width = 760;
+        Height = 620;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        ShowInTaskbar = false;
+
+        var measure = new Button { Content = "Medir de nuevo", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        measure.Click += async (_, _) => await MeasureAsync();
+        var copy = new Button { Content = "Copiar informe", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        copy.Click += (_, _) =>
+        {
+            try { Clipboard.SetText(_report.Text); copy.Content = "Copiado"; }
+            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "No se pudo copiar"; }
+        };
+        var close = new Button { Content = "Cerrar", IsCancel = true, MinWidth = 88 };
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(measure);
+        buttons.Children.Add(copy);
+        buttons.Children.Add(close);
+        var root = new DockPanel { Margin = new Thickness(16) };
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+        root.Children.Add(_report);
+        Content = root;
+        Loaded += async (_, _) => await MeasureAsync();
+    }
+
+    private async Task MeasureAsync()
+    {
+        _report.Text = "Midiendo (1 segundo para la CPU)…";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Rendimiento — {DateTime.Now:yyyy-MM-dd HH:mm:ss}  ·  THOR PDF {SecurityWindow.AppVersion}");
+        sb.AppendLine($"Windows {Environment.OSVersion.Version}  ·  {Environment.ProcessorCount} núcleos lógicos  ·  " +
+                      $"RAM total {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024 * 1024.0):0.0} GB");
+        sb.AppendLine();
+
+        sb.AppendLine("Tiempos:");
+        sb.AppendLine(StartupMilliseconds >= 0 ? $"  • Inicio de THOR hasta ver la ventana: {StartupMilliseconds} ms" : "  • Inicio de THOR: no medido");
+        if (_documents.Count == 0) sb.AppendLine("  • No hay documentos abiertos (abra uno y vuelva a medir).");
+        foreach (var d in _documents)
+        {
+            sb.Append($"  • «{d.Title}»: {d.PageCount} pág.");
+            if (d.OpenMilliseconds >= 0) sb.Append($" · apertura {d.OpenMilliseconds} ms");
+            if (d.FirstPageMilliseconds >= 0) sb.Append($" · primera página visible {d.FirstPageMilliseconds} ms");
+            if (d.RenderCount > 0) sb.Append($" · dibujo medio {d.AverageRenderMs:0} ms/página ({d.RenderCount} dibujos)");
+            sb.AppendLine();
+        }
+        sb.AppendLine();
+
+        // Memoria y CPU: THOR y sus motores. La CPU se calcula sobre 1 segundo de muestra.
+        var processes = new List<(string Name, Process P)> { ("THOR (interfaz)", Process.GetCurrentProcess()) };
+        foreach (var w in Process.GetProcessesByName("ThorPdf.Worker")) processes.Add(($"Motor aislado (PID {w.Id})", w));
+        var before = processes.Select(p => SafeCpu(p.P)).ToArray();
+        var clock = Stopwatch.StartNew();
+        await Task.Delay(1000);
+        double elapsed = clock.Elapsed.TotalMilliseconds;
+        sb.AppendLine("Memoria y CPU (CPU = uso medio durante 1 s, 100 % = un núcleo completo):");
+        long totalWs = 0, totalPrivate = 0;
+        for (int i = 0; i < processes.Count; i++)
+        {
+            var (name, p) = processes[i];
+            try
+            {
+                p.Refresh();
+                long ws = p.WorkingSet64, priv = p.PrivateMemorySize64;
+                totalWs += ws;
+                totalPrivate += priv;
+                double cpu = (SafeCpu(p) - before[i]) / elapsed * 100;
+                sb.AppendLine($"  • {name}: {Mb(ws)} en uso, {Mb(priv)} privados, CPU {Math.Max(0, cpu):0} %, " +
+                              $"CPU total desde que empezó {SafeCpu(p) / 1000:0.0} s");
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                sb.AppendLine($"  • {name}: ya terminó o no se puede consultar.");
+            }
+        }
+        sb.AppendLine($"  • Total: {Mb(totalWs)} en uso, {Mb(totalPrivate)} privados ({processes.Count - 1} motor(es) abiertos).");
+        sb.AppendLine("    Hay un motor por documento abierto; el OCR usa uno propio mientras trabaja y el traductor uno que se");
+        sb.AppendLine("    cierra tras 5 minutos sin uso.");
+        foreach (var (_, p) in processes.Skip(1)) p.Dispose();
+        sb.AppendLine();
+
+        sb.AppendLine("Almacenamiento (carpeta de THOR):");
+        string dir = AppContext.BaseDirectory;
+        long ocr = await Task.Run(() => FolderSize(Path.Combine(dir, "ocr")));
+        long translator = await Task.Run(() => FolderSize(Path.Combine(dir, "traductor")));
+        long all = await Task.Run(() => FolderSize(dir));
+        sb.AppendLine($"  • Total: {Mb(all)}");
+        sb.AppendLine($"  • Programa, .NET y motores PDFium/qpdf: {Mb(all - ocr - translator)}");
+        sb.AppendLine($"  • OCR (Tesseract + idiomas): {Mb(ocr)}");
+        sb.AppendLine($"  • Traductor (Bergamot + modelos): {Mb(translator)}");
+        sb.AppendLine();
+        sb.AppendLine("Estas mediciones no salen del equipo. Copie el informe para registrarlo en docs/pruebas/registro-pruebas.md.");
+        _report.Text = sb.ToString();
+    }
+
+    private static double SafeCpu(Process p)
+    {
+        try { p.Refresh(); return p.TotalProcessorTime.TotalMilliseconds; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return 0; }
+    }
+
+    private static string Mb(long bytes) => $"{bytes / (1024.0 * 1024.0):0} MB";
+
+    private static long FolderSize(string path)
+    {
+        if (!Directory.Exists(path)) return 0;
+        try
+        {
+            return new DirectoryInfo(path).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+}

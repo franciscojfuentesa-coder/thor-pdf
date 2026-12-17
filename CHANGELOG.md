@@ -2,6 +2,33 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.8] — 2026-12-16
+
+Etapa de optimización y seguridad de dependencias.
+
+### Añadido
+- **Recuperación del motor:** si el motor aislado de un documento se detiene, la pestaña lo avisa con el botón
+  «Reabrir documento», que abre el mismo archivo con un motor nuevo y vuelve a la página en que estaba. Si vuelve a
+  caer enseguida, avisa que el archivo probablemente lo provoca.
+- **Ayuda → Medir rendimiento:** inicio de THOR, apertura y dibujo por documento, memoria y CPU de THOR y de cada
+  motor, y espacio de la instalación por módulo. Nada sale del equipo.
+- **SBOM** (CycloneDX) en cada versión, con versión, SHA-256 y CPE de cada DLL nativa, los paquetes de .NET y los
+  modelos; **Grype** revisa sus vulnerabilidades en cada compilación y cada semana; `dotnet list package --vulnerable`
+  en cada compilación; **Dependabot** para acciones y NuGet; vigilancia semanal de versiones de PDFium, qpdf y
+  Tesseract.
+- **Atestación de procedencia** (Sigstore) del ZIP y la SBOM, verificable con `gh attestation verify`.
+
+### Cambiado
+- La caché de compilación del traductor se verifica al restaurarla (SHA-256 del motor y de los modelos).
+- CI: acciones fijadas por hash de commit, permisos mínimos por trabajo, ejecuciones concurrentes canceladas fuera
+  de main. Tamaño por módulo en el registro de compilación.
+- Conversiones a Excel, Word y PowerPoint y exportación de imágenes: la codificación y el armado de archivos se hacen
+  fuera del hilo de la ventana (sin congelar la interfaz en documentos grandes).
+
+### Confirmado (sin cambios)
+- El traductor ya libera sus recursos tras 5 minutos sin uso (desde 0.4.0-beta.4).
+- El OCR usa un motor propio que se cierra al terminar (libera toda su memoria) y cierra Tesseract tras cada trabajo.
+
 ## [0.4.0-beta.7] — 2026-12-16
 
 ### Corregido

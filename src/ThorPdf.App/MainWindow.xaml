@@ -280,6 +280,7 @@
                     <MenuItem Header="_Seguridad y autoprueba del aislamiento…" Command="local:AppCommands.Security" />
                 </MenuItem>
                 <MenuItem Header="Ay_uda">
+                    <MenuItem Header="_Medir rendimiento…" Click="Performance_Click" />
                     <MenuItem Header="_Acerca de THOR PDF" Command="local:AppCommands.About" />
                 </MenuItem>
             </Menu>
@@ -622,7 +623,12 @@
                                 <Border Grid.Row="1" Background="#E6FFF4E5" BorderBrush="#FFB74D" BorderThickness="1" Padding="12"
                                         VerticalAlignment="Top" Margin="16"
                                         Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="Black" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="Black" />
+                                        <Button Content="Reabrir documento" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,4"
+                                                Click="ReopenDocument_Click"
+                                                Visibility="{Binding EngineStopped, Converter={StaticResource BoolToVisibility}}" />
+                                    </StackPanel>
                                 </Border>
                                 <TextBlock Grid.Row="1" Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
                                            Visibility="{Binding IsLoaded, Converter={StaticResource InverseBoolToVisibility}}" />

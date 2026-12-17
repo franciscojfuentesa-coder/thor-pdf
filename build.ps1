@@ -53,6 +53,11 @@ if ($LASTEXITCODE -ne 0) { throw 'No se pudo preparar el traductor.' }
 Step 'Restaurando paquetes'
 Run dotnet @('restore', 'ThorPdf.slnx')
 
+Step 'Buscando vulnerabilidades conocidas en los paquetes NuGet (base de avisos de GitHub)'
+$vuln = & dotnet list ThorPdf.slnx package --vulnerable --include-transitive 2>&1 | Out-String
+Write-Host $vuln
+if ($vuln -match 'has the following vulnerable packages') { throw 'Hay paquetes NuGet con vulnerabilidades conocidas: actualícelos.' }
+
 Step 'Compilando'
 Run dotnet @('build', 'ThorPdf.slnx', '-c', $Configuration, '--no-restore')
 
@@ -88,7 +93,7 @@ if (-not (Test-Path (Join-Path $ocr 'libtesseract-5.dll')) -or -not (Test-Path (
 # Traductor: motor, manifiesto (SHA-256) y modelos inglés↔español en su propia carpeta.
 $translator = Join-Path $out 'traductor'
 Copy-Item (Join-Path $root 'native\bergamot\win-x64') $translator -Recurse
-Remove-Item (Join-Path $translator '.version') -ErrorAction SilentlyContinue
+Remove-Item (Join-Path $translator '.version'), (Join-Path $translator '.engine.sha256') -ErrorAction SilentlyContinue
 if (-not (Test-Path (Join-Path $translator 'thorbergamot.dll')) -or -not (Test-Path (Join-Path $translator 'manifest.json'))) {
     throw 'El traductor no quedó en la publicación.'
 }
@@ -99,6 +104,17 @@ Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') $out
 Copy-Item (Join-Path $root 'native\pdfium\win-x64\LICENSE-pdfium.txt') $out -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $root 'native\qpdf\win-x64\LICENSE-qpdf.txt') $out -ErrorAction SilentlyContinue
 
+Step 'Tamaño por módulo'
+function FolderMb([string]$path) { [math]::Round(((Get-ChildItem $path -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1) }
+$sizeTotal = FolderMb $out
+$sizeOcr = FolderMb $ocr
+$sizeTranslator = FolderMb $translator
+Write-Host ("  Total {0} MB · OCR {1} MB · traductor {2} MB · programa, .NET, PDFium y qpdf {3} MB" -f $sizeTotal, $sizeOcr, $sizeTranslator, [math]::Round($sizeTotal - $sizeOcr - $sizeTranslator, 1))
+
+Step 'Generando la SBOM (inventario de componentes, CycloneDX)'
+$sbom = Join-Path $root "artifacts\$name-sbom.cdx.json"
+& (Join-Path $root 'tools\New-Sbom.ps1') -PublishDir $out -Version $version -Output $sbom
+
 Step 'Empaquetando y calculando hashes'
 $zip = Join-Path $root "artifacts\$name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -107,7 +123,8 @@ if (Test-Path $zip) { Remove-Item $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-"$hash  $name.zip" | Set-Content (Join-Path $root 'artifacts\SHA256SUMS.txt') -Encoding ASCII
+$sbomHash = (Get-FileHash $sbom -Algorithm SHA256).Hash.ToLowerInvariant()
+@("$hash  $name.zip", "$sbomHash  $name-sbom.cdx.json") | Set-Content (Join-Path $root 'artifacts\SHA256SUMS.txt') -Encoding ASCII
 
 Write-Host "`nListo:" -ForegroundColor Green
 Write-Host "  Ejecutable: $out\ThorPdf.exe"

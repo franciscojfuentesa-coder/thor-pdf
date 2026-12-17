@@ -329,10 +329,28 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public bool HasError => _error is not null;
 
+    /// <summary>El motor aislado de este documento se detuvo (fallo, tiempo excedido o respuesta inválida).</summary>
+    public bool EngineStopped { get => _engineStopped; private set => Set(ref _engineStopped, value); }
+    private bool _engineStopped;
+
+    /// <summary>Marca el motor como detenido y explica cómo seguir. La pestaña ofrece reabrir el documento.</summary>
+    public void MarkEngineStopped(string reason)
+    {
+        if (EngineStopped) return;
+        EngineStopped = true;
+        Error = reason + (HasUnsavedChanges
+            ? " Los comentarios sin guardar de esta pestaña se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo."
+            : " Pulse «Reabrir documento» para seguir con un motor nuevo.");
+    }
+
     public RenderClient? Client => _client;
 
     /// <summary>Se dispara una vez, cuando la primera página está visible: milisegundos desde la apertura y tamaño en píxeles.</summary>
     public event Action<long, int, int>? FirstPageRendered;
+
+    /// <summary>Tiempos medidos al abrir (ms, -1 = sin medir), para Ayuda → Medir rendimiento.</summary>
+    public long OpenMilliseconds { get; set; } = -1;
+    public long FirstPageMilliseconds { get; set; } = -1;
 
     /// <summary>Estadísticas de render: cantidad y tiempo medio por página, para diagnosticar rendimiento.</summary>
     public int RenderCount { get; private set; }
@@ -361,6 +379,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public void Load(RenderClient client, DocumentInfo info)
     {
         _client = client;
+        client.Faulted += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+            MarkEngineStopped("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
+                              "El resto de THOR sigue funcionando."));
         CanAssemble = info.CanAssemble;
         CanAnnotate = info.CanAnnotate;
         CanFillForms = info.CanFillForms;
@@ -996,7 +1017,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
         catch (EngineFaultedException ex)
         {
-            Error = ex.Message + " Cierre la pestaña y vuelva a abrir el documento.";
+            MarkEngineStopped(ex.Message);
         }
         finally
         {
@@ -1161,7 +1182,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
         catch (EngineFaultedException ex)
         {
-            Error = ex.Message + " Cierre la pestaña y vuelva a abrir el documento.";
+            MarkEngineStopped(ex.Message);
         }
     }
 

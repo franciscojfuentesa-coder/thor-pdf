@@ -41,3 +41,26 @@ La aplicación y el motor no usan paquetes NuGet de terceros en esta alfa.
   antes de cargarlo. Decisión y hallazgos: `docs/adr/0007-traductor-local-bergamot.md`.
 - Nota: pcre2 lo descarga la propia compilación de ssplit-cpp (versión fijada en su CMake) al construir el motor.
 
+
+## Cadena de suministro (desde 0.4.0-beta.8)
+
+| Control | Dónde | Qué hace |
+|---|---|---|
+| Versiones y hashes fijados | `native/*.lock.json`, `Directory.Packages.props` | Cada descarga se verifica con SHA-256; si no coincide, la compilación se detiene. |
+| Caché de compilación verificada | `native/build-bergamot.ps1` | Al restaurar la caché del traductor se comprueban el SHA-256 del motor (anotado al compilarlo) y de cada modelo (contra el bloqueo). Si algo no coincide, se recompila. Las cachés de pull requests no se usan en `main`. |
+| SBOM | `tools/New-Sbom.ps1` → `THOR-PDF-<versión>-sbom.cdx.json` en cada versión | Inventario CycloneDX 1.5 de lo que realmente se publica: cada DLL nativa con versión, SHA-256 y CPE (cuando existe); los paquetes de .NET incluidos; datos de idioma y modelos. Su hash va en `SHA256SUMS.txt`. |
+| Vulnerabilidades (cada compilación) | `build.ps1`, trabajo `scan` del CI | `dotnet list package --vulnerable` (avisos de GitHub para NuGet) detiene la compilación. Grype revisa la SBOM (NVD y avisos de GitHub): informe completo en el resumen; bloquea la publicación si hay una vulnerabilidad crítica con corrección disponible. |
+| Vulnerabilidades (cada semana) | `.github/workflows/vigilancia.yml` | Grype sobre la SBOM de la última versión publicada y comparación de PDFium, qpdf y Tesseract con su última versión. |
+| Actualizaciones propuestas | `.github/dependabot.yml` | Acciones de GitHub y paquetes NuGet, semanal, siempre por pull request con CI. |
+| Compilación en GitHub | `.github/workflows/ci.yml` | Acciones fijadas por hash de commit; permisos de solo lectura salvo la publicación; credenciales no persistidas; atestación de procedencia (Sigstore) del ZIP y la SBOM, verificable con `gh attestation verify <archivo> --repo franciscojfuentesa-coder/thor-pdf`. |
+
+### Procedimiento para actualizar una dependencia nativa
+
+1. Revisar las notas de la nueva versión (seguridad incluida) y su licencia.
+2. Cambiar en el archivo de bloqueo la versión, la URL y el SHA-256 publicado por el proyecto (o calculado sobre la
+   descarga oficial y contrastado con el resumen de GitHub).
+3. Ejecutar el CI: la compilación verifica el hash, las pruebas y la SBOM; Grype revisa la nueva versión.
+4. Registrar el cambio en CHANGELOG.md y probar en Windows Sandbox la función afectada (abrir, OCR, traducir…).
+
+La fijación de versiones no frena los parches: la vigilancia semanal y Dependabot avisan, y el cambio es un archivo de
+bloqueo más una ejecución del CI.

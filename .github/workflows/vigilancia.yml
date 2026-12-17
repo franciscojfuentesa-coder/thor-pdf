@@ -1,0 +1,67 @@
+name: Vigilancia semanal de dependencias
+
+# Revisa cada semana, sin compilar, la última versión publicada:
+# - vulnerabilidades nuevas en sus componentes (Grype sobre la SBOM publicada);
+# - versiones nuevas de PDFium, qpdf y Tesseract respecto de las fijadas en native/*.lock.json.
+# Las dependencias nativas no tienen Dependabot: este informe avisa para revisar sus notas de seguridad.
+on:
+  schedule:
+    - cron: '17 11 * * 1'   # lunes, 08:17 en Chile
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vigilancia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Descargar la SBOM de la última versión
+        id: sbom
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName')
+          mkdir -p sbom
+          if gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*-sbom.cdx.json' --dir sbom; then
+            echo "path=$(ls sbom/*.json | head -n1)" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Grype
+        if: steps.sbom.outputs.path != ''
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          sbom: ${{ steps.sbom.outputs.path }}
+          fail-build: false
+          output-format: table
+          output-file: grype.txt
+      - name: Versiones nuevas de las dependencias nativas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          latest() { gh api "repos/$1/releases/latest" -q .tag_name 2>/dev/null || echo '?'; }
+          pdfium_pin=$(jq -r .tag native/pdfium/pdfium.lock.json); pdfium_new=$(latest bblanchon/pdfium-binaries)
+          qpdf_pin=$(jq -r .tag native/qpdf/qpdf.lock.json);       qpdf_new=$(latest qpdf/qpdf)
+          tess_pin=$(jq -r .version native/tesseract/tesseract.lock.json); tess_new=$(latest tesseract-ocr/tesseract)
+          {
+            echo "### Vigilancia de ${{ steps.sbom.outputs.tag }}"
+            echo
+            echo '| Dependencia | Fijada | Última publicada |'
+            echo '|---|---|---|'
+            echo "| PDFium | $pdfium_pin | $pdfium_new |"
+            echo "| qpdf | $qpdf_pin | $qpdf_new |"
+            echo "| Tesseract | $tess_pin | $tess_new |"
+            echo
+            echo 'Si hay una versión nueva, revise sus notas de seguridad y actualice el archivo de bloqueo (hash incluido).'
+            echo
+            echo '#### Vulnerabilidades conocidas (Grype)'
+            echo '```'
+            if [ -s grype.txt ]; then cat grype.txt; else echo 'Sin vulnerabilidades conocidas (o sin SBOM en la versión).'; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"

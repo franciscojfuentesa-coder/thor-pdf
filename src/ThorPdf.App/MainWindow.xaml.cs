@@ -34,6 +34,13 @@ public partial class MainWindow : Window
             EmptyState.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
             UpdateToolbar();
         };
+        // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
+        ContentRendered += (_, _) =>
+        {
+            if (PerformanceWindow.StartupMilliseconds >= 0) return;
+            using var self = Process.GetCurrentProcess();
+            PerformanceWindow.StartupMilliseconds = (long)(DateTime.Now - self.StartTime).TotalMilliseconds;
+        };
         if (Environment.GetEnvironmentVariable("THORPDF_UNSAFE_NO_APPCONTAINER") == "1")
         {
             IsolationText.Text = "⚠ MODO DE DESARROLLO SIN AISLAMIENTO";
@@ -155,8 +162,10 @@ public partial class MainWindow : Window
                                      FormKind.Xfa => " · formulario dinámico (XFA): no se puede rellenar",
                                      _ => "",
                                  };
+            doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
+                doc.FirstPageMilliseconds = ms;
                 if (Current == doc) StatusText.Text = $"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)";
             };
             doc.Load(client, opened);
@@ -240,6 +249,35 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- Pestañas
+
+    // Reaperturas recientes por archivo: si el motor vuelve a caer enseguida, el documento probablemente lo provoca.
+    private readonly Dictionary<string, DateTime> _recentReopens = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Recuperación tras una caída del motor: cierra la pestaña (su motor ya no responde) y abre el mismo archivo con
+    /// un motor nuevo, volviendo a la página en que estaba. Lo que no se había guardado ya se perdió con el motor.
+    /// </summary>
+    private async void ReopenDocument_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not DocumentViewModel { FilePath: { } path } doc) return;
+        int page = doc.CurrentPage;
+        if (_recentReopens.TryGetValue(path, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(2) &&
+            MessageBox.Show(this, "El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que " +
+                "use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.\n\n¿Reabrirlo de todos modos?",
+                "Reabrir documento", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+        _recentReopens[path] = DateTime.UtcNow;
+        _documents.Remove(doc);
+        await doc.DisposeAsync();
+        await OpenFileAsync(path);
+        if (Current is { FilePath: { } p } reopened && string.Equals(p, path, StringComparison.OrdinalIgnoreCase) && reopened.IsLoaded)
+        {
+            GoToPage(Math.Min(page, reopened.PageCount));
+            StatusText.Text = "Documento reabierto con un motor nuevo.";
+        }
+    }
 
     private async Task CloseDocumentAsync(DocumentViewModel doc)
     {
@@ -570,6 +608,8 @@ public partial class MainWindow : Window
     }
 
     private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
+
+    private void Performance_Click(object sender, RoutedEventArgs e) => new PerformanceWindow([.. _documents]) { Owner = this }.ShowDialog();
 
     // ---------------------------------------------------------------- Selección de texto
 
@@ -1220,7 +1260,7 @@ public partial class MainWindow : Window
                 if (w * h > Limits.MaxBitmapPixels) scale *= Math.Sqrt(Limits.MaxBitmapPixels / (w * h));
                 int pw = Math.Max(1, (int)(page.WidthPt * scale)), ph = Math.Max(1, (int)(page.HeightPt * scale));
                 var bitmap = await client.RenderAsync(new RenderPageRequest(index, pw, ph, 0), CancellationToken.None);
-                byte[] encoded = EncodeImage(bitmap, choice.Format, choice.Dpi);
+                byte[] encoded = await Task.Run(() => EncodeImage(bitmap, format, dpi)); // fuera del hilo de la ventana
                 await WriteFileAtomicAsync(names[n], encoded);
             }
             StatusText.Text = $"{choice.Pages.Length} imagen(es) guardada(s) en {folder}";

@@ -28,7 +28,7 @@ public sealed class SecurityWindow : Window
     private readonly Button _diagnose = new() { Content = "Diagnóstico", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
     private readonly Button _copy = new() { Content = "Copiar informe", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
 
-    private static string AppVersion =>
+    internal static string AppVersion =>
         typeof(SecurityWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
         ?? typeof(SecurityWindow).Assembly.GetName().Version?.ToString() ?? "?";
 

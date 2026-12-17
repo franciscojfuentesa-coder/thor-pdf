@@ -22,10 +22,29 @@ $sourcesHash = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding
       ForEach-Object { Get-Content $_.FullName -Raw }) -join "`n"))))).Hash
 $marker = Join-Path $target '.version'
 
-if ((Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq $sourcesHash) -and (Test-Path (Join-Path $target 'thorbergamot.dll'))) {
-    Write-Host 'Traductor ya compilado y verificado.'
+# Integridad de lo que viene de la caché (o de una compilación anterior): cada modelo contra el SHA-256 del bloqueo y
+# el motor contra el hash que se anotó al compilarlo. Si algo no coincide, se descarta y se compila de nuevo.
+function Test-CachedTranslator {
+    $engine = Join-Path $target 'thorbergamot.dll'
+    $engineHashFile = Join-Path $target '.engine.sha256'
+    if (-not (Test-Path $marker) -or (Get-Content $marker -Raw).Trim() -ne $sourcesHash) { return 'fuentes distintas o sin compilar' }
+    if (-not (Test-Path $engine) -or -not (Test-Path $engineHashFile)) { return 'falta el motor o su hash' }
+    if ((Get-FileHash $engine -Algorithm SHA256).Hash.ToLowerInvariant() -ne (Get-Content $engineHashFile -Raw).Trim()) { return 'el motor no coincide con su hash' }
+    foreach ($pair in $lock.models.PSObject.Properties) {
+        foreach ($kind in 'model', 'lex', 'vocab') {
+            $file = Join-Path $target "$($pair.Name)/$kind.bin"
+            if (-not (Test-Path $file)) { return "falta $($pair.Name)/$kind" }
+            if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pair.Value.$kind.sha256) { return "hash distinto en $($pair.Name)/$kind" }
+        }
+    }
+    return $null
+}
+$problem = Test-CachedTranslator
+if (-not $problem) {
+    Write-Host 'Traductor en caché: motor y modelos verificados (SHA-256).'
     exit 0
 }
+Write-Host "Se compila el traductor: $problem."
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("thorpdf-bergamot-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory $work | Out-Null
@@ -72,6 +91,9 @@ try {
     New-Item -ItemType Directory $target | Out-Null
     $dll = Get-ChildItem (Join-Path $work 'build') -Recurse -Filter thorbergamot.dll | Select-Object -First 1
     Copy-Item $dll.FullName $target
+    # Hash del motor recién compilado: permite verificar la caché en las próximas compilaciones.
+    (Get-FileHash (Join-Path $target 'thorbergamot.dll') -Algorithm SHA256).Hash.ToLowerInvariant() |
+        Set-Content (Join-Path $target '.engine.sha256') -Encoding ascii
 
     # Modelos: cada archivo verificado con el SHA-256 fijado, y un manifiesto que el motor vuelve a comprobar al cargar.
     $manifest = [ordered]@{ engine = 'thorbergamot.dll'; source = 'Mozilla Firefox Translations (MPL-2.0)'; pairs = [ordered]@{} }

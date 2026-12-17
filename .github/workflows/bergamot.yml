@@ -21,7 +21,7 @@ jobs:
       # CMake 4 rechaza proyectos antiguos (pcre2 se configura aparte y no recibe los -D de la línea de comandos).
       CMAKE_POLICY_VERSION_MINIMUM: '3.5'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Obtener bergamot-translator (commit fijado)
         shell: pwsh
@@ -117,7 +117,7 @@ jobs:
           $map = Get-ChildItem build -Recurse -Filter thorbergamot.map | Select-Object -First 1
           python native/bergamot/resolve_map.py $map.FullName out/smoke-en-es.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: thorbergamot-win-x64

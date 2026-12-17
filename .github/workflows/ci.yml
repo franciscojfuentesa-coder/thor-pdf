@@ -7,8 +7,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Mínimo privilegio: todo lee; solo el trabajo de publicación escribe (y firma la procedencia).
 permissions:
   contents: read
+
+# Una sola compilación por rama a la vez: una nueva cancela la anterior (no en main, para no perder publicaciones).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -20,15 +26,17 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
     steps:
-      # Pendiente: fijar cada acción por hash de commit en lugar de etiqueta.
-      - uses: actions/checkout@v4
+      # Cada acción está fijada por hash de commit (la etiqueta se anota al lado); Dependabot propone las actualizaciones.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
       # El traductor (bergamot) tarda ~20 min en compilar: se guarda en caché mientras no cambien sus fuentes ni el bloqueo.
-      - uses: actions/cache@v4
+      # Al restaurarla, build-bergamot.ps1 verifica el SHA-256 del motor y de cada modelo; si algo no coincide, recompila.
+      # Las cachés creadas desde pull requests no se usan en main (aislamiento de GitHub por rama).
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: native/bergamot/win-x64
           key: bergamot-${{ hashFiles('native/bergamot/*.cpp', 'native/bergamot/*.txt', 'native/bergamot/*.json', 'native/build-bergamot.ps1') }}
@@ -55,30 +63,87 @@ jobs:
             }
             throw
           }
-      - uses: actions/upload-artifact@v4
+      - name: Archivos de bloqueo de NuGet modificados por la restauración (para fijarlos en el repositorio)
+        if: always()
+        shell: pwsh
+        run: |
+          git status --porcelain -- '*.lock.json'
+          git diff -- '*.lock.json'
+          Get-ChildItem -Recurse -Filter packages.lock.json | ForEach-Object { "===== $($_.FullName)"; Get-Content $_.FullName -Raw }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: thor-pdf-portable
           path: |
             artifacts/*.zip
+            artifacts/*-sbom.cdx.json
             artifacts/SHA256SUMS.txt
             artifacts/test-results/**
             build.log
             native/pdfium/pdfium.lock.json
 
+  scan:
+    # Vulnerabilidades conocidas en los componentes de la SBOM (Grype, base NVD y avisos de GitHub). Falla solo si hay
+    # una vulnerabilidad crítica con corrección disponible; el informe completo queda en el resumen del trabajo.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: thor-pdf-portable
+          path: dist
+      - name: Ubicar la SBOM
+        id: sbom
+        run: echo "path=$(find dist -name '*-sbom.cdx.json' | head -n1)" >> "$GITHUB_OUTPUT"
+      - name: Grype (informe completo)
+        id: report
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          sbom: ${{ steps.sbom.outputs.path }}
+          fail-build: false
+          output-format: table
+          output-file: grype.txt
+      - name: Resumen
+        if: always()
+        run: |
+          {
+            echo '### Vulnerabilidades conocidas (Grype sobre la SBOM)'
+            echo '```'
+            if [ -s grype.txt ]; then cat grype.txt; else echo 'Sin vulnerabilidades conocidas.'; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat grype.txt 2>/dev/null || true
+      - name: Grype (bloquea si hay críticas con corrección)
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          sbom: ${{ steps.sbom.outputs.path }}
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+
   release:
     # Publica cada versión nueva (según Directory.Build.props) como descarga lista para abrir.
     # GitHub crea la etiqueta v<versión> si aún no existe; si ya existe, no hace nada.
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: build
+    needs: [build, scan]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write      # crear la versión
+      id-token: write      # firmar la atestación de procedencia (Sigstore, gratuito en repositorios públicos)
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: thor-pdf-portable
           path: dist
+      # Procedencia verificable: cualquiera puede comprobar que el ZIP salió de este repositorio y de este flujo con
+      #   gh attestation verify THOR-PDF-…zip --repo franciscojfuentesa-coder/thor-pdf
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            dist/**/THOR-PDF-*-win-x64-portable.zip
+            dist/**/*-sbom.cdx.json
       - name: Publicar versión si es nueva
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,7 +151,8 @@ jobs:
           set -euo pipefail
           zip=$(find dist -name 'THOR-PDF-*-win-x64-portable.zip' | head -n1)
           sums=$(find dist -name 'SHA256SUMS.txt' | head -n1)
-          test -n "$zip" && test -n "$sums"
+          sbom=$(find dist -name '*-sbom.cdx.json' | head -n1)
+          test -n "$zip" && test -n "$sums" && test -n "$sbom"
           version=$(basename "$zip" | sed -E 's/^THOR-PDF-(.+)-win-x64-portable\.zip$/\1/')
           tag="v$version"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -96,7 +162,7 @@ jobs:
           # Solo las versiones con sufijo (-alpha, -beta) son de prueba; 0.3.0, 1.0.0… se publican como versión normal.
           pre=""
           case "$version" in *-*) pre="--prerelease" ;; esac
-          gh release create "$tag" "$zip" "$sums" \
+          gh release create "$tag" "$zip" "$sums" "$sbom" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $pre \
             --title "THOR PDF $version" \
             --notes "THOR PDF: lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado: visor, organizar páginas, comprimir, comentar, firmar, rellenar formularios, proteger, limpiar y ocultar información.

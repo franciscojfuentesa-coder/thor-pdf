@@ -71,10 +71,11 @@ public partial class MainWindow
                 switch (format)
                 {
                     case BuiltInFormat.Excel:
-                        sheets.Add(new SheetData($"Página {i + 1}", [.. TextLayout.Grid(layout).Select(r => (string?[])r)]));
+                        int sheetNumber = i + 1;
+                        sheets.Add(await Task.Run(() => new SheetData($"Página {sheetNumber}", [.. TextLayout.Grid(layout).Select(r => (string?[])r)])));
                         break;
                     case BuiltInFormat.Word:
-                        wordPages.Add(new WordPage(TextLayout.Blocks(layout), layout.WidthPt, layout.HeightPt));
+                        wordPages.Add(await Task.Run(() => new WordPage(TextLayout.Blocks(layout), layout.WidthPt, layout.HeightPt)));
                         break;
                     default:
                     {
@@ -84,8 +85,13 @@ public partial class MainWindow
                         if (w * h > Limits.MaxBitmapPixels) scale *= Math.Sqrt(Limits.MaxBitmapPixels / (w * h));
                         int pw = Math.Max(1, (int)(page.WidthPt * scale)), ph = Math.Max(1, (int)(page.HeightPt * scale));
                         var bitmap = await client.RenderAsync(new RenderPageRequest(i, pw, ph, 0), CancellationToken.None);
-                        string notes = string.Join("\n", TextLayout.Lines(layout).Select(l => string.Join("    ", l.Segments.Select(s => s.Text))));
-                        slides.Add(new SlideData(EncodeImage(bitmap, ImageExportFormat.Png, SlideDpi), (float)page.WidthPt, (float)page.HeightPt, notes));
+                        float slideW = (float)page.WidthPt, slideH = (float)page.HeightPt;
+                        // Codificar la imagen y ordenar el texto es trabajo de CPU: fuera del hilo de la ventana.
+                        slides.Add(await Task.Run(() =>
+                        {
+                            string notes = string.Join("\n", TextLayout.Lines(layout).Select(l => string.Join("    ", l.Segments.Select(s => s.Text))));
+                            return new SlideData(EncodeImage(bitmap, ImageExportFormat.Png, SlideDpi), slideW, slideH, notes);
+                        }));
                         break;
                     }
                 }
@@ -103,12 +109,12 @@ public partial class MainWindow
             }
 
             StatusText.Text = $"Guardando {Path.GetFileName(target)}…";
-            byte[] bytes = format switch
+            byte[] bytes = await Task.Run(() => format switch
             {
                 BuiltInFormat.Excel => OoxmlWriter.Xlsx(sheets),
                 BuiltInFormat.Word => OoxmlWriter.Docx(wordPages),
                 _ => OoxmlWriter.Pptx(slides),
-            };
+            });
             await WriteFileAtomicAsync(target, bytes);
             Mouse.OverrideCursor = null;
             StatusText.Text = $"Guardado: {target}";

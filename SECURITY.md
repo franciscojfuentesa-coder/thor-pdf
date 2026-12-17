@@ -1,6 +1,6 @@
 # Seguridad de THOR PDF
 
-Estado a la versión 0.4.0-beta.5. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
+Estado a la versión 0.4.0-beta.8. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
 
 ## Modelo
 
@@ -76,6 +76,12 @@ THOR lo advierte antes de limpiar, ocultar o proteger un documento firmado.
   documentos de confianza.
 - THOR nunca descarga ni instala programas.
 
+## Cadena de suministro
+
+Versiones y SHA-256 fijados para cada dependencia, caché de compilación verificada, SBOM en cada versión, revisión
+de vulnerabilidades con Grype y `dotnet list package --vulnerable`, Dependabot, acciones de CI fijadas por hash y
+atestación de procedencia del ZIP. Detalle: `docs/dependencias.md`.
+
 ## Privacidad
 
 Sin telemetría, sin cuentas, sin publicidad, sin conexiones de red propias. El OCR y la traducción funcionan sin
@@ -88,8 +94,8 @@ conexión con modelos incluidos y verificados por SHA-256. El texto traducido so
 - Las contraseñas existen como cadenas de .NET que no se pueden borrar a voluntad (ver `docs/contrasenas.md`).
 - Los binarios no están firmados con Authenticode (decisión D4: SignPath Foundation, pendiente). Smart App Control los
   bloquea y SmartScreen muestra «Editor desconocido».
-- Las acciones de GitHub en CI están fijadas por etiqueta, no por hash. No hay SBOM ni análisis automático de
-  vulnerabilidades todavía.
+- La revisión automática de vulnerabilidades de las bibliotecas nativas depende de su CPE en NVD; PDFium no tiene
+  versiones propias en NVD y se revisa por las notas de seguridad de Chromium (vigilancia semanal de versiones).
 - La limpieza no revisa el contenido visible; la redacción no revisa imágenes fuera de las zonas marcadas.
 
 ## Informar de una vulnerabilidad

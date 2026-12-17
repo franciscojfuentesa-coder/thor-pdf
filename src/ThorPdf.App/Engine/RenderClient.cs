@@ -417,10 +417,15 @@ public sealed class RenderClient : IAsyncDisposable
         }
     }
 
+    /// <summary>Se dispara una vez cuando el motor deja de ser utilizable (fallo, tiempo excedido o respuesta inválida).</summary>
+    public event Action? Faulted;
+
     private void Fault()
     {
+        bool first = !_faulted;
         _faulted = true;
         _process.Dispose();
+        if (first) Faulted?.Invoke();
     }
 
     public async ValueTask DisposeAsync()
