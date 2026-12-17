@@ -80,7 +80,11 @@ foreach ($proj in @('src\ThorPdf.App\ThorPdf.App.csproj', 'src\ThorPdf.Worker\Th
 }
 
 if (-not (Test-Path (Join-Path $out 'pdfium.dll'))) { throw 'pdfium.dll no quedó en la publicación.' }
-if (-not (Get-ChildItem $out -Filter '*qpdf*.dll')) { throw 'libqpdf no quedó en la publicación.' }
+if (-not (Get-ChildItem (Join-Path $out 'qpdf') -Filter '*qpdf*.dll' -ErrorAction SilentlyContinue)) { throw 'libqpdf no quedó en la publicación (carpeta qpdf).' }
+# Ninguna DLL de MinGW en la carpeta principal: en la versión instalada (MSIX) Windows la buscaría antes que la de
+# la carpeta de cada motor y Tesseract o qpdf cargarían una copia ajena (error 127).
+$mingwRoot = Get-ChildItem $out -File -Filter '*.dll' | Where-Object { $_.Name -match '^(libgcc|libstdc\+\+|libwinpthread)' }
+if ($mingwRoot) { throw "Bibliotecas MinGW en la carpeta principal: $($mingwRoot.Name -join ', ')" }
 
 # OCR en su propia carpeta: sus DLL (mingw) no deben mezclarse con las de qpdf, que tienen los mismos nombres.
 $ocr = Join-Path $out 'ocr'
@@ -102,7 +106,7 @@ if (-not (Test-Path (Join-Path $translator 'thorbergamot.dll')) -or -not (Test-P
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $out 'LICENSE.txt')
 Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') $out
 Copy-Item (Join-Path $root 'native\pdfium\win-x64\LICENSE-pdfium.txt') $out -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $root 'native\qpdf\win-x64\LICENSE-qpdf.txt') $out -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $root 'native\qpdf\win-x64\LICENSE-qpdf.txt') (Join-Path $out 'qpdf') -ErrorAction SilentlyContinue
 
 Step 'Tamaño por módulo'
 function FolderMb([string]$path) { [math]::Round(((Get-ChildItem $path -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1) }

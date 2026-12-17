@@ -16,7 +16,7 @@ Las licencias exactas de cada versión se verifican al fijarla y se registran en
 
 ## qpdf
 
-- Proyecto: https://github.com/qpdf/qpdf — Licencia: Apache-2.0 (texto incluido como LICENSE-qpdf.txt).
+- Proyecto: https://github.com/qpdf/qpdf — Licencia: Apache-2.0 (texto incluido como qpdf\LICENSE-qpdf.txt).
 - Uso: API en C de libqpdf, cargada dentro del motor aislado, para cifrar documentos (AES-256).
 - Se distribuye la compilación oficial mingw64 para Windows con sus dependencias (bibliotecas de ejecución de
   GCC/MinGW, zlib, libjpeg), cada una con su propia licencia libre incluida en el paquete de qpdf.

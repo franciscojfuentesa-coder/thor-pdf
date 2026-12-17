@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.0.0-rc.2] — 2026-12-17
+
+### Corregido
+
+- Versión instalada (MSIX): Tesseract (OCR) no cargaba (error 127) porque Windows tomaba las bibliotecas MinGW de qpdf de la carpeta principal del paquete. qpdf y sus bibliotecas pasan a su propia carpeta `qpdf`; la compilación falla si alguna DLL de MinGW queda en la carpeta principal.
+
 ## [1.0.0-rc.1] — 2026-12-17
 
 Etapa 5: distribución y publicación. Sin funciones nuevas.

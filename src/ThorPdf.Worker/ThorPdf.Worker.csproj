@@ -34,9 +34,11 @@
     <InternalsVisibleTo Include="ThorPdf.Engine.Tests" />
   </ItemGroup>
 
-  <!-- qpdf (cifrado): DLL de la API en C y sus dependencias, descargadas y verificadas por native/fetch-qpdf.ps1. -->
+  <!-- qpdf (cifrado): DLL de la API en C y sus dependencias, descargadas y verificadas por native/fetch-qpdf.ps1.
+       Van en su propia carpeta «qpdf»: sus bibliotecas MinGW (libstdc++-6.dll…) tienen el mismo nombre que las de
+       Tesseract, y en la versión instalada (MSIX) Windows busca primero en la carpeta principal del paquete. -->
   <ItemGroup Condition="Exists('..\..\native\qpdf\win-x64')">
-    <None Include="..\..\native\qpdf\win-x64\*.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" LinkBase="." />
+    <None Include="..\..\native\qpdf\win-x64\*.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" LinkBase="qpdf" />
   </ItemGroup>
 
   <!-- pdfium.dll lo descarga y verifica native/fetch-pdfium.ps1 (variante sin motor JavaScript). -->

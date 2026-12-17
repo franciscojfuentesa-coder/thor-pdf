@@ -23,20 +23,30 @@ internal static class QpdfNative
     /// <summary>Fuerza el constructor estático (registro del resolvedor) antes de la primera llamada.</summary>
     public static bool IsAvailable => FindLibrary() is not null;
 
-    private static string? FindLibrary()
+    /// <summary>Carpeta propia de qpdf (sus bibliotecas MinGW no deben mezclarse con las de Tesseract).</summary>
+    public static string Folder => Path.Combine(AppContext.BaseDirectory, "qpdf");
+
+    internal static string? FindLibrary()
     {
-        string dir = AppContext.BaseDirectory;
-        return Directory.EnumerateFiles(dir, "*qpdf*.dll")
+        if (!Directory.Exists(Folder)) return null;
+        return Directory.EnumerateFiles(Folder, "*qpdf*.dll")
             .Where(f => !Path.GetFileName(f).Contains("test", StringComparison.OrdinalIgnoreCase))
             .OrderBy(f => f.Length)
             .FirstOrDefault();
     }
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    private static extern IntPtr LoadLibraryExW(string fileName, IntPtr reserved, uint flags);
+
+    private const uint LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x100;
+    private const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800;
+
     private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path)
     {
         if (name != Lib) return IntPtr.Zero;
+        // Dependencias solo desde la carpeta de qpdf y System32, igual que Tesseract.
         string? file = FindLibrary();
-        return file is not null && NativeLibrary.TryLoad(file, out var handle) ? handle : IntPtr.Zero;
+        return file is null ? IntPtr.Zero : LoadLibraryExW(file, IntPtr.Zero, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     }
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

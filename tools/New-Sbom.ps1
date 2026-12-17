@@ -98,12 +98,12 @@ $tessLock = Get-Content (Join-Path $root 'native/tesseract/tesseract.lock.json')
 $bergLock = Get-Content (Join-Path $root 'native/bergamot/bergamot.lock.json') -Raw | ConvertFrom-Json
 $qpdfVersion = $qpdfLock.tag.TrimStart('v')
 
-# DLL nativas de la carpeta principal (PDFium, qpdf y sus bibliotecas MinGW). Las de .NET (firmadas por Microsoft)
-# se describen abajo por paquete.
-foreach ($f in Get-ChildItem $PublishDir -Filter *.dll -File) {
-    if ($f.Name -eq 'pdfium.dll') { Add-Native $f 'pdfium' $pdfiumLock.pdfiumVersion; continue }
+# DLL nativas: PDFium en la carpeta principal; qpdf y sus bibliotecas MinGW en la carpeta «qpdf». Las de .NET
+# (firmadas por Microsoft) se describen abajo por paquete.
+foreach ($f in Get-ChildItem $PublishDir -Filter pdfium.dll -File) { Add-Native $f 'pdfium' $pdfiumLock.pdfiumVersion }
+foreach ($f in Get-ChildItem (Join-Path $PublishDir 'qpdf') -Filter *.dll -File) {
     if ($f.Name -like '*qpdf*') { Add-Native $f 'qpdf' $qpdfVersion; continue }
-    if ($f.Name -match '^(lib|zlib)') { Add-Native $f 'qpdf (dependencias)' $null }
+    Add-Native $f 'qpdf (dependencias)' $null
 }
 foreach ($f in Get-ChildItem (Join-Path $PublishDir 'ocr') -Filter *.dll -File) {
     Add-Native $f 'tesseract' ($(if ($f.Name -like 'libtesseract*') { $tessLock.version } else { $null }))
