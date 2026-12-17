@@ -6,6 +6,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 Etapa 5: distribución y publicación. Sin funciones nuevas.
 
+### Corregido
+
+- «Una página» y «Dos páginas» encajan la página (o el par) completa a lo ancho y a lo alto, también en carteles grandes, y se reencajan al cambiar el tamaño de la ventana; el zoom manual desactiva el reencaje.
+- El paquete MSIX ya no falla cuando la versión de la tienda coincide con la de prueba.
+
 ### Añadido
 - **Paquete MSIX** generado en el CI con el SDK de Windows: uno sin firma para la Microsoft Store (Microsoft lo firma
   al certificar) y dos copias firmadas con un certificado de prueba efímero (versión N y N+1) para validar

@@ -235,6 +235,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<PageRow> Rows { get; } = [];
     public ViewMode Mode { get; private set; } = ViewMode.Continuous;
 
+    /// <summary>La vista se mantiene encajada (página o par completo) al cambiar el área visible.</summary>
+    public bool AutoFitView { get; set; }
+
     public void SetMode(ViewMode mode)
     {
         if (mode == Mode) return;

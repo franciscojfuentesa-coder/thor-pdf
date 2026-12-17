@@ -56,6 +56,7 @@ $name = "THOR-PDF-$Version"
 $layout = New-Layout $msixVersion
 $store = Join-Path $OutputDir "$name-store.msix"
 Pack $layout $store
+Remove-Item $layout -Recurse -Force
 Write-Host "MSIX para la Store: $store (versión $msixVersion, identidad $IdentityName)"
 
 # 2. Para pruebas: firmado con un certificado de prueba nuevo; versión N y N+1 (para probar la actualización).
@@ -84,5 +85,4 @@ finally {
     Remove-Item $pfx -Force -ErrorAction SilentlyContinue
     Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue  # la clave privada se descarta
 }
-Remove-Item $layout -Recurse -Force
 Write-Host "MSIX de prueba firmados ($msixVersion y $next) y certificado de prueba en $OutputDir"

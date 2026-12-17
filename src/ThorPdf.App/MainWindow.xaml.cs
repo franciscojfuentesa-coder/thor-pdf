@@ -367,6 +367,14 @@ public partial class MainWindow : Window
     private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller) return;
+        // Cambió el área visible (ventana, panel lateral): en «Una página» y «Dos páginas» se vuelve a encajar.
+        // Se mira el tamaño del visor (no el área útil), para no oscilar cuando aparecen o desaparecen las barras.
+        var size = new Size(Math.Round(scroller.ActualWidth), Math.Round(scroller.ActualHeight));
+        if (size != _lastViewerSize)
+        {
+            _lastViewerSize = size;
+            if (doc.AutoFitView && doc.Mode != ViewMode.Continuous) ScheduleRefit(doc);
+        }
         if (doc.Mode == ViewMode.SinglePage) { UpdatePageBox(); return; }
 
         // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
@@ -391,6 +399,7 @@ public partial class MainWindow : Window
         if (Keyboard.Modifiers == ModifierKeys.Control && Current is { IsLoaded: true } doc)
         {
             doc.SetZoom(doc.NextZoomStep(e.Delta > 0));
+            doc.AutoFitView = false; // zoom elegido a mano: ya no se reencaja solo
             UpdateToolbar();
             e.Handled = true;
             return;
@@ -426,8 +435,57 @@ public partial class MainWindow : Window
             ViewMode.TwoPage => "Vista de dos páginas.",
             _ => "Vista continua.",
         };
-        // Al cambiar de vista se ajusta al ancho automáticamente (en «Dos páginas», el par completo cabe en pantalla).
-        Dispatcher.InvokeAsync(() => { doc.CurrentPage = page; FitWidth(doc); }, DispatcherPriority.Loaded);
+        // Al cambiar de vista se encaja: «Continua» al ancho; «Una página» y «Dos páginas» con la página o el par
+        // completo a la vista (ancho y alto), y se mantiene encajado al cambiar el tamaño de la ventana.
+        Dispatcher.InvokeAsync(() =>
+        {
+            doc.CurrentPage = page;
+            if (doc.Mode == ViewMode.Continuous) FitWidth(doc);
+            else FitWhole(doc);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private DispatcherTimer? _refitTimer;
+    private Size _lastViewerSize;
+
+    private void ScheduleRefit(DocumentViewModel doc)
+    {
+        _refitTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _refitTimer.Stop();
+        _refitTimer.Tick -= RefitTick;
+        _refitTimer.Tick += RefitTick;
+        _refitTimer.Start();
+    }
+
+    private void RefitTick(object? sender, EventArgs e)
+    {
+        _refitTimer?.Stop();
+        if (Current is { IsLoaded: true, AutoFitView: true } doc && doc.Mode != ViewMode.Continuous) FitWhole(doc);
+    }
+
+    /// <summary>
+    /// Encaja la vista para que se vea completa cualquier página (o par de páginas en «Dos páginas»): el zoom es el
+    /// mayor que deja caber la fila más ancha y la más alta del documento.
+    /// </summary>
+    private void FitWhole(DocumentViewModel doc)
+    {
+        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
+        IEnumerable<IReadOnlyList<PageViewModel>> rows = doc.Mode == ViewMode.TwoPage
+            ? doc.Rows.Select(r => (IReadOnlyList<PageViewModel>)r.Pages)
+            : doc.Pages.Select(p => (IReadOnlyList<PageViewModel>)[p]);
+        var list = rows.ToList();
+        double width1 = list.Max(r => r.Sum(p => p.DisplayWidth)) / doc.Zoom;
+        double height1 = list.Max(r => r.Max(p => p.DisplayHeight)) / doc.Zoom;
+        int perRow = list.Max(r => r.Count);
+        // Se descuenta el ancho de una barra de desplazamiento para que, encajado, no aparezcan barras.
+        double bar = SystemParameters.VerticalScrollBarWidth;
+        double byWidth = (scroller.ActualWidth - bar - 16 - PageRow.PageMargin * perRow) / width1;
+        double byHeight = (scroller.ActualHeight - bar - 24) / height1;
+        int current = doc.CurrentPage;
+        doc.SetZoom(Math.Max(0.05, Math.Min(byWidth, byHeight)));
+        doc.AutoFitView = true;
+        UpdateToolbar();
+        GoToPage(current);
     }
 
     // ---------------------------------------------------------------- Navegación
@@ -555,6 +613,7 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true } doc) return;
         doc.SetZoom(zoom(doc));
+        doc.AutoFitView = false; // zoom manual o «ajustar al ancho»: no se reencaja solo
         UpdateToolbar();
     }
 
