@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>ThorPdf.Sandbox</RootNamespace>
+    <!-- Se publica para win-x64 desde la app: se restaura igual siempre, para que el bloqueo de NuGet coincida. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 </Project>
