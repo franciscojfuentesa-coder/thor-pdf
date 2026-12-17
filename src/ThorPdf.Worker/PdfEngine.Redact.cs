@@ -266,11 +266,11 @@ internal sealed partial class PdfEngine
                     Array.Clear(buffer);
                     foreach (string line in found.Split(LineBreaks, StringSplitOptions.RemoveEmptyEntries))
                     {
-                        string phrase = NormalizeForSearch(line);
-                        if (phrase.Count(char.IsLetterOrDigit) < 3) continue; // demasiado corto: daría falsos avisos
-                        if (phrase.Length > MaxPhraseChars) phrase = phrase[..MaxPhraseChars];
-                        if (!phrases.Contains(phrase)) phrases.Add(phrase);
-                        if (phrases.Count >= MaxPhrases) return phrases;
+                        foreach (string phrase in SearchFragments(NormalizeForSearch(line)))
+                        {
+                            if (!phrases.Contains(phrase)) phrases.Add(phrase);
+                            if (phrases.Count >= MaxPhrases) return phrases;
+                        }
                     }
                 }
             }
@@ -281,6 +281,30 @@ internal sealed partial class PdfEngine
             }
         }
         return phrases;
+    }
+
+    /// <summary>
+    /// Qué buscar de una línea ocultada: la línea completa, el valor que sigue a un rótulo («Nombre: Ana Rojas» →
+    /// «ana rojas», que puede repetirse con otro rótulo) y cada fragmento con cifras (RUT, cuentas, teléfonos).
+    /// Las palabras sueltas sin cifras no se buscan: darían avisos falsos con palabras comunes.
+    /// </summary>
+    internal static IEnumerable<string> SearchFragments(string line)
+    {
+        static bool Enough(string s) => s.Count(char.IsLetterOrDigit) >= 3;
+        static string Cut(string s) => s.Length > MaxPhraseChars ? s[..MaxPhraseChars] : s;
+        if (!Enough(line)) yield break; // demasiado corto: daría avisos falsos
+        yield return Cut(line);
+        int colon = line.LastIndexOf(':');
+        if (colon >= 0 && colon < line.Length - 1)
+        {
+            string value = line[(colon + 1)..].Trim();
+            if (Enough(value) && value != line) yield return Cut(value);
+        }
+        foreach (string token in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string t = token.Trim('.', ',', ';', ':', '(', ')', '[', ']', '"', '\'');
+            if (t.Length >= 4 && t.Any(char.IsDigit) && t != line) yield return Cut(t);
+        }
     }
 
     /// <summary>Minúsculas y espacios simples, para comparar texto sin importar saltos de línea ni mayúsculas.</summary>

@@ -159,3 +159,14 @@ public class EngineSecurityTests
         Assert.False(QpdfDump.Contains(result.Pdf, "/OCProperties"));
     }
 }
+
+public class RedactionSearchTests
+{
+    [Fact]
+    public void SearchFragments_LineLabelValueAndNumbers()
+    {
+        Assert.Equal(["rut: 11.111.111-1 de ana", "11.111.111-1 de ana", "11.111.111-1"], PdfEngine.SearchFragments("rut: 11.111.111-1 de ana"));
+        Assert.Equal(["nombre: ana rojas", "ana rojas"], PdfEngine.SearchFragments("nombre: ana rojas"));
+        Assert.Empty(PdfEngine.SearchFragments("a b"));
+    }
+}
