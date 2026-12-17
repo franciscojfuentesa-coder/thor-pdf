@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.0.0] — 2026-12-17
+
+Primera versión estable. Mismo código que 1.0.0-rc.3, validado en Windows Sandbox y en un equipo real.
+
+### Distribución
+
+- Microsoft Store: paquete MSIX (`THOR-PDF-1.0.0-store.msix`, versión 1.0.0.0) con la identidad reservada en Partner Center (ID 9PCGN08WX336); Microsoft lo firma al certificarlo.
+- GitHub: ZIP portable sin firma, con SHA-256, SBOM CycloneDX, atestación de procedencia y licencias.
+- Riesgo residual de Tesseract aceptado por el autor (`docs/riesgos.md`). Instalador .exe pospuesto hasta tener firma gratuita.
+
 ## [1.0.0-rc.3] — 2026-12-17
 
 ### Corregido
