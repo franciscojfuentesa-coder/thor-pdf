@@ -59,6 +59,11 @@ jobs:
             echo
             echo 'Si hay una versión nueva, revise sus notas de seguridad y actualice el archivo de bloqueo (hash incluido).'
             echo
+            echo "Archivos publicados con la última versión de Tesseract ($tess_new), con el SHA-256 que publica GitHub:"
+            echo '```'
+            gh api "repos/tesseract-ocr/tesseract/releases/latest" -q '.assets[] | "\(.name)  \(.digest // "sin resumen")  \(.size) bytes"' 2>/dev/null || echo '?'
+            echo '```'
+            echo
             echo '#### Vulnerabilidades conocidas (Grype)'
             echo '```'
             if [ -s grype.txt ]; then cat grype.txt; else echo 'Sin vulnerabilidades conocidas (o sin SBOM en la versión).'; fi
