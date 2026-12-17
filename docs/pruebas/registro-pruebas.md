@@ -89,6 +89,8 @@
 | Firma digital: avisos y limpieza (0.4 beta 6) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Informe «Se quitaron 1 firma(s)…» |
 | Capas ocultas (0.4 beta 6) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
 | Redacción con verificación (0.4 beta 6) | 2026-12-16 | Windows Sandbox | Francisco | **no ejecutada** | Se usó el rectángulo de comentarios en vez de «Marcar zonas a ocultar» |
+| Autoprueba con 4 motores (0.4 beta 7) | 2026-12-16 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **pasa** | PDFium, qpdf, Tesseract y Bergamot cargados en el motor aislado; 6 de 6 bloqueadas (perfil, documento, escritura, red, procesos hijo, registro) |
+| Redacción con verificación (0.4 beta 7) | 2026-12-16 | Windows Sandbox + Edge | Francisco | **pasa** | Nombre tapado en la página 1; Edge encuentra «ana» una sola vez (la aparición de la página 2, que no se marcó a propósito) |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
