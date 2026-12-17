@@ -86,11 +86,14 @@ internal static class SandboxSelfTest
     private static IEnumerable<string> LoadEngines()
     {
         string dir = AppContext.BaseDirectory;
+        // Orden: Tesseract antes que qpdf. Ambos traen su propia copia de bibliotecas de MinGW con el mismo nombre
+        // (libstdc++-6.dll, libgcc_s_seh-1.dll…) y Windows reutiliza la primera que se cargó. En el uso real nunca
+        // conviven: el OCR corre en un motor propio que no carga qpdf. Aquí se cargan juntos solo para la prueba.
         var candidates = new (string Name, string? Path)[]
         {
-            ("qpdf", Directory.EnumerateFiles(dir, "*qpdf*.dll").Where(f => !Path.GetFileName(f).Contains("test", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.Length).FirstOrDefault()),
             ("Tesseract", Path.Combine(dir, "ocr", "libtesseract-5.dll")),
             ("Bergamot", Path.Combine(dir, "traductor", "thorbergamot.dll")),
+            ("qpdf", Directory.EnumerateFiles(dir, "*qpdf*.dll").Where(f => !Path.GetFileName(f).Contains("test", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.Length).FirstOrDefault()),
         };
         var notes = new List<string>();
         foreach (var (name, path) in candidates)

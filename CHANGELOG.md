@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.7] — 2026-12-16
+
+### Corregido
+- Autoprueba: Tesseract seguía sin cargar (error 127) porque qpdf se cargaba antes y ambos traen bibliotecas de MinGW
+  con el mismo nombre (Windows reutiliza la primera). Ahora la prueba carga Tesseract primero. En el uso real no
+  conviven: el OCR corre en su propio motor aislado, que no carga qpdf.
+
 ## [0.4.0-beta.6] — 2026-12-16
 
 ### Corregido

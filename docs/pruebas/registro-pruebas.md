@@ -85,6 +85,10 @@
 | Contraseña en temporales (0.4 beta 5) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Búsqueda de la contraseña en %TEMP% sin resultados |
 | Aviso de programa externo (0.4 beta 5) | 2026-12-16 | Windows Sandbox / PC | Francisco | **pasa** | Aviso antes de convertir con Word |
 | Limpieza: vaciar y fijar formulario (0.4 beta 5) | 2026-12-16 | Windows | Francisco | **pasa** | |
+| Autoprueba (0.4 beta 6) | 2026-12-16 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **pasa con observación** | 6 de 6 bloqueadas; Tesseract con error 127 por choque de nombres de DLL con qpdf cargado antes (orden corregido en beta 7) |
+| Firma digital: avisos y limpieza (0.4 beta 6) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Informe «Se quitaron 1 firma(s)…» |
+| Capas ocultas (0.4 beta 6) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | |
+| Redacción con verificación (0.4 beta 6) | 2026-12-16 | Windows Sandbox | Francisco | **no ejecutada** | Se usó el rectángulo de comentarios en vez de «Marcar zonas a ocultar» |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
