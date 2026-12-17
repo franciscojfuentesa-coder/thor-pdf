@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.6] — 2026-12-16
+
+### Corregido
+- Autoprueba del aislamiento: Tesseract figuraba como «no se pudo cargar» porque la prueba lo cargaba sin permitir sus
+  dependencias de System32. Ahora carga los motores igual que al usarlos (carpeta propia + System32). El OCR no estaba
+  afectado.
+
 ## [0.4.0-beta.5] — 2026-12-16
 
 Etapa de seguridad y privacidad: cierre de las brechas críticas y altas de la auditoría.

@@ -80,6 +80,11 @@
 | Conversión integrada a Excel, Word y PowerPoint (0.4 beta 4) | 2026-12-16 | Linux (pypdfium2 + Core) | Claude | **pasa** | Tabla con montos chilenos separada en 5 columnas; guion de fin de línea unido; archivos abiertos con openpyxl, python-docx y python-pptx; 21 pruebas automáticas. Falta abrirlos en Excel, Word, PowerPoint y LibreOffice en Windows |
 | Vaciar campos de formulario (0.4 beta 5) | 2026-12-16 | Linux (pikepdf + pypdfium2) | Claude | **pasa** | Con /V y /AP solo, el valor quedaba en /DV; corregido quitando /DV. El texto ya no está en el archivo y la casilla queda desmarcada |
 | Auditoría de contraseñas (0.4 beta 5) | 2026-12-16 | Código fuente | Claude | **pasa** | Sin registros, temporales con contraseña, argumentos ni variables; guardas automáticas en CI. Falta Process Monitor en Windows |
+| Autoprueba con 4 motores (0.4 beta 5) | 2026-12-16 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **pasa con observación** | 6 de 6 bloqueadas (perfil, documento, escritura, red, procesos, registro) con PDFium, qpdf y Bergamot cargados; Tesseract no cargó en la prueba por las opciones de carga (corregido en beta 6) |
+| Contraseña débil y fuerte (0.4 beta 5) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | «Débil» en rojo y «Fuerte» en verde |
+| Contraseña en temporales (0.4 beta 5) | 2026-12-16 | Windows Sandbox | Francisco | **pasa** | Búsqueda de la contraseña en %TEMP% sin resultados |
+| Aviso de programa externo (0.4 beta 5) | 2026-12-16 | Windows Sandbox / PC | Francisco | **pasa** | Aviso antes de convertir con Word |
+| Limpieza: vaciar y fijar formulario (0.4 beta 5) | 2026-12-16 | Windows | Francisco | **pasa** | |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

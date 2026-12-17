@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
@@ -77,6 +77,11 @@ internal static class SandboxSelfTest
         return results.ToArray();
     }
 
+    private const uint LoadLibrarySearchDllLoadDir = 0x100, LoadLibrarySearchSystem32 = 0x800;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    private static extern IntPtr LoadLibraryExW(string fileName, IntPtr reserved, uint flags);
+
     /// <summary>Carga los motores nativos y lista los que quedaron cargados en el proceso (líneas INFO o AVISO).</summary>
     private static IEnumerable<string> LoadEngines()
     {
@@ -95,9 +100,10 @@ internal static class SandboxSelfTest
                 notes.Add($"AVISO: {name} no está junto al motor; no se incluyó en la prueba.");
                 continue;
             }
-            if (!NativeLibrary.TryLoad(path, typeof(SandboxSelfTest).Assembly, DllImportSearchPath.UseDllDirectoryForDependencies, out _))
+            // Igual que los motores al usarse de verdad: dependencias desde su carpeta y desde System32.
+            if (LoadLibraryExW(path, IntPtr.Zero, LoadLibrarySearchDllLoadDir | LoadLibrarySearchSystem32) == IntPtr.Zero)
             {
-                notes.Add($"AVISO: no se pudo cargar {name} dentro del motor aislado.");
+                notes.Add($"AVISO: no se pudo cargar {name} dentro del motor aislado (error {Marshal.GetLastPInvokeError()}).");
             }
         }
         var loaded = new List<string>();
