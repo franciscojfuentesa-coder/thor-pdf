@@ -17,7 +17,7 @@ páginas abierto en 0,3 s; unos 320 MB de memoria con un documento abierto; inst
 **Control inteligente de aplicaciones (Smart App Control).** La versión portable (ZIP) no tiene firma digital. En
 equipos con ese control activo, Windows revisa o bloquea los archivos del motor aislado (aviso «Parte de esta
 aplicación se ha bloqueado… ThorPdf.Worker.dll») y la apertura de documentos se vuelve mucho más lenta (medido el
-2026-12-17: unos 27 s por documento frente a menos de 0,5 s sin ese control). La versión de la Microsoft Store, firmada
+2026-12-17: unos 28 s en la primera apertura de cada sesión; después, menos de 1 s). La versión de la Microsoft Store, firmada
 por Microsoft, no tiene esta limitación y es la recomendada para esos equipos. No se recomienda desactivar el control.
 
 Windows 10 (22H2, x64) debería funcionar porque el paquete declara 10.0.19041 como mínimo, pero **no está validado**:
