@@ -1,6 +1,6 @@
 # Seguridad de THOR PDF
 
-Estado a la versión 0.4.0-beta.8. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
+Estado a la versión 0.4.0-rc.1. Riesgos aceptados y su mitigación: `docs/riesgos.md`. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
 
 ## Modelo
 

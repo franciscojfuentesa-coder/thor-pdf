@@ -98,6 +98,7 @@
 | Exportar 100 páginas a PowerPoint sin congelar (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | |
 | PDFium chromium/8206 (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Abrir 100 páginas, seleccionar, traducir, formulario, PDF firmado, imprimir y ocultar sin cambios |
 | Reabrir documento tras caída del motor (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Motor finalizado desde el Administrador de tareas; aviso y «Reabrir documento» en la misma página |
+| Pruebas de integración del motor (0.4 rc 1) | 2026-12-17 | GitHub Actions (Windows) | CI | **pasa** | 24 de 24: cifrado, redacción irreversible, limpieza, 15 documentos hostiles. Encontró y se corrigió un hueco en la verificación de la redacción (línea con rótulo) |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

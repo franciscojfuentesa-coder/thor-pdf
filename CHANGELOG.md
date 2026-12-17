@@ -2,6 +2,26 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-rc.1] — 2026-12-17
+
+Versión candidata estable (etapa 4: pruebas y estabilización).
+
+### Añadido
+- **Pruebas de integración del motor real** en el CI de Windows (24): cifrado AES-256 (R6, contraseña obligatoria,
+  permisos, lectura por un lector independiente), redacción irreversible (sin rastro del texto, la información ni el
+  XMP en el archivo descomprimido), limpieza profunda (JavaScript, acciones, adjuntos, datos privados, XMP, formularios
+  vaciados o fijados, capas ocultas) y **15 documentos dañados o maliciosos** (vacíos, al azar, truncados, xref rota,
+  árbol de páginas cíclico, longitud circular, anidamiento profundo, imagen de 60000 × 60000, bomba de compresión,
+  página gigante, números inválidos, acciones Launch y JavaScript, XFA): todos se abren o se rechazan limpiamente en
+  menos de 60 s. Total: 181 pruebas automáticas.
+- Guarda automática: no hay código de red en THOR (salvo la autoprueba, que intenta conectarse a propósito).
+- `docs/riesgos.md`: registro de riesgos, con el análisis de las vulnerabilidades pendientes de Tesseract.
+
+### Corregido
+- Redacción: si se marcaba una línea completa con rótulo («Nombre: Ana Rojas»), la verificación no detectaba el mismo
+  dato con otro rótulo en otra página. Ahora busca también el valor tras el rótulo y los fragmentos con cifras (RUT,
+  cuentas, teléfonos). Lo encontró una de las pruebas nuevas.
+
 ## [0.4.0-beta.9] — 2026-12-16
 
 ### Cambiado
