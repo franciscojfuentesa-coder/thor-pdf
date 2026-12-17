@@ -54,7 +54,7 @@ SECURITY.md y la vigilancia semanal activa; decisión del autor.
 - [x] ZIP portable, SHA-256, SBOM, licencias y atestación en cada versión
 - [x] MSIX para la Store y copias de prueba generados en el CI
 - [x] Política de privacidad, requisitos, manual básico y ficha de la Store
-- [ ] Validación del MSIX en Windows Sandbox (instalar, actualizar, desinstalar)
+- [x] Validación del MSIX en Windows Sandbox (instalar, actualizar, desinstalar) — 1.0.0-rc.2, 2026-12-17
 - [ ] Cuenta de Partner Center, nombre reservado y variables del repositorio
 - [ ] Capturas de pantalla para la ficha
 - [ ] Decisión sobre el riesgo de Tesseract

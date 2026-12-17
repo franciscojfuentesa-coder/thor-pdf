@@ -106,6 +106,12 @@
 | Redacción de una línea completa con rótulo (0.4 rc 1) | 2026-12-17 | Windows Sandbox, usuario estándar | Francisco | **pasa** | «ATENCIÓN: ana rojas fuentes todavía aparece en la página 2»; línea tapada. Observación: texto del informe ilegible en tema oscuro (corregido en rc 2) |
 | Funcionamiento sin red (0.4 rc 1) | 2026-12-17 | Windows Sandbox con Networking=Disable | Francisco | **pasa** | Abrir, OCR, traducir, exportar, proteger y limpiar sin conexión |
 | Tema oscuro en el informe final (0.4 rc 2) | 2026-12-17 | Windows 11 (equipo real) | Francisco | **pasa** | Texto normal blanco y «ATENCIÓN» en rojo claro |
+| Rendimiento en equipo real (0.4 rc 2) | 2026-12-17 | Windows 11 10.0.26300, 24 núcleos, 31,7 GB | Francisco | **medido** | Primer arranque 33 s y primera apertura 27 s (atribuido al análisis del antivirus de archivos sin firma en la primera ejecución; pendiente medir un segundo arranque); otros PDF 89–392 ms; interfaz 872 MB con 4 documentos; motor de un cartel muy grande 651 MB |
+| Vista «Dos páginas» con cartel de 1 página (0.4 rc 2) | 2026-12-17 | Windows 11 (equipo real) | Francisco | **falla → corregido en 1.0 rc 1** | La página no cabía en la ventana; ahora «Una página» y «Dos páginas» encajan ancho y alto y se reencajan al cambiar el tamaño |
+| MSIX: instalar y autoprueba (1.0 rc 1) | 2026-12-17 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **falla → corregido en rc 2** | Instala con certificado de prueba y abre PDF con doble clic; 6 de 6, pero Tesseract no cargó (error 127): Windows tomaba las DLL MinGW de qpdf de la carpeta principal del paquete. qpdf pasa a su propia carpeta |
+| MSIX: instalar, autoprueba y asociación .pdf (1.0 rc 2) | 2026-12-17 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **pasa** | Add-AppxPackage sin errores; PDFium, qpdf, Tesseract y Bergamot cargados en el motor aislado; 6 de 6; carpeta instalada protegida, lectura vía ALL APPLICATION PACKAGES |
+| MSIX: actualización (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | THORPDF.Pruebas 1.0.0.2 → 1.0.0.3, una sola instalación |
+| MSIX: desinstalación (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | Desinstalar desde Inicio; Get-AppxPackage *THORPDF* sin resultados |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
