@@ -91,6 +91,8 @@
 | Redacción con verificación (0.4 beta 6) | 2026-12-16 | Windows Sandbox | Francisco | **no ejecutada** | Se usó el rectángulo de comentarios en vez de «Marcar zonas a ocultar» |
 | Autoprueba con 4 motores (0.4 beta 7) | 2026-12-16 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **pasa** | PDFium, qpdf, Tesseract y Bergamot cargados en el motor aislado; 6 de 6 bloqueadas (perfil, documento, escritura, red, procesos hijo, registro) |
 | Redacción con verificación (0.4 beta 7) | 2026-12-16 | Windows Sandbox + Edge | Francisco | **pasa** | Nombre tapado en la página 1; el informe avisó «ATENCIÓN… todavía aparece en el texto de la página 2» (no se marcó a propósito); Edge: título, autor, creador y productor vacíos |
+| Cadena de suministro en CI (0.4 beta 9) | 2026-12-16 | GitHub Actions | CI | **pasa** | NuGet en modo bloqueado; sin paquetes vulnerables; caché del traductor verificada por SHA-256; SBOM de 49 componentes; Grype sin hallazgos fuera de las bibliotecas de Tesseract; atestación de procedencia creada |
+| Tamaño por módulo (0.4 beta 9) | 2026-12-16 | GitHub Actions | CI | **medido** | Instalación 287,7 MB (programa, .NET, PDFium y qpdf 160,5 · traductor 76,4 · OCR 50,8); ZIP 141,8 MB |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
