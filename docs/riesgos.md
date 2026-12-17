@@ -61,7 +61,9 @@ de un AppContainer sin capacidades.
 | Transparencia | Riesgo declarado en SECURITY.md, en este registro y en la SBOM de cada versión. |
 
 **Recomendación: aceptar el riesgo para 1.0**, manteniendo la vigilancia semanal y actualizando apenas exista un
-binario oficial verificable. Requiere la aprobación del autor antes de publicar.
+binario oficial verificable.
+
+**Decisión: riesgo aceptado para 1.0** por el autor, Francisco Caudillo Fuentes, el 2026-12-17.
 
 ### Seguimiento
 

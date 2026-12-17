@@ -64,7 +64,7 @@ SECURITY.md y la vigilancia semanal activa; decisión del autor.
   Versión del paquete de la Store: siempre con el cuarto número en 0 (1.0.0 → 1.0.0.0), porque la Store rechaza
   otro valor. Cada envío debe subir alguno de los tres primeros números (1.0.1, 1.1.0 …).
 - [ ] Capturas de pantalla para la ficha
-- [ ] Decisión sobre el riesgo de Tesseract
+- [x] Decisión sobre el riesgo de Tesseract — aceptado para 1.0 (2026-12-17, `docs/riesgos.md`)
 - [ ] Versión 1.0.0 en GitHub y envío a la Store
 - [ ] Repostulación a SignPath Foundation (cuando haya difusión)
 - [ ] Instalador clásico .exe (Inno Setup, gratuito): pospuesto por decisión del autor (2026-12-17) hasta tener firma
