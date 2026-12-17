@@ -85,6 +85,9 @@ jobs:
             artifacts/SHA256SUMS.txt
             artifacts/LICENSE.txt
             artifacts/THIRD-PARTY-NOTICES.md
+            artifacts/test-results/**
+            build.log
+            native/pdfium/pdfium.lock.json
       # MSIX para la Store (sin firmar) y copias de prueba firmadas con un certificado de prueba: se descargan desde
       # la página de la ejecución en GitHub Actions. No se publican en las versiones (no sirven para el público).
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -92,9 +95,7 @@ jobs:
         with:
           name: thor-pdf-msix
           path: artifacts/msix/*.*
-            artifacts/test-results/**
-            build.log
-            native/pdfium/pdfium.lock.json
+          if-no-files-found: error
 
   scan:
     # Vulnerabilidades conocidas en los componentes de la SBOM (Grype, base NVD y avisos de GitHub). Falla solo si hay
