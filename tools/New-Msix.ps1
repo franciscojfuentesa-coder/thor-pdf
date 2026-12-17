@@ -1,0 +1,88 @@
+#Requires -Version 7
+<#
+.SYNOPSIS
+  Empaqueta la publicación de THOR PDF como MSIX (sin firmar, para la Microsoft Store) y, para pruebas locales, dos
+  copias firmadas con un certificado de prueba generado en el momento (versión N y N+1, para probar la actualización).
+
+.DESCRIPTION
+  - La Store vuelve a firmar el paquete con un certificado de Microsoft: el MSIX para la Store va sin firma.
+  - Las copias de prueba solo se instalan donde se confíe en el certificado de prueba (.cer). Úselas en Windows
+    Sandbox, nunca en un equipo real: el certificado se genera en cada compilación y su clave se descarta.
+  - Sin herramientas de pago: makeappx.exe y signtool.exe del SDK de Windows (incluido en los ejecutores de GitHub).
+#>
+param(
+    [Parameter(Mandatory)] [string]$PublishDir,
+    [Parameter(Mandatory)] [string]$Version,          # 1.0.0, 1.0.0-rc.1 …
+    [Parameter(Mandatory)] [string]$OutputDir,
+    [string]$IdentityName = 'THORPDF.Pruebas',
+    [string]$Publisher = 'CN=THOR PDF Pruebas',
+    [string]$PublisherDisplayName = 'Francisco Caudillo Fuentes'
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+# MSIX exige cuatro números. 1.0.0-rc.3 → 1.0.0.3; 1.0.0 → 1.0.0.100 (la final siempre es mayor que sus candidatas).
+if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.?(\d+))?$') { throw "Versión no reconocida: $Version" }
+$revision = if ($Matches[4]) { [int]$Matches[4] } else { 100 }
+$msixVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$revision"
+
+$kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+    Sort-Object { [version]($_.Directory.Parent.Name) } -Descending | Select-Object -First 1
+if (-not $kit) { throw 'No se encontró makeappx.exe (SDK de Windows).' }
+$makeappx = $kit.FullName
+$signtool = Join-Path $kit.DirectoryName 'signtool.exe'
+
+function New-Layout([string]$version) {
+    $layout = Join-Path $OutputDir "msix-layout-$version"
+    if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
+    Copy-Item $PublishDir $layout -Recurse
+    Copy-Item (Join-Path $root 'packaging\msix\Assets') (Join-Path $layout 'Assets') -Recurse
+    $manifest = (Get-Content (Join-Path $root 'packaging\msix\AppxManifest.template.xml') -Raw).
+        Replace('{{IDENTITY_NAME}}', $IdentityName).Replace('{{PUBLISHER}}', [Security.SecurityElement]::Escape($Publisher)).
+        Replace('{{PUBLISHER_DISPLAY_NAME}}', [Security.SecurityElement]::Escape($PublisherDisplayName)).Replace('{{VERSION}}', $version)
+    Set-Content (Join-Path $layout 'AppxManifest.xml') $manifest -Encoding utf8
+    return $layout
+}
+
+function Pack([string]$layout, [string]$file) {
+    & $makeappx pack /d $layout /p $file /o /h SHA256 | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "makeappx falló ($LASTEXITCODE)." }
+}
+
+New-Item -ItemType Directory -Force $OutputDir | Out-Null
+$name = "THOR-PDF-$Version"
+
+# 1. Para la Store: sin firma.
+$layout = New-Layout $msixVersion
+$store = Join-Path $OutputDir "$name-store.msix"
+Pack $layout $store
+Write-Host "MSIX para la Store: $store (versión $msixVersion, identidad $IdentityName)"
+
+# 2. Para pruebas: firmado con un certificado de prueba nuevo; versión N y N+1 (para probar la actualización).
+$cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature -FriendlyName 'THOR PDF - solo pruebas' `
+    -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddDays(30) `
+    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+$pfx = Join-Path $env:RUNNER_TEMP "thor-prueba-$([guid]::NewGuid()).pfx"
+if (-not $env:RUNNER_TEMP) { $pfx = Join-Path ([IO.Path]::GetTempPath()) "thor-prueba-$([guid]::NewGuid()).pfx" }
+$secret = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
+$securePwd = ConvertTo-SecureString $secret -AsPlainText -Force
+Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $securePwd | Out-Null
+Export-Certificate -Cert $cert -FilePath (Join-Path $OutputDir 'THOR-PDF-certificado-de-prueba.cer') | Out-Null
+try {
+    $parts = $msixVersion.Split('.')
+    $next = "$($parts[0]).$($parts[1]).$($parts[2]).$([int]$parts[3] + 1)"
+    foreach ($pair in @(@($msixVersion, "$name-prueba.msix"), @($next, "$name-prueba-actualizacion.msix"))) {
+        $l = New-Layout $pair[0]
+        $file = Join-Path $OutputDir $pair[1]
+        Pack $l $file
+        & $signtool sign /fd SHA256 /f $pfx /p $secret $file | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "signtool falló ($LASTEXITCODE)." }
+        Remove-Item $l -Recurse -Force
+    }
+}
+finally {
+    Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+    Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue  # la clave privada se descarta
+}
+Remove-Item $layout -Recurse -Force
+Write-Host "MSIX de prueba firmados ($msixVersion y $next) y certificado de prueba en $OutputDir"

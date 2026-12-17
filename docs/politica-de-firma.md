@@ -12,6 +12,9 @@ THOR PDF publica sus binarios para Windows desde su repositorio público [franci
   «Desbloquear» en las propiedades del ZIP.
 - Plan: distribuir la versión estable por la Microsoft Store como paquete MSIX, que Microsoft firma tras su
   certificación (ver [ADR-0006](adr/0006-distribucion-microsoft-store.md)).
+- **2026-12-17 (1.0):** el MSIX para la Store se genera en el CI sin firma (la Store lo firma). Cuando SignPath
+  Foundation apruebe una nueva postulación, los binarios llevarán: *Free code signing provided by
+  [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org)*.
 
 ## Roles
 
@@ -26,8 +29,10 @@ Se usa autenticación de dos factores (MFA) en GitHub y en la cuenta de desarrol
 
 1. Solo se publican binarios generados por GitHub Actions, en ejecutores alojados por GitHub, desde la rama `main` del repositorio público.
 2. El proceso de compilación está en [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) y [`build.ps1`](../build.ps1).
-3. Las dependencias se fijan por versión y hash (`native/pdfium/pdfium.lock.json`; los archivos de bloqueo de NuGet están pendientes).
-4. Cada publicación incluye `SHA256SUMS.txt` para comprobar la integridad del ZIP.
+3. Las dependencias se fijan por versión y hash (`native/*.lock.json`, archivos de bloqueo de NuGet en modo
+   bloqueado) y las acciones de GitHub por hash de commit.
+4. Cada publicación incluye `SHA256SUMS.txt`, la SBOM, las licencias y una atestación de procedencia verificable con
+   `gh attestation verify`.
 
 ## Privacidad
 

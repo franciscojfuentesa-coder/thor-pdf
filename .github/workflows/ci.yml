@@ -45,6 +45,11 @@ jobs:
         env:
           # Solo lectura de la API pública de GitHub (versiones de qpdf/PDFium), para no chocar con el límite anónimo.
           GITHUB_TOKEN: ${{ github.token }}
+          # Identidad del paquete MSIX que entrega Partner Center al reservar el nombre (variables del repositorio;
+          # no son secretos). Sin ellas, el MSIX usa una identidad de prueba.
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
         run: |
           # Los errores se publican como anotaciones (::error::), visibles sin iniciar sesión en GitHub.
           $ErrorActionPreference = 'Stop'
@@ -78,6 +83,15 @@ jobs:
             artifacts/*.zip
             artifacts/*-sbom.cdx.json
             artifacts/SHA256SUMS.txt
+            artifacts/LICENSE.txt
+            artifacts/THIRD-PARTY-NOTICES.md
+      # MSIX para la Store (sin firmar) y copias de prueba firmadas con un certificado de prueba: se descargan desde
+      # la página de la ejecución en GitHub Actions. No se publican en las versiones (no sirven para el público).
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success()
+        with:
+          name: thor-pdf-msix
+          path: artifacts/msix/*.*
             artifacts/test-results/**
             build.log
             native/pdfium/pdfium.lock.json
@@ -152,7 +166,9 @@ jobs:
           zip=$(find dist -name 'THOR-PDF-*-win-x64-portable.zip' | head -n1)
           sums=$(find dist -name 'SHA256SUMS.txt' | head -n1)
           sbom=$(find dist -name '*-sbom.cdx.json' | head -n1)
-          test -n "$zip" && test -n "$sums" && test -n "$sbom"
+          license=$(find dist -name 'LICENSE.txt' | head -n1)
+          notices=$(find dist -name 'THIRD-PARTY-NOTICES.md' | head -n1)
+          test -n "$zip" && test -n "$sums" && test -n "$sbom" && test -n "$license" && test -n "$notices"
           version=$(basename "$zip" | sed -E 's/^THOR-PDF-(.+)-win-x64-portable\.zip$/\1/')
           tag="v$version"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -162,11 +178,11 @@ jobs:
           # Solo las versiones con sufijo (-alpha, -beta) son de prueba; 0.3.0, 1.0.0… se publican como versión normal.
           pre=""
           case "$version" in *-*) pre="--prerelease" ;; esac
-          gh release create "$tag" "$zip" "$sums" "$sbom" \
+          gh release create "$tag" "$zip" "$sums" "$sbom" "$license" "$notices" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" $pre \
             --title "THOR PDF $version" \
             --notes "THOR PDF: lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado: visor, organizar páginas, comprimir, comentar, firmar, rellenar formularios, proteger, limpiar y ocultar información.
 
-          Versión de prueba **sin firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearla; se puede probar en Windows Sandbox. Descomprima el ZIP y abra ThorPdf.exe. Cambios: ver CHANGELOG.md.
+          El **ZIP portable no tiene firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearlo (la versión de la Microsoft Store, cuando esté disponible, la firma Microsoft). Descomprima el ZIP y abra ThorPdf.exe. Incluye SBOM, SHA-256 y licencias. Cambios: ver CHANGELOG.md.
 
           Para evitar el aviso de SmartScreen al probar: clic derecho en el ZIP › Propiedades › Desbloquear, antes de descomprimir. [Política de firma](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/politica-de-firma.md)."

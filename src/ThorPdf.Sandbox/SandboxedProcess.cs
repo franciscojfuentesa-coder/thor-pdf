@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -335,16 +335,17 @@ public sealed class SandboxedProcess : IDisposable
         var container = new SecurityIdentifier(sid);
         var dir = new DirectoryInfo(directory);
 
-        // Comprobación rápida: si el propio motor ya es legible por el contenedor, no hay nada que hacer.
-        string probe = Path.Combine(directory, "ThorPdf.Worker.exe");
-        if (File.Exists(probe) && HasReadExecute(new FileInfo(probe).GetAccessControl(AccessControlSections.Access), container))
-        {
-            return;
-        }
-
         int changed = 0;
         try
         {
+            // Comprobación rápida: si el propio motor ya es legible por el contenedor, no hay nada que hacer.
+            // Dentro de un paquete MSIX (WindowsApps) puede no permitirse ni leer los permisos: se cae al catch.
+            string probe = Path.Combine(directory, "ThorPdf.Worker.exe");
+            if (File.Exists(probe) && HasReadExecute(new FileInfo(probe).GetAccessControl(AccessControlSections.Access), container))
+            {
+                return;
+            }
+
             var dirAcl = dir.GetAccessControl(AccessControlSections.Access);
             if (!HasReadExecute(dirAcl, container))
             {
@@ -365,10 +366,10 @@ public sealed class SandboxedProcess : IDisposable
             }
             notes.Add($"Permiso de solo lectura concedido al contenedor en la carpeta de la aplicación ({changed} elementos).");
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (ex is UnauthorizedAccessException or InvalidOperationException or PrivilegeNotHeldException or IOException)
         {
-            // Carpeta protegida (p. ej. Program Files): Windows ya concede lectura a ALL APPLICATION PACKAGES.
-            notes.Add("Carpeta de la aplicación protegida: se usa el permiso de lectura de ALL APPLICATION PACKAGES.");
+            // Carpeta protegida (Program Files, paquete MSIX): Windows ya concede lectura a ALL APPLICATION PACKAGES.
+            notes.Add("Carpeta de la aplicación protegida (instalada): se usa el permiso de lectura de ALL APPLICATION PACKAGES.");
         }
     }
 

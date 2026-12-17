@@ -2,6 +2,23 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.0.0-rc.1] — 2026-12-17
+
+Etapa 5: distribución y publicación. Sin funciones nuevas.
+
+### Añadido
+- **Paquete MSIX** generado en el CI con el SDK de Windows: uno sin firma para la Microsoft Store (Microsoft lo firma
+  al certificar) y dos copias firmadas con un certificado de prueba efímero (versión N y N+1) para validar
+  instalación, actualización y desinstalación en Windows Sandbox. Solo declara `runFullTrust` (sin `internetClient`)
+  y la asociación con archivos `.pdf`. Identidad configurable con variables del repositorio.
+- Licencias (`LICENSE.txt`, `THIRD-PARTY-NOTICES.md`) publicadas junto al ZIP, SHA-256 y SBOM en cada versión.
+- Documentación: [PRIVACY.md](PRIVACY.md), `docs/requisitos.md`, `docs/manual-usuario.md`, `docs/store/ficha-tienda.md`,
+  `docs/publicacion-1.0.md` (canales, bloqueos y checklist) y evaluación del riesgo de Tesseract para 1.0.
+
+### Corregido
+- El motor podía no iniciarse si THOR estaba instalado en una carpeta donde Windows no permite ni leer sus permisos
+  (paquete MSIX): esa comprobación ahora usa el permiso de lectura ya existente para las aplicaciones.
+
 ## [0.4.0] — 2026-12-17
 
 Versión estable de la fase 4 (OCR, traducción y conversión), con las etapas de cierre funcional, seguridad y

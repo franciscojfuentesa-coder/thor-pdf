@@ -1,7 +1,7 @@
 # Registro de riesgos de THOR PDF
 
 Riesgos conocidos y aceptados temporalmente, con su mitigación y la condición para cerrarlos. Revisado en la versión
-0.4.0-rc.1 (2026-12-17).
+1.0.0-rc.1 (2026-12-17).
 
 | # | Riesgo | Nivel residual | Mitigación vigente | Se cierra cuando |
 |---|---|---|---|---|
@@ -50,6 +50,18 @@ THOR no usa binarios de terceros sin origen verificable.
 
 **Nivel residual: bajo-medio.** Un atacante necesitaría un fallo de Tesseract explotable con píxeles y, además, salir
 de un AppContainer sin capacidades.
+
+### Evaluación para la publicación pública (1.0)
+
+| Criterio | Evaluación |
+|---|---|
+| Probabilidad | Baja: requiere un documento preparado, que el usuario ejecute OCR sobre él y un fallo de Tesseract explotable con píxeles. |
+| Impacto si ocurre | Limitado: el código corre en un AppContainer sin red ni acceso a archivos, en un proceso propio que se cierra al terminar. Para pasar de ahí haría falta además un fallo de Windows. |
+| Alternativas | Esperar un instalador oficial ≥ 5.5.4 (sin fecha) o compilar Tesseract en el CI (trabajo adicional, sin costo). Quitar el OCR de 1.0 eliminaría una función ya validada. |
+| Transparencia | Riesgo declarado en SECURITY.md, en este registro y en la SBOM de cada versión. |
+
+**Recomendación: aceptar el riesgo para 1.0**, manteniendo la vigilancia semanal y actualizando apenas exista un
+binario oficial verificable. Requiere la aprobación del autor antes de publicar.
 
 ### Seguimiento
 

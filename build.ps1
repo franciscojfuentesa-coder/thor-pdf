@@ -126,6 +126,22 @@ $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
 $sbomHash = (Get-FileHash $sbom -Algorithm SHA256).Hash.ToLowerInvariant()
 @("$hash  $name.zip", "$sbomHash  $name-sbom.cdx.json") | Set-Content (Join-Path $root 'artifacts\SHA256SUMS.txt') -Encoding ASCII
 
+# Licencias junto a cada versión (también van dentro del ZIP y del MSIX).
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $root 'artifacts\LICENSE.txt') -Force
+Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') (Join-Path $root 'artifacts\THIRD-PARTY-NOTICES.md') -Force
+
+if (($IsWindows -or $env:OS -eq 'Windows_NT') -and $PSVersionTable.PSVersion.Major -ge 7) {
+    Step 'Empaquetando MSIX (Microsoft Store y copias de prueba firmadas con certificado de prueba)'
+    $msixDir = Join-Path $root 'artifacts\msix'
+    $msixArgs = @{ PublishDir = $out; Version = $version; OutputDir = $msixDir }
+    if ($env:MSIX_IDENTITY_NAME) { $msixArgs.IdentityName = $env:MSIX_IDENTITY_NAME }
+    if ($env:MSIX_PUBLISHER) { $msixArgs.Publisher = $env:MSIX_PUBLISHER }
+    if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $msixArgs.PublisherDisplayName = $env:MSIX_PUBLISHER_DISPLAY_NAME }
+    & (Join-Path $root 'tools\New-Msix.ps1') @msixArgs
+    Get-ChildItem $msixDir -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } |
+        Set-Content (Join-Path $msixDir 'SHA256SUMS-msix.txt') -Encoding ASCII
+}
+
 Write-Host "`nListo:" -ForegroundColor Green
 Write-Host "  Ejecutable: $out\ThorPdf.exe"
 Write-Host "  Paquete:    $zip"

@@ -4,7 +4,8 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 0.4.0 (fases 1 a 4, en pruebas).** Versión previa a la 1.0. No usar todavía con documentos críticos.
+> **Estado: 1.0.0-rc.1 (versión candidata a la 1.0).** Fases 1 a 4 terminadas y validadas; en preparación para la
+> Microsoft Store. Requisitos: [docs/requisitos.md](docs/requisitos.md) · Manual: [docs/manual-usuario.md](docs/manual-usuario.md).
 
 ## Qué hace esta versión
 
@@ -65,11 +66,16 @@ La primera compilación fija la versión de PDFium en `native\pdfium\pdfium.lock
 
 ## Descargar
 
-Las versiones de prueba están en [Releases](https://github.com/franciscojfuentesa-coder/thor-pdf/releases): descargue el ZIP, descomprímalo y abra `ThorPdf.exe`. Mientras no estén firmadas, Windows 11 puede bloquearlas; se pueden probar en Windows Sandbox.
+- **Microsoft Store** (cuando esté publicado): instalación y actualizaciones automáticas, firmado por Microsoft.
+- **Portable:** en [Releases](https://github.com/franciscojfuentesa-coder/thor-pdf/releases) descargue el ZIP,
+  descomprímalo en una carpeta suya y abra `ThorPdf.exe`. No está firmado: Windows 11 puede bloquearlo. Cada versión
+  incluye `SHA256SUMS.txt`, la SBOM (`*-sbom.cdx.json`), las licencias y una atestación de procedencia
+  (`gh attestation verify <archivo> --repo franciscojfuentesa-coder/thor-pdf`).
 
 **Cambios que hace en el sistema:** al abrir el primer documento, THOR PDF crea un perfil de aislamiento de Windows (AppContainer) llamado `ThorPdf.Worker.Render` y concede a ese perfil permiso de solo lectura sobre su propia carpeta. No instala servicios, no se inicia con Windows y no modifica la configuración de seguridad.
 
-**Desinstalar:** cierre THOR PDF y borre su carpeta. Para quitar también el perfil de aislamiento, borre `%LOCALAPPDATA%\Packages\thorpdf.worker.render`.
+**Desinstalar:** versión de la Store: desde Inicio o Configuración › Aplicaciones (se borra todo, firmas guardadas
+incluidas). Versión portable: cierre THOR PDF y borre su carpeta. Para quitar también el perfil de aislamiento, borre `%LOCALAPPDATA%\Packages\thorpdf.worker.render`.
 
 ## Firma de código
 
@@ -79,6 +85,8 @@ La versión estable se distribuirá también por la **Microsoft Store**, donde M
 Detalles: [política de firma](docs/politica-de-firma.md) y [ADR-0006](docs/adr/0006-distribucion-microsoft-store.md).
 
 ## Privacidad
+
+Política completa: [PRIVACY.md](PRIVACY.md).
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
