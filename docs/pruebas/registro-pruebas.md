@@ -110,6 +110,7 @@
 | Vista «Dos páginas» con cartel de 1 página (0.4 rc 2) | 2026-12-17 | Windows 11 (equipo real) | Francisco | **falla → corregido en 1.0 rc 1** | La página no cabía en la ventana; ahora «Una página» y «Dos páginas» encajan ancho y alto y se reencajan al cambiar el tamaño |
 | MSIX: instalar y autoprueba (1.0 rc 1) | 2026-12-17 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **falla → corregido en rc 2** | Instala con certificado de prueba y abre PDF con doble clic; 6 de 6, pero Tesseract no cargó (error 127): Windows tomaba las DLL MinGW de qpdf de la carpeta principal del paquete. qpdf pasa a su propia carpeta |
 | MSIX: instalar, autoprueba y asociación .pdf (1.0 rc 2) | 2026-12-17 | Windows Sandbox 10.0.26100 | WDAGUtilityAccount | **pasa** | Add-AppxPackage sin errores; PDFium, qpdf, Tesseract y Bergamot cargados en el motor aislado; 6 de 6; carpeta instalada protegida, lectura vía ALL APPLICATION PACKAGES |
+| MSIX: OCR en la versión instalada (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | Reconocer texto (OCR) funciona con Tesseract cargado desde su carpeta |
 | MSIX: actualización (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | THORPDF.Pruebas 1.0.0.2 → 1.0.0.3, una sola instalación |
 | MSIX: desinstalación (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | Desinstalar desde Inicio; Get-AppxPackage *THORPDF* sin resultados |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
