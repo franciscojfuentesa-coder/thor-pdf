@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.0.0-rc.3] — 2026-12-17
+
+### Corregido
+
+- Al abrir varios PDF a la vez, la preparación del motor aislado podía tardar ~27 s por documento y fallar con «Error catastrófico (E_UNEXPECTED)». El perfil del AppContainer se crea una sola vez, las llamadas se serializan y, si ya existe, solo se deriva su SID; un fallo transitorio se reintenta.
+- La ventana de error se ajusta al contenido: el detalle técnico se parte en líneas y la ventana toma el alto necesario.
+
 ## [1.0.0-rc.2] — 2026-12-17
 
 ### Corregido

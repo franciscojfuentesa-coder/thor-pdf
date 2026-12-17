@@ -19,8 +19,8 @@ public static class ErrorDialog
         {
             Text = details,
             IsReadOnly = true,
-            TextWrapping = TextWrapping.NoWrap,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            TextWrapping = TextWrapping.Wrap, // el detalle se ajusta al ancho: sin desplazamiento horizontal
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             FontFamily = new FontFamily("Consolas, Cascadia Mono, Courier New"),
             MinHeight = 60,
@@ -32,8 +32,10 @@ public static class ErrorDialog
         var window = new Window
         {
             Title = "THOR PDF — Error",
-            Width = 720,
-            Height = 440,
+            // Ancho cómodo para el detalle técnico y alto según el contenido, sin pasar del área de trabajo.
+            Width = Math.Min(960, SystemParameters.WorkArea.Width * 0.85),
+            SizeToContent = SizeToContent.Height,
+            MaxHeight = SystemParameters.WorkArea.Height * 0.85,
             MinWidth = 420,
             MinHeight = 260,
             WindowStartupLocation = owner is { IsVisible: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
@@ -72,6 +74,8 @@ public static class ErrorDialog
         root.Children.Add(buttons);
         root.Children.Add(text);
         window.Content = root;
+        // Tras el primer ajuste al contenido, el usuario puede cambiar el tamaño libremente.
+        window.ContentRendered += (_, _) => { window.SizeToContent = SizeToContent.Manual; window.MaxHeight = double.PositiveInfinity; };
         window.ShowDialog();
     }
 }

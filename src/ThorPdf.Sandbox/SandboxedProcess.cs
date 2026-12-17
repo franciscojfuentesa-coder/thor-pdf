@@ -313,16 +313,50 @@ public sealed class SandboxedProcess : IDisposable
         return false;
     }
 
+    private static readonly object s_profileLock = new();
+    private static readonly HashSet<string> s_profileReady = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// SID del AppContainer (lo libera quien llama, con FreeSid). El perfil se crea una sola vez: al abrir varios
+    /// documentos a la vez, varias llamadas simultáneas a CreateAppContainerProfile pueden tardar mucho o fallar con
+    /// E_UNEXPECTED. Por eso las llamadas se serializan, y si el perfil ya existe de una ejecución anterior solo se
+    /// deriva el SID (rápido) sin volver a crearlo.
+    /// </summary>
     private static IntPtr GetOrCreateAppContainerSid(string name)
     {
-        int hr = CreateAppContainerProfile(name, "THOR PDF - motor aislado",
-            "Perfil de aislamiento de los motores documentales de THOR PDF", IntPtr.Zero, 0, out IntPtr sid);
-        if (hr == HRESULT_ALREADY_EXISTS)
+        lock (s_profileLock)
         {
-            hr = DeriveAppContainerSidFromAppContainerName(name, out sid);
+            int hr = DeriveAppContainerSidFromAppContainerName(name, out IntPtr sid);
+            if (hr >= 0 && (s_profileReady.Contains(name) || ProfileExists(sid)))
+            {
+                s_profileReady.Add(name);
+                return sid;
+            }
+            if (sid != IntPtr.Zero) { FreeSid(sid); sid = IntPtr.Zero; }
+
+            for (int attempt = 0; ; attempt++)
+            {
+                hr = CreateAppContainerProfile(name, "THOR PDF - motor aislado",
+                    "Perfil de aislamiento de los motores documentales de THOR PDF", IntPtr.Zero, 0, out sid);
+                if (hr == HRESULT_ALREADY_EXISTS) hr = DeriveAppContainerSidFromAppContainerName(name, out sid);
+                if (hr >= 0 || attempt == 2) break;
+                Thread.Sleep(300 * (attempt + 1)); // fallo transitorio del servicio de perfiles: se reintenta
+            }
+            Marshal.ThrowExceptionForHR(hr);
+            s_profileReady.Add(name);
+            return sid;
         }
-        Marshal.ThrowExceptionForHR(hr);
-        return sid;
+    }
+
+    private static bool ProfileExists(IntPtr sid)
+    {
+        if (sid == IntPtr.Zero) return false;
+        string text;
+        try { text = new SecurityIdentifier(sid).Value; }
+        catch (ArgumentException) { return false; }
+        if (GetAppContainerFolderPath(text, out IntPtr path) < 0) return false;
+        if (path != IntPtr.Zero) Marshal.FreeCoTaskMem(path);
+        return true;
     }
 
     /// <summary>

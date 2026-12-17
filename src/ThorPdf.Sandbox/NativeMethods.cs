@@ -17,6 +17,10 @@ internal static class NativeMethods
     [DllImport("advapi32.dll", ExactSpelling = true)]
     public static extern IntPtr FreeSid(IntPtr sid);
 
+    /// <summary>Carpeta del perfil de un AppContainer; falla si el perfil no existe. Liberar con CoTaskMemFree.</summary>
+    [DllImport("userenv.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern int GetAppContainerFolderPath(string appContainerSid, out IntPtr path);
+
     public const int HRESULT_ALREADY_EXISTS = unchecked((int)0x800700B7);
 
     [StructLayout(LayoutKind.Sequential)]
