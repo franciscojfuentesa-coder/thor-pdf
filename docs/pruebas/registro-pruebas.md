@@ -93,6 +93,10 @@
 | Redacción con verificación (0.4 beta 7) | 2026-12-16 | Windows Sandbox + Edge | Francisco | **pasa** | Nombre tapado en la página 1; el informe avisó «ATENCIÓN… todavía aparece en el texto de la página 2» (no se marcó a propósito); Edge: título, autor, creador y productor vacíos |
 | Cadena de suministro en CI (0.4 beta 9) | 2026-12-16 | GitHub Actions | CI | **pasa** | NuGet en modo bloqueado; sin paquetes vulnerables; caché del traductor verificada por SHA-256; SBOM de 49 componentes; Grype sin hallazgos fuera de las bibliotecas de Tesseract; atestación de procedencia creada |
 | Tamaño por módulo (0.4 beta 9) | 2026-12-16 | GitHub Actions | CI | **medido** | Instalación 287,7 MB (programa, .NET, PDFium y qpdf 160,5 · traductor 76,4 · OCR 50,8); ZIP 141,8 MB |
+| Medir rendimiento (0.4 beta 9) | 2026-12-17 | Windows Sandbox, 24 núcleos, 8 GB | Francisco | **medido** | Inicio 696 ms; PDF de 100 páginas: apertura 291 ms (lectura 13 · motor 217 · análisis 56), primera página 40 ms, dibujo medio 143 ms/página; RAM: interfaz 238 MB, motor 82 MB, total 320 MB en uso (180 MB privados); instalación 288 MB |
+| Traductor se cierra sin uso (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | Tras 6 minutos queda un ThorPdf.Worker menos |
+| Exportar 100 páginas a PowerPoint sin congelar (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa** | |
+| PDFium chromium/8206 (0.4 beta 9) | 2026-12-17 | Windows Sandbox | Francisco | **pasa (parcial)** | Abrir 100 páginas, seleccionar y traducir sin cambios; falta formulario, firma, imprimir y ocultar |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |
