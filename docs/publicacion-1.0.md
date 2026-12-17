@@ -67,3 +67,5 @@ SECURITY.md y la vigilancia semanal activa; decisión del autor.
 - [ ] Decisión sobre el riesgo de Tesseract
 - [ ] Versión 1.0.0 en GitHub y envío a la Store
 - [ ] Repostulación a SignPath Foundation (cuando haya difusión)
+- [ ] Instalador clásico .exe (Inno Setup, gratuito): pospuesto por decisión del autor (2026-12-17) hasta tener firma
+      gratuita; sin firma mostraría el aviso de SmartScreen y podría bloquearlo el Control inteligente de aplicaciones
