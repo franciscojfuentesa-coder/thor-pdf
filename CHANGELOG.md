@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0] — 2026-12-17
+
+Versión estable de la fase 4 (OCR, traducción y conversión), con las etapas de cierre funcional, seguridad y
+privacidad, optimización y dependencias, y pruebas y estabilización completadas. Mismo código que 0.4.0-rc.2.
+
+- 181 pruebas automáticas (incluidas 24 del motor real en Windows) y todas las validaciones manuales del plan de la
+  versión candidata superadas: cuenta sin privilegios, sin red, sin conexiones, redacción, cifrado en otro lector,
+  regresión y tema oscuro.
+- Riesgo residual documentado: Tesseract 5.5.3 (`docs/riesgos.md`).
+
 ## [0.4.0-rc.2] — 2026-12-17
 
 ### Corregido
