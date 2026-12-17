@@ -21,8 +21,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
-# MSIX exige cuatro números. 1.0.0-rc.3 → 1.0.0.3; 1.0.0 → 1.0.0.100 (la final siempre es mayor que sus candidatas).
+# MSIX exige cuatro números.
+# - Store: el cuarto número es de uso de la Store y debe ser 0 (si no, la Store rechaza el paquete): 1.0.0 → 1.0.0.0.
+#   Las versiones de la Store suben con los tres primeros números (1.0.0 → 1.0.1 …); las candidatas no se envían.
+# - Pruebas (instalación local con certificado de prueba): 1.0.0-rc.3 → 1.0.0.3; 1.0.0 → 1.0.0.100, para que la
+#   final quede por encima de sus candidatas al probar la actualización.
 if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.?(\d+))?$') { throw "Versión no reconocida: $Version" }
+$storeVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
 $revision = if ($Matches[4]) { [int]$Matches[4] } else { 100 }
 $msixVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$revision"
 
@@ -53,11 +58,11 @@ New-Item -ItemType Directory -Force $OutputDir | Out-Null
 $name = "THOR-PDF-$Version"
 
 # 1. Para la Store: sin firma.
-$layout = New-Layout $msixVersion
+$layout = New-Layout $storeVersion
 $store = Join-Path $OutputDir "$name-store.msix"
 Pack $layout $store
 Remove-Item $layout -Recurse -Force
-Write-Host "MSIX para la Store: $store (versión $msixVersion, identidad $IdentityName)"
+Write-Host "MSIX para la Store: $store (versión $storeVersion, identidad $IdentityName)"
 
 # 2. Para pruebas: firmado con un certificado de prueba nuevo; versión N y N+1 (para probar la actualización).
 $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature -FriendlyName 'THOR PDF - solo pruebas' `

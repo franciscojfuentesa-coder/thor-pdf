@@ -60,6 +60,9 @@ SECURITY.md y la vigilancia semanal activa; decisión del autor.
   Identidad del producto (pública, va dentro del paquete): Name `FranciscoCaudilloFuentes.THORPDF` · Publisher
   `CN=E8474D21-E38A-4B41-A2EE-02D778BA7173` · PublisherDisplayName `Francisco Caudillo Fuentes` · ID 9PCGN08WX336.
   Enlace de la Store: https://apps.microsoft.com/detail/9PCGN08WX336 (activo cuando se publique).
+
+  Versión del paquete de la Store: siempre con el cuarto número en 0 (1.0.0 → 1.0.0.0), porque la Store rechaza
+  otro valor. Cada envío debe subir alguno de los tres primeros números (1.0.1, 1.1.0 …).
 - [ ] Capturas de pantalla para la ficha
 - [ ] Decisión sobre el riesgo de Tesseract
 - [ ] Versión 1.0.0 en GitHub y envío a la Store
