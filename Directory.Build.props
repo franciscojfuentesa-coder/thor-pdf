@@ -1,7 +1,7 @@
 ﻿<Project>
   <!-- Configuración común para todos los proyectos de THOR PDF. -->
   <PropertyGroup>
-    <Version>0.4.0-beta.8</Version>
+    <Version>0.4.0-beta.9</Version>
     <Product>THOR PDF</Product>
     <Company>Francisco Caudillo Fuentes</Company>
     <Authors>Francisco Caudillo Fuentes</Authors>
@@ -15,8 +15,9 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <!-- Archivos de bloqueo de NuGet: versiones exactas y hashes de contenido. -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <!-- Pendiente: activar RestoreLockedMode en CI cuando los archivos de bloqueo, generados también
-         para win-x64, estén confirmados en Git (NU1004 al publicar sin ellos). -->
+    <!-- En CI la restauración falla si un paquete no coincide con el bloqueo (versión o hash de contenido). Para
+         cambiar un paquete: actualizar Directory.Packages.props y los packages.lock.json en el mismo cambio. -->
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- Mitigaciones del ejecutable (.NET ya activa ASLR/DEP; CET se pide explícitamente). -->
     <CetCompat>true</CetCompat>

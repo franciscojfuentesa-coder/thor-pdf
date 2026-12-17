@@ -1,11 +1,11 @@
 {
   "source": "https://github.com/bblanchon/pdfium-binaries",
-  "tag": "chromium/8193",
+  "tag": "chromium/8206",
   "asset": "pdfium-win-x64.tgz",
-  "archiveSha256": "7af887b8d1644395b5b2f536c67e58c8901e6cd5d3ae78b6d1aa94e6cb92017f",
-  "dllSha256": "c77f05e64e9f096bf2f1259cb0223510463c895232e4aa4eca210a4f5c972341",
-  "pdfiumVersion": "160.0.8193.0",
+  "archiveSha256": "6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489",
+  "dllSha256": "6cf559f7cfc9b780802a2416494b3b3043f67be8e09b08037a3b35e6a7002f8b",
+  "pdfiumVersion": "161.0.8206.0",
   "buildArgs": "pdf_enable_v8 = false, pdf_enable_xfa = false",
-  "pinnedOn": "2026-12-08",
-  "note": "Misma versión que usó la compilación local del autor (chromium/8193). Verificado: sin V8 ni XFA."
+  "pinnedOn": "2026-12-16",
+  "note": "Actualizado desde chromium/8193 por correcciones de seguridad (vigilancia semanal). Verificado: sin V8 ni XFA (args.gn) y con las 153 funciones que usa THOR exportadas."
 }

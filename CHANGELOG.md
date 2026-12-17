@@ -2,6 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [0.4.0-beta.9] — 2026-12-16
+
+### Cambiado
+- **PDFium actualizado** de chromium/8193 a chromium/8206 (161.0.8206.0), con correcciones de seguridad de Chromium;
+  sigue sin V8 ni XFA, con hash fijado. Lo detectó la vigilancia semanal.
+- **NuGet en modo bloqueado** en CI: archivos de bloqueo de los cinco proyectos (también para win-x64) confirmados en
+  Git; la restauración falla si un paquete no coincide en versión o hash.
+
+### Pendiente por falta de binario oficial
+- Tesseract 5.5.4/5.5.5 corrigen avisos de seguridad, pero no hay instalador oficial de Windows posterior a 5.5.3.
+  La vigilancia semanal lo avisará; el riesgo está acotado (OCR en su propio motor aislado, sin red; modelos fijos).
+
 ## [0.4.0-beta.8] — 2026-12-16
 
 Etapa de optimización y seguridad de dependencias.
