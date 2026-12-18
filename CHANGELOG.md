@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0-beta.2] — 2026-12-18
+
+### Corregido
+
+- El documento abierto no se dibujaba: el contenedor de documentos necesita su lista interna de pestañas (oculta) para saber cuál mostrar.
+- Inicio cabe en una fila: «Ajustar» y «Girar» pasan a menús desplegables y los nombres se acortan; texto de herramientas a 13 px.
+
 ## [1.1.0-beta.1] — 2026-12-18
 
 Actualización visual. Sin funciones nuevas ni cambios en los motores, la seguridad o la privacidad.

@@ -9,6 +9,7 @@
     <!-- Botón de herramienta: ícono y nombre -->
     <Style x:Key="Thor.ToolButton" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Height" Value="36" />
         <Setter Property="Margin" Value="1,0" />
         <Setter Property="Padding" Value="8,0" />
@@ -68,6 +69,7 @@
     <Style x:Key="Thor.RibbonTab" TargetType="RadioButton">
         <Setter Property="GroupName" Value="ThorRibbon" />
         <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="FontSize" Value="13" />
         <Setter Property="Height" Value="34" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Cursor" Value="Hand" />
