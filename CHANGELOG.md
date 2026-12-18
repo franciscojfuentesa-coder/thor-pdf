@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.0.1] — 2026-12-18
+
+### Corregido
+
+- Versión de la Microsoft Store: el ícono de los archivos PDF (con THOR como aplicación predeterminada) se veía más pequeño que el de otros programas. El paquete MSIX incluye ahora el ícono en todos los tamaños (16 a 256 píxeles, con y sin fondo), un ícono propio para los PDF y el índice de recursos `resources.pri`, sin el cual Windows estiraba siempre la imagen de 44 píxeles.
+
 ## [1.0.0] — 2026-12-17
 
 Primera versión estable. Mismo código que 1.0.0-rc.3, validado en Windows Sandbox y en un equipo real.

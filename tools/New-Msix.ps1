@@ -36,6 +36,7 @@ $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeapp
 if (-not $kit) { throw 'No se encontró makeappx.exe (SDK de Windows).' }
 $makeappx = $kit.FullName
 $signtool = Join-Path $kit.DirectoryName 'signtool.exe'
+$makepri = Join-Path $kit.DirectoryName 'makepri.exe'
 
 function New-Layout([string]$version) {
     $layout = Join-Path $OutputDir "msix-layout-$version"
@@ -46,7 +47,32 @@ function New-Layout([string]$version) {
         Replace('{{IDENTITY_NAME}}', $IdentityName).Replace('{{PUBLISHER}}', [Security.SecurityElement]::Escape($Publisher)).
         Replace('{{PUBLISHER_DISPLAY_NAME}}', [Security.SecurityElement]::Escape($PublisherDisplayName)).Replace('{{VERSION}}', $version)
     Set-Content (Join-Path $layout 'AppxManifest.xml') $manifest -Encoding utf8
+    New-ResourceIndex $layout
     return $layout
+}
+
+# Índice de recursos (resources.pri). Sin él Windows no encuentra las variantes por tamaño de los íconos
+# (Assets\*.targetsize-NN*.png) y estira siempre la imagen base: el ícono de los PDF se veía pequeño en el
+# Explorador. Se indexa solo la carpeta Assets, no los binarios del programa.
+function New-ResourceIndex([string]$layout) {
+    $work = Join-Path $OutputDir "pri-$([guid]::NewGuid().ToString('N'))"
+    New-Item -ItemType Directory -Force $work | Out-Null
+    try {
+        Copy-Item (Join-Path $layout 'Assets') (Join-Path $work 'Assets') -Recurse
+        Copy-Item (Join-Path $layout 'AppxManifest.xml') $work
+        $config = Join-Path $work 'priconfig.xml'
+        & $makepri createconfig /cf $config /dq es-CL /pv 10.0.0 /o | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "makepri createconfig falló ($LASTEXITCODE)." }
+        & $makepri new /pr $work /cf $config /mn (Join-Path $work 'AppxManifest.xml') /of (Join-Path $layout 'resources.pri') /o | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "makepri new falló ($LASTEXITCODE)." }
+        $dump = Join-Path $work 'resources.pri.xml'
+        & $makepri dump /if (Join-Path $layout 'resources.pri') /of $dump /o $makepri dump /if (Join-Path $layout 'resources.pri') /of $dump /dt Detailed /o | Out-Null
+        $text = Get-Content $dump -Raw
+        foreach ($needed in @('Square44x44Logo.targetsize-256_altform-unplated.png', 'PdfFileLogo.targetsize-256_altform-unplated.png')) {
+            if ($text -notmatch [regex]::Escape($needed)) { throw "resources.pri no incluye $needed." }
+        }
+    }
+    finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
 function Pack([string]$layout, [string]$file) {
