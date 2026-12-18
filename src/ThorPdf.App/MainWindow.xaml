@@ -515,6 +515,8 @@
                                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                  SelectionChanged="ThumbList_SelectionChanged"
+                                                 HorizontalContentAlignment="Center"
+                                                 ItemContainerStyle="{StaticResource Thor.ThumbItem}"
                                                  AutomationProperties.Name="Miniaturas de páginas">
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>

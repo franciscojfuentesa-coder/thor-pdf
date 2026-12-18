@@ -2,6 +2,13 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0-beta.3] — 2026-12-18
+
+### Corregido
+
+- Al girar la vista en «Una página» o «Dos páginas», la página se vuelve a encajar entera.
+- Miniaturas: la página actual se marca con un marco Azul Thor suave en lugar de un bloque de color de todo el ancho; miniaturas centradas.
+
 ## [1.1.0-beta.2] — 2026-12-18
 
 ### Corregido

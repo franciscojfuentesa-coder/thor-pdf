@@ -3069,6 +3069,11 @@ public partial class MainWindow : Window
         doc.Rotate(quarterTurns);
         StatusText.Text = doc.Rotation == 0 ? "Vista sin girar." : $"Vista girada {doc.Rotation * 90}° (el documento no se modifica).";
         GoToPage(page);
+        // En «Una página» y «Dos páginas» la página girada cambia de forma: se vuelve a encajar entera.
+        if (doc.AutoFitView && doc.Mode != ViewMode.Continuous)
+        {
+            Dispatcher.InvokeAsync(() => FitWhole(doc), DispatcherPriority.Loaded);
+        }
     }
 
     private void ToggleSidePanel_Executed(object sender, ExecutedRoutedEventArgs e)

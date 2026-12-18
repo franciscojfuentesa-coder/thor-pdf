@@ -190,6 +190,36 @@
         </Setter>
     </Style>
 
+    <!-- Miniatura del panel Páginas: marco Azul Thor suave en la página actual, sin bloque de color completo -->
+    <Style x:Key="Thor.ThumbItem" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd" Margin="8,2" Padding="6,2" CornerRadius="8" Background="Transparent"
+                            BorderThickness="2" BorderBrush="Transparent" HorizontalAlignment="Center">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.AccentText}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Botones de la ventana (minimizar, maximizar, cerrar) -->
     <Style x:Key="Thor.CaptionButton" TargetType="Button">
         <Setter Property="Width" Value="46" />
