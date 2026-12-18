@@ -66,7 +66,7 @@ function New-ResourceIndex([string]$layout) {
         & $makepri new /pr $work /cf $config /mn (Join-Path $work 'AppxManifest.xml') /of (Join-Path $layout 'resources.pri') /o | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "makepri new falló ($LASTEXITCODE)." }
         $dump = Join-Path $work 'resources.pri.xml'
-        & $makepri dump /if (Join-Path $layout 'resources.pri') /of $dump /o $makepri dump /if (Join-Path $layout 'resources.pri') /of $dump /dt Detailed /o | Out-Null
+        & $makepri dump /if (Join-Path $layout 'resources.pri') /of $dump /dt Detailed /o | Out-Null
         $text = Get-Content $dump -Raw
         foreach ($needed in @('Square44x44Logo.targetsize-256_altform-unplated.png', 'PdfFileLogo.targetsize-256_altform-unplated.png')) {
             if ($text -notmatch [regex]::Escape($needed)) { throw "resources.pri no incluye $needed." }
