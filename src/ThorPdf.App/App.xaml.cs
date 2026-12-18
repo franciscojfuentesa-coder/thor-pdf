@@ -13,6 +13,8 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
         // Todas las ventanas secundarias se ajustan a la pantalla y mantienen los botones visibles.
         ResponsiveWindows.Register();
+        // Colores de THOR (claro u oscuro según Windows) antes de crear la ventana.
+        ThorTheme.Install(this);
 
         MainWindow window;
         try

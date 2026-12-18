@@ -1,0 +1,356 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:ThorPdf.App">
+    <!-- Estilos de THOR PDF 1.1. Colores: recursos dinámicos «Thor.*» (ThorTheme.cs), claro u oscuro según Windows.
+         Íconos: Segoe Fluent Icons (incluida en Windows 11) con Segoe MDL2 Assets como alternativa. -->
+
+    <FontFamily x:Key="Thor.IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+    <!-- Botón de herramienta: ícono y nombre -->
+    <Style x:Key="Thor.ToolButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="Margin" Value="1,0" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                            BorderThickness="2" BorderBrush="Transparent" SnapsToDevicePixels="True">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="Icon" FontFamily="{StaticResource Thor.IconFont}" FontSize="16" VerticalAlignment="Center"
+                                       Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ContentPresenter x:Name="Label" Margin="7,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="Label" Property="Margin" Value="0" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Pressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Solo ícono (barra de página, búsqueda); el nombre va en ToolTip y AutomationProperties.Name -->
+    <Style x:Key="Thor.IconButton" TargetType="Button" BasedOn="{StaticResource Thor.ToolButton}">
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- Separador vertical entre grupos de herramientas -->
+    <Style x:Key="Thor.Separator" TargetType="Border">
+        <Setter Property="Width" Value="1" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="Margin" Value="6,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{DynamicResource Thor.Border}" />
+    </Style>
+
+    <!-- Pestañas de tareas (Inicio, Comentar, …): texto con línea Azul Thor al estar activa -->
+    <Style x:Key="Thor.RibbonTab" TargetType="RadioButton">
+        <Setter Property="GroupName" Value="ThorRibbon" />
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="Height" Value="34" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"
+                            BorderThickness="2" BorderBrush="Transparent">
+                        <Grid>
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                            <Border x:Name="Line" Height="2" CornerRadius="1" VerticalAlignment="Bottom" Margin="0,0,0,-1"
+                                    Background="Transparent" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.AccentText}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                            <Setter TargetName="Line" Property="Background" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Panel de herramientas de una pestaña -->
+    <Style x:Key="Thor.RibbonPanel" TargetType="WrapPanel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Margin" Value="8,2,8,6" />
+    </Style>
+
+    <!-- Lista horizontal sin fondo ni borde (pestañas de documentos, selector de vista) -->
+    <Style x:Key="Thor.StripList" TargetType="ListBox">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <ItemsPresenter />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Pestaña de documento en la barra de título -->
+    <Style x:Key="Thor.DocTab" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding TabTitle}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd" Height="34" MaxWidth="240" MinWidth="120" Margin="0,0,2,0" Padding="12,0,6,0"
+                            CornerRadius="8,8,0,0" Background="Transparent" BorderThickness="2,2,2,0" BorderBrush="Transparent">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Surface}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Opción del control segmentado (Continua · Una · Dos) -->
+    <Style x:Key="Thor.Segment" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd" Height="28" Padding="10,0" CornerRadius="6" Background="Transparent"
+                            BorderThickness="1.5" BorderBrush="Transparent">
+                        <ContentPresenter VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Surface}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botones de la ventana (minimizar, maximizar, cerrar) -->
+    <Style x:Key="Thor.CaptionButton" TargetType="Button">
+        <Setter Property="Width" Value="46" />
+        <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="Transparent">
+                        <TextBlock x:Name="Icon" FontFamily="{StaticResource Thor.IconFont}" FontSize="10"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="Tag" Value="hover">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Thor.CloseButton" TargetType="Button" BasedOn="{StaticResource Thor.CaptionButton}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="Transparent">
+                        <TextBlock x:Name="Icon" FontFamily="{StaticResource Thor.IconFont}" FontSize="10"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Text="&#xE8BB;" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#C42B1C" />
+                            <Setter TargetName="Icon" Property="Foreground" Value="White" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Panel lateral: barra de íconos a la izquierda y contenido a la derecha -->
+    <Style x:Key="Thor.SideTabs" TargetType="TabControl">
+        <Setter Property="TabStripPlacement" Value="Left" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid KeyboardNavigation.TabNavigation="Local">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="52" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Thor.Border}">
+                            <StackPanel IsItemsHost="True" Margin="6,8" KeyboardNavigation.TabIndex="1" />
+                        </Border>
+                        <DockPanel Grid.Column="1">
+                            <!-- Título del panel abierto: el mismo nombre del ícono -->
+                            <TextBlock DockPanel.Dock="Top" Margin="12,12,12,6" FontWeight="SemiBold" FontSize="14"
+                                       Foreground="{DynamicResource Thor.Text}"
+                                       Text="{Binding SelectedItem.ToolTip, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ContentPresenter ContentSource="SelectedContent" />
+                        </DockPanel>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Thor.RailTab" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Bd" Width="40" Height="40" Margin="0,0,0,4" CornerRadius="8" Background="Transparent"
+                            BorderThickness="2" BorderBrush="Transparent">
+                        <TextBlock FontFamily="{StaticResource Thor.IconFont}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.AccentText}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botón principal (Abrir PDF en la pantalla de inicio) -->
+    <Style x:Key="Thor.PrimaryButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.OnAccent}" />
+        <Setter Property="Height" Value="44" />
+        <Setter Property="Padding" Value="22,0" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" Background="{DynamicResource Thor.Accent}" CornerRadius="8" Padding="{TemplateBinding Padding}"
+                            BorderThickness="2" BorderBrush="Transparent">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource Thor.IconFont}" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"
+                                       Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
+                            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.9" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Text}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Acceso rápido de la pantalla de inicio: tarjeta con ícono, título y descripción -->
+    <Style x:Key="Thor.CardButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Margin" Value="6" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" MinHeight="72" Padding="14,12" CornerRadius="12" Background="{DynamicResource Thor.Surface}"
+                            BorderThickness="1" BorderBrush="{DynamicResource Thor.Border}">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Left" Width="40" Height="40" CornerRadius="10" Margin="0,0,12,0"
+                                    Background="{DynamicResource Thor.AccentSoft}">
+                                <TextBlock FontFamily="{StaticResource Thor.IconFont}" FontSize="18" Foreground="{DynamicResource Thor.AccentText}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

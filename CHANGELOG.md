@@ -2,6 +2,20 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0-beta.1] — 2026-12-18
+
+Actualización visual. Sin funciones nuevas ni cambios en los motores, la seguridad o la privacidad.
+
+### Cambiado
+
+- Barra de título propia con las pestañas de los documentos, el logo y los botones de la ventana (incluye los diseños de ajuste de Windows 11 al pasar sobre Maximizar).
+- Las herramientas se organizan en seis pestañas por tarea: Inicio, Comentar, Organizar, Proteger, Convertir y Herramientas (Alt + letra subrayada). Todas las funciones de los menús anteriores siguen disponibles, con los mismos atajos.
+- Los siete colores de comentario pasan a un selector junto a «Resaltar»; formas y sellos, a menús desplegables.
+- Panel lateral con barra de íconos (Páginas, Índice, Formulario, Traducir, Comentarios, Adjuntos) y título del panel abierto.
+- Página, zoom y modo de vista (Continua · Una · Dos) en una barra flotante sobre el documento.
+- Pantalla de inicio sin documentos con botón «Abrir PDF…» y accesos a crear PDF desde imágenes, convertir Office y procesar varios archivos.
+- Colores propios (Azul Thor) en modo claro y oscuro, siguiendo el tema de Windows sin reiniciar; íconos Segoe Fluent Icons de Windows 11 (sin archivos adicionales).
+
 ## [1.0.1] — 2026-12-18
 
 ### Corregido

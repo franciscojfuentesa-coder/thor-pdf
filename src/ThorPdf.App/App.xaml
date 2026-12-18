@@ -6,7 +6,13 @@
              ShutdownMode="OnMainWindowClose">
     <!-- ThemeMode="System": tema Fluent claro u oscuro según la configuración de Windows. -->
     <Application.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
-        <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Estilos propios de THOR PDF (pestañas, herramientas, panel lateral) -->
+                <ResourceDictionary Source="Themes/Thor.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+        </ResourceDictionary>
     </Application.Resources>
 </Application>
