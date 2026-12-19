@@ -76,7 +76,7 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>Opciones en la misma fila y cerca entre sí: una pregunta con varias respuestas.</summary>
-    private List<FormFieldProposal> GroupRadios(List<(FieldDetector.Box Box, string Option)> radios, IntPtr text, IntPtr page, int pw, int ph)
+    private static List<FormFieldProposal> GroupRadios(List<(FieldDetector.Box Box, string Option)> radios, IntPtr text, IntPtr page, int pw, int ph)
     {
         var result = new List<FormFieldProposal>();
         var pending = radios.Select(r => r.Box).OrderBy(b => b.Y0).ThenBy(b => b.X0).ToList();
@@ -165,7 +165,7 @@ internal sealed partial class PdfEngine
     private static bool TextInside(IntPtr text, IntPtr page, float x, float y, float w, float h) =>
         TextNear(text, page, x + w * 0.2f, y + h * 0.2f, w * 0.6f, h * 0.6f, last: false).Trim().Length > 0;
 
-    private List<(float X, float Y, float W, float H)> ExistingWidgets(IntPtr page)
+    private static List<(float X, float Y, float W, float H)> ExistingWidgets(IntPtr page)
     {
         var list = new List<(float, float, float, float)>();
         int count = Math.Min(FPDFPage_GetAnnotCount(page), Limits.MaxListedAnnotations);
