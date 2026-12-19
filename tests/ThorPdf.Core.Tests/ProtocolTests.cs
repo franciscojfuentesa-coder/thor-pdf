@@ -383,4 +383,27 @@ public class InteractionMessagesTests
         var size = MessageCodec.DecodePageSize(MessageCodec.Encode(new PageSize(842, 595)));
         Assert.Equal(new PageSize(842, 595), size);
     }
+
+    [Fact]
+    public void FormFields_RoundTrip_AndRejectInvalidInput()
+    {
+        var fields = new[]
+        {
+            new FormFieldProposal(FormFieldKind.Text, 0.2f, 0.3f, 0.5f, 0.03f, "Nombre", Required: true),
+            new FormFieldProposal(FormFieldKind.Radio, 0.4f, 0.6f, 0.02f, 0.015f, "Horario preferido · Mañana", "Horario preferido", "Mañana"),
+        };
+        var detected = MessageCodec.DecodeFormFields(MessageCodec.EncodeFormFields(fields));
+        Assert.Equal(fields, detected);
+
+        var request = MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(3, fields)));
+        Assert.Equal(3, request.PageIndex);
+        Assert.Equal(fields, request.Fields);
+
+        // Fuera de la página, sin campos o con un tipo desconocido: se rechaza.
+        var outside = new[] { new FormFieldProposal(FormFieldKind.Text, 0.9f, 0.1f, 0.5f, 0.1f, "X") };
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(0, outside))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(0, []))));
+        var unknown = new[] { new FormFieldProposal((FormFieldKind)7, 0.1f, 0.1f, 0.1f, 0.1f, "X") };
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeFormFields(MessageCodec.EncodeFormFields(unknown)));
+    }
 }

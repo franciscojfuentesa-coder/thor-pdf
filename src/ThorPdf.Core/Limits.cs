@@ -85,6 +85,12 @@ public static class Limits
 
     /// <summary>Campos de formulario que se listan y opciones por campo.</summary>
     public const int MaxFormFields = 5_000;
+
+    /// <summary>Campos propuestos o creados de una vez en una página (identificar formularios).</summary>
+    public const int MaxProposedFields = 300;
+
+    /// <summary>Largo máximo del nombre de un campo creado por THOR (y de su grupo u opción).</summary>
+    public const int MaxFieldNameChars = 120;
     public const int MaxFieldOptions = 1_000;
     public const int MaxFieldValueChars = 20_000;
 

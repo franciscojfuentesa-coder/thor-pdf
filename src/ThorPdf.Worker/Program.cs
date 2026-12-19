@@ -229,6 +229,13 @@ while (true)
             case MessageType.RotatePage:
                 await FrameIO.WriteAsync(output, MessageType.PageRotated, MessageCodec.Encode(engine.RotatePage(MessageCodec.DecodeRotatePage(payload))), ct);
                 break;
+            case MessageType.DetectFormFields:
+                await FrameIO.WriteAsync(output, MessageType.FormFieldsDetected,
+                    MessageCodec.EncodeFormFields(engine.DetectFormFields(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                break;
+            case MessageType.AddFormFields:
+                await FrameIO.WriteAsync(output, MessageType.FormFieldsAdded, engine.AddFormFields(MessageCodec.DecodeAddFormFields(payload)), ct);
+                break;
             case MessageType.UndoAnnotation:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);
@@ -273,4 +280,11 @@ while (true)
         await FrameIO.WriteAsync(output, MessageType.Error,
             MessageCodec.Encode(new WorkerError(WorkerErrorCode.OutOfMemory, "Memoria insuficiente.")), ct);
     }
+
+    // Las tramas grandes (abrir un PDF de cientos de MB, guardarlo) dejan copias temporales que el motor, casi sin
+    // actividad, no liberaría nunca: el archivo quedaba tres veces en memoria. Se sueltan aquí y, si quedó mucha
+    // memoria temporal, se devuelve a Windows. El documento abierto vive en memoria nativa de PDFium (una copia).
+    payload = null!;
+    frame = null;
+    MemoryReleaser.ReleaseIfLarge();
 }

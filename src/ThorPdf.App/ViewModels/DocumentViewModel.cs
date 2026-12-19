@@ -210,7 +210,16 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Tiene firmas digitales: cualquier copia modificada las invalida.</summary>
     public bool IsSigned { get; private set; }
-    public FormKind FormKind { get; private set; }
+    private FormKind _formKind;
+
+    public FormKind FormKind
+    {
+        get => _formKind;
+        private set { if (Set(ref _formKind, value)) OnPropertyChanged(nameof(ShowIdentifyForms)); }
+    }
+
+    /// <summary>Sin formulario: el panel «Formulario» ofrece identificar campos a partir de los cuadros dibujados.</summary>
+    public bool ShowIdentifyForms => _formKind == FormKind.None;
 
     private bool _commentsPanelOpen;
     private string _commentsStatus = "";
@@ -421,6 +430,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         ClearSearch();
         ClearImageCache();
         _selectionPoints = null;
+        ResetFormFields();
         ApplyInfo(info);
         _undoDepth = 0; // el historial de deshacer era del contenido anterior
         _unsavedAnnotations++;
@@ -429,6 +439,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         Status = $"{info.PageCount} páginas";
         _ = LoadOutlineAsync();
         _ = LoadAttachmentsAsync();
+        _ = LoadFormFieldsAsync();
     }
 
     /// <summary>Carga el índice. Un fallo aquí no impide leer el documento.</summary>
@@ -640,6 +651,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Los campos ya se leyeron (para rellenarlos con clic en la página).</summary>
     public bool FormFieldsLoaded { get; private set; }
+
+    /// <summary>El contenido cambió (OCR, campos nuevos): el formulario se vuelve a leer.</summary>
+    private void ResetFormFields()
+    {
+        FormFieldsLoaded = false;
+        FormFields.Clear();
+        FormStatus = "";
+    }
 
     private Task? _formLoad;
 

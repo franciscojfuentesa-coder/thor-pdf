@@ -10,6 +10,19 @@ public readonly record struct PageSize(float WidthPt, float HeightPt);
 /// <summary>Gira una página del documento abierto en cuartos de vuelta (−1, 1 o 2), sin guardar todavía.</summary>
 public sealed record RotatePageRequest(int PageIndex, int QuarterTurns);
 
+/// <summary>Tipo de campo al identificar formularios a partir de cuadros dibujados.</summary>
+public enum FormFieldKind { Text = 0, CheckBox = 1, Radio = 2 }
+
+/// <summary>
+/// Campo propuesto (identificado en la página o dibujado por el usuario). X, Y, W y H son relativos a la página tal
+/// como se ve (0..1, origen arriba a la izquierda). En una opción, <see cref="Group"/> es la pregunta («Horario
+/// preferido») y <see cref="Option"/> la respuesta («Mañana»).
+/// </summary>
+public sealed record FormFieldProposal(FormFieldKind Kind, float X, float Y, float W, float H, string Name,
+    string Group = "", string Option = "", bool Required = false);
+
+public sealed record AddFormFieldsRequest(int PageIndex, FormFieldProposal[] Fields);
+
 /// <summary>
 /// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
@@ -483,6 +496,65 @@ public static class MessageCodec
     });
 
     public static byte[] EncodeIndex(int index) => Write(w => w.Write(index));
+
+    // ---------------------------------------------------------------- Identificar formularios
+
+    public static byte[] EncodeFormFields(FormFieldProposal[] fields) => Write(w => WriteFields(w, fields));
+
+    public static FormFieldProposal[] DecodeFormFields(byte[] payload) => Read(payload, ReadFields);
+
+    public static byte[] Encode(AddFormFieldsRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        WriteFields(w, m.Fields);
+    });
+
+    public static AddFormFieldsRequest DecodeAddFormFields(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        var fields = ReadFields(r);
+        Require(fields.Length > 0, "No hay campos para crear.");
+        return new AddFormFieldsRequest(page, fields);
+    });
+
+    private static void WriteFields(BinaryWriter w, FormFieldProposal[] fields)
+    {
+        w.Write(fields.Length);
+        foreach (var f in fields)
+        {
+            w.Write((int)f.Kind);
+            w.Write(f.X);
+            w.Write(f.Y);
+            w.Write(f.W);
+            w.Write(f.H);
+            WriteString(w, Truncate(f.Name, Limits.MaxFieldNameChars));
+            WriteString(w, Truncate(f.Group, Limits.MaxFieldNameChars));
+            WriteString(w, Truncate(f.Option, Limits.MaxFieldNameChars));
+            w.Write(f.Required);
+        }
+    }
+
+    private static FormFieldProposal[] ReadFields(BinaryReader r)
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxProposedFields, "Demasiados campos.");
+        var fields = new FormFieldProposal[count];
+        for (int i = 0; i < count; i++)
+        {
+            var kind = (FormFieldKind)r.ReadInt32();
+            Require(Enum.IsDefined(kind), "Tipo de campo desconocido.");
+            float x = r.ReadSingle(), y = r.ReadSingle(), w = r.ReadSingle(), h = r.ReadSingle();
+            Require(IsUnit(x) && IsUnit(y) && IsUnit(w) && IsUnit(h) && x + w <= 1.0001f && y + h <= 1.0001f && w > 0 && h > 0,
+                "Campo fuera de la página.");
+            string name = ReadString(r, Limits.MaxFieldNameChars);
+            string group = ReadString(r, Limits.MaxFieldNameChars);
+            string option = ReadString(r, Limits.MaxFieldNameChars);
+            bool required = r.ReadBoolean();
+            fields[i] = new FormFieldProposal(kind, x, y, w, h, name, group, option, required);
+        }
+        return fields;
+    }
 
     /// <summary>Girar una página del documento abierto (cambio pendiente hasta guardar).</summary>
     public static byte[] Encode(RotatePageRequest m) => Write(w =>

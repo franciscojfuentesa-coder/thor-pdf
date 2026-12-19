@@ -1,0 +1,91 @@
+using ThorPdf.Core.Ipc;
+using ThorPdf.Worker;
+using Xunit;
+
+namespace ThorPdf.Engine.Tests;
+
+/// <summary>Identificar formularios: campos propuestos a partir de cuadros dibujados y su creación como AcroForm.</summary>
+public class FormFieldTests
+{
+    private const string Circle200 = "205 607 m 205 609.76 202.76 612 200 612 c 197.24 612 195 609.76 195 607 c " +
+                                     "195 604.24 197.24 602 200 602 c 202.76 602 205 604.24 205 607 c S";
+    private const string Circle300 = "305 607 m 305 609.76 302.76 612 300 612 c 297.24 612 295 609.76 295 607 c " +
+                                     "295 604.24 297.24 602 300 602 c 302.76 602 305 604.24 305 607 c S";
+
+    /// <summary>Formulario impreso sin campos: dos recuadros, dos opciones, una casilla, una banda de color y una celda con texto.</summary>
+    private static byte[] DrawnForm() => MiniPdf.Build(
+    [
+        MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
+        MiniPdf.Stream("", string.Join('\n',
+            "0.2 0.3 0.5 rg 0 790 595 52 re f 0 g",
+            "BT /F1 12 Tf 72 703 Td (Nombre) Tj ET",
+            "1 w 170 696 300 22 re S",
+            "BT /F1 12 Tf 72 653 Td (Correo) Tj ET",
+            "170 646 300 22 re S",
+            "BT /F1 12 Tf 72 603 Td (Horario preferido) Tj ET",
+            Circle200,
+            "BT /F1 12 Tf 210 603 Td (Manana) Tj ET",
+            Circle300,
+            "BT /F1 12 Tf 310 603 Td (Tarde) Tj ET",
+            "72 550 11 11 re S",
+            "BT /F1 12 Tf 90 552 Td (Quiero recibir avisos) Tj ET",
+            "72 480 200 22 re S",
+            "BT /F1 10 Tf 80 487 Td (Celda con texto) Tj ET")),
+        MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+    ]);
+
+    [Fact]
+    public void Detect_FindsBoxesRadiosAndCheckbox_WithNamesFromNearbyText()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(DrawnForm(), null));
+        var fields = engine.DetectFormFields(0);
+
+        var texts = fields.Where(f => f.Kind == FormFieldKind.Text).Select(f => f.Name).ToList();
+        Assert.Equal(["Nombre", "Correo"], texts);
+
+        var radios = fields.Where(f => f.Kind == FormFieldKind.Radio).ToList();
+        Assert.Equal(2, radios.Count);
+        Assert.All(radios, r => Assert.Equal("Horario preferido", r.Group));
+        Assert.Equal(["Manana", "Tarde"], radios.Select(r => r.Option));
+
+        var check = Assert.Single(fields, f => f.Kind == FormFieldKind.CheckBox);
+        Assert.Equal("Quiero recibir avisos", check.Name);
+
+        // La banda de color y la celda con texto no son campos.
+        Assert.Equal(5, fields.Length);
+    }
+
+    [Fact]
+    public void AddFormFields_CreatesARealFormThatReopens()
+    {
+        byte[] result;
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(DrawnForm(), null));
+            var fields = engine.DetectFormFields(0);
+            fields = [.. fields.Select(f => f.Name == "Nombre" ? f with { Required = true } : f)];
+            result = engine.AddFormFields(new AddFormFieldsRequest(0, fields));
+        }
+
+        using var reopened = new PdfEngine();
+        var info = reopened.Open(new OpenDocumentRequest(result, null));
+        Assert.Equal(FormKind.AcroForm, info.Form);
+        var list = reopened.ListFormFields();
+        Assert.Equal(5, list.Items.Length);
+        Assert.Contains(list.Items, f => f.Type == FormFieldType.Text && f.Name == "Nombre" && (f.Flags & 2) != 0);
+        Assert.Contains(list.Items, f => f.Type == FormFieldType.Text && f.Name == "Correo");
+        Assert.Contains(list.Items, f => f.Type == FormFieldType.CheckBox && f.Name == "Quiero recibir avisos");
+        Assert.Equal(2, list.Items.Count(f => f.Type == FormFieldType.RadioButton && f.Name == "Horario preferido"));
+    }
+
+    [Fact]
+    public void Label_CleansTextForFieldNames()
+    {
+        Assert.Equal("Nombre", PdfEngine.Label("  Nombre:  "));
+        Assert.Equal("Correo electrónico", PdfEngine.Label("Correo\telectrónico ____"));
+        Assert.Equal("", PdfEngine.Label(" \n "));
+    }
+}

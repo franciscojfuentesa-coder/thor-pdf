@@ -243,6 +243,22 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageSize(payload);
     }
 
+    /// <summary>Campos propuestos a partir de los cuadros dibujados en una página (identificar formularios).</summary>
+    public async Task<FormFieldProposal[]> DetectFormFieldsAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.DetectFormFields, MessageCodec.EncodeIndex(pageIndex), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.FormFieldsDetected);
+        return MessageCodec.DecodeFormFields(payload);
+    }
+
+    /// <summary>El documento completo con los campos agregados (el visor lo vuelve a cargar como cambio pendiente).</summary>
+    public async Task<byte[]> AddFormFieldsAsync(AddFormFieldsRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.AddFormFields, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        Expect(type, MessageType.FormFieldsAdded);
+        return payload;
+    }
+
     /// <summary>Deshace la última operación de comentarios en el motor y devuelve la página afectada.</summary>
     public async Task<int> UndoAnnotationAsync(CancellationToken ct)
     {

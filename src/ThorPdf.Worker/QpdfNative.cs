@@ -118,6 +118,37 @@ internal static class QpdfNative
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern uint qpdf_oh_new_array(IntPtr qpdf);
 
+    // Objetos nuevos (crear campos de formulario).
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_dictionary(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_integer(IntPtr qpdf, long value);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_real_from_double(IntPtr qpdf, double value, int decimalPlaces);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_unicode_string(IntPtr qpdf, byte[] utf8);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_null(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_new_stream(IntPtr qpdf);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_replace_stream_data(IntPtr qpdf, uint stream, byte[] buffer, UIntPtr length, uint filter, uint decodeParms);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_oh_get_dict(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_make_indirect_object(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_has_error(IntPtr qpdf);
+
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern uint qpdf_oh_new_name(IntPtr qpdf, byte[] name);
 

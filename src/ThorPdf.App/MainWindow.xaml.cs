@@ -37,6 +37,7 @@ public partial class MainWindow : Window
             EmptyState.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
             UpdateToolbar();
         };
+        InitRecent();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
         ContentRendered += (_, _) =>
         {
@@ -173,6 +174,7 @@ public partial class MainWindow : Window
                 if (Current == doc) StatusText.Text = $"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)";
             };
             doc.Load(client, opened);
+            RecentFiles.Add(fullPath);
             _ = doc.LoadOutlineAsync();
             _ = doc.LoadAttachmentsAsync();
             client = null; // ahora pertenece al documento
@@ -197,6 +199,13 @@ public partial class MainWindow : Window
             if (client is not null) await client.DisposeAsync();
             // El broker no conserva una copia del contenido una vez entregado al motor.
             Array.Clear(data);
+            data = [];
+            // Con PDF muy grandes, la memoria temporal de la lectura se devuelve a Windows enseguida.
+            if (fileSize > 64L * 1024 * 1024)
+            {
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            }
         }
     }
 
@@ -285,6 +294,7 @@ public partial class MainWindow : Window
 
     private async Task CloseDocumentAsync(DocumentViewModel doc)
     {
+        if (_reviewDoc == doc) ExitFormReview();
         if (doc.HasUnsavedChanges)
         {
             var answer = MessageBox.Show(this, $"«{doc.Title}» tiene comentarios sin guardar.\n\n¿Desea guardarlos antes de cerrar?",
@@ -308,7 +318,12 @@ public partial class MainWindow : Window
 
     private void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (Tabs is not null && e.OriginalSource == Tabs) UpdateToolbar();
+        if (Tabs is not null && e.OriginalSource == Tabs)
+        {
+            // Cambiar de documento cierra la revisión de campos (no se crea nada).
+            if (_reviewDoc is not null && Current != _reviewDoc) ExitFormReview();
+            UpdateToolbar();
+        }
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
@@ -809,6 +824,13 @@ public partial class MainWindow : Window
         {
             CancelDrawing();
             SetTool(AnnotTool.None);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && InFormReview && Keyboard.FocusedElement is not TextBox)
+        {
+            ExitFormReview();
+            StatusText.Text = "Identificar formularios cancelado: el documento no cambió.";
             e.Handled = true;
             return;
         }
@@ -1968,7 +1990,7 @@ public partial class MainWindow : Window
     private const uint NoColor = 0x1000000;
     private const float StrokeWidth = 2f;
 
-    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp, Signature, FreeText, Redact }
+    private enum AnnotTool { None, Note, Ink, Rectangle, Ellipse, Arrow, Line, Stamp, Signature, FreeText, Redact, FormField }
 
     private Signatures.SignatureChoice? _signature;
 
@@ -2035,7 +2057,7 @@ public partial class MainWindow : Window
 
     private void SetTool(AnnotTool tool)
     {
-        if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature or AnnotTool.FreeText or AnnotTool.Redact) && ColorForDrawing() is null) return;
+        if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature or AnnotTool.FreeText or AnnotTool.Redact or AnnotTool.FormField) && ColorForDrawing() is null) return;
         _tool = tool;
         if (GetPagesHost() is { } host)
         {
@@ -2054,6 +2076,7 @@ public partial class MainWindow : Window
             AnnotTool.Line => "Arrastre para dibujar una línea (Esc para terminar).",
             AnnotTool.Stamp => "Haga clic en la página donde quiere poner el sello (Esc para cancelar).",
             AnnotTool.Signature => "Haga clic donde quiere la firma, o arrastre un recuadro para darle el tamaño exacto (Esc para cancelar).",
+            AnnotTool.FormField => "Arrastre sobre la página un recuadro para el campo nuevo (Esc para cancelar).",
             _ => "Listo.",
         };
     }
@@ -2083,7 +2106,7 @@ public partial class MainWindow : Window
                 _ = RunAnnotationAsync(() => doc.AddStampAsync(page, _stampKind, u, v, ColorForDrawing() ?? 0xE0322D), "Sello añadido.");
                 return;
         }
-        uint? color = _tool switch { AnnotTool.Signature => _signature?.Rgb, AnnotTool.Redact => 0xE0322D, _ => ColorForDrawing() };
+        uint? color = _tool switch { AnnotTool.Signature => _signature?.Rgb, AnnotTool.Redact => 0xE0322D, AnnotTool.FormField => 0x2457D6, _ => ColorForDrawing() };
         if (color is not { } rgb || border.Child is not Panel panel) return;
         _drawBorder = border;
         _drawPage = page;
@@ -2096,6 +2119,7 @@ public partial class MainWindow : Window
         {
             AnnotTool.Rectangle => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = thickness },
             AnnotTool.Signature => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = 1, StrokeDashArray = [4, 3] },
+            AnnotTool.FormField => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = 1.5, StrokeDashArray = [4, 2], Fill = new SolidColorBrush(Color.FromArgb(0x14, 0x24, 0x57, 0xD6)) },
             AnnotTool.Redact => new System.Windows.Shapes.Rectangle { Stroke = brush, StrokeThickness = 1.5, Fill = new SolidColorBrush(Color.FromArgb(0x88, 0, 0, 0)) },
             AnnotTool.Ellipse => new System.Windows.Shapes.Ellipse { Stroke = brush, StrokeThickness = thickness },
             _ => new System.Windows.Shapes.Polyline { Stroke = brush, StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round },
@@ -2168,6 +2192,12 @@ public partial class MainWindow : Window
         if (points.Count < 2) return;
         var (u1, v1) = points[0];
         var (u2, v2) = points[^1];
+        if (tool == AnnotTool.FormField)
+        {
+            SetTool(AnnotTool.None);
+            AddDrawnField(page, u1, v1, u2, v2);
+            return;
+        }
         if (tool == AnnotTool.Redact)
         {
             doc.AddRedaction(page, u1, v1, u2, v2);

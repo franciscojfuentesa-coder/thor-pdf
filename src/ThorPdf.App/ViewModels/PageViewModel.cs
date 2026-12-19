@@ -127,6 +127,9 @@ public sealed class PageViewModel : ObservableObject
     public bool LinksRequested { get; set; }
     public ObservableCollection<LinkOverlay> Links { get; } = [];
 
+    /// <summary>Campos propuestos al identificar un formulario (solo mientras se revisan).</summary>
+    public ObservableCollection<FieldProposalItem> FieldProposals { get; } = [];
+
     public void RefreshSelection(int rotation)
     {
         SelectionRects.Clear();
@@ -183,6 +186,7 @@ public sealed class PageViewModel : ObservableObject
         double s = ThumbBox / Math.Max(w, h);
         ThumbWidth = Math.Max(8, Math.Round(w * s));
         ThumbHeight = Math.Max(8, Math.Round(h * s));
+        foreach (var f in FieldProposals) f.Layout(DisplayWidth, DisplayHeight);
     }
 
     /// <summary>Recalcula los resaltados para la rotación de vista actual.</summary>

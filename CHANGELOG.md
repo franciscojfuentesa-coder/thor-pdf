@@ -2,6 +2,34 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.1] — 2026-12-19
+
+### Añadido
+
+- **Editar → Identificar formularios** (también desde el panel «Formulario» de un PDF sin formulario): THOR busca en
+  la página los recuadros, casillas, líneas para escribir y círculos dibujados (PDF escaneados, hechos con fotos o
+  convertidos desde Word) y propone campos con el nombre del texto que tienen al lado. Se revisan antes de crear:
+  incluir o no, nombre, tipo (texto, casilla u opción), obligatorio, quitar o dibujar los que falten. Se crean como un
+  formulario estándar (AcroForm) que se rellena en THOR y en otros lectores, y quedan pendientes (•) hasta Guardar.
+  La detección ocurre dentro del motor aislado, sin internet.
+- Nueva pestaña **Editar**. «Editar texto» e «Imágenes» llegan en las próximas betas.
+- **Archivos recientes** en la pantalla de inicio: muestra los 10 últimos y recuerda 20; abrir con un clic, abrir su
+  ubicación, quitar uno, borrar la lista o dejar de recordar. Solo en este equipo (ruta, nombre y fecha; sin
+  miniaturas). Los que ya no existen aparecen como «No disponible».
+- **Una sola ventana**: al abrir un PDF con doble clic mientras THOR está abierto, se agrega como pestaña en la ventana
+  existente, que pasa al frente. El aviso entre ventanas va por una tubería local que solo puede usar el mismo usuario
+  de Windows, sin red, y las rutas recibidas se validan.
+
+### Mejorado
+
+- **Memoria con PDF grandes**: el motor dejaba el archivo tres veces en memoria (un PDF de 420 MB usaba ~1,36 GB);
+  ahora libera las copias temporales y queda una sola.
+- **OCR más liviano (de ~51 MB a ~24 MB)**: libcurl y libarchive se reemplazan por sustitutos propios sin red (Tesseract
+  solo los usaría para leer desde internet o idiomas comprimidos), se dejan de distribuir 12 bibliotecas de red y
+  compresión, y se quitan los símbolos de depuración de libstdc++. La compilación comprueba que cada DLL del OCR
+  encuentra todas sus funciones.
+- La pantalla de inicio es más compacta, con «Abrir PDF…» en una franja.
+
 ## [1.1.0] — 2026-12-19
 
 Actualización visual: mismo código que 1.1.0-beta.6, probado por el autor en su equipo. Los motores aislados, la

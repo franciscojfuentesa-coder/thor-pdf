@@ -13,6 +13,10 @@ Vigente desde: 2026-12-17 · Aplica a THOR PDF 1.0 y posteriores (Microsoft Stor
 - **Contraseñas de documentos.** Se usan en memoria para abrir o proteger el archivo y no se guardan.
 - **Firmas manuscritas guardadas** (opcional). Se guardan en su perfil de Windows, cifradas con la protección de datos
   de Windows (DPAPI), solo si usted decide guardarlas. Al desinstalar la versión de la Store se eliminan.
+- **Archivos recientes** (desde la 1.2; se puede desactivar). La pantalla de inicio recuerda la ruta, el nombre y la
+  fecha de los últimos 20 PDF abiertos (muestra 10), en `%LOCALAPPDATA%\ThorPdf\recientes.json`, solo en su equipo. No
+  guarda miniaturas ni contenido. «Quitar de la lista» borra un archivo del registro, «Borrar lista» los borra todos y
+  «No recordar archivos recientes» borra la lista y deja de anotar.
 - **Traducciones y texto reconocido (OCR).** Se generan en su equipo con modelos incluidos en la aplicación y no se
   guardan salvo que usted las copie o guarde.
 
