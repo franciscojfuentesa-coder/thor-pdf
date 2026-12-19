@@ -283,15 +283,17 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Click="DropDown_Click" ToolTip="Girar la vista a la izquierda o a la derecha" AutomationProperties.Name="Girar">
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Click="DropDown_Click" ToolTip="Gira la vista de todas las páginas para leer (el archivo no cambia). Para girar solo algunas páginas, use la última opción." AutomationProperties.Name="Girar vista">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Girar" />
+                        <TextBlock Text="Girar vista" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="A la _izquierda" Command="local:AppCommands.RotateLeft" InputGestureText="Ctrl+Mayús+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                            <MenuItem Header="A la _derecha" Command="local:AppCommands.RotateRight" InputGestureText="Ctrl+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            <MenuItem Header="Todas las páginas a la _izquierda" Command="local:AppCommands.RotateLeft" InputGestureText="Ctrl+Mayús+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            <MenuItem Header="Todas las páginas a la _derecha" Command="local:AppCommands.RotateRight" InputGestureText="Ctrl+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            <Separator />
+                            <MenuItem Header="Girar solo algunas páginas (en el archivo)…" Click="OrganizeRotate_Click" />
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

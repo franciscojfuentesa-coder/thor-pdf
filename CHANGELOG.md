@@ -2,6 +2,12 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0-beta.4] — 2026-12-18
+
+### Cambiado
+
+- «Girar» pasa a llamarse «Girar vista» y su menú aclara que gira todas las páginas sin modificar el archivo; incluye un acceso a «Girar solo algunas páginas (en el archivo)…».
+
 ## [1.1.0-beta.3] — 2026-12-18
 
 ### Corregido
