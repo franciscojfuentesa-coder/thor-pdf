@@ -15,7 +15,10 @@ aunque las fases más difíciles tarden).
 | 1.0.0 | Fases 0–4 estables, firmado, instalador y Microsoft Store (MSIX) |
 | 1.1.0 | Actualización visual: barra de título con pestañas, 6 pestañas de herramientas, temas claro/oscuro, girar solo la página actual, OCR en el mismo documento |
 | 1.2.0 | Formularios a partir de cuadros (detección automática) y edición de texto existente — ver abajo |
-| 1.3… | Fase 6 (firma digital, comparar), fase 7 (actualizaciones, ARM64) |
+| 1.3.0 | Preferencias (idioma, tema, color) e interfaz en inglés |
+| 1.4.0 | Comparar dos PDF |
+| 1.5.0 | Leer EPUB, MOBI y cómics |
+| Después | Fase 6 (firma digital), fase 7 (ARM64) |
 
 Ciclo de cada versión: `alpha` (funciones nuevas en prueba) → `beta` (fase completa, solo correcciones) → final.
 Se usa versionado semántico.
@@ -104,6 +107,30 @@ quedaba tres veces en memoria (trama recibida, copia decodificada y búfer nativ
 temporales no se liberaban. Objetivo: una sola copia (≈ tamaño del archivo + páginas visibles).
 
 Propuesta visual aprobada el 2026-12-19 (pestaña «Editar», revisión de campos, edición de párrafo e imagen).
+
+**G. THOR más liviano (medido en la 1.1.0: 289 MB instalado).**
+- La `libstdc++-6.dll` del OCR trae símbolos de depuración (25 MB; sin ellos ≈ 2,5 MB, como la de qpdf).
+- Tesseract viene compilado con libcurl y libarchive, que arrastran 13 DLL de red y compresión (libcurl, libssh2,
+  libidn2, libpsl, brotli, libarchive, zstd, lz4…) que el OCR no usa. Compilar Tesseract sin ellas quita ~9 MB y
+  saca código de red del motor (también mejora la seguridad). Meta del OCR: de 51 MB a ~20 MB.
+- Revisar ensamblados de .NET que THOR no usa (Ribbon, VisualBasic, System.Data, depuración) con pruebas completas.
+- Los modelos del traductor (60 MB) se mantienen: los más pequeños traducen peor.
+
+## Versiones siguientes (pedidas el 2026-12-19)
+
+**1.3 — Preferencias e inglés.** Ventana de Preferencias: idioma (Español / English), tema (Sistema / Claro / Oscuro),
+color de acento (varios tonos, con contraste comprobado), archivos recientes (activar, cantidad, borrar).
+Interfaz completa en inglés, manual incluido.
+
+**1.4 — Comparar dos PDF.** Dos documentos lado a lado con desplazamiento sincronizado; diferencias de texto
+marcadas (agregado, eliminado, cambiado) y, opcionalmente, diferencias visuales por página; lista de cambios.
+
+**1.5 — Leer EPUB, MOBI y cómics.** Solo lectura, sin DRM (los libros protegidos de tiendas no se pueden abrir).
+- Cómics CBZ (ZIP de imágenes) y CBR/CB7 si la biblioteca necesaria tiene licencia compatible; imágenes
+  decodificadas en el motor aislado; modo de página doble y lectura de derecha a izquierda (manga).
+- EPUB y MOBI/AZW3: el texto se muestra con el componente web de Windows 11 (WebView2, ya incluido en el
+  sistema: no aumenta el tamaño), con JavaScript y red bloqueados; MOBI se convierte localmente a HTML.
+- Sin MuPDF: su licencia AGPL obligaría a cambiar la licencia de THOR o a pagar una comercial.
 
 ### Fase 5 a 7
 Ver el análisis inicial (backlog E5-1 a E7-2).
