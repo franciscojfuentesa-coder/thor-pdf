@@ -79,13 +79,17 @@ detecta en la página los recuadros, casillas y círculos y propone convertirlos
 - Revisión antes de crear: ver los campos propuestos, quitar, mover, cambiar tamaño, cambiar tipo, añadir a mano.
 - Se crean campos AcroForm reales (que también se rellenan en otros lectores); queda pendiente hasta Guardar.
 
-**B. Editar texto existente.** Hacer clic en una línea de texto real y escribir o reemplazar palabras:
+**B. Editar texto existente.** Hacer clic en un párrafo de texto real y escribir libremente: el texto se acomoda solo dentro del ancho del bloque, como en Word (pedido del autor el 2026-12-19). No empuja el resto de la página ni pasa a la página siguiente; para reescribir un documento entero está Convertir → Word:
 - Se edita la línea (objeto de texto) en su lugar con la misma fuente cuando esta tiene los caracteres necesarios;
   si no (fuentes incrustadas parcialmente), se usa una fuente estándar parecida y se avisa.
 - Un PDF no guarda párrafos: el texto no se redistribuye solo entre líneas (limitación que se explica en la interfaz).
 - En páginas escaneadas el texto es imagen: solo se puede tapar y escribir encima (no elimina el original; se avisa,
   igual que con el resaltado negro).
 - Documentos firmados: aviso de que la firma deja de ser válida.
+
+**C. Mover imágenes.** En el mismo modo de edición, reconocer las imágenes de la página (objetos de imagen reales)
+para seleccionarlas, moverlas y cambiar su tamaño. En páginas escaneadas toda la página es una sola imagen: no se
+pueden separar sus partes.
 
 ### Fase 5 a 7
 Ver el análisis inicial (backlog E5-1 a E7-2).
