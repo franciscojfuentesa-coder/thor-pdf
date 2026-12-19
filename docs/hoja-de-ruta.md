@@ -99,6 +99,10 @@ uno, sube el siguiente más antiguo. «Quitar» lo borra del registro (no lo ocu
 se agrega como pestaña en la ventana existente, que pasa al frente. Aviso entre instancias por una tubería local
 restringida al usuario actual (sin red), validando las rutas recibidas. Una ventana nueva solo a petición.
 
+**F. Memoria con PDF grandes.** Con un PDF de 420 MB (200 páginas ilustradas) el motor usaba ~1,36 GB: el archivo
+quedaba tres veces en memoria (trama recibida, copia decodificada y búfer nativo de PDFium) porque las copias
+temporales no se liberaban. Objetivo: una sola copia (≈ tamaño del archivo + páginas visibles).
+
 Propuesta visual aprobada el 2026-12-19 (pestaña «Editar», revisión de campos, edición de párrafo e imagen).
 
 ### Fase 5 a 7
