@@ -2,6 +2,77 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0] — 2026-12-19
+
+Actualización visual: mismo código que 1.1.0-beta.6, probado por el autor en su equipo. Los motores aislados, la
+seguridad y la privacidad no cambian. Resumen de las betas:
+
+- Nuevo diseño: barra de título con las pestañas de los documentos, herramientas en seis pestañas por tarea
+  (Inicio, Comentar, Organizar, Proteger, Convertir, Herramientas), panel lateral con íconos, barra flotante de
+  página y zoom, pantalla de inicio y colores propios en modo claro y oscuro (siguen al tema de Windows).
+- Girar solo la página actual en el mismo documento, pendiente hasta Guardar.
+- Al crear un PDF desde imágenes, THOR ofrece reconocer su texto (OCR).
+- El OCR agrega el texto reconocido al mismo documento, pendiente hasta Guardar (los PDF con contraseña, como copia).
+- «Imágenes a PDF» se encuentra en la pestaña Convertir.
+
+## [1.1.0-beta.6] — 2026-12-19
+
+### Cambiado
+
+- OCR en el mismo documento: el texto reconocido se agrega al PDF abierto (misma pestaña) y queda pendiente (•) hasta Guardar, sin crear copias. Un PDF con contraseña sigue guardándose como copia nueva, porque el OCR trabaja sobre una versión sin cifrar.
+- «Crear PDF desde imágenes» pasa de Organizar a Convertir, como «Imágenes a PDF» (sigue en la pantalla de inicio).
+
+### Corregido
+
+- El motor vacía el historial de deshacer de comentarios al cerrar o reemplazar el documento.
+
+## [1.1.0-beta.5] — 2026-12-18
+
+Funciones pedidas por el autor durante las pruebas de la 1.1.
+
+### Añadido
+
+- Inicio → Girar → «Esta página a la izquierda / derecha»: gira solo la página actual en el documento abierto. Queda pendiente (• en la pestaña) y se guarda con Guardar junto con los comentarios, sin crear copias. Respeta los permisos del autor, avisa si el documento tiene firma digital y no gira páginas con zonas marcadas para ocultar.
+- Crear PDF desde imágenes: al abrir el PDF creado, THOR ofrece reconocer su texto (OCR) para poder buscarlo y copiarlo.
+
+### Cambiado
+
+- El menú Girar separa «Esta página» (se guarda) de «Vista de todas las páginas» (solo para leer).
+
+## [1.1.0-beta.4] — 2026-12-18
+
+### Cambiado
+
+- «Girar» pasa a llamarse «Girar vista» y su menú aclara que gira todas las páginas sin modificar el archivo; incluye un acceso a «Girar solo algunas páginas (en el archivo)…».
+
+## [1.1.0-beta.3] — 2026-12-18
+
+### Corregido
+
+- Al girar la vista en «Una página» o «Dos páginas», la página se vuelve a encajar entera.
+- Miniaturas: la página actual se marca con un marco Azul Thor suave en lugar de un bloque de color de todo el ancho; miniaturas centradas.
+
+## [1.1.0-beta.2] — 2026-12-18
+
+### Corregido
+
+- El documento abierto no se dibujaba: el contenedor de documentos necesita su lista interna de pestañas (oculta) para saber cuál mostrar.
+- Inicio cabe en una fila: «Ajustar» y «Girar» pasan a menús desplegables y los nombres se acortan; texto de herramientas a 13 px.
+
+## [1.1.0-beta.1] — 2026-12-18
+
+Actualización visual. Sin funciones nuevas ni cambios en los motores, la seguridad o la privacidad.
+
+### Cambiado
+
+- Barra de título propia con las pestañas de los documentos, el logo y los botones de la ventana (incluye los diseños de ajuste de Windows 11 al pasar sobre Maximizar).
+- Las herramientas se organizan en seis pestañas por tarea: Inicio, Comentar, Organizar, Proteger, Convertir y Herramientas (Alt + letra subrayada). Todas las funciones de los menús anteriores siguen disponibles, con los mismos atajos.
+- Los siete colores de comentario pasan a un selector junto a «Resaltar»; formas y sellos, a menús desplegables.
+- Panel lateral con barra de íconos (Páginas, Índice, Formulario, Traducir, Comentarios, Adjuntos) y título del panel abierto.
+- Página, zoom y modo de vista (Continua · Una · Dos) en una barra flotante sobre el documento.
+- Pantalla de inicio sin documentos con botón «Abrir PDF…» y accesos a crear PDF desde imágenes, convertir Office y procesar varios archivos.
+- Colores propios (Azul Thor) en modo claro y oscuro, siguiendo el tema de Windows sin reiniciar; íconos Segoe Fluent Icons de Windows 11 (sin archivos adicionales).
+
 ## [1.0.1] — 2026-12-18
 
 ### Corregido

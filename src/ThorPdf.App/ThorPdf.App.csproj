@@ -22,6 +22,12 @@
     <SatelliteResourceLanguages>es;en</SatelliteResourceLanguages>
   </PropertyGroup>
 
+  <!-- Logo dentro del ejecutable para la barra de título y la pantalla de inicio (64 y 256 px, del mismo ícono). -->
+  <ItemGroup>
+    <Resource Include="Assets\thor-logo-64.png" />
+    <Resource Include="Assets\thor-logo-256.png" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
     <ProjectReference Include="..\ThorPdf.Sandbox\ThorPdf.Sandbox.csproj" />

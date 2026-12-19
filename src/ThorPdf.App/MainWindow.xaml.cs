@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -27,6 +28,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Tabs.ItemsSource = _documents;
+        DocTabStrip.ItemsSource = _documents; // pestañas en la barra de título, misma selección que Tabs
+        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
         _documents.CollectionChanged += (_, _) =>
         {
             bool any = _documents.Count > 0;
@@ -128,7 +131,8 @@ public partial class MainWindow : Window
             client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
             long engineMs = openTimer.ElapsedMilliseconds - beforeEngine;
             long beforeParse = openTimer.ElapsedMilliseconds;
-            IsolationText.Text = client.IsAppContainer ? "Motor aislado (AppContainer, sin red)" : "⚠ Motor SIN aislamiento";
+            IsolationText.Text = client.IsAppContainer ? "Motor aislado · sin red" : "⚠ Motor SIN aislamiento";
+            if (!client.IsAppContainer) IsolationText.Foreground = ThemeBrushes.Danger;
 
             string? password = null;
             DocumentInfo? opened = null;
@@ -654,14 +658,14 @@ public partial class MainWindow : Window
             WindowStyle = WindowStyle.None;
             WindowState = WindowState.Normal; // necesario para cubrir la barra de tareas
             WindowState = WindowState.Maximized;
-            ToolBars.Visibility = StatusBarArea.Visibility = Visibility.Collapsed;
+            ToolBars.Visibility = StatusBarArea.Visibility = TitleBar.Visibility = Visibility.Collapsed;
             StatusText.Text = "Pantalla completa: F11 para salir.";
         }
         else
         {
             WindowStyle = _styleBeforeFullScreen;
             WindowState = _stateBeforeFullScreen;
-            ToolBars.Visibility = StatusBarArea.Visibility = Visibility.Visible;
+            ToolBars.Visibility = StatusBarArea.Visibility = TitleBar.Visibility = Visibility.Visible;
         }
         _fullScreen = !_fullScreen;
     }
@@ -997,6 +1001,22 @@ public partial class MainWindow : Window
             },
             async pdf =>
             {
+                // Documento sin contraseña y todavía abierto: el texto reconocido se agrega al mismo documento y queda
+                // pendiente (•) hasta Guardar, sin crear copias. Un PDF protegido se procesó sin cifrar: va a una copia.
+                if (!doc.IsEncrypted && doc.IsLoaded && _documents.Contains(doc))
+                {
+                    await doc.ReplaceContentAsync(pdf);
+                    if (Current == doc)
+                    {
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            if (doc.Mode == ViewMode.Continuous) FitWidth(doc); else FitWhole(doc);
+                        }, DispatcherPriority.Loaded);
+                        UpdateToolbar();
+                    }
+                    StatusText.Text = "Texto reconocido agregado al documento. Ya puede buscarlo con Ctrl+F; Ctrl+S lo guarda.";
+                    return;
+                }
                 if (AskTarget(doc, " - OCR", "Guardar el PDF con texto reconocido como") is not { } target) return;
                 await WriteAtomicAsync(target, pdf);
                 StatusText.Text = $"PDF con texto reconocido guardado: {target}";
@@ -1273,7 +1293,74 @@ public partial class MainWindow : Window
     }
 
     private void ImagesToPdf_Click(object sender, RoutedEventArgs e) =>
-        new ImagesToPdfWindow([], path => _ = OpenFileAsync(path)) { Owner = this }.ShowDialog();
+        new ImagesToPdfWindow([], path => _ = OpenFromImagesAsync(path)) { Owner = this }.ShowDialog();
+
+    /// <summary>
+    /// PDF recién creado desde imágenes: se abre y se ofrece reconocer su texto (OCR) para poder buscarlo y copiarlo,
+    /// por si las imágenes contienen texto (fotos de documentos, capturas, escaneos).
+    /// </summary>
+    private async Task OpenFromImagesAsync(string path)
+    {
+        await OpenFileAsync(path);
+        if (Current is not { IsLoaded: true } doc || !string.Equals(doc.FilePath, path, StringComparison.OrdinalIgnoreCase)) return;
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll"))) return;
+        if (MessageBox.Show(this,
+                "Si las imágenes contienen texto (fotos de documentos, capturas o escaneos), THOR puede reconocerlo para que pueda " +
+                "buscarlo, seleccionarlo y copiarlo. Todo se hace en este equipo, sin internet.\n\n¿Reconocer el texto ahora (OCR)?",
+                "Crear PDF desde imágenes", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+        {
+            Ocr_Click(this, new RoutedEventArgs());
+        }
+    }
+
+    /// <summary>Gira solo la página actual en el documento abierto; se guarda con Guardar (sin crear copias).</summary>
+    private async void RotateCurrentPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc || _organizing) return;
+        if (sender is not FrameworkElement { Tag: string tag } || !int.TryParse(tag, out int turns)) return;
+        if (!doc.CanAssemble)
+        {
+            ShowAssemblyRestricted(this, doc.Title);
+            return;
+        }
+        int index = Math.Clamp(doc.CurrentPage - 1, 0, doc.PageCount - 1);
+        var page = doc.Pages[index];
+        if (page.RedactionHits.Count > 0)
+        {
+            MessageBox.Show(this, "Esta página tiene zonas marcadas para ocultar. Aplique o quite esas marcas antes de girarla.",
+                "Girar página", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (doc.IsSigned && !_signedRotateWarned)
+        {
+            if (MessageBox.Show(this, "El documento tiene firma digital. Si guarda la página girada, la firma dejará de ser válida en el archivo guardado.\n\n¿Girar de todas formas?",
+                    "Girar página", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            _signedRotateWarned = true;
+        }
+        try
+        {
+            await doc.RotatePageAsync(page, turns);
+            StatusText.Text = $"Página {page.Number} girada. Queda pendiente: Ctrl+S la guarda junto con los comentarios.";
+            if (doc.AutoFitView && doc.Mode != ViewMode.Continuous)
+            {
+                await Dispatcher.InvokeAsync(() => FitWhole(doc), DispatcherPriority.Loaded);
+            }
+            else
+            {
+                GoToPage(page.Number);
+            }
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
+        {
+            ShowAssemblyRestricted(this, doc.Title);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo girar la página.", ex);
+        }
+    }
+
+    private bool _signedRotateWarned;
 
     /// <summary>
     /// Exporta páginas como imágenes. El motor aislado dibuja cada página; aquí solo se codifica la imagen ya
@@ -1908,10 +1995,10 @@ public partial class MainWindow : Window
         _annotColor = tag == "none" ? NoColor : Convert.ToUInt32(tag, 16);
         foreach (var m in new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink, ColorRed, ColorBlack, ColorNone }) m.IsChecked = (string)m.Tag == tag;
         // El color va en un recuadro interior: el estilo del botón cambia su propio fondo al pasar el ratón.
-        foreach (var b in new[] { SwatchYellow, SwatchGreen, SwatchBlue, SwatchPink, SwatchRed, SwatchBlack, SwatchNone })
-        {
-            if (b.Content is Border swatch) swatch.BorderThickness = new Thickness((string)b.Tag == tag ? 3 : 1);
-        }
+        // Muestra del color elegido junto a «Resaltar» (transparente: blanco con borde).
+        CurrentColorSwatch.Background = tag == "none"
+            ? Brushes.Transparent
+            : new SolidColorBrush(Color.FromRgb((byte)(_annotColor >> 16), (byte)(_annotColor >> 8), (byte)_annotColor));
         StatusText.Text = tag == "none"
             ? "Color transparente: seleccione texto y pulse Resaltar, Subrayar o Tachar para quitar el marcado de esa zona."
             : "Color elegido para los próximos comentarios.";
@@ -3065,6 +3152,11 @@ public partial class MainWindow : Window
         doc.Rotate(quarterTurns);
         StatusText.Text = doc.Rotation == 0 ? "Vista sin girar." : $"Vista girada {doc.Rotation * 90}° (el documento no se modifica).";
         GoToPage(page);
+        // En «Una página» y «Dos páginas» la página girada cambia de forma: se vuelve a encajar entera.
+        if (doc.AutoFitView && doc.Mode != ViewMode.Continuous)
+        {
+            Dispatcher.InvokeAsync(() => FitWhole(doc), DispatcherPriority.Loaded);
+        }
     }
 
     private void ToggleSidePanel_Executed(object sender, ExecutedRoutedEventArgs e)

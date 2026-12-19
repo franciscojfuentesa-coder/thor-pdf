@@ -75,6 +75,8 @@ public enum MessageType : byte
     Translated = 116,
     GetPageLayout = 117,
     PageLayout = 118,
+    RotatePage = 119,
+    PageRotated = 120,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

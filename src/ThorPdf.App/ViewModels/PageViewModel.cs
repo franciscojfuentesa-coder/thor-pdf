@@ -62,8 +62,28 @@ public sealed class PageViewModel : ObservableObject
 
     public int Index { get; }
     public int Number => Index + 1;
-    public float WidthPt { get; }
-    public float HeightPt { get; }
+    public float WidthPt { get; private set; }
+    public float HeightPt { get; private set; }
+
+    /// <summary>
+    /// La página se giró en el documento abierto: toma su tamaño nuevo y descarta lo calculado con la orientación
+    /// anterior (imagen, miniatura, búsqueda, selección y enlaces se vuelven a pedir).
+    /// </summary>
+    public void ReplaceSize(float widthPt, float heightPt)
+    {
+        WidthPt = widthPt;
+        HeightPt = heightPt;
+        SearchHits = null;
+        Highlights.Clear();
+        SelectionHits = null;
+        SelectionRects.Clear();
+        RawLinks = null;
+        LinksRequested = false;
+        Links.Clear();
+        Image = null;
+        Thumb = null;
+        RenderedZoom = 0;
+    }
     public string AccessibleName { get; }
 
     public double DisplayWidth { get => _displayWidth; private set => Set(ref _displayWidth, value); }

@@ -226,6 +226,9 @@ while (true)
                 engine.SetFormField(MessageCodec.DecodeSetFormField(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.RotatePage:
+                await FrameIO.WriteAsync(output, MessageType.PageRotated, MessageCodec.Encode(engine.RotatePage(MessageCodec.DecodeRotatePage(payload))), ct);
+                break;
             case MessageType.UndoAnnotation:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);

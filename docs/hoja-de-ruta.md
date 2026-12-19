@@ -13,7 +13,9 @@ aunque las fases más difíciles tarden).
 | 0.3.0 | Fase 3: comentarios, formularios, cifrado y permisos, limpieza de metadatos, redacción permanente — **publicada el 2026-12-16** |
 | 0.4.0 | Fase 4: OCR español/inglés, conversiones, traductor de texto (panel) — **beta.1 el 2026-12-16** |
 | 1.0.0 | Fases 0–4 estables, firmado, instalador y Microsoft Store (MSIX) |
-| 1.1, 1.2… | Fase 5 (edición de texto), fase 6 (firma digital, comparar), fase 7 (actualizaciones, ARM64) |
+| 1.1.0 | Actualización visual: barra de título con pestañas, 6 pestañas de herramientas, temas claro/oscuro, girar solo la página actual, OCR en el mismo documento |
+| 1.2.0 | Formularios a partir de cuadros (detección automática) y edición de texto existente — ver abajo |
+| 1.3… | Fase 6 (firma digital, comparar), fase 7 (actualizaciones, ARM64) |
 
 Ciclo de cada versión: `alpha` (funciones nuevas en prueba) → `beta` (fase completa, solo correcciones) → final.
 Se usa versionado semántico.
@@ -66,6 +68,24 @@ Se usa versionado semántico.
 - [x] Traductor local inglés ↔ español (bergamot, modelos base verificados por SHA-256, carga bajo demanda) — ADR-0007
 - [ ] Medir la calidad de traducción (COMET/chrF) y de OCR sobre un corpus propio
 - [ ] Crear campos de formulario en PDF que no los tienen
+
+## Versión 1.2 (planificada, pedida el 2026-12-19)
+
+**A. Formularios a partir de cuadros.** En un PDF sin formulario (escaneado, desde imágenes o desde Word), THOR
+detecta en la página los recuadros, casillas y círculos y propone convertirlos en campos rellenables:
+- Detección local en el motor aislado sobre la página renderizada (líneas horizontales y verticales que cierran
+  rectángulos; cuadrados pequeños → casilla; círculos pequeños → opción), sin dependencias nuevas.
+- Nombre de cada campo sugerido a partir del texto a su izquierda (texto real o capa del OCR).
+- Revisión antes de crear: ver los campos propuestos, quitar, mover, cambiar tamaño, cambiar tipo, añadir a mano.
+- Se crean campos AcroForm reales (que también se rellenan en otros lectores); queda pendiente hasta Guardar.
+
+**B. Editar texto existente.** Hacer clic en una línea de texto real y escribir o reemplazar palabras:
+- Se edita la línea (objeto de texto) en su lugar con la misma fuente cuando esta tiene los caracteres necesarios;
+  si no (fuentes incrustadas parcialmente), se usa una fuente estándar parecida y se avisa.
+- Un PDF no guarda párrafos: el texto no se redistribuye solo entre líneas (limitación que se explica en la interfaz).
+- En páginas escaneadas el texto es imagen: solo se puede tapar y escribir encima (no elimina el original; se avisa,
+  igual que con el resaltado negro).
+- Documentos firmados: aviso de que la firma deja de ser válida.
 
 ### Fase 5 a 7
 Ver el análisis inicial (backlog E5-1 a E7-2).
