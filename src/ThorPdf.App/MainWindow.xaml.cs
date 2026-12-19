@@ -1001,6 +1001,22 @@ public partial class MainWindow : Window
             },
             async pdf =>
             {
+                // Documento sin contraseña y todavía abierto: el texto reconocido se agrega al mismo documento y queda
+                // pendiente (•) hasta Guardar, sin crear copias. Un PDF protegido se procesó sin cifrar: va a una copia.
+                if (!doc.IsEncrypted && doc.IsLoaded && _documents.Contains(doc))
+                {
+                    await doc.ReplaceContentAsync(pdf);
+                    if (Current == doc)
+                    {
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            if (doc.Mode == ViewMode.Continuous) FitWidth(doc); else FitWhole(doc);
+                        }, DispatcherPriority.Loaded);
+                        UpdateToolbar();
+                    }
+                    StatusText.Text = "Texto reconocido agregado al documento. Ya puede buscarlo con Ctrl+F; Ctrl+S lo guarda.";
+                    return;
+                }
                 if (AskTarget(doc, " - OCR", "Guardar el PDF con texto reconocido como") is not { } target) return;
                 await WriteAtomicAsync(target, pdf);
                 StatusText.Text = $"PDF con texto reconocido guardado: {target}";

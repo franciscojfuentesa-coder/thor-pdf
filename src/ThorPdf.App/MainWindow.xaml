@@ -386,8 +386,6 @@
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Content="Girar de forma permanente" Click="OrganizeRotate_Click" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C6;" Content="Dividir" Click="OrganizeSplit_Click" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="Combinar con otros PDF" Click="Merge_Click" />
-                <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="Crear PDF desde imágenes" Click="ImagesToPdf_Click" />
             </WrapPanel>
 
             <!-- Proteger -->
@@ -418,6 +416,8 @@
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="Texto" Click="ExportText_Click" ToolTip="Texto (.txt)" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="Imágenes" Click="ExportImages_Click" ToolTip="Páginas como imágenes (PNG o JPEG)" />
                 <Border Style="{StaticResource Thor.Separator}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="Imágenes a PDF" Click="ImagesToPdf_Click"
+                        ToolTip="Crear un PDF desde imágenes JPG o PNG; después puede reconocer su texto (OCR)" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;" Content="Office a PDF" Click="OfficeToPdf_Click"
                         ToolTip="Word, Excel o PowerPoint a PDF, con Microsoft Office o LibreOffice (gratuito) instalado en este equipo" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7B8;" Content="Comprimir PDF" Click="Compress_Click" />

@@ -60,7 +60,7 @@ public sealed class OcrWindow : Window
                 new TextBlock
                 {
                     Text = "El aspecto de las páginas no cambia: se agrega el texto reconocido, invisible, sobre cada palabra, para poder " +
-                           "buscar, seleccionar y copiar. Se guarda como copia nueva. Tarda unos segundos por página y todo ocurre en el " +
+                           "buscar, seleccionar y copiar. Se agrega al documento abierto y se guarda al pulsar Guardar (un PDF con contraseña, como copia nueva). Tarda unos segundos por página y todo ocurre en el " +
                            "motor aislado, sin conexión. Revise el texto: el OCR puede equivocarse con escaneos de mala calidad.",
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.75, FontSize = 12, Margin = new Thickness(0, 12, 0, 0),
                 },

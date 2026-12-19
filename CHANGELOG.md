@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0-beta.6] — 2026-12-19
+
+### Cambiado
+
+- OCR en el mismo documento: el texto reconocido se agrega al PDF abierto (misma pestaña) y queda pendiente (•) hasta Guardar, sin crear copias. Un PDF con contraseña sigue guardándose como copia nueva, porque el OCR trabaja sobre una versión sin cifrar.
+- «Crear PDF desde imágenes» pasa de Organizar a Convertir, como «Imágenes a PDF» (sigue en la pantalla de inicio).
+
+### Corregido
+
+- El motor vacía el historial de deshacer de comentarios al cerrar o reemplazar el documento.
+
 ## [1.1.0-beta.5] — 2026-12-18
 
 Funciones pedidas por el autor durante las pruebas de la 1.1.

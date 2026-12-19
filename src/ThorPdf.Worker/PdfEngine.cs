@@ -974,6 +974,7 @@ internal sealed partial class PdfEngine : IDisposable
         _bufferLength = 0;
         _ownerUnlocked = false;
         _pageCount = 0;
+        _annotUndo.Clear(); // el historial de deshacer pertenece al documento que se cierra
     }
 
     public void Dispose()

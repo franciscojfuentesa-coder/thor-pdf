@@ -385,6 +385,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         client.Faulted += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
             MarkEngineStopped("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
                               "El resto de THOR sigue funcionando."));
+        ApplyInfo(info);
+        Status = $"{info.PageCount} páginas";
+        IsLoaded = true;
+        _sinceLoad.Restart();
+    }
+
+    private void ApplyInfo(DocumentInfo info)
+    {
         CanAssemble = info.CanAssemble;
         CanAnnotate = info.CanAnnotate;
         CanFillForms = info.CanFillForms;
@@ -400,9 +408,27 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
         OnPropertyChanged(nameof(PageCount));
         RebuildRows();
+    }
+
+    /// <summary>
+    /// Reemplaza el contenido del documento abierto por una versión procesada (por ejemplo, con el texto del OCR),
+    /// en el mismo motor y la misma pestaña. Queda como cambio pendiente: se guarda con Guardar, sin crear copias.
+    /// </summary>
+    public async Task ReplaceContentAsync(byte[] pdf)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        ClearSearch();
+        ClearImageCache();
+        _selectionPoints = null;
+        ApplyInfo(info);
+        _undoDepth = 0; // el historial de deshacer era del contenido anterior
+        _unsavedAnnotations++;
+        OnPropertyChanged(nameof(CanUndoAnnotation));
+        OnPropertyChanged(nameof(TabTitle));
         Status = $"{info.PageCount} páginas";
-        IsLoaded = true;
-        _sinceLoad.Restart();
+        _ = LoadOutlineAsync();
+        _ = LoadAttachmentsAsync();
     }
 
     /// <summary>Carga el índice. Un fallo aquí no impide leer el documento.</summary>
