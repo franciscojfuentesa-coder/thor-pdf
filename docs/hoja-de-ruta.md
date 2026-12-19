@@ -71,7 +71,7 @@ Se usa versionado semántico.
 
 ## Versión 1.2 (planificada, pedida el 2026-12-19)
 
-**A. Formularios a partir de cuadros.** En un PDF sin formulario (escaneado, desde imágenes o desde Word), THOR
+**A. Identificar formularios (formularios a partir de cuadros).** En un PDF sin formulario (escaneado, desde imágenes o desde Word), THOR
 detecta en la página los recuadros, casillas y círculos y propone convertirlos en campos rellenables:
 - Detección local en el motor aislado sobre la página renderizada (líneas horizontales y verticales que cierran
   rectángulos; cuadrados pequeños → casilla; círculos pequeños → opción), sin dependencias nuevas.
@@ -90,6 +90,10 @@ detecta en la página los recuadros, casillas y círculos y propone convertirlos
 **C. Mover imágenes.** En el mismo modo de edición, reconocer las imágenes de la página (objetos de imagen reales)
 para seleccionarlas, moverlas y cambiar su tamaño. En páginas escaneadas toda la página es una sola imagen: no se
 pueden separar sus partes.
+
+**D. Archivos recientes en la pantalla de inicio.** Lista de los últimos PDF abiertos (nombre, carpeta, fecha), con
+abrir con un clic, quitar uno, borrar la lista y desactivarla. Se guarda solo en el equipo del usuario (ruta, nombre
+y fecha; sin miniaturas ni contenido). Los archivos que ya no existen se muestran como no disponibles.
 
 ### Fase 5 a 7
 Ver el análisis inicial (backlog E5-1 a E7-2).
