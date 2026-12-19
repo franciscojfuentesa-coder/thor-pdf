@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0] — 2026-12-19
+
+Actualización visual: mismo código que 1.1.0-beta.6, probado por el autor en su equipo. Los motores aislados, la
+seguridad y la privacidad no cambian. Resumen de las betas:
+
+- Nuevo diseño: barra de título con las pestañas de los documentos, herramientas en seis pestañas por tarea
+  (Inicio, Comentar, Organizar, Proteger, Convertir, Herramientas), panel lateral con íconos, barra flotante de
+  página y zoom, pantalla de inicio y colores propios en modo claro y oscuro (siguen al tema de Windows).
+- Girar solo la página actual en el mismo documento, pendiente hasta Guardar.
+- Al crear un PDF desde imágenes, THOR ofrece reconocer su texto (OCR).
+- El OCR agrega el texto reconocido al mismo documento, pendiente hasta Guardar (los PDF con contraseña, como copia).
+- «Imágenes a PDF» se encuentra en la pestaña Convertir.
+
 ## [1.1.0-beta.6] — 2026-12-19
 
 ### Cambiado
