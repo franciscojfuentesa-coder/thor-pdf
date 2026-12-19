@@ -283,17 +283,22 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Click="DropDown_Click" ToolTip="Gira la vista de todas las páginas para leer (el archivo no cambia). Para girar solo algunas páginas, use la última opción." AutomationProperties.Name="Girar vista">
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Click="DropDown_Click" ToolTip="Girar la página actual (se guarda con Guardar) o la vista de todas las páginas (solo para leer)" AutomationProperties.Name="Girar">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Girar vista" />
+                        <TextBlock Text="Girar" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                     <Button.ContextMenu>
                         <ContextMenu>
-                            <MenuItem Header="Todas las páginas a la _izquierda" Command="local:AppCommands.RotateLeft" InputGestureText="Ctrl+Mayús+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
-                            <MenuItem Header="Todas las páginas a la _derecha" Command="local:AppCommands.RotateRight" InputGestureText="Ctrl+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            <MenuItem Header="Esta página a la _izquierda" Click="RotateCurrentPage_Click" Tag="-1"
+                                      ToolTip="Gira solo la página actual. Queda pendiente (•) hasta que pulse Guardar; no crea copias." />
+                            <MenuItem Header="Esta página a la _derecha" Click="RotateCurrentPage_Click" Tag="1"
+                                      ToolTip="Gira solo la página actual. Queda pendiente (•) hasta que pulse Guardar; no crea copias." />
                             <Separator />
-                            <MenuItem Header="Girar solo algunas páginas (en el archivo)…" Click="OrganizeRotate_Click" />
+                            <MenuItem Header="Vista de todas las páginas a la i_zquierda" Command="local:AppCommands.RotateLeft" InputGestureText="Ctrl+Mayús+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                      ToolTip="Solo para leer: el archivo no cambia" />
+                            <MenuItem Header="Vista de todas las páginas a la de_recha" Command="local:AppCommands.RotateRight" InputGestureText="Ctrl+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                      ToolTip="Solo para leer: el archivo no cambia" />
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>

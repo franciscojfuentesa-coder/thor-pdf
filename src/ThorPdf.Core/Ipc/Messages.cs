@@ -7,6 +7,9 @@ public sealed record OpenDocumentRequest(byte[] Data, string? Password);
 
 public readonly record struct PageSize(float WidthPt, float HeightPt);
 
+/// <summary>Gira una página del documento abierto en cuartos de vuelta (−1, 1 o 2), sin guardar todavía.</summary>
+public sealed record RotatePageRequest(int PageIndex, int QuarterTurns);
+
 /// <summary>
 /// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
@@ -480,6 +483,19 @@ public static class MessageCodec
     });
 
     public static byte[] EncodeIndex(int index) => Write(w => w.Write(index));
+
+    /// <summary>Girar una página del documento abierto (cambio pendiente hasta guardar).</summary>
+    public static byte[] Encode(RotatePageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.QuarterTurns);
+    });
+
+    public static byte[] Encode(PageSize m) => Write(w =>
+    {
+        w.Write(m.WidthPt);
+        w.Write(m.HeightPt);
+    });
 
     public static byte[] Encode(SourceInfo m) => Write(w =>
     {
@@ -1441,6 +1457,16 @@ public static class MessageCodec
         Require(index >= 0 && index < max, "Índice fuera de rango.");
         return index;
     });
+
+    public static RotatePageRequest DecodeRotatePage(byte[] payload) => Read(payload, r =>
+    {
+        var m = new RotatePageRequest(r.ReadInt32(), r.ReadInt32());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(m.QuarterTurns is -1 or 1 or 2, "Giro no válido.");
+        return m;
+    });
+
+    public static PageSize DecodePageSize(byte[] payload) => Read(payload, r => ReadPageSizes(r, 1)[0]);
 
     public static void RequireEmpty(byte[] payload) => Require(payload.Length == 0, "Se esperaba un mensaje vacío.");
 

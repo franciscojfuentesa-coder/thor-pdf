@@ -890,6 +890,33 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Gira solo esta página en el documento abierto del motor. Queda como cambio pendiente (pestaña con «•»)
+    /// y se guarda con Guardar, junto con los comentarios; no se crea ninguna copia.
+    /// </summary>
+    public async Task RotatePageAsync(PageViewModel page, int quarterTurns)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var size = await client.RotatePageAsync(new RotatePageRequest(page.Index, quarterTurns), _lifetime.Token);
+        for (var node = _imageCache.First; node is not null;)
+        {
+            var next = node.Next;
+            if (node.Value.Page == page.Index)
+            {
+                _imageCacheBytes -= node.Value.Bytes;
+                _imageCache.Remove(node);
+            }
+            node = next;
+        }
+        if (_selectionPoints is { } sel && sel.Page == page) _selectionPoints = null;
+        page.ReplaceSize(size.WidthPt, size.HeightPt);
+        page.ApplyZoom(_zoom, _rotation);
+        _unsavedAnnotations++;
+        OnPropertyChanged(nameof(TabTitle));
+        if (page.IsRealized) RequestRender(page);
+        if (page.IsThumbRealized) RequestThumbnail(page);
+    }
+
     public void Rotate(int quarterTurns)
     {
         _rotation = ((_rotation + quarterTurns) % 4 + 4) % 4;

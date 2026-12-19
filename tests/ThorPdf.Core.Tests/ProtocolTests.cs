@@ -372,4 +372,15 @@ public class InteractionMessagesTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeIndex(MessageCodec.EncodeIndex(7), max: 5));
         Assert.Equal(3, MessageCodec.DecodeIndex(MessageCodec.EncodeIndex(3), max: 5));
     }
+
+    [Fact]
+    public void RotatePage_RoundTrips_AndRejectsInvalidTurns()
+    {
+        var m = MessageCodec.DecodeRotatePage(MessageCodec.Encode(new RotatePageRequest(4, -1)));
+        Assert.Equal(new RotatePageRequest(4, -1), m);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRotatePage(MessageCodec.Encode(new RotatePageRequest(0, 3))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRotatePage(MessageCodec.Encode(new RotatePageRequest(-1, 1))));
+        var size = MessageCodec.DecodePageSize(MessageCodec.Encode(new PageSize(842, 595)));
+        Assert.Equal(new PageSize(842, 595), size);
+    }
 }

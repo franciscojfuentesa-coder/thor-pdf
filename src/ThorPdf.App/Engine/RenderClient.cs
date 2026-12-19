@@ -235,6 +235,14 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeAnnotationList(payload);
     }
 
+    /// <summary>Gira una página del documento abierto (cambio pendiente hasta guardar) y devuelve su tamaño nuevo.</summary>
+    public async Task<PageSize> RotatePageAsync(RotatePageRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.RotatePage, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageRotated);
+        return MessageCodec.DecodePageSize(payload);
+    }
+
     /// <summary>Deshace la última operación de comentarios en el motor y devuelve la página afectada.</summary>
     public async Task<int> UndoAnnotationAsync(CancellationToken ct)
     {

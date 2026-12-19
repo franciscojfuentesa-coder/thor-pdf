@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.1.0-beta.5] — 2026-12-18
+
+Funciones pedidas por el autor durante las pruebas de la 1.1.
+
+### Añadido
+
+- Inicio → Girar → «Esta página a la izquierda / derecha»: gira solo la página actual en el documento abierto. Queda pendiente (• en la pestaña) y se guarda con Guardar junto con los comentarios, sin crear copias. Respeta los permisos del autor, avisa si el documento tiene firma digital y no gira páginas con zonas marcadas para ocultar.
+- Crear PDF desde imágenes: al abrir el PDF creado, THOR ofrece reconocer su texto (OCR) para poder buscarlo y copiarlo.
+
+### Cambiado
+
+- El menú Girar separa «Esta página» (se guarda) de «Vista de todas las páginas» (solo para leer).
+
 ## [1.1.0-beta.4] — 2026-12-18
 
 ### Cambiado

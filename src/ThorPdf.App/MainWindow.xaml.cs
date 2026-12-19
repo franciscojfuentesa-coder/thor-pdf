@@ -1277,7 +1277,74 @@ public partial class MainWindow : Window
     }
 
     private void ImagesToPdf_Click(object sender, RoutedEventArgs e) =>
-        new ImagesToPdfWindow([], path => _ = OpenFileAsync(path)) { Owner = this }.ShowDialog();
+        new ImagesToPdfWindow([], path => _ = OpenFromImagesAsync(path)) { Owner = this }.ShowDialog();
+
+    /// <summary>
+    /// PDF recién creado desde imágenes: se abre y se ofrece reconocer su texto (OCR) para poder buscarlo y copiarlo,
+    /// por si las imágenes contienen texto (fotos de documentos, capturas, escaneos).
+    /// </summary>
+    private async Task OpenFromImagesAsync(string path)
+    {
+        await OpenFileAsync(path);
+        if (Current is not { IsLoaded: true } doc || !string.Equals(doc.FilePath, path, StringComparison.OrdinalIgnoreCase)) return;
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll"))) return;
+        if (MessageBox.Show(this,
+                "Si las imágenes contienen texto (fotos de documentos, capturas o escaneos), THOR puede reconocerlo para que pueda " +
+                "buscarlo, seleccionarlo y copiarlo. Todo se hace en este equipo, sin internet.\n\n¿Reconocer el texto ahora (OCR)?",
+                "Crear PDF desde imágenes", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+        {
+            Ocr_Click(this, new RoutedEventArgs());
+        }
+    }
+
+    /// <summary>Gira solo la página actual en el documento abierto; se guarda con Guardar (sin crear copias).</summary>
+    private async void RotateCurrentPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc || _organizing) return;
+        if (sender is not FrameworkElement { Tag: string tag } || !int.TryParse(tag, out int turns)) return;
+        if (!doc.CanAssemble)
+        {
+            ShowAssemblyRestricted(this, doc.Title);
+            return;
+        }
+        int index = Math.Clamp(doc.CurrentPage - 1, 0, doc.PageCount - 1);
+        var page = doc.Pages[index];
+        if (page.RedactionHits.Count > 0)
+        {
+            MessageBox.Show(this, "Esta página tiene zonas marcadas para ocultar. Aplique o quite esas marcas antes de girarla.",
+                "Girar página", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (doc.IsSigned && !_signedRotateWarned)
+        {
+            if (MessageBox.Show(this, "El documento tiene firma digital. Si guarda la página girada, la firma dejará de ser válida en el archivo guardado.\n\n¿Girar de todas formas?",
+                    "Girar página", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            _signedRotateWarned = true;
+        }
+        try
+        {
+            await doc.RotatePageAsync(page, turns);
+            StatusText.Text = $"Página {page.Number} girada. Queda pendiente: Ctrl+S la guarda junto con los comentarios.";
+            if (doc.AutoFitView && doc.Mode != ViewMode.Continuous)
+            {
+                await Dispatcher.InvokeAsync(() => FitWhole(doc), DispatcherPriority.Loaded);
+            }
+            else
+            {
+                GoToPage(page.Number);
+            }
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
+        {
+            ShowAssemblyRestricted(this, doc.Title);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            ErrorDialog.Show(this, "No se pudo girar la página.", ex);
+        }
+    }
+
+    private bool _signedRotateWarned;
 
     /// <summary>
     /// Exporta páginas como imágenes. El motor aislado dibuja cada página; aquí solo se codifica la imagen ya
