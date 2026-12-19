@@ -93,7 +93,9 @@ pueden separar sus partes.
 
 **D. Archivos recientes en la pantalla de inicio.** Lista de los últimos PDF abiertos (nombre, carpeta, fecha), con
 abrir con un clic, quitar uno, borrar la lista y desactivarla. Se guarda solo en el equipo del usuario (ruta, nombre
-y fecha; sin miniaturas ni contenido). Los archivos que ya no existen se muestran como no disponibles.
+y fecha; sin miniaturas ni contenido). Los archivos que ya no existen se muestran como no disponibles. Se muestran los 10 más recientes y se recuerdan hasta 20: al quitar
+uno, sube el siguiente más antiguo. «Quitar» lo borra del registro (no lo oculta); «Borrar lista» borra los 20.
+Propuesta visual aprobada el 2026-12-19 (pestaña «Editar», revisión de campos, edición de párrafo e imagen).
 
 ### Fase 5 a 7
 Ver el análisis inicial (backlog E5-1 a E7-2).
