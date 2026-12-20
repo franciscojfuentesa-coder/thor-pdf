@@ -236,6 +236,18 @@ while (true)
             case MessageType.AddFormFields:
                 await FrameIO.WriteAsync(output, MessageType.FormFieldsAdded, engine.AddFormFields(MessageCodec.DecodeAddFormFields(payload)), ct);
                 break;
+            case MessageType.GetTextBlocks:
+                await FrameIO.WriteAsync(output, MessageType.TextBlocks,
+                    MessageCodec.EncodeTextBlocks(engine.GetTextBlocks(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                break;
+            case MessageType.ReplaceTextBlock:
+                await FrameIO.WriteAsync(output, MessageType.TextReplaced,
+                    MessageCodec.Encode(engine.ReplaceTextBlock(MessageCodec.DecodeReplaceText(payload))), ct);
+                break;
+            case MessageType.UndoTextEdit:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(engine.UndoTextEdit()), ct);
+                break;
             case MessageType.UndoAnnotation:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);

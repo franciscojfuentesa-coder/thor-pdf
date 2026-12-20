@@ -21,6 +21,19 @@ public enum FormFieldKind { Text = 0, CheckBox = 1, Radio = 2 }
 public sealed record FormFieldProposal(FormFieldKind Kind, float X, float Y, float W, float H, string Name,
     string Group = "", string Option = "", bool Required = false, int Page = 0);
 
+/// <summary>
+/// Párrafo de texto editable de una página (Editar → Editar texto). X, Y, W y H son relativos a la página tal como se
+/// ve (0..1, origen arriba a la izquierda). <see cref="Id"/> es su orden en la página: se vuelve a calcular al editar
+/// y se compara con <see cref="Text"/> para no tocar otro párrafo si la página cambió.
+/// </summary>
+public sealed record TextBlockInfo(int Id, float X, float Y, float W, float H, string Text, string FontName, float FontSize,
+    uint Rgb, bool Bold, bool Italic, int Lines, bool MixedStyles);
+
+public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string OriginalText, string NewText);
+
+/// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
+public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines);
+
 /// <summary>Campos a crear, cada uno en su página (puede haber varias).</summary>
 public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
 
@@ -497,6 +510,73 @@ public static class MessageCodec
     });
 
     public static byte[] EncodeIndex(int index) => Write(w => w.Write(index));
+
+    // ---------------------------------------------------------------- Editar texto
+
+    public static byte[] EncodeTextBlocks(TextBlockInfo[] blocks) => Write(w =>
+    {
+        w.Write(blocks.Length);
+        foreach (var b in blocks)
+        {
+            w.Write(b.Id);
+            w.Write(b.X); w.Write(b.Y); w.Write(b.W); w.Write(b.H);
+            WriteString(w, Truncate(b.Text, Limits.MaxTextBlockChars));
+            WriteString(w, Truncate(b.FontName, 120));
+            w.Write(b.FontSize);
+            w.Write(b.Rgb);
+            w.Write(b.Bold);
+            w.Write(b.Italic);
+            w.Write(b.Lines);
+            w.Write(b.MixedStyles);
+        }
+    });
+
+    public static TextBlockInfo[] DecodeTextBlocks(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxTextBlocks, "Demasiados párrafos.");
+        var blocks = new TextBlockInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            int id = r.ReadInt32();
+            float x = r.ReadSingle(), y = r.ReadSingle(), w = r.ReadSingle(), h = r.ReadSingle();
+            Require(IsUnit(x) && IsUnit(y) && IsUnit(w) && IsUnit(h), "Párrafo fuera de la página.");
+            string text = ReadString(r, Limits.MaxTextBlockChars);
+            string font = ReadString(r, 120);
+            float size = r.ReadSingle();
+            Require(float.IsFinite(size) && size > 0 && size < 2000, "Tamaño de letra inválido.");
+            uint rgb = r.ReadUInt32();
+            Require(rgb <= 0xFFFFFF, "Color inválido.");
+            blocks[i] = new TextBlockInfo(id, x, y, w, h, text, font, size, rgb, r.ReadBoolean(), r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean());
+        }
+        return blocks;
+    });
+
+    public static byte[] Encode(ReplaceTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.BlockId);
+        WriteString(w, m.OriginalText);
+        WriteString(w, m.NewText);
+    });
+
+    public static ReplaceTextRequest DecodeReplaceText(byte[] payload) => Read(payload, r =>
+    {
+        var m = new ReplaceTextRequest(r.ReadInt32(), r.ReadInt32(), ReadString(r, Limits.MaxTextBlockChars), ReadString(r, Limits.MaxTextBlockChars));
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(TextEditResult m) => Write(w =>
+    {
+        WriteString(w, Truncate(m.SubstituteFont, 120));
+        w.Write(m.OriginalLines);
+        w.Write(m.NewLines);
+    });
+
+    public static TextEditResult DecodeTextEditResult(byte[] payload) => Read(payload, r =>
+        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32()));
 
     // ---------------------------------------------------------------- Identificar formularios
 

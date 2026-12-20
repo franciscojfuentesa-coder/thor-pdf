@@ -427,15 +427,24 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        ReloadFrom(info);
+        _unsavedAnnotations++;
+        _textUndoDepth = 0; // el motor descartó las copias para deshacer texto
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        OnPropertyChanged(nameof(TabTitle));
+    }
+
+    /// <summary>El motor cargó otro contenido (OCR, campos nuevos, deshacer texto): páginas, caché y paneles de nuevo.</summary>
+    private void ReloadFrom(DocumentInfo info)
+    {
         ClearSearch();
         ClearImageCache();
         _selectionPoints = null;
         ResetFormFields();
+        _textBlocks.Clear();
         ApplyInfo(info);
         _undoDepth = 0; // el historial de deshacer era del contenido anterior
-        _unsavedAnnotations++;
         OnPropertyChanged(nameof(CanUndoAnnotation));
-        OnPropertyChanged(nameof(TabTitle));
         Status = $"{info.PageCount} páginas";
         _ = LoadOutlineAsync();
         _ = LoadAttachmentsAsync();
@@ -939,6 +948,50 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// Gira solo esta página en el documento abierto del motor. Queda como cambio pendiente (pestaña con «•»)
     /// y se guarda con Guardar, junto con los comentarios; no se crea ninguna copia.
     /// </summary>
+    // ---------------------------------------------------------------- Editar texto
+
+    private readonly Dictionary<int, TextBlockInfo[]> _textBlocks = [];
+    private int _textUndoDepth;
+    private int _textEditMark = -1;
+
+    /// <summary>Se puede deshacer la última edición de texto si después no hubo otro cambio.</summary>
+    public bool CanUndoTextEdit => _textUndoDepth > 0 && _textEditMark == _unsavedAnnotations;
+
+    public async Task<TextBlockInfo[]> GetTextBlocksAsync(PageViewModel page)
+    {
+        if (_textBlocks.TryGetValue(page.Index, out var known)) return known;
+        if (_client is not { IsFaulted: false } client) return [];
+        var blocks = await client.GetTextBlocksAsync(page.Index, _lifetime.Token);
+        _textBlocks[page.Index] = blocks;
+        return blocks;
+    }
+
+    public async Task<TextEditResult> ReplaceTextAsync(PageViewModel page, TextBlockInfo block, string newText)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var result = await client.ReplaceTextBlockAsync(new ReplaceTextRequest(page.Index, block.Id, block.Text, newText), _lifetime.Token);
+        _textBlocks.Remove(page.Index);
+        _unsavedAnnotations++;
+        _textUndoDepth = Math.Min(_textUndoDepth + 1, 10);
+        _textEditMark = _unsavedAnnotations;
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        RefreshPage(page);
+        return result;
+    }
+
+    public async Task UndoTextEditAsync()
+    {
+        if (_client is not { } client || !CanUndoTextEdit) return;
+        var info = await client.UndoTextEditAsync(_lifetime.Token);
+        ReloadFrom(info);
+        _textUndoDepth--;
+        _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
+        _textEditMark = _unsavedAnnotations;
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+    }
+
     public async Task RotatePageAsync(PageViewModel page, int quarterTurns)
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");

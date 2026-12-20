@@ -124,6 +124,7 @@ public partial class MainWindow
     private void ShowHome()
     {
         if (InFormReview) ExitFormReview();
+        if (InTextEdit) EndTextEdit(askToApply: false);
         Tabs.SelectedItem = null;
         UpdateHomeVisibility();
         UpdateToolbar();

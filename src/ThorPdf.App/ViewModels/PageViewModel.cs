@@ -127,6 +127,9 @@ public sealed class PageViewModel : ObservableObject
     public bool LinksRequested { get; set; }
     public ObservableCollection<LinkOverlay> Links { get; } = [];
 
+    /// <summary>Párrafos editables marcados en la página (solo en «Editar texto»).</summary>
+    public ObservableCollection<TextBlockOverlay> TextBlocks { get; } = [];
+
     /// <summary>Campos propuestos al identificar un formulario (solo mientras se revisan).</summary>
     public ObservableCollection<FieldProposalItem> FieldProposals { get; } = [];
 
@@ -187,6 +190,7 @@ public sealed class PageViewModel : ObservableObject
         ThumbWidth = Math.Max(8, Math.Round(w * s));
         ThumbHeight = Math.Max(8, Math.Round(h * s));
         foreach (var f in FieldProposals) f.Layout(DisplayWidth, DisplayHeight);
+        foreach (var t in TextBlocks) t.Layout(DisplayWidth, DisplayHeight, WidthPt > 0 ? DisplayWidth / WidthPt : 1);
     }
 
     /// <summary>Recalcula los resaltados para la rotación de vista actual.</summary>

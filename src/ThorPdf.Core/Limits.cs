@@ -86,6 +86,10 @@ public static class Limits
     /// <summary>Campos de formulario que se listan y opciones por campo.</summary>
     public const int MaxFormFields = 5_000;
 
+    /// <summary>Párrafos editables por página y largo máximo de un párrafo (editar texto).</summary>
+    public const int MaxTextBlocks = 3_000;
+    public const int MaxTextBlockChars = 20_000;
+
     /// <summary>Campos propuestos o creados de una vez en una página (identificar formularios).</summary>
     public const int MaxProposedFields = 2_000;
 

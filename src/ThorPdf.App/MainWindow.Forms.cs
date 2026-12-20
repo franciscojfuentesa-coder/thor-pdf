@@ -27,6 +27,7 @@ public partial class MainWindow
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         if (InFormReview) { StatusText.Text = "Ya está revisando campos: créelos o cancele primero."; return; }
+        if (InTextEdit) { StatusText.Text = "Termine primero la edición de texto (Terminar edición)."; return; }
         if (doc.FormKind == FormKind.Xfa)
         {
             ShowError("Este documento tiene un formulario dinámico (XFA): THOR no puede agregarle campos.");

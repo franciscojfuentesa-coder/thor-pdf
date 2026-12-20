@@ -28,6 +28,7 @@ internal sealed partial class PdfEngine : IDisposable
     public DocumentInfo Open(OpenDocumentRequest request)
     {
         CloseDocument();
+        _textSnapshots.Clear(); // las copias para deshacer eran del documento anterior
 
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
         (_buffer, _document) = Load(request);

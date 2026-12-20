@@ -191,6 +191,41 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- Párrafos editables (Editar texto): punteados; al hacer clic, cuadro para escribir con el texto acomodado -->
+                    <ItemsControl ItemsSource="{Binding TextBlocks}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Width="{Binding Width}" MinHeight="{Binding Height}">
+                                    <Rectangle x:Name="Frame" Stroke="#8A93A6" StrokeThickness="1" StrokeDashArray="3 2" Fill="#01FFFFFF"
+                                               Cursor="IBeam" ToolTip="Clic para editar este párrafo" MouseLeftButtonDown="TextBlock_MouseDown" />
+                                    <TextBox x:Name="Editor" Style="{x:Null}" Visibility="Collapsed" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                             FontFamily="{Binding PreviewFont}" FontSize="{Binding PreviewFontSize}" FontWeight="{Binding PreviewWeight}"
+                                             FontStyle="{Binding PreviewStyle}" Foreground="{Binding Foreground}" Background="White"
+                                             BorderBrush="#2457D6" BorderThickness="1.5" Padding="1,0" TextWrapping="Wrap" AcceptsReturn="True"
+                                             VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                             AutomationProperties.Name="Texto del párrafo"
+                                             PreviewKeyDown="TextEditor_PreviewKeyDown" IsVisibleChanged="TextEditor_IsVisibleChanged" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                        <Setter TargetName="Editor" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Frame" Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <TextBlock Text="{Binding Error}" Foreground="#B00020" TextWrapping="Wrap" Margin="16"
                                VerticalAlignment="Center" HorizontalAlignment="Center"
                                Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
@@ -344,8 +379,8 @@
 
             <!-- Editar -->
             <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonEdit, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AC;" Content="Editar texto" IsEnabled="False"
-                        ToolTipService.ShowOnDisabled="True" ToolTip="Escribir y reemplazar texto en los párrafos: llega en la próxima beta" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AC;" Content="Editar texto" Click="EditText_Click"
+                        ToolTip="Haga clic en un párrafo y escriba: el texto se acomoda solo dentro del mismo ancho" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="Imágenes" IsEnabled="False"
                         ToolTipService.ShowOnDisabled="True" ToolTip="Mover y cambiar el tamaño de las imágenes: llega en la próxima beta" />
                 <Border Style="{StaticResource Thor.Separator}" />
@@ -496,6 +531,24 @@
                                Foreground="{DynamicResource Thor.AccentText}" />
                     <TextBlock x:Name="FormReviewText" Margin="10,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                Foreground="{DynamicResource Thor.AccentText}" />
+                </DockPanel>
+            </Border>
+            <!-- Editar texto -->
+            <Border x:Name="TextEditBar" Visibility="Collapsed" Background="{DynamicResource Thor.Surface}" Padding="16,6,12,6"
+                    BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TextCancelButton" Style="{StaticResource Thor.ToolButton}" Content="Cancelar (Esc)" Click="TextCancel_Click" Visibility="Collapsed" />
+                        <Button x:Name="TextApplyButton" Style="{StaticResource Thor.PrimaryButton}" Content="Aplicar (Ctrl+Enter)" Click="TextApply_Click"
+                                Visibility="Collapsed" Margin="6,0,6,0" />
+                        <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar edición" Click="EndTextEdit_Click" />
+                    </StackPanel>
+                    <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE8AC;" FontSize="16" VerticalAlignment="Center" />
+                    <TextBlock x:Name="TextEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Border x:Name="TextFontChip" CornerRadius="13" Padding="10,3" VerticalAlignment="Center" HorizontalAlignment="Left"
+                            Background="{DynamicResource Thor.OkSoft}" Visibility="Collapsed">
+                        <TextBlock x:Name="TextFontChipText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Thor.Ok}" />
+                    </Border>
                 </DockPanel>
             </Border>
             <Border Height="1" Background="{DynamicResource Thor.Border}" />

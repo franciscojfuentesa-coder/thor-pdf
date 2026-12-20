@@ -81,6 +81,11 @@ public enum MessageType : byte
     FormFieldsDetected = 122,
     AddFormFields = 123,
     FormFieldsAdded = 124,
+    GetTextBlocks = 125,
+    TextBlocks = 126,
+    ReplaceTextBlock = 127,
+    TextReplaced = 128,
+    UndoTextEdit = 129,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

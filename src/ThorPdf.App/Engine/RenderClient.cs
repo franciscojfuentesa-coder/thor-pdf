@@ -243,6 +243,30 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageSize(payload);
     }
 
+    /// <summary>Párrafos editables de una página (editar texto).</summary>
+    public async Task<TextBlockInfo[]> GetTextBlocksAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetTextBlocks, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.TextBlocks);
+        return MessageCodec.DecodeTextBlocks(payload);
+    }
+
+    /// <summary>Reemplaza el texto de un párrafo en el documento abierto (cambio pendiente hasta guardar).</summary>
+    public async Task<TextEditResult> ReplaceTextBlockAsync(ReplaceTextRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ReplaceTextBlock, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.TextReplaced);
+        return MessageCodec.DecodeTextEditResult(payload);
+    }
+
+    /// <summary>Deshace la última edición de texto: el motor vuelve a la copia previa y devuelve el documento.</summary>
+    public async Task<DocumentInfo> UndoTextEditAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.UndoTextEdit, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.DocumentInfo);
+        return MessageCodec.DecodeDocumentInfo(payload);
+    }
+
     /// <summary>Campos propuestos a partir de los cuadros dibujados en una página (identificar formularios).</summary>
     public async Task<FormFieldProposal[]> DetectFormFieldsAsync(int pageIndex, CancellationToken ct)
     {

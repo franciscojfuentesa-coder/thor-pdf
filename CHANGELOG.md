@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.6] — 2026-12-19
+
+### Añadido
+
+- **Editar → Editar texto**: los párrafos de la página se marcan con línea punteada; al hacer clic en uno se escribe
+  libremente y el texto se acomoda solo dentro del mismo ancho, como en Word (Ctrl+Enter o clic fuera para aplicar,
+  Esc para cancelar). Se usa la misma fuente si tiene todas las letras nuevas; si no, una estándar parecida (Helvetica,
+  Times o Courier, con su negrita o cursiva) y se avisa. El cambio queda pendiente (•) hasta Guardar y Ctrl+Z lo
+  deshace (hasta 10 ediciones seguidas). Límites que se avisan: el párrafo crece hacia abajo sin empujar el resto de
+  la página; un párrafo con varios estilos queda con uno; las páginas escaneadas no tienen texto editable.
+
 ## [1.2.0-beta.5] — 2026-12-19
 
 ### Añadido

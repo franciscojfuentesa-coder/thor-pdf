@@ -293,6 +293,7 @@ public partial class MainWindow : Window
     private async Task CloseDocumentAsync(DocumentViewModel doc)
     {
         if (_reviewDoc == doc) ExitFormReview();
+        if (_textDoc == doc) EndTextEdit(askToApply: false);
         if (doc.HasUnsavedChanges)
         {
             var answer = MessageBox.Show(this, $"«{doc.Title}» tiene comentarios sin guardar.\n\n¿Desea guardarlos antes de cerrar?",
@@ -320,6 +321,7 @@ public partial class MainWindow : Window
         {
             // Cambiar de documento cierra la revisión de campos (no se crea nada).
             if (_reviewDoc is not null && Current != _reviewDoc) ExitFormReview();
+            if (_textDoc is not null && Current != _textDoc) EndTextEdit(askToApply: false);
             UpdateHomeVisibility();
             UpdateToolbar();
         }
@@ -367,6 +369,7 @@ public partial class MainWindow : Window
             page.IsRealized = true;
             doc.RequestRender(page);
             doc.RequestLinks(page);
+            if (_textDoc == doc && page.TextBlocks.Count == 0) _ = LoadTextBlocksAsync(doc, page);
         }
     }
 
@@ -704,6 +707,11 @@ public partial class MainWindow : Window
         }
         if (e.OriginalSource is FrameworkElement { DataContext: LinkOverlay }) return; // clic en un enlace
         if (IsInFieldEditor(e.OriginalSource)) return;
+        if (CommitTextEditOnPageClick(e.OriginalSource))
+        {
+            e.Handled = true;
+            return;
+        }
         CloseFieldEditor(commit: true);
         if (sender is Border { DataContext: PageViewModel { Owner: { } moveDoc } movePage } moveBorder &&
             MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out bool onCorner) is { } movable)
@@ -829,6 +837,12 @@ public partial class MainWindow : Window
         if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Control)
         {
             ShowHome();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && InTextEdit && _editingBlock is null)
+        {
+            EndTextEdit();
             e.Handled = true;
             return;
         }
@@ -2938,10 +2952,15 @@ public partial class MainWindow : Window
     }
 
     private void UndoAnnotation_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = Current is { CanUndoAnnotation: true };
+        e.CanExecute = Current is { CanUndoAnnotation: true } or { CanUndoTextEdit: true };
 
     private async void UndoAnnotation_Executed(object sender, ExecutedRoutedEventArgs e)
     {
+        if (Current is { CanUndoTextEdit: true } textDoc)
+        {
+            await UndoTextEditAsync(textDoc);
+            return;
+        }
         if (Current is not { CanUndoAnnotation: true } doc) return;
         try
         {
