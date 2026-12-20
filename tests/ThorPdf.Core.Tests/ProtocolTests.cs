@@ -383,4 +383,66 @@ public class InteractionMessagesTests
         var size = MessageCodec.DecodePageSize(MessageCodec.Encode(new PageSize(842, 595)));
         Assert.Equal(new PageSize(842, 595), size);
     }
+
+    [Fact]
+    public void PlaceMessages_RoundTrip_AndRejectBadValues()
+    {
+        var move = new MoveTextRequest(1, 3, "párrafo", 0.1f, 0.4f, false);
+        var m = MessageCodec.DecodeMoveText(MessageCodec.Encode(move));
+        Assert.Equal((1, 3, "párrafo", 0.1f, 0.4f, false), (m.PageIndex, m.BlockId, m.OriginalText, m.X, m.Y, m.PushBelow));
+
+        var add = new AddTextRequest(0, 0.12f, 0.3f, 0.7f, "Hola\nmundo", 11, 0x123456, 2, "Arial", [9]);
+        var a = MessageCodec.DecodeAddText(MessageCodec.Encode(add));
+        Assert.Equal((0.12f, 0.3f, 0.7f, "Hola\nmundo", 11f, 0x123456u, 2, "Arial", true), (a.X, a.Y, a.W, a.Text, a.FontSize, a.Rgb, a.StyleBlockId, a.FallbackName, a.PushBelow));
+        Assert.Equal(new byte[] { 9 }, a.FallbackFont);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddText(MessageCodec.Encode(add with { FontSize = 900 })));
+
+        var image = MessageCodec.DecodeAddImage(MessageCodec.Encode(new AddImageRequest(4, 0.1f, 0.5f, 0.6f, [1, 2], false)));
+        Assert.Equal((4, 0.1f, 0.5f, 0.6f, false), (image.PageIndex, image.X, image.Y, image.MaxW, image.PushBelow));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddImage(MessageCodec.Encode(new AddImageRequest(0, 0.1f, 0.5f, 0.6f, []))));
+
+        var result = new PlaceResult(true, 4, false, true, "Arial", 3);
+        Assert.Equal(result, MessageCodec.DecodePlaceResult(MessageCodec.Encode(result)));
+    }
+
+    [Fact]
+    public void TextEdit_RoundTrips_AndFontFallbackKeepsFamilyAndStyle()
+    {
+        var request = new ReplaceTextRequest(2, 5, "antes", "después", "Arial", [1, 2, 3]);
+        var decoded = MessageCodec.DecodeReplaceText(MessageCodec.Encode(request));
+        Assert.Equal((2, 5, "antes", "después", "Arial"), (decoded.PageIndex, decoded.BlockId, decoded.OriginalText, decoded.NewText, decoded.FallbackName));
+        Assert.Equal(new byte[] { 1, 2, 3 }, decoded.FallbackFont);
+        var blocks = new[] { new TextBlockInfo(0, 0.1f, 0.2f, 0.5f, 0.05f, "Hola", "Arial", 11, 0x112233, false, true, 2, false) };
+        Assert.Equal(blocks, MessageCodec.DecodeTextBlocks(MessageCodec.EncodeTextBlocks(blocks)));
+
+        Assert.Equal(("Times New Roman negrita", "timesbd.ttf"), ThorPdf.Core.Pdf.FontFallback.For("TimesNewRomanPS-BoldMT", true, false));
+        Assert.Equal(("Arial cursiva", "ariali.ttf"), ThorPdf.Core.Pdf.FontFallback.For("Calibri-Italic", false, true));
+        Assert.Equal(("Courier New", "cour.ttf"), ThorPdf.Core.Pdf.FontFallback.For("Consolas", false, false));
+        Assert.Equal([("Palatino Linotype negrita", "palab.ttf"), ("Times New Roman negrita", "timesbd.ttf")],
+            ThorPdf.Core.Pdf.FontFallback.Candidates("PalatinoLinotype-Bold", true, false));
+    }
+
+    [Fact]
+    public void FormFields_RoundTrip_AndRejectInvalidInput()
+    {
+        var fields = new[]
+        {
+            new FormFieldProposal(FormFieldKind.Text, 0.2f, 0.3f, 0.5f, 0.03f, "Nombre", Required: true),
+            new FormFieldProposal(FormFieldKind.Radio, 0.4f, 0.6f, 0.02f, 0.015f, "Horario preferido · Mañana", "Horario preferido", "Mañana", Page: 3),
+        };
+        var detected = MessageCodec.DecodeFormFields(MessageCodec.EncodeFormFields(fields));
+        Assert.Equal(fields, detected);
+
+        var request = MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(fields)));
+        Assert.Equal(fields, request.Fields);
+
+        // Fuera de la página, sin campos o con un tipo desconocido: se rechaza.
+        var outside = new[] { new FormFieldProposal(FormFieldKind.Text, 0.9f, 0.1f, 0.5f, 0.1f, "X") };
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(outside))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest([]))));
+        var badPage = new[] { new FormFieldProposal(FormFieldKind.Text, 0.1f, 0.1f, 0.1f, 0.1f, "X", Page: -1) };
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(badPage))));
+        var unknown = new[] { new FormFieldProposal((FormFieldKind)7, 0.1f, 0.1f, 0.1f, 0.1f, "X") };
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeFormFields(MessageCodec.EncodeFormFields(unknown)));
+    }
 }

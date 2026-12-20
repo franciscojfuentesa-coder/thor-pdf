@@ -210,7 +210,16 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Tiene firmas digitales: cualquier copia modificada las invalida.</summary>
     public bool IsSigned { get; private set; }
-    public FormKind FormKind { get; private set; }
+    private FormKind _formKind;
+
+    public FormKind FormKind
+    {
+        get => _formKind;
+        private set { if (Set(ref _formKind, value)) OnPropertyChanged(nameof(ShowIdentifyForms)); }
+    }
+
+    /// <summary>Sin formulario: el panel «Formulario» ofrece identificar campos a partir de los cuadros dibujados.</summary>
+    public bool ShowIdentifyForms => _formKind == FormKind.None;
 
     private bool _commentsPanelOpen;
     private string _commentsStatus = "";
@@ -418,17 +427,28 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        ReloadFrom(info);
+        _unsavedAnnotations++;
+        _textUndoDepth = 0; // el motor descartó las copias para deshacer texto
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        OnPropertyChanged(nameof(TabTitle));
+    }
+
+    /// <summary>El motor cargó otro contenido (OCR, campos nuevos, deshacer texto): páginas, caché y paneles de nuevo.</summary>
+    private void ReloadFrom(DocumentInfo info)
+    {
         ClearSearch();
         ClearImageCache();
         _selectionPoints = null;
+        ResetFormFields();
+        _textBlocks.Clear();
         ApplyInfo(info);
         _undoDepth = 0; // el historial de deshacer era del contenido anterior
-        _unsavedAnnotations++;
         OnPropertyChanged(nameof(CanUndoAnnotation));
-        OnPropertyChanged(nameof(TabTitle));
         Status = $"{info.PageCount} páginas";
         _ = LoadOutlineAsync();
         _ = LoadAttachmentsAsync();
+        _ = LoadFormFieldsAsync();
     }
 
     /// <summary>Carga el índice. Un fallo aquí no impide leer el documento.</summary>
@@ -640,6 +660,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Los campos ya se leyeron (para rellenarlos con clic en la página).</summary>
     public bool FormFieldsLoaded { get; private set; }
+
+    /// <summary>El contenido cambió (OCR, campos nuevos): el formulario se vuelve a leer.</summary>
+    private void ResetFormFields()
+    {
+        FormFieldsLoaded = false;
+        FormFields.Clear();
+        FormStatus = "";
+    }
 
     private Task? _formLoad;
 
@@ -920,10 +948,154 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// Gira solo esta página en el documento abierto del motor. Queda como cambio pendiente (pestaña con «•»)
     /// y se guarda con Guardar, junto con los comentarios; no se crea ninguna copia.
     /// </summary>
+    // ---------------------------------------------------------------- Editar texto
+
+    private readonly Dictionary<int, TextBlockInfo[]> _textBlocks = [];
+    private int _textUndoDepth;
+    private int _textEditMark = -1;
+
+    /// <summary>Se puede deshacer la última edición de texto si después no hubo otro cambio.</summary>
+    public bool CanUndoTextEdit => _textUndoDepth > 0 && _textEditMark == _unsavedAnnotations;
+
+    public async Task<TextBlockInfo[]> GetTextBlocksAsync(PageViewModel page)
+    {
+        if (_textBlocks.TryGetValue(page.Index, out var known)) return known;
+        if (_client is not { IsFaulted: false } client) return [];
+        var blocks = await client.GetTextBlocksAsync(page.Index, _lifetime.Token);
+        _textBlocks[page.Index] = blocks;
+        return blocks;
+    }
+
+    public async Task<TextEditResult> ReplaceTextAsync(PageViewModel page, TextBlockInfo block, string newText, bool pushBelow = true)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        // Fuente de Windows por si la del PDF no tiene alguna letra nueva (el motor aislado no puede leer archivos).
+        bool needsFallback = block.MixedStyles || newText.Any(c => !char.IsWhiteSpace(c) && !block.Text.Contains(c, StringComparison.Ordinal));
+        var (fallbackName, fallback) = needsFallback ? await LoadFallbackFontAsync(block.FontName, block.Bold, block.Italic) : ("", null);
+        var result = await client.ReplaceTextBlockAsync(
+            new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback, pushBelow), _lifetime.Token);
+        _textBlocks.Remove(page.Index);
+        _unsavedAnnotations++;
+        _textUndoDepth = Math.Clamp(result.UndoDepth, 0, 30);
+        _textEditMark = _unsavedAnnotations;
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        RefreshPage(page);
+        return result;
+    }
+
+    /// <summary>Lee una fuente de Windows parecida (la ventana la lee: el motor aislado no tiene acceso a archivos).</summary>
+    private async Task<(string Name, byte[]? Data)> LoadFallbackFontAsync(string fontName, bool bold, bool italic)
+    {
+        try
+        {
+            foreach (var (name, file) in ThorPdf.Core.Pdf.FontFallback.Candidates(fontName, bold, italic))
+            {
+                string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file);
+                if (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length > Limits.MaxFontBytes) continue;
+                return (name, await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token));
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // sin fuente de respaldo: el motor avisará si hace falta
+        }
+        return ("", null);
+    }
+
+    /// <summary>Mueve un párrafo a (x, y) (relativos); lo de abajo se corre si quedaría encimado.</summary>
+    public async Task<PlaceResult> MoveTextAsync(PageViewModel page, TextBlockInfo block, float x, float y, bool pushBelow)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var result = await client.MoveTextBlockAsync(new MoveTextRequest(page.Index, block.Id, block.Text, x, y, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.UndoDepth);
+        return result;
+    }
+
+    /// <summary>Escribe texto nuevo con el estilo del párrafo <paramref name="style"/> (o Arial 11 negro si no hay).</summary>
+    public async Task<PlaceResult> AddTextAsync(PageViewModel page, float x, float y, float w, string text, TextBlockInfo? style, bool pushBelow)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        bool needsFallback = style is null || style.MixedStyles || text.Any(c => !char.IsWhiteSpace(c) && !style.Text.Contains(c, StringComparison.Ordinal));
+        var (fallbackName, fallback) = needsFallback
+            ? await LoadFallbackFontAsync(style?.FontName ?? "Arial", style?.Bold ?? false, style?.Italic ?? false)
+            : ("", null);
+        var result = await client.AddTextAsync(new AddTextRequest(page.Index, x, y, w, text, style?.FontSize is > 4 and < 200 ? style.FontSize : 11,
+            style?.Rgb ?? 0, style?.Id ?? -1, fallbackName, fallback, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.UndoDepth);
+        return result;
+    }
+
+    public async Task<PlaceResult> AddImageAsync(PageViewModel page, float x, float y, float maxW, byte[] data, bool pushBelow)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var result = await client.AddImageAsync(new AddImageRequest(page.Index, x, y, maxW, data, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.UndoDepth);
+        return result;
+    }
+
+    // ---------------------------------------------------------------- Mover imágenes
+
+    public async Task<PageImageInfo[]> GetImagesAsync(PageViewModel page)
+    {
+        if (_client is not { IsFaulted: false } client) return [];
+        return await client.GetImagesAsync(page.Index, _lifetime.Token);
+    }
+
+    /// <summary>Mueve una imagen (cambio pendiente; se deshace con Ctrl+Z como las ediciones de texto).</summary>
+    public async Task<PlaceResult> MoveImageAsync(PageViewModel page, PageImageInfo image, float x, float y, float w, float h, bool pushBelow)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var result = await client.MoveImageAsync(new MoveImageRequest(page.Index, image.Id, image, x, y, w, h, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.UndoDepth);
+        return result;
+    }
+
+    public async Task<bool> DeleteImageAsync(PageViewModel page, PageImageInfo image)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        int depth = await client.DeleteImageAsync(page.Index, image, _lifetime.Token);
+        AfterPageEdit(page, depth);
+        return depth > 0;
+    }
+
+    public async Task<bool> ReplaceImageAsync(PageViewModel page, PageImageInfo image, byte[] data)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        int depth = await client.ReplaceImageAsync(new ReplaceImageRequest(page.Index, image.Id, image, data), _lifetime.Token);
+        AfterPageEdit(page, depth);
+        return depth > 0;
+    }
+
+    private void AfterPageEdit(PageViewModel page, int undoDepth)
+    {
+        _textBlocks.Remove(page.Index);
+        _unsavedAnnotations++;
+        _textUndoDepth = Math.Clamp(undoDepth, 0, 30); // el motor dice cuántos pasos se pueden deshacer
+        _textEditMark = _unsavedAnnotations;
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        RefreshPage(page);
+    }
+
+    public async Task UndoTextEditAsync()
+    {
+        if (_client is not { } client || !CanUndoTextEdit) return;
+        var info = await client.UndoTextEditAsync(_lifetime.Token);
+        ReloadFrom(info);
+        _textUndoDepth--;
+        _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
+        _textEditMark = _unsavedAnnotations;
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+    }
+
     public async Task RotatePageAsync(PageViewModel page, int quarterTurns)
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var size = await client.RotatePageAsync(new RotatePageRequest(page.Index, quarterTurns), _lifetime.Token);
+        _textUndoDepth = 0; // el motor olvida el historial de Editar al girar
+        OnPropertyChanged(nameof(CanUndoTextEdit));
         for (var node = _imageCache.First; node is not null;)
         {
             var next = node.Next;

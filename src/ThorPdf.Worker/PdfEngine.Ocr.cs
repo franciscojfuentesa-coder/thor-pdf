@@ -23,6 +23,7 @@ internal sealed partial class PdfEngine
         RequirePage(request.PageIndex);
         if (!TesseractNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró el motor de OCR (carpeta «ocr») junto al programa.");
         EnsureTesseract(request.Languages);
+        ResetEditJournal(); // el OCR escribe en la página por otro camino: el historial de Editar ya no correspondería
 
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");

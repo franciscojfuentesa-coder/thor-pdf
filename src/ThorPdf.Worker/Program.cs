@@ -229,14 +229,64 @@ while (true)
             case MessageType.RotatePage:
                 await FrameIO.WriteAsync(output, MessageType.PageRotated, MessageCodec.Encode(engine.RotatePage(MessageCodec.DecodeRotatePage(payload))), ct);
                 break;
+            case MessageType.DetectFormFields:
+                await FrameIO.WriteAsync(output, MessageType.FormFieldsDetected,
+                    MessageCodec.EncodeFormFields(engine.DetectFormFields(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                break;
+            case MessageType.AddFormFields:
+                await FrameIO.WriteAsync(output, MessageType.FormFieldsAdded, engine.AddFormFields(MessageCodec.DecodeAddFormFields(payload)), ct);
+                break;
+            case MessageType.GetTextBlocks:
+                await FrameIO.WriteAsync(output, MessageType.TextBlocks,
+                    MessageCodec.EncodeTextBlocks(engine.GetTextBlocks(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                break;
+            case MessageType.ReplaceTextBlock:
+                await FrameIO.WriteAsync(output, MessageType.TextReplaced,
+                    MessageCodec.Encode(engine.ReplaceTextBlock(MessageCodec.DecodeReplaceText(payload))), ct);
+                break;
+            case MessageType.GetImages:
+                await FrameIO.WriteAsync(output, MessageType.Images,
+                    MessageCodec.EncodeImages(engine.GetImages(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                break;
+            case MessageType.MoveImage:
+                await FrameIO.WriteAsync(output, MessageType.Placed,
+                    MessageCodec.Encode(engine.MoveImage(MessageCodec.DecodeMoveImage(payload))), ct);
+                break;
+            case MessageType.DeleteImage:
+            {
+                var (pageIndex, image) = MessageCodec.DecodeImageRef(payload);
+                await FrameIO.WriteAsync(output, MessageType.ImageMoved, MessageCodec.EncodeIndex(engine.DeleteImage(pageIndex, image) ? engine.UndoDepth : 0), ct);
+                break;
+            }
+            case MessageType.MoveTextBlock:
+                await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.MoveTextBlock(MessageCodec.DecodeMoveText(payload))), ct);
+                break;
+            case MessageType.AddText:
+                await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.AddText(MessageCodec.DecodeAddText(payload))), ct);
+                break;
+            case MessageType.AddImage:
+                await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.AddImage(MessageCodec.DecodeAddImage(payload))), ct);
+                break;
+            case MessageType.ReplaceImage:
+                await FrameIO.WriteAsync(output, MessageType.ImageMoved,
+                    MessageCodec.EncodeIndex(engine.ReplaceImage(MessageCodec.DecodeReplaceImage(payload)) ? engine.UndoDepth : 0), ct);
+                break;
+            case MessageType.UndoTextEdit:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(engine.UndoTextEdit()), ct);
+                break;
             case MessageType.UndoAnnotation:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);
                 break;
             case MessageType.SaveDocument:
+            {
                 MessageCodec.RequireEmpty(payload);
-                await FrameIO.WriteAsync(output, MessageType.SavedDocument, engine.SaveWithChanges(), ct);
+                // Directo desde memoria nativa: con PDF de cientos de MB, una copia más superaba la memoria del motor.
+                using var saved = engine.SaveNativeWithChanges();
+                await FrameIO.WriteAsync(output, MessageType.SavedDocument, saved.Memory, ct);
                 break;
+            }
             case MessageType.BuildDocument:
             {
                 var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));
@@ -273,4 +323,11 @@ while (true)
         await FrameIO.WriteAsync(output, MessageType.Error,
             MessageCodec.Encode(new WorkerError(WorkerErrorCode.OutOfMemory, "Memoria insuficiente.")), ct);
     }
+
+    // Las tramas grandes (abrir un PDF de cientos de MB, guardarlo) dejan copias temporales que el motor, casi sin
+    // actividad, no liberaría nunca: el archivo quedaba tres veces en memoria. Se sueltan aquí y, si quedó mucha
+    // memoria temporal, se devuelve a Windows. El documento abierto vive en memoria nativa de PDFium (una copia).
+    payload = null!;
+    frame = null;
+    MemoryReleaser.ReleaseIfLarge();
 }

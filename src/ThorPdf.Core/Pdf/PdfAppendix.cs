@@ -136,8 +136,14 @@ public static partial class PdfAppendix
     public static bool RootLooksValid(byte[] pdf)
     {
         ArgumentNullException.ThrowIfNull(pdf);
+        return RootLooksValid((ReadOnlySpan<byte>)pdf);
+    }
+
+    /// <inheritdoc cref="RootLooksValid(byte[])"/>
+    public static bool RootLooksValid(ReadOnlySpan<byte> pdf)
+    {
         int tailStart = Math.Max(0, pdf.Length - 1024);
-        string tail = Latin1.GetString(pdf, tailStart, pdf.Length - tailStart);
+        string tail = Latin1.GetString(pdf[tailStart..]);
         int sx = tail.LastIndexOf("startxref", StringComparison.Ordinal);
         var m = sx < 0 ? null : StartXrefRegex().Match(tail, sx);
         if (m is not { Success: true }) return false;
@@ -151,7 +157,7 @@ public static partial class PdfAppendix
         while (offset > 0 && offset < pdf.Length && visited.Add(offset) && visited.Count < 64)
         {
             int len = (int)Math.Min(pdf.Length - offset, 16L * 1024 * 1024);
-            string text = Latin1.GetString(pdf, (int)offset, len);
+            string text = Latin1.GetString(pdf.Slice((int)offset, len));
             if (!text.StartsWith("xref", StringComparison.Ordinal)) return true; // tabla en flujo: no se comprueba así
             int t = text.IndexOf("trailer", StringComparison.Ordinal);
             if (t < 0) return false;

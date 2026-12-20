@@ -32,6 +32,11 @@ internal sealed partial class PdfEngine : IDisposable
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
         (_buffer, _document) = Load(request);
         _bufferLength = (nuint)request.Data.Length;
+        return AfterOpen();
+    }
+
+    private DocumentInfo AfterOpen()
+    {
         _ownerUnlocked = false;
 
         int count = FPDF_GetPageCount(_document);
@@ -42,7 +47,12 @@ internal sealed partial class PdfEngine : IDisposable
         }
         _pageCount = count;
         InitForms();
+        return CurrentInfo();
+    }
 
+    private DocumentInfo CurrentInfo()
+    {
+        int count = _pageCount;
         int formType = FPDF_GetFormType(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
@@ -912,9 +922,69 @@ internal sealed partial class PdfEngine : IDisposable
     private static MemoryStream? s_saveTarget;
     private static bool s_saveOverflow;
 
-    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL)
+    // Guardado directo a memoria nativa (copias para deshacer): sin pasar por el montón administrado ni duplicar el
+    // búfer al final, que con PDF de cientos de MB superaba la memoria del motor.
+    private static IntPtr s_nativeTarget;
+    private static long s_nativeLength;
+    private static long s_nativeCapacity;
+    private static bool s_nativeFailed;
+
+    private static unsafe (IntPtr Buffer, nuint Length) SaveNative(IntPtr document, uint flags, long capacityHint)
     {
-        s_saveTarget = new MemoryStream();
+        long capacity = Math.Clamp(capacityHint, 1024 * 1024, Limits.MaxDocumentBytes);
+        s_nativeTarget = Marshal.AllocHGlobal((nint)capacity);
+        s_nativeLength = 0;
+        s_nativeCapacity = capacity;
+        s_nativeFailed = false;
+        try
+        {
+            var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &NativeWriteBlock };
+            if (FPDF_SaveAsCopy(document, &writer, flags) == 0 || s_nativeFailed)
+            {
+                throw new EngineException(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente para la copia de deshacer.");
+            }
+            var result = (s_nativeTarget, (nuint)s_nativeLength);
+            s_nativeTarget = IntPtr.Zero;
+            return result;
+        }
+        finally
+        {
+            if (s_nativeTarget != IntPtr.Zero) Marshal.FreeHGlobal(s_nativeTarget);
+            s_nativeTarget = IntPtr.Zero;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe int NativeWriteBlock(FPDF_FILEWRITE* self, void* data, uint size)
+    {
+        if (s_nativeTarget == IntPtr.Zero || s_nativeFailed) return 0;
+        long needed = s_nativeLength + size;
+        if (needed > Limits.MaxDocumentBytes) { s_nativeFailed = true; return 0; }
+        if (needed > s_nativeCapacity)
+        {
+            long grown = Math.Min(Limits.MaxDocumentBytes, Math.Max(needed, s_nativeCapacity + s_nativeCapacity / 8));
+            try
+            {
+                s_nativeTarget = Marshal.ReAllocHGlobal(s_nativeTarget, (nint)grown);
+            }
+            catch (OutOfMemoryException)
+            {
+                s_nativeFailed = true;
+                return 0;
+            }
+            s_nativeCapacity = grown;
+        }
+        Buffer.MemoryCopy(data, (byte*)s_nativeTarget + s_nativeLength, s_nativeCapacity - s_nativeLength, size);
+        s_nativeLength = needed;
+        return 1;
+    }
+
+    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL, long capacityHint = 0)
+    {
+        // Con un tamaño previsto se evita que el búfer se duplique varias veces (con PDF de cientos de MB eso llegaba
+        // al límite de memoria del motor y lo cerraba).
+        int capacity = (int)Math.Clamp(capacityHint, 0, Limits.MaxDocumentBytes);
+        s_saveTarget = new MemoryStream(capacity);
         s_saveOverflow = false;
         try
         {
@@ -925,7 +995,11 @@ internal sealed partial class PdfEngine : IDisposable
                     ? new EngineException(WorkerErrorCode.OutOfMemory, "El documento resultante supera el tamaño máximo admitido.")
                     : new EngineException(WorkerErrorCode.Unknown, "PDFium no pudo guardar el documento.");
             }
-            return s_saveTarget.ToArray();
+            var target = s_saveTarget;
+            // Si el tamaño previsto fue exacto, se entrega el mismo búfer sin copiarlo.
+            return target.Length == target.Capacity && target.TryGetBuffer(out var whole) && whole.Offset == 0 && whole.Count == whole.Array!.Length
+                ? whole.Array
+                : target.ToArray();
         }
         finally
         {
@@ -961,6 +1035,8 @@ internal sealed partial class PdfEngine : IDisposable
     {
         ReleaseSources();
         ExitForms();
+        ResetEditJournal(); // antes que las fuentes: los objetos guardados para deshacer pueden usarlas
+        CloseEditFonts();
         if (_document != IntPtr.Zero)
         {
             FPDF_CloseDocument(_document);

@@ -106,6 +106,8 @@ foreach ($f in Get-ChildItem (Join-Path $PublishDir 'qpdf') -Filter *.dll -File)
     Add-Native $f 'qpdf (dependencias)' $null
 }
 foreach ($f in Get-ChildItem (Join-Path $PublishDir 'ocr') -Filter *.dll -File) {
+    # Sustitutos propios de libcurl y libarchive (native/tesseract/stubs): no son esas bibliotecas.
+    if ($f.Length -lt 16KB -and $f.Name -match '^(libcurl-4|libarchive-13)\.dll$') { Add-Native $f 'thor-pdf (sustituto)' $null; continue }
     Add-Native $f 'tesseract' ($(if ($f.Name -like 'libtesseract*') { $tessLock.version } else { $null }))
 }
 foreach ($f in Get-ChildItem (Join-Path $PublishDir 'traductor') -Filter *.dll -File) {

@@ -93,6 +93,8 @@ Remove-Item (Join-Path $ocr '.version') -ErrorAction SilentlyContinue
 if (-not (Test-Path (Join-Path $ocr 'libtesseract-5.dll')) -or -not (Test-Path (Join-Path $ocr 'tessdata\spa.traineddata'))) {
     throw 'Tesseract no quedó en la publicación.'
 }
+& (Join-Path $root 'native\tesseract\Optimize-Ocr.ps1') -OcrDir $ocr -Strict:($env:CI -eq 'true')
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo aligerar el OCR.' }
 
 # Traductor: motor, manifiesto (SHA-256) y modelos inglés↔español en su propia carpeta.
 $translator = Join-Path $out 'traductor'

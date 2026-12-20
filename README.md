@@ -4,8 +4,8 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 1.1.0 (versión estable, nuevo diseño).** Disponible en la Microsoft Store (ID 9PCGN08WX336) y como
-> ZIP portable en GitHub. Próxima: 1.2 (formularios a partir de cuadros y edición de texto). Requisitos: [docs/requisitos.md](docs/requisitos.md) · Manual: [docs/manual-usuario.md](docs/manual-usuario.md).
+> **Estado: 1.2.0 (versión estable: editar texto e imágenes, identificar formularios, archivos recientes).** Disponible
+> en la Microsoft Store (ID 9PCGN08WX336) y como ZIP portable en GitHub. Próxima: 1.3 (preferencias e interfaz en inglés). Requisitos: [docs/requisitos.md](docs/requisitos.md) · Manual: [docs/manual-usuario.md](docs/manual-usuario.md).
 
 ## Qué hace esta versión
 
@@ -33,7 +33,13 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 - Word, Excel y PowerPoint a PDF, y PDF a Word, con el Office instalado.
 - Traductor inglés ↔ español sin conexión (motor de Firefox Translations).
 
-Todavía no: edición del texto original, firma digital con certificado, instalador.
+**Editar (1.2)**
+- Editar el texto de un párrafo, moverlo con guías de alineación y agregar texto nuevo; lo de abajo se corre solo.
+- Mover, cambiar de tamaño, agregar, reemplazar y eliminar imágenes. Deshacer hasta 30 pasos.
+- Identificar formularios: convertir recuadros, líneas, casillas y círculos en campos rellenables.
+- Pantalla de inicio con archivos recientes; una sola ventana con pestañas.
+
+Todavía no: firma digital con certificado, instalador.
 Ver la [hoja de ruta](docs/hoja-de-ruta.md).
 
 ## Compilar en Windows 11

@@ -85,6 +85,20 @@ public static class Limits
 
     /// <summary>Campos de formulario que se listan y opciones por campo.</summary>
     public const int MaxFormFields = 5_000;
+
+    /// <summary>Párrafos editables por página y largo máximo de un párrafo (editar texto).</summary>
+    public const int MaxTextBlocks = 3_000;
+    public const int MaxTextBlockChars = 20_000;
+    public const int MaxFontBytes = 40 * 1024 * 1024;
+
+    /// <summary>Imagen que reemplaza a otra en una página (Editar → Imágenes → Reemplazar).</summary>
+    public const int MaxImageBytes = 100 * 1024 * 1024;
+
+    /// <summary>Campos propuestos o creados de una vez en una página (identificar formularios).</summary>
+    public const int MaxProposedFields = 2_000;
+
+    /// <summary>Largo máximo del nombre de un campo creado por THOR (y de su grupo u opción).</summary>
+    public const int MaxFieldNameChars = 120;
     public const int MaxFieldOptions = 1_000;
     public const int MaxFieldValueChars = 20_000;
 

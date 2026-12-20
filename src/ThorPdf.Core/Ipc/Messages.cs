@@ -10,6 +10,65 @@ public readonly record struct PageSize(float WidthPt, float HeightPt);
 /// <summary>Gira una página del documento abierto en cuartos de vuelta (−1, 1 o 2), sin guardar todavía.</summary>
 public sealed record RotatePageRequest(int PageIndex, int QuarterTurns);
 
+/// <summary>Tipo de campo al identificar formularios a partir de cuadros dibujados.</summary>
+public enum FormFieldKind { Text = 0, CheckBox = 1, Radio = 2 }
+
+/// <summary>
+/// Campo propuesto (identificado en la página o dibujado por el usuario). X, Y, W y H son relativos a la página tal
+/// como se ve (0..1, origen arriba a la izquierda). En una opción, <see cref="Group"/> es la pregunta («Horario
+/// preferido») y <see cref="Option"/> la respuesta («Mañana»).
+/// </summary>
+public sealed record FormFieldProposal(FormFieldKind Kind, float X, float Y, float W, float H, string Name,
+    string Group = "", string Option = "", bool Required = false, int Page = 0);
+
+/// <summary>
+/// Párrafo de texto editable de una página (Editar → Editar texto). X, Y, W y H son relativos a la página tal como se
+/// ve (0..1, origen arriba a la izquierda). <see cref="Id"/> es su orden en la página: se vuelve a calcular al editar
+/// y se compara con <see cref="Text"/> para no tocar otro párrafo si la página cambió.
+/// </summary>
+public sealed record TextBlockInfo(int Id, float X, float Y, float W, float H, string Text, string FontName, float FontSize,
+    uint Rgb, bool Bold, bool Italic, int Lines, bool MixedStyles);
+
+/// <summary>
+/// Editar un párrafo. <see cref="FallbackFont"/> es el archivo de una fuente de Windows (lo lee la ventana: el motor no
+/// tiene acceso a archivos) que se incrusta solo si la fuente original no tiene todas las letras nuevas.
+/// </summary>
+public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string OriginalText, string NewText,
+    string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true);
+
+/// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
+public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines, bool Undoable = true,
+    int MovedBelow = 0, bool NoRoom = false, int UndoDepth = 0);
+
+/// <summary>Reemplazar una imagen por otra (JPG, PNG…), que se ajusta sin deformarse al mismo recuadro.</summary>
+public sealed record ReplaceImageRequest(int PageIndex, int Id, PageImageInfo From, byte[] Data);
+
+/// <summary>Mover un párrafo: su esquina superior izquierda va a (X, Y), relativos a la página tal como se ve.</summary>
+public sealed record MoveTextRequest(int PageIndex, int BlockId, string OriginalText, float X, float Y, bool PushBelow = true);
+
+/// <summary>
+/// Escribir texto nuevo en la página desde (X, Y) con el ancho W (relativos). El estilo es el de un párrafo cercano
+/// (<see cref="StyleBlockId"/>, −1 si no hay) y, si su fuente no tiene las letras, la de Windows que envía la ventana.
+/// </summary>
+public sealed record AddTextRequest(int PageIndex, float X, float Y, float W, string Text, float FontSize, uint Rgb,
+    int StyleBlockId = -1, string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true);
+
+/// <summary>Poner una imagen nueva con su esquina superior izquierda en (X, Y) y como máximo el ancho MaxW (relativos).</summary>
+public sealed record AddImageRequest(int PageIndex, float X, float Y, float MaxW, byte[] Data, bool PushBelow = true);
+
+/// <summary>Resultado de mover o agregar algo: si se corrió lo de abajo, si no cupo y si la imagen se achicó para caber.</summary>
+public sealed record PlaceResult(bool Undoable, int MovedBelow = 0, bool NoRoom = false, bool Shrunk = false, string SubstituteFont = "",
+    int UndoDepth = 0);
+
+/// <summary>Imagen movible de una página (Editar → Imágenes), relativa a la página tal como se ve (0..1).</summary>
+public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
+
+/// <summary>Mover o cambiar el tamaño de una imagen: de dónde estaba (para comprobar que es la misma) a dónde va.</summary>
+public sealed record MoveImageRequest(int PageIndex, int Id, PageImageInfo From, float X, float Y, float W, float H, bool PushBelow = true);
+
+/// <summary>Campos a crear, cada uno en su página (puede haber varias).</summary>
+public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
+
 /// <summary>
 /// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
@@ -483,6 +542,315 @@ public static class MessageCodec
     });
 
     public static byte[] EncodeIndex(int index) => Write(w => w.Write(index));
+
+    // ---------------------------------------------------------------- Editar texto
+
+    public static byte[] EncodeTextBlocks(TextBlockInfo[] blocks) => Write(w =>
+    {
+        w.Write(blocks.Length);
+        foreach (var b in blocks)
+        {
+            w.Write(b.Id);
+            w.Write(b.X); w.Write(b.Y); w.Write(b.W); w.Write(b.H);
+            WriteString(w, Truncate(b.Text, Limits.MaxTextBlockChars));
+            WriteString(w, Truncate(b.FontName, 120));
+            w.Write(b.FontSize);
+            w.Write(b.Rgb);
+            w.Write(b.Bold);
+            w.Write(b.Italic);
+            w.Write(b.Lines);
+            w.Write(b.MixedStyles);
+        }
+    });
+
+    public static TextBlockInfo[] DecodeTextBlocks(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxTextBlocks, "Demasiados párrafos.");
+        var blocks = new TextBlockInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            int id = r.ReadInt32();
+            float x = r.ReadSingle(), y = r.ReadSingle(), w = r.ReadSingle(), h = r.ReadSingle();
+            Require(IsUnit(x) && IsUnit(y) && IsUnit(w) && IsUnit(h), "Párrafo fuera de la página.");
+            string text = ReadString(r, Limits.MaxTextBlockChars);
+            string font = ReadString(r, 120);
+            float size = r.ReadSingle();
+            Require(float.IsFinite(size) && size > 0 && size < 2000, "Tamaño de letra inválido.");
+            uint rgb = r.ReadUInt32();
+            Require(rgb <= 0xFFFFFF, "Color inválido.");
+            blocks[i] = new TextBlockInfo(id, x, y, w, h, text, font, size, rgb, r.ReadBoolean(), r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean());
+        }
+        return blocks;
+    });
+
+    public static byte[] Encode(ReplaceTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.BlockId);
+        WriteString(w, m.OriginalText);
+        WriteString(w, m.NewText);
+        WriteString(w, Truncate(m.FallbackName, 120));
+        byte[] font = m.FallbackFont ?? [];
+        w.Write(font.Length);
+        w.Write(font);
+        w.Write(m.PushBelow);
+    });
+
+    public static ReplaceTextRequest DecodeReplaceText(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32(), block = r.ReadInt32();
+        string original = ReadString(r, Limits.MaxTextBlockChars), text = ReadString(r, Limits.MaxTextBlockChars), fallback = ReadString(r, 120);
+        int length = r.ReadInt32();
+        Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
+        var m = new ReplaceTextRequest(page, block, original, text, fallback, r.ReadBytes(length), r.ReadBoolean());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(TextEditResult m) => Write(w =>
+    {
+        WriteString(w, Truncate(m.SubstituteFont, 120));
+        w.Write(m.OriginalLines);
+        w.Write(m.NewLines);
+        w.Write(m.Undoable);
+        w.Write(m.MovedBelow);
+        w.Write(m.NoRoom);
+        w.Write(m.UndoDepth);
+    });
+
+    public static TextEditResult DecodeTextEditResult(byte[] payload) => Read(payload, r =>
+        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean(), r.ReadInt32()));
+
+    public static byte[] Encode(ReplaceImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Id);
+        w.Write(m.From.Id); w.Write(m.From.X); w.Write(m.From.Y); w.Write(m.From.W); w.Write(m.From.H);
+        w.Write(m.Data.Length);
+        w.Write(m.Data);
+    });
+
+    public static ReplaceImageRequest DecodeReplaceImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32(), id = r.ReadInt32();
+        var from = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(page >= 0 && page < Limits.MaxPages && id >= 0 && id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        Require(IsUnit(from.X) && IsUnit(from.Y) && IsUnit(from.W) && IsUnit(from.H), "Imagen fuera de la página.");
+        int length = r.ReadInt32();
+        Require(length > 0 && length <= Limits.MaxImageBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Imagen de tamaño inválido.");
+        return new ReplaceImageRequest(page, id, from, r.ReadBytes(length));
+    });
+
+    /// <summary>Quitar una imagen: la misma forma que mover, sin destino.</summary>
+    public static byte[] EncodeImageRef(int pageIndex, PageImageInfo image) => Write(w =>
+    {
+        w.Write(pageIndex);
+        w.Write(image.Id); w.Write(image.X); w.Write(image.Y); w.Write(image.W); w.Write(image.H);
+    });
+
+    public static (int PageIndex, PageImageInfo Image) DecodeImageRef(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        var image = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(page >= 0 && page < Limits.MaxPages && image.Id >= 0 && image.Id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        Require(IsUnit(image.X) && IsUnit(image.Y) && IsUnit(image.W) && IsUnit(image.H), "Imagen fuera de la página.");
+        return (page, image);
+    });
+
+    // ---------------------------------------------------------------- Mover párrafos y agregar texto o imágenes
+
+    private static bool NearPage(float v) => float.IsFinite(v) && v >= -0.5f && v <= 1.5f;
+
+    public static byte[] Encode(MoveTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.BlockId);
+        WriteString(w, m.OriginalText);
+        w.Write(m.X); w.Write(m.Y);
+        w.Write(m.PushBelow);
+    });
+
+    public static MoveTextRequest DecodeMoveText(byte[] payload) => Read(payload, r =>
+    {
+        var m = new MoveTextRequest(r.ReadInt32(), r.ReadInt32(), ReadString(r, Limits.MaxTextBlockChars), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
+        Require(NearPage(m.X) && NearPage(m.Y), "Posición inválida.");
+        return m;
+    });
+
+    public static byte[] Encode(AddTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X); w.Write(m.Y); w.Write(m.W);
+        WriteString(w, m.Text);
+        w.Write(m.FontSize);
+        w.Write(m.Rgb);
+        w.Write(m.StyleBlockId);
+        WriteString(w, Truncate(m.FallbackName, 120));
+        byte[] font = m.FallbackFont ?? [];
+        w.Write(font.Length);
+        w.Write(font);
+        w.Write(m.PushBelow);
+    });
+
+    public static AddTextRequest DecodeAddText(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        float x = r.ReadSingle(), y = r.ReadSingle(), width = r.ReadSingle();
+        string text = ReadString(r, Limits.MaxTextBlockChars);
+        float size = r.ReadSingle();
+        uint rgb = r.ReadUInt32();
+        int style = r.ReadInt32();
+        string fallback = ReadString(r, 120);
+        int length = r.ReadInt32();
+        Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
+        var m = new AddTextRequest(page, x, y, width, text, size, rgb & 0xFFFFFF, style, fallback, r.ReadBytes(length), r.ReadBoolean());
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        Require(IsUnit(x) && IsUnit(y) && float.IsFinite(width) && width >= 0.01f && width <= 1, "Posición inválida.");
+        Require(float.IsFinite(size) && size >= 4 && size <= 200, "Tamaño de letra inválido.");
+        Require(style >= -1 && style < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(AddImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X); w.Write(m.Y); w.Write(m.MaxW);
+        w.Write(m.Data.Length);
+        w.Write(m.Data);
+        w.Write(m.PushBelow);
+    });
+
+    public static AddImageRequest DecodeAddImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        float x = r.ReadSingle(), y = r.ReadSingle(), maxW = r.ReadSingle();
+        int length = r.ReadInt32();
+        Require(length > 0 && length <= Limits.MaxImageBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Imagen de tamaño inválido.");
+        var m = new AddImageRequest(page, x, y, maxW, r.ReadBytes(length), r.ReadBoolean());
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        Require(IsUnit(x) && IsUnit(y) && float.IsFinite(maxW) && maxW >= 0.02f && maxW <= 1, "Posición inválida.");
+        return m;
+    });
+
+    public static byte[] Encode(PlaceResult m) => Write(w =>
+    {
+        w.Write(m.Undoable);
+        w.Write(m.MovedBelow);
+        w.Write(m.NoRoom);
+        w.Write(m.Shrunk);
+        WriteString(w, Truncate(m.SubstituteFont, 120));
+        w.Write(m.UndoDepth);
+    });
+
+    public static PlaceResult DecodePlaceResult(byte[] payload) => Read(payload, r =>
+        new PlaceResult(r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean(), ReadString(r, 120), r.ReadInt32()));
+
+    // ---------------------------------------------------------------- Mover imágenes
+
+    public static byte[] EncodeImages(PageImageInfo[] images) => Write(w =>
+    {
+        w.Write(images.Length);
+        foreach (var i in images)
+        {
+            w.Write(i.Id); w.Write(i.X); w.Write(i.Y); w.Write(i.W); w.Write(i.H);
+        }
+    });
+
+    public static PageImageInfo[] DecodeImages(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxTextBlocks, "Demasiadas imágenes.");
+        var list = new PageImageInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            list[i] = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(IsUnit(list[i].X) && IsUnit(list[i].Y) && IsUnit(list[i].W) && IsUnit(list[i].H), "Imagen fuera de la página.");
+        }
+        return list;
+    });
+
+    public static byte[] Encode(MoveImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Id);
+        w.Write(m.From.Id); w.Write(m.From.X); w.Write(m.From.Y); w.Write(m.From.W); w.Write(m.From.H);
+        w.Write(m.X); w.Write(m.Y); w.Write(m.W); w.Write(m.H);
+        w.Write(m.PushBelow);
+    });
+
+    public static MoveImageRequest DecodeMoveImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32(), id = r.ReadInt32();
+        var from = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        var m = new MoveImageRequest(page, id, from, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
+        Require(page >= 0 && page < Limits.MaxPages && id >= 0 && id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        // La imagen puede quedar en parte fuera de la página, pero no lejos ni sin tamaño.
+        static bool Near(float v) => float.IsFinite(v) && v >= -1f && v <= 2f;
+        Require(Near(m.X) && Near(m.Y) && float.IsFinite(m.W) && float.IsFinite(m.H) && m.W > 0.001f && m.H > 0.001f && m.W <= 3f && m.H <= 3f,
+            "Tamaño o posición inválidos.");
+        Require(IsUnit(from.X) && IsUnit(from.Y) && IsUnit(from.W) && IsUnit(from.H), "Imagen fuera de la página.");
+        return m;
+    });
+
+    // ---------------------------------------------------------------- Identificar formularios
+
+    public static byte[] EncodeFormFields(FormFieldProposal[] fields) => Write(w => WriteFields(w, fields));
+
+    public static FormFieldProposal[] DecodeFormFields(byte[] payload) => Read(payload, ReadFields);
+
+    public static byte[] Encode(AddFormFieldsRequest m) => Write(w => WriteFields(w, m.Fields));
+
+    public static AddFormFieldsRequest DecodeAddFormFields(byte[] payload) => Read(payload, r =>
+    {
+        var fields = ReadFields(r);
+        Require(fields.Length > 0, "No hay campos para crear.");
+        return new AddFormFieldsRequest(fields);
+    });
+
+    private static void WriteFields(BinaryWriter w, FormFieldProposal[] fields)
+    {
+        w.Write(fields.Length);
+        foreach (var f in fields)
+        {
+            w.Write((int)f.Kind);
+            w.Write(f.X);
+            w.Write(f.Y);
+            w.Write(f.W);
+            w.Write(f.H);
+            WriteString(w, Truncate(f.Name, Limits.MaxFieldNameChars));
+            WriteString(w, Truncate(f.Group, Limits.MaxFieldNameChars));
+            WriteString(w, Truncate(f.Option, Limits.MaxFieldNameChars));
+            w.Write(f.Required);
+            w.Write(f.Page);
+        }
+    }
+
+    private static FormFieldProposal[] ReadFields(BinaryReader r)
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxProposedFields, "Demasiados campos.");
+        var fields = new FormFieldProposal[count];
+        for (int i = 0; i < count; i++)
+        {
+            var kind = (FormFieldKind)r.ReadInt32();
+            Require(Enum.IsDefined(kind), "Tipo de campo desconocido.");
+            float x = r.ReadSingle(), y = r.ReadSingle(), w = r.ReadSingle(), h = r.ReadSingle();
+            Require(IsUnit(x) && IsUnit(y) && IsUnit(w) && IsUnit(h) && x + w <= 1.0001f && y + h <= 1.0001f && w > 0 && h > 0,
+                "Campo fuera de la página.");
+            string name = ReadString(r, Limits.MaxFieldNameChars);
+            string group = ReadString(r, Limits.MaxFieldNameChars);
+            string option = ReadString(r, Limits.MaxFieldNameChars);
+            bool required = r.ReadBoolean();
+            int page = r.ReadInt32();
+            Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+            fields[i] = new FormFieldProposal(kind, x, y, w, h, name, group, option, required, page);
+        }
+        return fields;
+    }
 
     /// <summary>Girar una página del documento abierto (cambio pendiente hasta guardar).</summary>
     public static byte[] Encode(RotatePageRequest m) => Write(w =>

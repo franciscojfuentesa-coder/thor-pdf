@@ -190,6 +190,12 @@ internal static class PdfiumNative
     public static extern void FPDFPage_InsertObject(IntPtr page, IntPtr pageObject);
 
     [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_InsertObjectAtIndex(IntPtr page, IntPtr pageObject, UIntPtr index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetMatrix(IntPtr pageObject, in FS_MATRIX matrix);
+
+    [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFPage_RemoveObject(IntPtr page, IntPtr pageObject);
 
     [DllImport(Lib, ExactSpelling = true)]
@@ -202,6 +208,12 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFTextObj_SetTextRenderMode(IntPtr textObject, int renderMode);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFTextObj_GetTextRenderMode(IntPtr textObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFText_GetTextObject(IntPtr textPage, int index);
 
     public const int FPDF_TEXTRENDERMODE_INVISIBLE = 3;
 
@@ -320,6 +332,47 @@ internal static class PdfiumNative
     // ---------- Objetos de página e imágenes (fpdf_edit.h), para comprimir ----------
 
     public const int FPDF_PAGEOBJ_IMAGE = 3;
+    public const int FPDF_PAGEOBJ_TEXT = 1;
+
+    // ---- Edición de texto (fpdf_edit.h) ----
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FS_MATRIX
+    {
+        public float A, B, C, D, E, F;
+    }
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_GetMatrix(IntPtr pageObject, out FS_MATRIX matrix);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_GetFillColor(IntPtr pageObject, out uint r, out uint g, out uint b, out uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFTextObj_GetFontSize(IntPtr textObject, out float size);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFTextObj_GetFont(IntPtr textObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe uint FPDFTextObj_GetText(IntPtr textObject, IntPtr textPage, char* buffer, uint length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe UIntPtr FPDFFont_GetBaseFontName(IntPtr font, byte* buffer, UIntPtr length);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFFont_GetWeight(IntPtr font);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFFont_GetItalicAngle(IntPtr font, out int angle);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFFont_GetIsEmbedded(IntPtr font);
+
+    public const int FPDF_FONT_TRUETYPE = 2;
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFText_LoadFont(IntPtr document, byte[] data, uint size, int fontType, int cid);
     public const int FPDFBitmap_Gray = 1;
     public const int FPDFBitmap_BGR = 2;
     public const int FPDFBitmap_BGRA = 4;

@@ -2,6 +2,197 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0] — 2026-12-20
+
+Mismo código que 1.2.0-beta.15, probado por el autor en su equipo (también con un PDF de 437 MB). Los motores
+aislados, la seguridad y la privacidad no cambian. Resumen de las betas:
+
+- **Pantalla de inicio con archivos recientes** (se muestran 10 y se recuerdan 20; se pueden quitar o desactivar).
+  El botón «+» de las pestañas lleva al inicio.
+- **Una sola ventana:** abrir un PDF con doble clic o arrastrándolo agrega una pestaña a la ventana abierta.
+- **Identificar formularios:** detecta recuadros, líneas, casillas y círculos (en la página actual o en todas) y los
+  convierte en campos rellenables reales, con revisión previa; doble clic en un campo de la lista lleva a su página.
+- **Editar texto:** escribir libremente en un párrafo (se acomoda solo en su ancho, con la misma fuente o una de
+  Windows parecida), Enter con el espacio entre párrafos de la página, lo de abajo se corre para no encimarse, mover
+  párrafos con guías de alineación y agregar texto nuevo.
+- **Imágenes:** mover, cambiar de tamaño, agregar, reemplazar y eliminar; el texto de abajo sigue a la imagen.
+- **Deshacer hasta 30 pasos** en Editar texto e Imágenes, también en PDF de cientos de MB (sin copiar el documento).
+- **Menos memoria:** un PDF de 420 MB pasó de 1,36 GB a unos 475 MB en el motor; guardar archivos grandes ya no
+  duplica el documento en memoria.
+- **OCR más liviano:** de 51 a 23 MB (bibliotecas que no usaba reemplazadas por sustitutos vacíos).
+
+## [1.2.0-beta.15] — 2026-12-20
+
+### Cambiado
+
+- **Deshacer de varios pasos (hasta 30) en Editar texto e Imágenes, también en PDF de cientos de MB.** Ya no se copia
+  el documento: la página que se edita queda abierta y de cada paso se anota solo lo que cambió (lo agregado, lo
+  quitado y dónde estaba, y la posición anterior de lo que se movió). Deshacer aplica lo contrario en esa página: es
+  instantáneo y casi no usa memoria.
+- Reemplazar imagen deja la nueva en el mismo lugar del orden de dibujo (lo que estaba encima sigue encima).
+
+## [1.2.0-beta.14] — 2026-12-20
+
+### Corregido
+
+- Ctrl+Z al editar texto o imágenes funciona aunque el foco haya quedado en otra casilla (por ejemplo, el número de
+  página). Botón **Deshacer** también en las barras de Editar texto e Imágenes (se desactiva si no hay nada que
+  deshacer).
+- PDF muy grandes: el cálculo de memoria para la copia de deshacer era demasiado prudente y a veces no la guardaba.
+
+## [1.2.0-beta.13] — 2026-12-20
+
+### Corregido
+
+- «Memoria insuficiente» al agregar una imagen (o hacer otro cambio) en un PDF de cientos de MB: la copia para deshacer
+  se duplicaba un momento en memoria. Ahora se guarda directo en memoria nativa, sin copias de más, y si aun así no
+  cabe, el cambio se hace igual (sin poder deshacerlo) en vez de fallar. Guardar también envía el documento sin
+  copiarlo, lo que baja la memoria máxima del motor al guardar archivos grandes.
+
+## [1.2.0-beta.12] — 2026-12-20
+
+### Cambiado
+
+- Editar texto e imágenes en **PDF muy grandes** (más de 64 MB): ahora **Ctrl+Z deshace el último cambio** (antes no se
+  podía deshacer nada). El motor guarda una sola copia, y solo si cabe con holgura en su memoria; en documentos
+  normales se siguen pudiendo deshacer varios cambios.
+
+## [1.2.0-beta.11] — 2026-12-20
+
+### Cambiado
+
+- Editar → Imágenes: al **agrandar o achicar** una imagen (desde una esquina de abajo), el texto que sigue debajo sube o
+  baja lo mismo; al moverla encima de un párrafo, este se corre.
+- Agregar imagen: una ilustración grande que empieza más arriba y baja detrás del texto ya no impide agregar la imagen.
+  Si lo de abajo no cabe en la página, la imagen se agrega igual y se muestra un aviso (antes era un error).
+
+## [1.2.0-beta.10] — 2026-12-20
+
+### Añadido
+
+- Editar texto: **mover párrafos** con el asa azul que aparece al pasar el mouse. Se alinean solos con los demás
+  párrafos (mismo borde izquierdo, misma altura o el espacio habitual entre párrafos) y se muestran líneas guía;
+  con Alt se mueven libres. Si el párrafo queda encima de lo que sigue, eso se corre hacia abajo.
+- Editar texto: **Agregar texto**. Se hace clic donde se quiere escribir (se alinea con los párrafos) y el texto queda
+  como parte del documento, con la letra, el tamaño y el color del párrafo cercano; después se edita o mueve como
+  cualquier otro. Lo que sigue debajo se corre para hacerle lugar.
+- Editar → Imágenes: **Agregar imagen…**. Se elige una imagen y se hace clic donde va; se acomoda entre los párrafos
+  con el ancho de la columna (sin agrandarla más que su tamaño natural) y lo de abajo se corre según su alto. Si no
+  cabe en la página, se achica lo justo y se avisa.
+
+## [1.2.0-beta.9] — 2026-12-20
+
+### Añadido
+
+- Editar texto: **«Correr lo de abajo»** (activado por defecto). Si el párrafo crece o se achica, lo que está debajo en
+  su columna (texto, imágenes y dibujos) se corre para que no se encime, como en Word, siempre que quepa en la página
+  sin tocar el pie de página; si no cabe, no se mueve y se avisa.
+- Editar texto: un **Enter** empieza un párrafo nuevo con el espacio entre párrafos que usa la página (no solo el
+  interlineado).
+- Editar → Imágenes: **Eliminar** (también con Supr) y **Reemplazar…** por otra imagen (JPG, PNG, TIFF, BMP, GIF,
+  WebP), que se ajusta sin deformarse al mismo recuadro. La imagen nueva se lee en la ventana y se decodifica en el
+  motor aislado.
+
+## [1.2.0-beta.8] — 2026-12-19
+
+### Añadido
+
+- **Editar → Imágenes**: las imágenes de la página se marcan; se arrastran para moverlas y por las esquinas se cambia
+  su tamaño (manteniendo la proporción; con Mayús, libre). Queda pendiente (•) hasta Guardar y Ctrl+Z lo deshace
+  (salvo en documentos de más de 64 MB). Una página escaneada es una sola imagen de fondo y no se separa.
+
+## [1.2.0-beta.7] — 2026-12-19
+
+### Corregido
+
+- Editar texto en un PDF muy grande (p. ej. 420 MB) cerraba el motor aislado: la copia en memoria para deshacer
+  superaba su límite de 2 GB. En documentos de más de 64 MB se edita sin copia (y se avisa que no se puede
+  deshacer). Guardar documentos grandes también usa menos memoria (el búfer ya no se duplica al crecer).
+
+### Mejorado
+
+- Si la fuente del PDF no tiene alguna letra nueva, primero se usa la misma familia si Windows la trae (Palatino
+  Linotype, Georgia, Calibri, Verdana, Segoe UI, Tahoma) y solo si no, Arial, Times New Roman o Courier New.
+
+## [1.2.0-beta.6] — 2026-12-19
+
+### Añadido
+
+- **Editar → Editar texto**: los párrafos de la página se marcan con línea punteada; al hacer clic en uno se escribe
+  libremente y el texto se acomoda solo dentro del mismo ancho, como en Word (Ctrl+Enter o clic fuera para aplicar,
+  Esc para cancelar). Se usa la misma fuente si tiene todas las letras nuevas; si no, una de Windows parecida (Arial, Times New
+  Roman o Courier New, con su negrita o cursiva) que se incrusta en el PDF, y se avisa. El cambio queda pendiente (•) hasta Guardar y Ctrl+Z lo
+  deshace (hasta 10 ediciones seguidas). Límites que se avisan: el párrafo crece hacia abajo sin empujar el resto de
+  la página; un párrafo con varios estilos queda con uno; las páginas escaneadas no tienen texto editable.
+
+## [1.2.0-beta.5] — 2026-12-19
+
+### Añadido
+
+- Identificar formularios → **Buscar en todas las páginas**: revisa el documento completo, página por página (se
+  puede cancelar), y agrega a la lista los campos de cada una, con su página. Si un nombre se repite en otra página,
+  se le agrega «(pág. N)». «Dibujar campo» funciona en cualquier página, y los campos de varias páginas se crean de
+  una vez.
+
+## [1.2.0-beta.4] — 2026-12-19
+
+### Corregido
+
+- Identificar formularios no encontraba nada en formularios con estilo (recuadros con relleno celeste y bordes gris
+  azulado claro): el umbral de «oscuro» era fijo. Ahora se ajusta al fondo de la página (también sirve para papel
+  escaneado algo gris), y las opciones dibujadas con dos círculos superpuestos (con relieve) se reconocen.
+
+## [1.2.0-beta.3] — 2026-12-19
+
+### Cambiado
+
+- El botón «+» de la barra de título (y Ctrl+T) muestra la pantalla de inicio con los archivos recientes, aunque haya
+  documentos abiertos, como la pestaña nueva de un navegador. Elegir una pestaña vuelve a su documento.
+- Identificar formularios: doble clic en un campo de la lista lleva la vista a ese campo en la página.
+
+### Corregido
+
+- Identificar formularios proponía como opción la «o» de una palabra en páginas escaneadas con OCR (p. ej. en el pie
+  de página). Ahora se descarta si el OCR la leyó dentro de una palabra, y los círculos menores de 5,5 pt no cuentan.
+
+## [1.2.0-beta.2] — 2026-12-19
+
+### Corregido
+
+- Identificar formularios no reconocía las opciones (círculos) en PDF con OCR: el texto invisible del OCR había leído
+  cada círculo como una letra «o» y se descartaba. Ahora solo cuenta el texto visible. También se reconoce la opción
+  ya marcada (◉) aunque en la imagen el punto y el círculo se toquen.
+- Una letra redonda pegada a una palabra (la «Q» de «Quiero») podía proponerse como casilla: ahora una casilla tiene
+  que estar separada del texto.
+
+## [1.2.0-beta.1] — 2026-12-19
+
+### Añadido
+
+- **Editar → Identificar formularios** (también desde el panel «Formulario» de un PDF sin formulario): THOR busca en
+  la página los recuadros, casillas, líneas para escribir y círculos dibujados (PDF escaneados, hechos con fotos o
+  convertidos desde Word) y propone campos con el nombre del texto que tienen al lado. Se revisan antes de crear:
+  incluir o no, nombre, tipo (texto, casilla u opción), obligatorio, quitar o dibujar los que falten. Se crean como un
+  formulario estándar (AcroForm) que se rellena en THOR y en otros lectores, y quedan pendientes (•) hasta Guardar.
+  La detección ocurre dentro del motor aislado, sin internet.
+- Nueva pestaña **Editar**. «Editar texto» e «Imágenes» llegan en las próximas betas.
+- **Archivos recientes** en la pantalla de inicio: muestra los 10 últimos y recuerda 20; abrir con un clic, abrir su
+  ubicación, quitar uno, borrar la lista o dejar de recordar. Solo en este equipo (ruta, nombre y fecha; sin
+  miniaturas). Los que ya no existen aparecen como «No disponible».
+- **Una sola ventana**: al abrir un PDF con doble clic mientras THOR está abierto, se agrega como pestaña en la ventana
+  existente, que pasa al frente. El aviso entre ventanas va por una tubería local que solo puede usar el mismo usuario
+  de Windows, sin red, y las rutas recibidas se validan.
+
+### Mejorado
+
+- **Memoria con PDF grandes**: el motor dejaba el archivo tres veces en memoria (un PDF de 420 MB usaba ~1,36 GB);
+  ahora libera las copias temporales y queda una sola.
+- **OCR más liviano (de ~51 MB a ~24 MB)**: libcurl y libarchive se reemplazan por sustitutos propios sin red (Tesseract
+  solo los usaría para leer desde internet o idiomas comprimidos), se dejan de distribuir 12 bibliotecas de red y
+  compresión, y se quitan los símbolos de depuración de libstdc++. La compilación comprueba que cada DLL del OCR
+  encuentra todas sus funciones.
+- La pantalla de inicio es más compacta, con «Abrir PDF…» en una franja.
+
 ## [1.1.0] — 2026-12-19
 
 Actualización visual: mismo código que 1.1.0-beta.6, probado por el autor en su equipo. Los motores aislados, la

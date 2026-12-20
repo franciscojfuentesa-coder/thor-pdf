@@ -243,6 +243,90 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageSize(payload);
     }
 
+    /// <summary>Párrafos editables de una página (editar texto).</summary>
+    public async Task<TextBlockInfo[]> GetTextBlocksAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetTextBlocks, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.TextBlocks);
+        return MessageCodec.DecodeTextBlocks(payload);
+    }
+
+    /// <summary>Reemplaza el texto de un párrafo en el documento abierto (cambio pendiente hasta guardar).</summary>
+    public async Task<TextEditResult> ReplaceTextBlockAsync(ReplaceTextRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ReplaceTextBlock, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.TextReplaced);
+        return MessageCodec.DecodeTextEditResult(payload);
+    }
+
+    /// <summary>Imágenes movibles de una página.</summary>
+    public async Task<PageImageInfo[]> GetImagesAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetImages, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Images);
+        return MessageCodec.DecodeImages(payload);
+    }
+
+    /// <summary>Mueve o cambia el tamaño de una imagen; devuelve si se puede deshacer.</summary>
+    public async Task<PlaceResult> MoveImageAsync(MoveImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.MoveImage, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    public async Task<PlaceResult> MoveTextBlockAsync(MoveTextRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.MoveTextBlock, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    public async Task<PlaceResult> AddTextAsync(AddTextRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.AddText, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    public async Task<PlaceResult> AddImageAsync(AddImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.AddImage, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    private async Task<PlaceResult> PlaceAsync(MessageType request, byte[] body, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(request, body, Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Placed);
+        return MessageCodec.DecodePlaceResult(payload);
+    }
+
+    /// <summary>Devuelve cuántos cambios se pueden deshacer (0: no se puede).</summary>
+    public async Task<int> DeleteImageAsync(int pageIndex, PageImageInfo image, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.DeleteImage, MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.ImageMoved);
+        return MessageCodec.DecodeIndex(payload, 31);
+    }
+
+    /// <summary>Devuelve cuántos cambios se pueden deshacer (0: no se puede).</summary>
+    public async Task<int> ReplaceImageAsync(ReplaceImageRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ReplaceImage, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.ImageMoved);
+        return MessageCodec.DecodeIndex(payload, 31);
+    }
+
+    /// <summary>Deshace la última edición de texto: el motor vuelve a la copia previa y devuelve el documento.</summary>
+    public async Task<DocumentInfo> UndoTextEditAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.UndoTextEdit, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.DocumentInfo);
+        return MessageCodec.DecodeDocumentInfo(payload);
+    }
+
+    /// <summary>Campos propuestos a partir de los cuadros dibujados en una página (identificar formularios).</summary>
+    public async Task<FormFieldProposal[]> DetectFormFieldsAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.DetectFormFields, MessageCodec.EncodeIndex(pageIndex), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.FormFieldsDetected);
+        return MessageCodec.DecodeFormFields(payload);
+    }
+
+    /// <summary>El documento completo con los campos agregados (el visor lo vuelve a cargar como cambio pendiente).</summary>
+    public async Task<byte[]> AddFormFieldsAsync(AddFormFieldsRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.AddFormFields, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        Expect(type, MessageType.FormFieldsAdded);
+        return payload;
+    }
+
     /// <summary>Deshace la última operación de comentarios en el motor y devuelve la página afectada.</summary>
     public async Task<int> UndoAnnotationAsync(CancellationToken ct)
     {
