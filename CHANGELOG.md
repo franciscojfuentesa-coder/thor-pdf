@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.14] — 2026-12-20
+
+### Corregido
+
+- Ctrl+Z al editar texto o imágenes funciona aunque el foco haya quedado en otra casilla (por ejemplo, el número de
+  página). Botón **Deshacer** también en las barras de Editar texto e Imágenes (se desactiva si no hay nada que
+  deshacer).
+- PDF muy grandes: el cálculo de memoria para la copia de deshacer era demasiado prudente y a veces no la guardaba.
+
 ## [1.2.0-beta.13] — 2026-12-20
 
 ### Corregido

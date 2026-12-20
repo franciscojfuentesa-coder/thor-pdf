@@ -253,8 +253,9 @@ internal sealed partial class PdfEngine
             MemoryReleaser.ReleaseNow();
             long used;
             using (var self = System.Diagnostics.Process.GetCurrentProcess()) used = self.PrivateMemorySize64;
-            long needed = (long)(_bufferLength * 1.2) + 64L * 1024 * 1024;
-            if (used + needed > EngineMemoryLimit - 384L * 1024 * 1024) return false;
+            // La copia ocupa lo mismo que el archivo (algo más por los cambios); se deja holgura para dibujar páginas.
+            long needed = (long)(_bufferLength * 1.12) + 32L * 1024 * 1024;
+            if (used + needed > EngineMemoryLimit - 192L * 1024 * 1024) return false;
         }
         try
         {

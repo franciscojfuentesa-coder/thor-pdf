@@ -7,7 +7,7 @@
         Background="{DynamicResource Thor.Base}" Foreground="{DynamicResource Thor.Text}"
         FontFamily="Segoe UI Variable Text, Segoe UI"
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
-        Closing="Window_Closing" DpiChanged="Window_DpiChanged" KeyDown="Window_KeyDown"
+        Closing="Window_Closing" DpiChanged="Window_DpiChanged" KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown"
         StateChanged="Window_StateChanged">
 
     <!-- Barra de título propia con las pestañas de los documentos (THOR PDF 1.1). Windows sigue moviendo, ajustando
@@ -612,6 +612,8 @@
                     BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar" Click="EndImageEdit_Click" />
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="Deshacer"
+                            Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="Deshacer el último cambio (Ctrl+Z)" />
                     <CheckBox x:Name="ImagePushBelowCheck" DockPanel.Dock="Right" Content="Correr lo de abajo" IsChecked="True" VerticalAlignment="Center" Margin="8,0,8,0"
                               ToolTip="Al agregar una imagen, lo que sigue debajo en su columna se corre según el alto de la imagen" />
                     <Button x:Name="DeleteImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;"
@@ -640,6 +642,8 @@
                                 ToolTip="Hacer clic donde quiere escribir: se alinea con los párrafos y usa la letra del texto cercano" />
                         <CheckBox x:Name="PushBelowCheck" Content="Correr lo de abajo" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
                                   ToolTip="Si el párrafo crece o se achica, lo que está debajo en su columna se corre para que no se encime (si cabe en la página)" />
+                        <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="Deshacer" Margin="0,0,6,0"
+                                Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="Deshacer el último cambio (Ctrl+Z)" />
                         <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar edición" Click="EndTextEdit_Click" />
                     </StackPanel>
                     <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE8AC;" FontSize="16" VerticalAlignment="Center" />
