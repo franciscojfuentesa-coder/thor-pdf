@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.15] — 2026-12-20
+
+### Cambiado
+
+- **Deshacer de varios pasos (hasta 30) en Editar texto e Imágenes, también en PDF de cientos de MB.** Ya no se copia
+  el documento: la página que se edita queda abierta y de cada paso se anota solo lo que cambió (lo agregado, lo
+  quitado y dónde estaba, y la posición anterior de lo que se movió). Deshacer aplica lo contrario en esa página: es
+  instantáneo y casi no usa memoria.
+- Reemplazar imagen deja la nueva en el mismo lugar del orden de dibujo (lo que estaba encima sigue encima).
+
 ## [1.2.0-beta.14] — 2026-12-20
 
 ### Corregido

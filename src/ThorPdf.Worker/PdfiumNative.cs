@@ -190,6 +190,12 @@ internal static class PdfiumNative
     public static extern void FPDFPage_InsertObject(IntPtr page, IntPtr pageObject);
 
     [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_InsertObjectAtIndex(IntPtr page, IntPtr pageObject, UIntPtr index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetMatrix(IntPtr pageObject, in FS_MATRIX matrix);
+
+    [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFPage_RemoveObject(IntPtr page, IntPtr pageObject);
 
     [DllImport(Lib, ExactSpelling = true)]

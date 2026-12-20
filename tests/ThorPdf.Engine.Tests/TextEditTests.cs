@@ -82,9 +82,9 @@ public class TextEditTests
         Assert.Equal(spanish, engine.GetTextBlocks(0)[2].Text);
     }
 
-    /// <summary>En un PDF muy grande se guarda solo la copia del último cambio (varias no cabrían en la memoria del motor).</summary>
+    /// <summary>En un PDF muy grande también se deshacen varios pasos (sin copiar el documento).</summary>
     [Fact]
-    public void ReplaceTextBlock_OnAHugeDocument_UndoesOnlyTheLastChange()
+    public void ReplaceTextBlock_OnAHugeDocument_UndoesSeveralSteps()
     {
         byte[] padding = new byte[70 * 1024 * 1024];
         byte[] pdf = MiniPdf.Build(
@@ -105,10 +105,14 @@ public class TextEditTests
             Assert.True(first.Undoable);
             Assert.Equal(1, first.UndoDepth);
             var second = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, "Texto cambiado en un documento grande.", "Otra vez cambiado."));
-            Assert.Equal(1, second.UndoDepth);
+            Assert.Equal(2, second.UndoDepth);
             engine.UndoTextEdit();
             Assert.Equal("Texto cambiado en un documento grande.", engine.GetTextBlocks(0)[0].Text);
+            Assert.True(engine.CanUndoTextEdit);
+            engine.UndoTextEdit();
+            Assert.Equal("Texto de prueba en un documento grande.", engine.GetTextBlocks(0)[0].Text);
             Assert.False(engine.CanUndoTextEdit);
+            engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, "Texto de prueba en un documento grande.", "Texto cambiado en un documento grande."));
 
             // Guardar desde memoria nativa (sin copia administrada) da un PDF que se vuelve a abrir igual.
             using var native = engine.SaveNativeWithChanges();
@@ -236,6 +240,38 @@ public class TextEditTests
         var bigger = Assert.Single(engine.GetImages(0));
         engine.MoveImage(new MoveImageRequest(0, 0, bigger, bigger.X, bigger.Y, image.W * 0.6f, image.H * 0.6f));
         Assert.Equal(last - image.H * 0.4f, BottomOf(engine.GetTextBlocks(0), "sostenida"), 2);
+    }
+
+    [Fact]
+    public void SeveralImageSteps_AreUndoneOneByOne_AndTheTextGoesBack()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+        var original = engine.GetTextBlocks(0);
+        float last = BottomOf(original, "sostenida");
+
+        Assert.Equal(1, engine.AddImage(new AddImageRequest(0, 72f / 595, (842f - 705) / 842, 0.5f, Jpeg(400, 200))).UndoDepth);
+        var image = Assert.Single(engine.GetImages(0));
+        Assert.Equal(2, engine.MoveImage(new MoveImageRequest(0, 0, image, image.X, image.Y, image.W * 1.2f, image.H * 1.2f)).UndoDepth);
+        var text = engine.AddText(new AddTextRequest(0, 72f / 595, (842f - 660) / 842, 0.7f, "Nota agregada", 11, 0, 1));
+        Assert.Equal(3, text.UndoDepth);
+        float pushed = BottomOf(engine.GetTextBlocks(0), "sostenida");
+        Assert.True(pushed > last + 0.1f);
+
+        engine.UndoTextEdit(); // quita la nota
+        Assert.DoesNotContain(engine.GetTextBlocks(0), b => b.Text.Contains("Nota", StringComparison.Ordinal));
+        engine.UndoTextEdit(); // la imagen vuelve a su tamaño
+        Assert.Equal(image.H, Assert.Single(engine.GetImages(0)).H, 3);
+        engine.UndoTextEdit(); // se quita la imagen y el texto vuelve a su lugar
+        Assert.Empty(engine.GetImages(0));
+        Assert.Equal(last, BottomOf(engine.GetTextBlocks(0), "sostenida"), 3);
+        Assert.False(engine.CanUndoTextEdit);
+
+        // Lo deshecho queda así al guardar.
+        byte[] saved = engine.SaveWithChanges();
+        using var check = new PdfEngine();
+        check.Open(new OpenDocumentRequest(saved, null));
+        Assert.Empty(check.GetImages(0));
     }
 
     [Fact]

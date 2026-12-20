@@ -17,9 +17,9 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(request.PageIndex);
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para editar su texto.");
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
+        IntPtr page = EditPage(request.PageIndex);
         IntPtr text = FPDFText_LoadPage(page);
+        BeginStep(request.PageIndex);
         try
         {
             var pieces = ReadTextPieces(page, text);
@@ -34,20 +34,23 @@ internal sealed partial class PdfEngine
 
             var (x, y) = ToPage(page, request.X, request.Y);
             double dx = x - block.Left, dy = y - block.Top;
-            if (Math.Abs(dx) < 0.05 && Math.Abs(dy) < 0.05) return new PlaceResult(CanUndoTextEdit, UndoDepth: UndoDepth);
+            if (Math.Abs(dx) < 0.05 && Math.Abs(dy) < 0.05) return new PlaceResult(true, UndoDepth: CommitStep());
 
-            bool undoable = SnapshotIfSmall();
-            foreach (var o in members) FPDFPageObj_Transform(o, 1, 0, 0, 1, dx, dy);
+            foreach (var o in members) TransformRecorded(o, 1, 0, 0, 1, dx, dy);
             var (moved, noRoom) = request.PushBelow
                 ? MakeRoom(page, block.Left + dx, block.Right + dx, block.Top + dy, block.Bottom + dy, VisualParagraphGap(blocks, block), members)
                 : (0, false);
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom, UndoDepth: UndoDepth);
+            return new PlaceResult(true, moved, noRoom, UndoDepth: CommitStep());
+        }
+        catch
+        {
+            RollbackStep();
+            throw;
         }
         finally
         {
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
-            FPDF_ClosePage(page);
         }
     }
 
@@ -59,9 +62,9 @@ internal sealed partial class PdfEngine
         string newText = request.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\t', ' ').TrimEnd();
         if (newText.Trim().Length == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay texto para agregar.");
 
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
+        IntPtr page = EditPage(request.PageIndex);
         IntPtr text = FPDFText_LoadPage(page);
+        BeginStep(request.PageIndex);
         try
         {
             var pieces = ReadTextPieces(page, text);
@@ -95,7 +98,6 @@ internal sealed partial class PdfEngine
             }
             double bottom = baselines[^1] - size * 0.25;
 
-            bool undoable = SnapshotIfSmall();
             var (moved, noRoom) = request.PushBelow
                 ? MakeRoom(page, left, left + width, top, bottom, paragraphSpace + Math.Max(0, gap - size), [])
                 : (0, false);
@@ -104,12 +106,16 @@ internal sealed partial class PdfEngine
                 if (lines[i].Text.Length > 0) InsertTextLine(page, font, size, request.Rgb, lines[i].Text, left, baselines[i]);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom, false, substitute, UndoDepth);
+            return new PlaceResult(true, moved, noRoom, false, substitute, CommitStep());
+        }
+        catch
+        {
+            RollbackStep();
+            throw;
         }
         finally
         {
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
-            FPDF_ClosePage(page);
         }
     }
 
@@ -118,10 +124,10 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(request.PageIndex);
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para modificarlo.");
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
+        IntPtr page = EditPage(request.PageIndex);
         IntPtr text = FPDFText_LoadPage(page);
         IntPtr image = IntPtr.Zero;
+        BeginStep(request.PageIndex);
         try
         {
             (image, double pixelsW, double pixelsH, int orientation, double dpi) = NewImage(page, request.Data);
@@ -163,21 +169,24 @@ internal sealed partial class PdfEngine
                 shrunk = true;
             }
 
-            bool undoable = SnapshotIfSmall();
             int moved = 0;
             if (push) (moved, noRoom) = MakeRoom(page, left, left + w, top, top - h, spacing, []);
             var (ma, mb, mc, md, me, mf) = ImagePlacement.Matrix(orientation, left, top - h, w, h);
             _ = FPDFImageObj_SetMatrix(image, ma, mb, mc, md, me, mf);
-            FPDFPage_InsertObject(page, image);
+            InsertRecorded(page, image);
             image = IntPtr.Zero; // ahora pertenece a la página
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom, shrunk, UndoDepth: UndoDepth);
+            return new PlaceResult(true, moved, noRoom, shrunk, UndoDepth: CommitStep());
+        }
+        catch
+        {
+            RollbackStep();
+            throw;
         }
         finally
         {
             if (image != IntPtr.Zero) FPDFPageObj_Destroy(image);
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
-            FPDF_ClosePage(page);
         }
     }
 
@@ -231,14 +240,14 @@ internal sealed partial class PdfEngine
     /// Deja libre el espacio entre <paramref name="top"/> y <paramref name="bottom"/> (más <paramref name="spacing"/>)
     /// corriendo hacia abajo lo que sigue en la columna. Si no cabría en la página, no mueve nada y lo indica.
     /// </summary>
-    private static (int Moved, bool NoRoom) MakeRoom(IntPtr page, double left, double right, double top, double bottom, double spacing, HashSet<IntPtr> exclude)
+    private (int Moved, bool NoRoom) MakeRoom(IntPtr page, double left, double right, double top, double bottom, double spacing, HashSet<IntPtr> exclude)
     {
         var below = ColumnBelow(page, left, right, top, exclude);
         if (below.Count == 0) return (0, false);
         double shift = below.Max(o => o.Top) - bottom + spacing;
         if (shift <= 0.5) return (0, false);
         if (below.Min(o => o.Bottom) - shift < PageBottomLimit(page)) return (0, true);
-        foreach (var o in below) FPDFPageObj_Transform(o.Object, 1, 0, 0, 1, 0, -shift);
+        foreach (var o in below) TransformRecorded(o.Object, 1, 0, 0, 1, 0, -shift);
         return (below.Count, false);
     }
 }

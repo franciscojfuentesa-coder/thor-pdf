@@ -976,7 +976,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback, pushBelow), _lifetime.Token);
         _textBlocks.Remove(page.Index);
         _unsavedAnnotations++;
-        _textUndoDepth = Math.Clamp(result.UndoDepth, 0, 10);
+        _textUndoDepth = Math.Clamp(result.UndoDepth, 0, 30);
         _textEditMark = _unsavedAnnotations;
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(CanUndoTextEdit));
@@ -1071,7 +1071,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         _textBlocks.Remove(page.Index);
         _unsavedAnnotations++;
-        _textUndoDepth = Math.Clamp(undoDepth, 0, 10); // el motor dice cuántos quedan (en PDF muy grandes, solo el último)
+        _textUndoDepth = Math.Clamp(undoDepth, 0, 30); // el motor dice cuántos pasos se pueden deshacer
         _textEditMark = _unsavedAnnotations;
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(CanUndoTextEdit));
@@ -1094,6 +1094,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var size = await client.RotatePageAsync(new RotatePageRequest(page.Index, quarterTurns), _lifetime.Token);
+        _textUndoDepth = 0; // el motor olvida el historial de Editar al girar
+        OnPropertyChanged(nameof(CanUndoTextEdit));
         for (var node = _imageCache.First; node is not null;)
         {
             var next = node.Next;

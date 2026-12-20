@@ -16,6 +16,7 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequireAssemblyAllowed(_document);
         if (request.PageIndex >= _pageCount) throw new EngineException(WorkerErrorCode.InvalidRequest, "Página fuera de rango.");
+        ResetEditJournal(); // al girar cambian las coordenadas de la página: el historial de Editar ya no correspondería
 
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");

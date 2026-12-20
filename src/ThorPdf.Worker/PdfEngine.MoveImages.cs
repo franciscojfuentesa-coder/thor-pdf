@@ -16,15 +16,14 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(pageIndex);
-        IntPtr page = FPDF_LoadPage(_document, pageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
+        var (page, owned) = ReadPage(pageIndex);
         try
         {
             return [.. MovableImages(page).Select(x => x.Info)];
         }
         finally
         {
-            FPDF_ClosePage(page);
+            if (owned) FPDF_ClosePage(page);
         }
     }
 
@@ -50,8 +49,8 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(request.PageIndex);
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para modificarlo.");
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
+        IntPtr page = EditPage(request.PageIndex);
+        BeginStep(request.PageIndex);
         try
         {
             var images = MovableImages(page);
@@ -75,10 +74,8 @@ internal sealed partial class PdfEngine
                 throw new EngineException(WorkerErrorCode.InvalidRequest, "Tamaño de imagen inválido.");
             }
 
-            bool undoable = SnapshotIfSmall();
-
             // Escalar desde su esquina y llevarla al destino: la imagen conserva su giro o inclinación propios.
-            FPDFPageObj_Transform(obj, sx, 0, 0, sy, L - l * sx, B - b * sy);
+            TransformRecorded(obj, sx, 0, 0, sy, L - l * sx, B - b * sy);
 
             // Lo que sigue debajo se acomoda: si solo cambió el tamaño (el borde de arriba quedó igual), sube o baja
             // lo mismo que cambió el borde de abajo; si se movió, se corre solo si quedaría encimado.
@@ -96,7 +93,7 @@ internal sealed partial class PdfEngine
                         if (delta > 0 && below.Min(o => o.Bottom) - delta < PageBottomLimit(page)) noRoom = true;
                         else
                         {
-                            foreach (var o in below) FPDFPageObj_Transform(o.Object, 1, 0, 0, 1, 0, -delta);
+                            foreach (var o in below) TransformRecorded(o.Object, 1, 0, 0, 1, 0, -delta);
                             moved = below.Count;
                         }
                     }
@@ -107,11 +104,12 @@ internal sealed partial class PdfEngine
                 }
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom, UndoDepth: UndoDepth);
+            return new PlaceResult(true, moved, noRoom, UndoDepth: CommitStep());
         }
-        finally
+        catch
         {
-            FPDF_ClosePage(page);
+            RollbackStep();
+            throw;
         }
     }
 
@@ -121,20 +119,19 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(pageIndex);
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para modificarlo.");
-        IntPtr page = FPDF_LoadPage(_document, pageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
+        IntPtr page = EditPage(pageIndex);
+        BeginStep(pageIndex);
         try
         {
-            IntPtr obj = FindImage(page, from);
-            bool undoable = SnapshotIfSmall();
-            if (FPDFPage_RemoveObject(page, obj) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo quitar la imagen.");
-            FPDFPageObj_Destroy(obj);
+            RemoveRecorded(page, FindImage(page, from));
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return undoable;
+            CommitStep();
+            return true;
         }
-        finally
+        catch
         {
-            FPDF_ClosePage(page);
+            RollbackStep();
+            throw;
         }
     }
 
@@ -147,9 +144,9 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(request.PageIndex);
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para modificarlo.");
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
+        IntPtr page = EditPage(request.PageIndex);
         IntPtr image = IntPtr.Zero;
+        BeginStep(request.PageIndex);
         try
         {
             IntPtr old = FindImage(page, request.From);
@@ -163,19 +160,22 @@ internal sealed partial class PdfEngine
             double w = imageW * scale, h = imageH * scale, x = l + (boxW - w) / 2, y = b + (boxH - h) / 2;
             var (ma, mb, mc, md, me, mf) = ImagePlacement.Matrix(orientation, x, y, w, h);
 
-            bool undoable = SnapshotIfSmall();
             _ = FPDFImageObj_SetMatrix(image, ma, mb, mc, md, me, mf);
-            if (FPDFPage_RemoveObject(page, old) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo quitar la imagen anterior.");
-            FPDFPageObj_Destroy(old);
-            FPDFPage_InsertObject(page, image);
+            int index = RemoveRecorded(page, old);
+            InsertRecorded(page, image, index); // en el mismo lugar del orden: lo que estaba encima sigue encima
             image = IntPtr.Zero; // ahora pertenece a la página
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return undoable;
+            CommitStep();
+            return true;
+        }
+        catch
+        {
+            RollbackStep();
+            throw;
         }
         finally
         {
             if (image != IntPtr.Zero) FPDFPageObj_Destroy(image);
-            FPDF_ClosePage(page);
         }
     }
 
@@ -237,42 +237,6 @@ internal sealed partial class PdfEngine
         return images[from.Id].Object;
     }
 
-    /// <summary>Memoria máxima del motor aislado (la pone la ventana al crearlo).</summary>
-    private const long EngineMemoryLimit = 2048L * 1024 * 1024;
-
-    /// <summary>
-    /// Copia para deshacer antes de un cambio. En documentos normales se guardan varias; en los muy grandes (más de
-    /// 64 MB) solo la del último cambio, y solo si cabe con holgura en la memoria del motor (si no, el cambio se hace
-    /// igual, sin poder deshacerlo).
-    /// </summary>
-    private bool SnapshotIfSmall()
-    {
-        if ((long)_bufferLength > MaxUndoableDocumentBytes)
-        {
-            ClearTextSnapshots(); // en documentos grandes, solo la copia del último cambio
-            MemoryReleaser.ReleaseNow();
-            long used;
-            using (var self = System.Diagnostics.Process.GetCurrentProcess()) used = self.PrivateMemorySize64;
-            // La copia ocupa lo mismo que el archivo (algo más por los cambios); se deja holgura para dibujar páginas.
-            long needed = (long)(_bufferLength * 1.12) + 32L * 1024 * 1024;
-            if (used + needed > EngineMemoryLimit - 192L * 1024 * 1024) return false;
-        }
-        try
-        {
-            PushTextSnapshot(SaveNativeWithChanges());
-            return true;
-        }
-        catch (Exception ex) when (ex is OutOfMemoryException || ex is EngineException { Code: WorkerErrorCode.OutOfMemory })
-        {
-            // Sin memoria para la copia: el cambio se hace igual, sin poder deshacerlo.
-            ClearTextSnapshots();
-            MemoryReleaser.ReleaseNow();
-            return false;
-        }
-    }
-
-    /// <summary>Cuántos cambios se pueden deshacer ahora.</summary>
-    public int UndoDepth => _textSnapshots.Count;
 
     private static bool Same(PageImageInfo a, PageImageInfo b) =>
         Math.Abs(a.X - b.X) < 0.002f && Math.Abs(a.Y - b.Y) < 0.002f && Math.Abs(a.W - b.W) < 0.002f && Math.Abs(a.H - b.H) < 0.002f;

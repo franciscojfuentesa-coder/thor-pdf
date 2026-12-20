@@ -28,28 +28,10 @@ internal sealed partial class PdfEngine : IDisposable
     public DocumentInfo Open(OpenDocumentRequest request)
     {
         CloseDocument();
-        ClearTextSnapshots(); // las copias para deshacer eran del documento anterior
 
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
         (_buffer, _document) = Load(request);
         _bufferLength = (nuint)request.Data.Length;
-        return AfterOpen();
-    }
-
-    /// <summary>
-    /// Abre una copia que ya está en memoria nativa (deshacer), sin volver a copiarla: el documento pasa a ser dueño
-    /// de ese bloque. Así, con un PDF de cientos de MB no se necesitan dos copias a la vez.
-    /// </summary>
-    private DocumentInfo OpenNative(IntPtr buffer, nuint length)
-    {
-        CloseDocument();
-        IntPtr document = LoadWithPassword(buffer, length, null);
-        if (document == IntPtr.Zero)
-        {
-            Marshal.FreeHGlobal(buffer);
-            throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo volver a la copia anterior del documento.");
-        }
-        (_buffer, _document, _bufferLength) = (buffer, document, length);
         return AfterOpen();
     }
 
@@ -65,7 +47,12 @@ internal sealed partial class PdfEngine : IDisposable
         }
         _pageCount = count;
         InitForms();
+        return CurrentInfo();
+    }
 
+    private DocumentInfo CurrentInfo()
+    {
+        int count = _pageCount;
         int formType = FPDF_GetFormType(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
@@ -1048,6 +1035,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         ReleaseSources();
         ExitForms();
+        ResetEditJournal(); // antes que las fuentes: los objetos guardados para deshacer pueden usarlas
         CloseEditFonts();
         if (_document != IntPtr.Zero)
         {
@@ -1069,7 +1057,6 @@ internal sealed partial class PdfEngine : IDisposable
     {
         CloseTesseract();
         CloseDocument();
-        ClearTextSnapshots();
         FPDF_DestroyLibrary();
     }
 

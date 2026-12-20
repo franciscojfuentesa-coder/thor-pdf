@@ -292,7 +292,7 @@ public sealed class RenderClient : IAsyncDisposable
     {
         var (type, payload) = await RequestAsync(MessageType.DeleteImage, MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.ImageMoved);
-        return MessageCodec.DecodeIndex(payload, 11);
+        return MessageCodec.DecodeIndex(payload, 31);
     }
 
     /// <summary>Devuelve cuántos cambios se pueden deshacer (0: no se puede).</summary>
@@ -300,7 +300,7 @@ public sealed class RenderClient : IAsyncDisposable
     {
         var (type, payload) = await RequestAsync(MessageType.ReplaceImage, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.ImageMoved);
-        return MessageCodec.DecodeIndex(payload, 11);
+        return MessageCodec.DecodeIndex(payload, 31);
     }
 
     /// <summary>Deshace la última edición de texto: el motor vuelve a la copia previa y devuelve el documento.</summary>

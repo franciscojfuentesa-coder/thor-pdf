@@ -13,25 +13,9 @@ namespace ThorPdf.Worker;
 /// </summary>
 internal sealed partial class PdfEngine
 {
-    private const int MaxTextSnapshots = 10;
-    private const long MaxSnapshotBytes = 200L * 1024 * 1024;
-
     /// <summary>
-    /// Más grande que esto, no se guarda copia para deshacer: con un PDF de cientos de MB la copia en memoria superaba
-    /// el límite del motor aislado (2 GB) y lo cerraba.
-    /// </summary>
-    private const long MaxUndoableDocumentBytes = 64L * 1024 * 1024;
-    private readonly LinkedList<NativeBuffer> _textSnapshots = new();
-
-    private void ClearTextSnapshots()
-    {
-        foreach (var s in _textSnapshots) ((IDisposable)s).Dispose();
-        _textSnapshots.Clear();
-    }
-
-    /// <summary>
-    /// El documento con sus cambios, guardado en memoria nativa (copia para deshacer, o para enviarlo a la ventana
-    /// al guardar sin pasar por el montón administrado).
+    /// El documento con sus cambios, guardado en memoria nativa para enviarlo a la ventana al guardar sin pasar por el
+    /// montón administrado (con PDF de cientos de MB, una copia más superaba la memoria del motor).
     /// </summary>
     public NativeBuffer SaveNativeWithChanges()
     {
@@ -66,8 +50,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(pageIndex);
-        IntPtr page = FPDF_LoadPage(_document, pageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
+        var (page, owned) = ReadPage(pageIndex);
         IntPtr text = FPDFText_LoadPage(page);
         try
         {
@@ -88,7 +71,7 @@ internal sealed partial class PdfEngine
         finally
         {
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
-            FPDF_ClosePage(page);
+            if (owned) FPDF_ClosePage(page);
         }
     }
 
@@ -153,9 +136,9 @@ internal sealed partial class PdfEngine
         RequirePage(request.PageIndex);
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para editar su texto.");
 
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
+        IntPtr page = EditPage(request.PageIndex);
         IntPtr text = FPDFText_LoadPage(page);
+        BeginStep(request.PageIndex);
         try
         {
             var pieces = ReadTextPieces(page, text);
@@ -194,11 +177,11 @@ internal sealed partial class PdfEngine
             double delta = oldLast - newLast; // > 0: el párrafo creció hacia abajo; < 0: se achicó
 
             // Copia para deshacer, antes de tocar la página (solo en documentos de tamaño normal).
-            bool undoable = SnapshotIfSmall();
+            const bool undoable = true;
 
             foreach (var p in members)
             {
-                if (FPDFPage_RemoveObject(page, p.Object) != 0) FPDFPageObj_Destroy(p.Object);
+                RemoveRecorded(page, p.Object);
             }
             // Lo que está debajo del párrafo (en su columna) se corre para que no se encime, si cabe en la página.
             int moved = 0;
@@ -211,7 +194,7 @@ internal sealed partial class PdfEngine
                 if (below.Count > 0 && delta > 0 && lowest - delta < pageBottom) noRoom = true;
                 else
                 {
-                    foreach (var o in below) FPDFPageObj_Transform(o.Object, 1, 0, 0, 1, 0, -delta);
+                    foreach (var o in below) TransformRecorded(o.Object, 1, 0, 0, 1, 0, -delta);
                     moved = below.Count;
                 }
             }
@@ -222,12 +205,17 @@ internal sealed partial class PdfEngine
                 InsertTextLine(page, font, size, main.Rgb, lines[i].Text, i == 0 ? block.FirstX0 : block.Left, baselines[i]);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom, UndoDepth);
+            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom, CommitStep());
+        }
+        catch
+        {
+            if (text != IntPtr.Zero) { FPDFText_ClosePage(text); text = IntPtr.Zero; }
+            RollbackStep();
+            throw;
         }
         finally
         {
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
-            FPDF_ClosePage(page);
         }
     }
 
@@ -284,7 +272,7 @@ internal sealed partial class PdfEngine
         }
         FPDFPageObj_SetFillColor(obj, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
         FPDFPageObj_Transform(obj, 1, 0, 0, 1, x, baseline);
-        FPDFPage_InsertObject(page, obj);
+        InsertRecorded(page, obj);
     }
 
     /// <summary>
@@ -340,42 +328,5 @@ internal sealed partial class PdfEngine
     {
         if (FPDF_GetPageBoundingBox(page, out var box) == 0) return 0;
         return box.Bottom + 0.06 * (box.Top - box.Bottom);
-    }
-
-    private void PushTextSnapshot(NativeBuffer snapshot)
-    {
-        _textSnapshots.AddLast(snapshot);
-        long total = _textSnapshots.Sum(s => (long)s.Length);
-        while (_textSnapshots.Count > MaxTextSnapshots || (total > MaxSnapshotBytes && _textSnapshots.Count > 1))
-        {
-            total -= (long)_textSnapshots.First!.Value.Length;
-            ((IDisposable)_textSnapshots.First.Value).Dispose();
-            _textSnapshots.RemoveFirst();
-        }
-    }
-
-    public bool CanUndoTextEdit => _textSnapshots.Count > 0;
-
-    /// <summary>Vuelve el documento a como estaba antes de la última edición de texto.</summary>
-    public DocumentInfo UndoTextEdit()
-    {
-        RequireDocument();
-        if (_textSnapshots.Last is not { } last) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay ediciones de texto para deshacer.");
-        var snapshot = last.Value;
-        _textSnapshots.RemoveLast();
-        var rest = _textSnapshots.ToList();
-        _textSnapshots.Clear(); // las anteriores se conservan: siguen valiendo después de volver atrás
-        DocumentInfo info;
-        try
-        {
-            info = OpenNative(snapshot.Take(), snapshot.Length);
-        }
-        catch
-        {
-            foreach (var s in rest) ((IDisposable)s).Dispose();
-            throw;
-        }
-        foreach (var s in rest) _textSnapshots.AddLast(s);
-        return info;
     }
 }
