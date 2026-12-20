@@ -157,10 +157,9 @@ public partial class MainWindow
         StatusText.Text = "Moviendo la imagen…";
         try
         {
-            bool undoable = await doc.MoveImageAsync(page, image.Info, x, y, w, h);
-            StatusText.Text = undoable
-                ? "Imagen actualizada; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace."
-                : "Imagen actualizada; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se puede deshacer.";
+            var result = await doc.MoveImageAsync(page, image.Info, x, y, w, h, ImagePushBelowCheck.IsChecked == true);
+            StatusText.Text = PlaceNotes("Imagen actualizada", result);
+            if (result.NoRoom) WarnNoRoom("La imagen creció, pero lo que está debajo ya no cabe más abajo en esta página, así que no se movió.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
@@ -279,6 +278,11 @@ public partial class MainWindow
         StatusText.Text = "Agregar imagen: haga clic donde va su esquina superior izquierda; se acomoda entre los párrafos. Esc para cancelar.";
     }
 
+    /// <summary>Aviso (no error): el cambio se hizo, pero puede haber quedado algo encimado.</summary>
+    private void WarnNoRoom(string what) =>
+        MessageBox.Show(this, what + "\n\nRevise si quedó algo encimado. Puede achicar la imagen arrastrando una esquina, moverla, " +
+                              "o deshacer con Ctrl+Z.", "Imágenes", MessageBoxButton.OK, MessageBoxImage.Warning);
+
     private void CancelPendingImage()
     {
         _pendingImage = null;
@@ -310,6 +314,8 @@ public partial class MainWindow
             double maxW = ParagraphSnap.ColumnWidth(infos, x);
             var result = await doc.AddImageAsync(page, (float)x, (float)y, (float)Math.Clamp(maxW, 0.05, 1 - x), data, ImagePushBelowCheck.IsChecked == true);
             StatusText.Text = PlaceNotes("Imagen agregada", result);
+            if (result.NoRoom) WarnNoRoom("La imagen se agregó, pero lo que está debajo ya no cabía más abajo en esta página, así que no se movió" +
+                                          (result.Shrunk ? " y la imagen se achicó para no pasar al pie de página." : "."));
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {

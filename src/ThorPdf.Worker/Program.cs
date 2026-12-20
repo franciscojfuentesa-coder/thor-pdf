@@ -249,8 +249,8 @@ while (true)
                     MessageCodec.EncodeImages(engine.GetImages(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
                 break;
             case MessageType.MoveImage:
-                await FrameIO.WriteAsync(output, MessageType.ImageMoved,
-                    MessageCodec.EncodeIndex(engine.MoveImage(MessageCodec.DecodeMoveImage(payload)) ? 1 : 0), ct);
+                await FrameIO.WriteAsync(output, MessageType.Placed,
+                    MessageCodec.Encode(engine.MoveImage(MessageCodec.DecodeMoveImage(payload))), ct);
                 break;
             case MessageType.DeleteImage:
             {

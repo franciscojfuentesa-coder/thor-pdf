@@ -63,7 +63,7 @@ public sealed record PlaceResult(bool Undoable, int MovedBelow = 0, bool NoRoom 
 public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
 
 /// <summary>Mover o cambiar el tamaño de una imagen: de dónde estaba (para comprobar que es la misma) a dónde va.</summary>
-public sealed record MoveImageRequest(int PageIndex, int Id, PageImageInfo From, float X, float Y, float W, float H);
+public sealed record MoveImageRequest(int PageIndex, int Id, PageImageInfo From, float X, float Y, float W, float H, bool PushBelow = true);
 
 /// <summary>Campos a crear, cada uno en su página (puede haber varias).</summary>
 public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
@@ -776,13 +776,14 @@ public static class MessageCodec
         w.Write(m.Id);
         w.Write(m.From.Id); w.Write(m.From.X); w.Write(m.From.Y); w.Write(m.From.W); w.Write(m.From.H);
         w.Write(m.X); w.Write(m.Y); w.Write(m.W); w.Write(m.H);
+        w.Write(m.PushBelow);
     });
 
     public static MoveImageRequest DecodeMoveImage(byte[] payload) => Read(payload, r =>
     {
         int page = r.ReadInt32(), id = r.ReadInt32();
         var from = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-        var m = new MoveImageRequest(page, id, from, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        var m = new MoveImageRequest(page, id, from, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
         Require(page >= 0 && page < Limits.MaxPages && id >= 0 && id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
         // La imagen puede quedar en parte fuera de la página, pero no lejos ni sin tamaño.
         static bool Near(float v) => float.IsFinite(v) && v >= -1f && v <= 2f;

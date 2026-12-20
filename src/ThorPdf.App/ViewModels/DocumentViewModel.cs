@@ -1043,18 +1043,12 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>Mueve una imagen (cambio pendiente; se deshace con Ctrl+Z como las ediciones de texto).</summary>
-    public async Task<bool> MoveImageAsync(PageViewModel page, PageImageInfo image, float x, float y, float w, float h)
+    public async Task<PlaceResult> MoveImageAsync(PageViewModel page, PageImageInfo image, float x, float y, float w, float h, bool pushBelow)
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
-        bool undoable = await client.MoveImageAsync(new MoveImageRequest(page.Index, image.Id, image, x, y, w, h), _lifetime.Token);
-        _textBlocks.Remove(page.Index);
-        _unsavedAnnotations++;
-        _textUndoDepth = undoable ? Math.Min(_textUndoDepth + 1, 10) : 0;
-        _textEditMark = _unsavedAnnotations;
-        OnPropertyChanged(nameof(TabTitle));
-        OnPropertyChanged(nameof(CanUndoTextEdit));
-        RefreshPage(page);
-        return undoable;
+        var result = await client.MoveImageAsync(new MoveImageRequest(page.Index, image.Id, image, x, y, w, h, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.Undoable);
+        return result;
     }
 
     public async Task<bool> DeleteImageAsync(PageViewModel page, PageImageInfo image)

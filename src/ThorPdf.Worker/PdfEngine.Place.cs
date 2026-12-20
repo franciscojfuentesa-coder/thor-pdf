@@ -133,9 +133,7 @@ internal sealed partial class PdfEngine
             double w = Math.Min(pixelsW * natural, Math.Max(10, right - left));
             double h = w * pixelsH / pixelsW;
 
-            // Espacio entre la imagen y lo que sigue: el habitual entre párrafos de la página.
-            var blocks = TextBlockBuilder.Build([.. ReadTextPieces(page, text).Select(p => p.Piece)]);
-            double spacing = blocks.Count > 0 ? VisualParagraphGap(blocks, blocks[0]) : 8;
+            double spacing = ImageSpacing(page, text);
 
             // Si no cabe (aun corriendo lo de abajo hasta el pie de página), se achica lo justo, sin deformarla.
             bool shrunk = false;
@@ -148,16 +146,26 @@ internal sealed partial class PdfEngine
             }
             else room = top - footer;
             room -= 1; // un punto de holgura para que el redondeo no la deje justo en el límite
+            bool push = request.PushBelow;
+            bool noRoom = false;
+            if (room < 24)
+            {
+                // Lo de abajo ya no se puede correr: la imagen se pone igual (cabiendo hasta el pie de página) y se avisa.
+                push = false;
+                noRoom = true;
+                room = top - footer - 1;
+                if (room < 12) throw new EngineException(WorkerErrorCode.InvalidRequest, "Ese lugar está en el pie de la página: haga clic más arriba.");
+            }
             if (h > room)
             {
-                if (room < 24) throw new EngineException(WorkerErrorCode.InvalidRequest, "No queda espacio en esta página para la imagen. Pruebe más arriba o en otra página.");
                 w *= room / h;
                 h = room;
                 shrunk = true;
             }
 
             bool undoable = SnapshotIfSmall();
-            var (moved, noRoom) = request.PushBelow ? MakeRoom(page, left, left + w, top, top - h, spacing, []) : (0, false);
+            int moved = 0;
+            if (push) (moved, noRoom) = MakeRoom(page, left, left + w, top, top - h, spacing, []);
             var (ma, mb, mc, md, me, mf) = ImagePlacement.Matrix(orientation, left, top - h, w, h);
             _ = FPDFImageObj_SetMatrix(image, ma, mb, mc, md, me, mf);
             FPDFPage_InsertObject(page, image);
@@ -170,6 +178,21 @@ internal sealed partial class PdfEngine
             if (image != IntPtr.Zero) FPDFPageObj_Destroy(image);
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>Espacio entre una imagen y el párrafo que sigue: el habitual entre párrafos de la página.</summary>
+    private static double ImageSpacing(IntPtr page, IntPtr text = default)
+    {
+        IntPtr own = text == IntPtr.Zero ? FPDFText_LoadPage(page) : IntPtr.Zero;
+        try
+        {
+            var blocks = TextBlockBuilder.Build([.. ReadTextPieces(page, text == IntPtr.Zero ? own : text).Select(p => p.Piece)]);
+            return blocks.Count > 0 ? VisualParagraphGap(blocks, blocks[0]) : 8;
+        }
+        finally
+        {
+            if (own != IntPtr.Zero) FPDFText_ClosePage(own);
         }
     }
 
@@ -196,7 +219,7 @@ internal sealed partial class PdfEngine
             if (obj == IntPtr.Zero || exclude.Contains(obj)) continue;
             if (FPDFPageObj_GetBounds(obj, out float l, out float b, out float r, out float t) == 0) continue;
             if ((r - l) * (t - b) > 0.85 * pageArea) continue;   // fondo
-            if ((t + b) / 2 > top) continue;                      // está más arriba
+            if (t > top + 1) continue;                            // empieza más arriba (o lo que se agrega va encima)
             if (t < footer) continue;                             // pie de página
             if (r < left - 2 || l > right + 2) continue;          // otra columna
             list.Add(new ColumnObject(obj, t, b));

@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.11] — 2026-12-20
+
+### Cambiado
+
+- Editar → Imágenes: al **agrandar o achicar** una imagen (desde una esquina de abajo), el texto que sigue debajo sube o
+  baja lo mismo; al moverla encima de un párrafo, este se corre.
+- Agregar imagen: una ilustración grande que empieza más arriba y baja detrás del texto ya no impide agregar la imagen.
+  Si lo de abajo no cabe en la página, la imagen se agrega igual y se muestra un aviso (antes era un error).
+
 ## [1.2.0-beta.10] — 2026-12-20
 
 ### Añadido

@@ -29,7 +29,7 @@ public class MoveImageTests
             Assert.Equal(0.1f, image.Y, 2);
             Assert.Equal(0.2f, image.W, 2);
 
-            bool undoable = engine.MoveImage(new MoveImageRequest(0, 0, image, 0.4f, 0.5f, 0.3f, 0.15f));
+            bool undoable = engine.MoveImage(new MoveImageRequest(0, 0, image, 0.4f, 0.5f, 0.3f, 0.15f)).Undoable;
             Assert.True(undoable);
             var moved = Assert.Single(engine.GetImages(0));
             Assert.Equal(0.4f, moved.X, 2);

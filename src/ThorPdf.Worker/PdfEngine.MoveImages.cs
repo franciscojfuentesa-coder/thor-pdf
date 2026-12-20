@@ -45,7 +45,7 @@ internal sealed partial class PdfEngine
         return list;
     }
 
-    public bool MoveImage(MoveImageRequest request)
+    public PlaceResult MoveImage(MoveImageRequest request)
     {
         RequireDocument();
         RequirePage(request.PageIndex);
@@ -75,14 +75,39 @@ internal sealed partial class PdfEngine
                 throw new EngineException(WorkerErrorCode.InvalidRequest, "Tamaño de imagen inválido.");
             }
 
-            bool undoable = (long)_bufferLength <= MaxUndoableDocumentBytes;
-            if (undoable) PushTextSnapshot(SaveWithChanges());
-            else _textSnapshots.Clear();
+            bool undoable = SnapshotIfSmall();
 
             // Escalar desde su esquina y llevarla al destino: la imagen conserva su giro o inclinación propios.
             FPDFPageObj_Transform(obj, sx, 0, 0, sy, L - l * sx, B - b * sy);
+
+            // Lo que sigue debajo se acomoda: si solo cambió el tamaño (el borde de arriba quedó igual), sube o baja
+            // lo mismo que cambió el borde de abajo; si se movió, se corre solo si quedaría encimado.
+            int moved = 0;
+            bool noRoom = false;
+            if (request.PushBelow)
+            {
+                var exclude = new HashSet<IntPtr> { obj };
+                if (Math.Abs(T - t) < 1.5)
+                {
+                    double delta = b - B; // > 0: creció hacia abajo
+                    var below = ColumnBelow(page, Math.Min(l, L), Math.Max(r, R), b, exclude);
+                    if (below.Count > 0 && Math.Abs(delta) > 0.5)
+                    {
+                        if (delta > 0 && below.Min(o => o.Bottom) - delta < PageBottomLimit(page)) noRoom = true;
+                        else
+                        {
+                            foreach (var o in below) FPDFPageObj_Transform(o.Object, 1, 0, 0, 1, 0, -delta);
+                            moved = below.Count;
+                        }
+                    }
+                }
+                else
+                {
+                    (moved, noRoom) = MakeRoom(page, L, R, T, B, ImageSpacing(page), exclude);
+                }
+            }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return undoable;
+            return new PlaceResult(undoable, moved, noRoom);
         }
         finally
         {

@@ -268,12 +268,8 @@ public sealed class RenderClient : IAsyncDisposable
     }
 
     /// <summary>Mueve o cambia el tamaño de una imagen; devuelve si se puede deshacer.</summary>
-    public async Task<bool> MoveImageAsync(MoveImageRequest request, CancellationToken ct)
-    {
-        var (type, payload) = await RequestAsync(MessageType.MoveImage, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
-        Expect(type, MessageType.ImageMoved);
-        return MessageCodec.DecodeIndex(payload, 2) == 1;
-    }
+    public async Task<PlaceResult> MoveImageAsync(MoveImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.MoveImage, MessageCodec.Encode(request), ct).ConfigureAwait(false);
 
     public async Task<PlaceResult> MoveTextBlockAsync(MoveTextRequest request, CancellationToken ct) =>
         await PlaceAsync(MessageType.MoveTextBlock, MessageCodec.Encode(request), ct).ConfigureAwait(false);

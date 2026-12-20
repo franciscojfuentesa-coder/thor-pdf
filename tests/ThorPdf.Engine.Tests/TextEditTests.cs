@@ -175,12 +175,6 @@ public class TextEditTests
     [Fact]
     public void AddImage_GoesBetweenParagraphs_PushesTheRest_AndShrinksWhenNeeded()
     {
-        static byte[] Jpeg(int w, int h)
-        {
-            byte[] pixels = new byte[w * h * 3];
-            Array.Fill(pixels, (byte)90);
-            return ThorPdf.Core.Imaging.JpegEncoder.Encode(pixels, w, h, 3, 70);
-        }
         using (var engine = new PdfEngine())
         {
             engine.Open(new OpenDocumentRequest(Paragraphs(), null));
@@ -203,6 +197,56 @@ public class TextEditTests
             Assert.True(image.H < 669f / 842);
             Assert.True(BottomOf(engine.GetTextBlocks(0), "sostenida") < 0.95f); // no pasó al pie de página
         }
+    }
+
+    private static byte[] Jpeg(int w, int h)
+    {
+        byte[] pixels = new byte[w * h * 3];
+        Array.Fill(pixels, (byte)90);
+        return ThorPdf.Core.Imaging.JpegEncoder.Encode(pixels, w, h, 3, 70);
+    }
+
+    [Fact]
+    public void ResizingAnImage_MovesTheTextBelowUpOrDown()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+        engine.AddImage(new AddImageRequest(0, 72f / 595, (842f - 705) / 842, 0.5f, Jpeg(400, 200)));
+        var image = Assert.Single(engine.GetImages(0));
+        float last = BottomOf(engine.GetTextBlocks(0), "sostenida");
+
+        var grown = engine.MoveImage(new MoveImageRequest(0, 0, image, image.X, image.Y, image.W * 1.2f, image.H * 1.2f));
+        Assert.True(grown.MovedBelow > 0);
+        Assert.Equal(last + image.H * 0.2f, BottomOf(engine.GetTextBlocks(0), "sostenida"), 2);
+
+        var bigger = Assert.Single(engine.GetImages(0));
+        engine.MoveImage(new MoveImageRequest(0, 0, bigger, bigger.X, bigger.Y, image.W * 0.6f, image.H * 0.6f));
+        Assert.Equal(last - image.H * 0.4f, BottomOf(engine.GetTextBlocks(0), "sostenida"), 2);
+    }
+
+    [Fact]
+    public void AddImage_IgnoresAPictureThatStartsAbove()
+    {
+        // Una ilustración grande que empieza más arriba y baja detrás del texto no cuenta como «lo de abajo».
+        byte[] pdf = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> /XObject << /Im1 6 0 R >> >> /Contents 4 0 R >>"),
+            MiniPdf.Stream("", string.Join('\n',
+                "q 480 0 0 660 60 100 cm /Im1 Do Q",
+                "BT /F1 11 Tf 72 640 Td (Las ventas crecieron de forma sostenida.) Tj ET")),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            MiniPdf.Stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8", new byte[] { 200 }),
+        ]);
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(pdf, null));
+        float last = BottomOf(engine.GetTextBlocks(0), "sostenida");
+        var result = engine.AddImage(new AddImageRequest(0, 72f / 595, (842f - 705) / 842, 0.5f, Jpeg(400, 200)));
+        Assert.False(result.NoRoom);
+        Assert.False(result.Shrunk);
+        Assert.Equal(2, engine.GetImages(0).Length);
+        Assert.True(BottomOf(engine.GetTextBlocks(0), "sostenida") > last + 0.1f);
     }
 
     [Fact]
