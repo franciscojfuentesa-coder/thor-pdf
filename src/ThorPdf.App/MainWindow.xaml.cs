@@ -828,6 +828,23 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Ctrl+Z mientras se editan texto o imágenes: deshace el cambio del documento aunque el foco haya quedado en otra
+    /// casilla (p. ej. el número de página, que si no se quedaría con el Ctrl+Z). No dentro del cuadro donde se escribe.
+    /// </summary>
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || !(InTextEdit || InImageEdit)) return;
+        if (Keyboard.FocusedElement is TextBox { DataContext: TextBlockOverlay }) return;
+        e.Handled = true;
+        if (Current is not { CanUndoTextEdit: true } doc)
+        {
+            StatusText.Text = "No hay cambios para deshacer.";
+            return;
+        }
+        _ = UndoTextEditAsync(doc);
+    }
+
     private void Window_KeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape && _tool != AnnotTool.None)
