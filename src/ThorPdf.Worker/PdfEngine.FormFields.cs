@@ -28,12 +28,26 @@ internal sealed partial class PdfEngine
         double scale = Math.Min(DetectPixelsPerPoint, DetectMaxSide / Math.Max(wPt, hPt));
         int pw = Math.Max(1, (int)Math.Round(wPt * scale)), ph = Math.Max(1, (int)Math.Round(hPt * scale));
         byte[] render = Render(_document, new RenderPageRequest(pageIndex, pw, ph, 0), _form);
-        var dark = new bool[pw * ph];
-        for (int i = 0, s = MessageCodec.PageBitmapHeaderSize; i < dark.Length; i++, s += 4)
+        // Umbral según el fondo de la página: bordes celestes o grises claros (formularios con estilo) o papel
+        // escaneado algo gris. Los círculos usan una máscara más estricta.
+        var lum = new byte[pw * ph];
+        var histogram = new int[256];
+        for (int i = 0, s = MessageCodec.PageBitmapHeaderSize; i < lum.Length; i++, s += 4)
         {
-            dark[i] = (render[s] * 29 + render[s + 1] * 150 + render[s + 2] * 77) >> 8 < 190;
+            lum[i] = (byte)((render[s] * 29 + render[s + 1] * 150 + render[s + 2] * 77) >> 8);
+            histogram[lum[i]]++;
         }
-        var boxes = new FieldDetector(dark, pw, ph, scale).Run(Limits.MaxProposedFields);
+        int background = 128;
+        for (int v = 129; v < 256; v++) if (histogram[v] > histogram[background]) background = v;
+        int lineThreshold = Math.Clamp(background - 30, 120, 235), blobThreshold = Math.Clamp(background - 55, 110, 215);
+        var dark = new bool[lum.Length];
+        var blob = new bool[lum.Length];
+        for (int i = 0; i < lum.Length; i++)
+        {
+            dark[i] = lum[i] < lineThreshold;
+            blob[i] = lum[i] < blobThreshold;
+        }
+        var boxes = new FieldDetector(dark, pw, ph, scale, blob).Run(Limits.MaxProposedFields);
 
         IntPtr page = FPDF_LoadPage(_document, pageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");

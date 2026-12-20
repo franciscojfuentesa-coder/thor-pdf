@@ -64,6 +64,28 @@ public class FormFieldTests
         Assert.Equal(5, fields.Length);
     }
 
+    /// <summary>Formulario con estilo: recuadros con relleno celeste y borde gris azulado claro de 0,75 pt.</summary>
+    [Fact]
+    public void Detect_FindsLightStyledBoxes()
+    {
+        byte[] pdf = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
+            MiniPdf.Stream("", string.Join('\n',
+                "0.4 0.45 0.5 rg BT /F1 9 Tf 60 720 Td (Patente) Tj ET BT /F1 9 Tf 300 720 Td (Marca) Tj ET",
+                "0.94 0.96 0.98 rg 0.69 0.75 0.84 RG 0.75 w 60 680 220 30 re B 300 680 235 30 re B",
+                "60 600 15 15 re B 0.4 0.45 0.5 rg BT /F1 9 Tf 84 604 Td (CAV revisado) Tj ET")),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        ]);
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(pdf, null));
+        var fields = engine.DetectFormFields(0);
+        Assert.Equal(["Patente", "Marca"], fields.Where(f => f.Kind == FormFieldKind.Text).Select(f => f.Name));
+        Assert.Equal("CAV revisado", Assert.Single(fields, f => f.Kind == FormFieldKind.CheckBox).Name);
+    }
+
     [Fact]
     public void Detect_IgnoresInvisibleOcrLettersOverRadios()
     {

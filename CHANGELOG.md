@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.4] — 2026-12-19
+
+### Corregido
+
+- Identificar formularios no encontraba nada en formularios con estilo (recuadros con relleno celeste y bordes gris
+  azulado claro): el umbral de «oscuro» era fijo. Ahora se ajusta al fondo de la página (también sirve para papel
+  escaneado algo gris), y las opciones dibujadas con dos círculos superpuestos (con relieve) se reconocen.
+
 ## [1.2.0-beta.3] — 2026-12-19
 
 ### Cambiado

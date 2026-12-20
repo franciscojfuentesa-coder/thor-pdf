@@ -18,13 +18,15 @@ internal sealed class FieldDetector
     internal readonly record struct Box(FormFieldKind Kind, int X0, int Y0, int X1, int Y1);
 
     private readonly bool[] _dark;
+    private readonly bool[] _blob; // máscara más estricta para los círculos (los bordes claros no los unen)
     private readonly int _w, _h;
     private readonly double _s; // píxeles por punto PDF
     private readonly int[] _integral; // suma acumulada de píxeles oscuros
 
-    public FieldDetector(bool[] dark, int width, int height, double pixelsPerPoint)
+    public FieldDetector(bool[] dark, int width, int height, double pixelsPerPoint, bool[]? blob = null)
     {
         _dark = dark;
+        _blob = blob ?? dark;
         _w = width;
         _h = height;
         _s = pixelsPerPoint;
@@ -255,7 +257,7 @@ internal sealed class FieldDetector
         int next = 0;
         for (int start = 0; start < label.Length; start++)
         {
-            if (!_dark[start] || label[start] != 0) continue;
+            if (!_blob[start] || label[start] != 0) continue;
             next++;
             int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1, count = 0;
             bool tooBig = false;
@@ -280,7 +282,7 @@ internal sealed class FieldDetector
                         int nx = px + dx;
                         if (nx < 0 || nx >= _w) continue;
                         int q = ny * _w + nx;
-                        if (_dark[q] && label[q] == 0)
+                        if (_blob[q] && label[q] == 0)
                         {
                             label[q] = next;
                             stack.Push(q);
@@ -304,28 +306,48 @@ internal sealed class FieldDetector
         }
     }
 
-    /// <summary>Anillo: casi todo el borde del círculo es oscuro y el centro está vacío o relleno (opción marcada).</summary>
+    /// <summary>
+    /// Anillo: casi todo el borde de un círculo es oscuro. Se prueban varios centros y radios dentro del recuadro (hay
+    /// opciones dibujadas con dos círculos superpuestos, con relieve). <paramref name="filled"/>: el centro está
+    /// relleno (opción marcada).
+    /// </summary>
     private bool IsRing(int x0, int y0, int w, int h, out bool filled)
     {
         filled = false;
-        double cx = x0 + (w - 1) / 2.0, cy = y0 + (h - 1) / 2.0, r = (w + h) / 4.0 - 1;
-        int hits = 0;
+        double best = 0, bcx = 0, bcy = 0, br = 0;
         const int samples = 48;
-        for (int i = 0; i < samples; i++)
+        for (int ox = -2; ox <= 2; ox++)
+        for (int oy = -2; oy <= 2; oy++)
+        for (int rs = 0; rs < 3; rs++)
         {
-            double a = i * Math.PI * 2 / samples;
-            bool hit = false;
-            for (double dr = -1.5; dr <= 1.5 && !hit; dr += 0.5)
+            double cx = x0 + (w - 1) / 2.0 + ox * w * 0.06, cy = y0 + (h - 1) / 2.0 + oy * h * 0.06;
+            double r = (w + h) / 4.0 - 1 - rs * Math.Max(1, (w + h) * 0.04);
+            if (r < 2) continue;
+            int hits = 0;
+            for (int i = 0; i < samples; i++)
             {
-                int x = (int)Math.Round(cx + (r + dr) * Math.Cos(a)), y = (int)Math.Round(cy + (r + dr) * Math.Sin(a));
-                if (x >= 0 && y >= 0 && x < _w && y < _h && _dark[y * _w + x]) hit = true;
+                double a = i * Math.PI * 2 / samples;
+                bool hit = false;
+                for (double dr = -1.5; dr <= 1.5 && !hit; dr += 0.5)
+                {
+                    int x = (int)Math.Round(cx + (r + dr) * Math.Cos(a)), y = (int)Math.Round(cy + (r + dr) * Math.Sin(a));
+                    if (x >= 0 && y >= 0 && x < _w && y < _h && _blob[y * _w + x]) hit = true;
+                }
+                if (hit) hits++;
             }
-            if (hit) hits++;
+            if (hits > best) { best = hits; bcx = cx; bcy = cy; br = r; }
         }
-        if (hits < samples * 0.88) return false;
-        int ir = Math.Max(1, (int)(r * 0.35));
-        double inner = Density((int)cx - ir, (int)cy - ir, (int)cx + ir + 1, (int)cy + ir + 1);
-        filled = inner > 0.8;
-        return inner < 0.1 || filled;
+        if (best < samples * 0.88) return false;
+        int ir = Math.Max(1, (int)(br * 0.45));
+        int dark = 0, total = 0;
+        for (int y = (int)bcy - ir; y <= (int)bcy + ir; y++)
+        for (int x = (int)bcx - ir; x <= (int)bcx + ir; x++)
+        {
+            if (x < 0 || y < 0 || x >= _w || y >= _h) continue;
+            total++;
+            if (_blob[y * _w + x]) dark++;
+        }
+        filled = total > 0 && dark / (double)total > 0.4;
+        return true;
     }
 }
