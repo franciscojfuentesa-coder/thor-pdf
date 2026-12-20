@@ -40,9 +40,24 @@ public sealed class TextBlockOverlay : ObservableObject
     public double Height { get => _height; private set => Set(ref _height, value); }
     public double PreviewFontSize { get => _fontSize; private set => Set(ref _fontSize, value); }
 
+    /// <summary>Texto nuevo (Agregar texto): todavía no es un párrafo del documento.</summary>
+    public bool IsNew => Info.Id < 0;
+
+    private bool _isDragging;
+    public bool IsDragging { get => _isDragging; set => Set(ref _isDragging, value); }
+
+    /// <summary>Mientras se arrastra: la posición sigue al mouse (en DIP).</summary>
+    public void MoveTo(double left, double top)
+    {
+        Left = left;
+        Top = top;
+    }
+
+    public const double Pad = 3;
+
     public void Layout(double displayWidth, double displayHeight, double pixelsPerPoint)
     {
-        const double pad = 3;
+        const double pad = Pad;
         Left = Info.X * displayWidth - pad;
         Top = Info.Y * displayHeight - pad;
         Width = Math.Max(12, Info.W * displayWidth + 2 * pad);

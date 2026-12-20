@@ -2,6 +2,20 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.10] — 2026-12-20
+
+### Añadido
+
+- Editar texto: **mover párrafos** con el asa azul que aparece al pasar el mouse. Se alinean solos con los demás
+  párrafos (mismo borde izquierdo, misma altura o el espacio habitual entre párrafos) y se muestran líneas guía;
+  con Alt se mueven libres. Si el párrafo queda encima de lo que sigue, eso se corre hacia abajo.
+- Editar texto: **Agregar texto**. Se hace clic donde se quiere escribir (se alinea con los párrafos) y el texto queda
+  como parte del documento, con la letra, el tamaño y el color del párrafo cercano; después se edita o mueve como
+  cualquier otro. Lo que sigue debajo se corre para hacerle lugar.
+- Editar → Imágenes: **Agregar imagen…**. Se elige una imagen y se hace clic donde va; se acomoda entre los párrafos
+  con el ancho de la columna (sin agrandarla más que su tamaño natural) y lo de abajo se corre según su alto. Si no
+  cabe en la página, se achica lo justo y se avisa.
+
 ## [1.2.0-beta.9] — 2026-12-20
 
 ### Añadido

@@ -133,6 +133,9 @@ public sealed class PageViewModel : ObservableObject
     /// <summary>Párrafos editables marcados en la página (solo en «Editar texto»).</summary>
     public ObservableCollection<TextBlockOverlay> TextBlocks { get; } = [];
 
+    /// <summary>Guías de alineación mientras se acomoda un párrafo, texto o imagen.</summary>
+    public ObservableCollection<SnapGuide> Guides { get; } = [];
+
     /// <summary>Campos propuestos al identificar un formulario (solo mientras se revisan).</summary>
     public ObservableCollection<FieldProposalItem> FieldProposals { get; } = [];
 

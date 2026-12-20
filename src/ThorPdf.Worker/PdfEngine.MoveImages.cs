@@ -117,51 +117,20 @@ internal sealed partial class PdfEngine
     /// Reemplaza una imagen por otra (JPEG tal cual; PNG, TIFF, WebP… con los códecs de Windows, aquí en el motor
     /// aislado). La nueva se ajusta sin deformarse y centrada en el recuadro de la anterior.
     /// </summary>
-    public unsafe bool ReplaceImage(ReplaceImageRequest request)
+    public bool ReplaceImage(ReplaceImageRequest request)
     {
         RequireDocument();
         RequirePage(request.PageIndex);
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para modificarlo.");
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
-        IntPtr bitmap = IntPtr.Zero;
         IntPtr image = IntPtr.Zero;
         try
         {
             IntPtr old = FindImage(page, request.From);
             if (FPDFPageObj_GetBounds(old, out float l, out float b, out float r, out float t) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo medir la imagen.");
 
-            image = FPDFPageObj_NewImageObj(_document);
-            if (image == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear la imagen.");
-            double imageW, imageH;
-            int orientation = 1;
-            IntPtr p = page;
-            if (JpegInfo.TryParse(request.Data, out var jpeg) && jpeg.Components != 4)
-            {
-                s_jpeg = request.Data;
-                try
-                {
-                    var access = new FPDF_FILEACCESS { FileLength = (uint)request.Data.Length, GetBlock = &ReadJpegBlock, Param = null };
-                    if (FPDFImageObj_LoadJpegFileInline(&p, 1, image, &access) == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "La imagen no es un JPEG válido.");
-                }
-                finally
-                {
-                    s_jpeg = null;
-                }
-                orientation = jpeg.Orientation;
-                (imageW, imageH) = ImagePlacement.SwapsAxes(orientation) ? (jpeg.Height, jpeg.Width) : (jpeg.Width, jpeg.Height);
-            }
-            else
-            {
-                var frame = DecodeFrames(request.Data, 0)[0];
-                fixed (byte* pixels = frame.Bgrx)
-                {
-                    bitmap = FPDFBitmap_CreateEx(frame.Width, frame.Height, FPDFBitmap_BGRx, (IntPtr)pixels, frame.Width * 4);
-                    if (bitmap == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para la imagen.");
-                    if (FPDFImageObj_SetBitmap(&p, 1, image, bitmap) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo poner la imagen en la página.");
-                }
-                (imageW, imageH) = (frame.Width, frame.Height);
-            }
+            (image, double imageW, double imageH, int orientation, _) = NewImage(page, request.Data);
 
             // Sin deformar: la mayor que quepa en el recuadro anterior, centrada.
             double boxW = r - l, boxH = t - b;
@@ -181,8 +150,55 @@ internal sealed partial class PdfEngine
         finally
         {
             if (image != IntPtr.Zero) FPDFPageObj_Destroy(image);
-            if (bitmap != IntPtr.Zero) FPDFBitmap_Destroy(bitmap);
             FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>
+    /// Crea (sin ponerlo en la página) el objeto de una imagen: un JPEG tal cual, sin volver a comprimirlo; PNG, TIFF,
+    /// WebP… con los códecs de Windows. Devuelve su tamaño en píxeles ya girado según el EXIF, la orientación y los
+    /// puntos por pulgada (0 si no los indica).
+    /// </summary>
+    private unsafe (IntPtr Image, double Width, double Height, int Orientation, double Dpi) NewImage(IntPtr page, byte[] data)
+    {
+        IntPtr image = FPDFPageObj_NewImageObj(_document);
+        if (image == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear la imagen.");
+        IntPtr bitmap = IntPtr.Zero;
+        try
+        {
+            IntPtr p = page;
+            if (JpegInfo.TryParse(data, out var jpeg) && jpeg.Components != 4)
+            {
+                s_jpeg = data;
+                try
+                {
+                    var access = new FPDF_FILEACCESS { FileLength = (uint)data.Length, GetBlock = &ReadJpegBlock, Param = null };
+                    if (FPDFImageObj_LoadJpegFileInline(&p, 1, image, &access) == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "La imagen no es un JPEG válido.");
+                }
+                finally
+                {
+                    s_jpeg = null;
+                }
+                var (w, h) = ImagePlacement.SwapsAxes(jpeg.Orientation) ? (jpeg.Height, jpeg.Width) : (jpeg.Width, jpeg.Height);
+                return (image, w, h, jpeg.Orientation, 0);
+            }
+            var frame = DecodeFrames(data, 0)[0];
+            fixed (byte* pixels = frame.Bgrx)
+            {
+                bitmap = FPDFBitmap_CreateEx(frame.Width, frame.Height, FPDFBitmap_BGRx, (IntPtr)pixels, frame.Width * 4);
+                if (bitmap == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para la imagen.");
+                if (FPDFImageObj_SetBitmap(&p, 1, image, bitmap) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo poner la imagen en la página.");
+            }
+            return (image, frame.Width, frame.Height, 1, frame.DpiX);
+        }
+        catch
+        {
+            FPDFPageObj_Destroy(image);
+            throw;
+        }
+        finally
+        {
+            if (bitmap != IntPtr.Zero) FPDFBitmap_Destroy(bitmap);
         }
     }
 

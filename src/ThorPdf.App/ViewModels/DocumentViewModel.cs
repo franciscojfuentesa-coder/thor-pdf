@@ -970,27 +970,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         // Fuente de Windows por si la del PDF no tiene alguna letra nueva (el motor aislado no puede leer archivos).
-        string fallbackName = "";
-        byte[]? fallback = null;
         bool needsFallback = block.MixedStyles || newText.Any(c => !char.IsWhiteSpace(c) && !block.Text.Contains(c, StringComparison.Ordinal));
-        if (needsFallback)
-        {
-            try
-            {
-                foreach (var (name, file) in ThorPdf.Core.Pdf.FontFallback.Candidates(block.FontName, block.Bold, block.Italic))
-                {
-                    string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file);
-                    if (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length > Limits.MaxFontBytes) continue;
-                    fallback = await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token);
-                    fallbackName = name;
-                    break;
-                }
-            }
-            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
-            {
-                fallback = null; // sin fuente de respaldo: el motor avisará si la hace falta
-            }
-        }
+        var (fallbackName, fallback) = needsFallback ? await LoadFallbackFontAsync(block.FontName, block.Bold, block.Italic) : ("", null);
         var result = await client.ReplaceTextBlockAsync(
             new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback, pushBelow), _lifetime.Token);
         _textBlocks.Remove(page.Index);
@@ -1000,6 +981,56 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(CanUndoTextEdit));
         RefreshPage(page);
+        return result;
+    }
+
+    /// <summary>Lee una fuente de Windows parecida (la ventana la lee: el motor aislado no tiene acceso a archivos).</summary>
+    private async Task<(string Name, byte[]? Data)> LoadFallbackFontAsync(string fontName, bool bold, bool italic)
+    {
+        try
+        {
+            foreach (var (name, file) in ThorPdf.Core.Pdf.FontFallback.Candidates(fontName, bold, italic))
+            {
+                string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file);
+                if (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length > Limits.MaxFontBytes) continue;
+                return (name, await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token));
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            // sin fuente de respaldo: el motor avisará si hace falta
+        }
+        return ("", null);
+    }
+
+    /// <summary>Mueve un párrafo a (x, y) (relativos); lo de abajo se corre si quedaría encimado.</summary>
+    public async Task<PlaceResult> MoveTextAsync(PageViewModel page, TextBlockInfo block, float x, float y, bool pushBelow)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var result = await client.MoveTextBlockAsync(new MoveTextRequest(page.Index, block.Id, block.Text, x, y, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.Undoable);
+        return result;
+    }
+
+    /// <summary>Escribe texto nuevo con el estilo del párrafo <paramref name="style"/> (o Arial 11 negro si no hay).</summary>
+    public async Task<PlaceResult> AddTextAsync(PageViewModel page, float x, float y, float w, string text, TextBlockInfo? style, bool pushBelow)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        bool needsFallback = style is null || style.MixedStyles || text.Any(c => !char.IsWhiteSpace(c) && !style.Text.Contains(c, StringComparison.Ordinal));
+        var (fallbackName, fallback) = needsFallback
+            ? await LoadFallbackFontAsync(style?.FontName ?? "Arial", style?.Bold ?? false, style?.Italic ?? false)
+            : ("", null);
+        var result = await client.AddTextAsync(new AddTextRequest(page.Index, x, y, w, text, style?.FontSize is > 4 and < 200 ? style.FontSize : 11,
+            style?.Rgb ?? 0, style?.Id ?? -1, fallbackName, fallback, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.Undoable);
+        return result;
+    }
+
+    public async Task<PlaceResult> AddImageAsync(PageViewModel page, float x, float y, float maxW, byte[] data, bool pushBelow)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        var result = await client.AddImageAsync(new AddImageRequest(page.Index, x, y, maxW, data, pushBelow), _lifetime.Token);
+        AfterPageEdit(page, result.Undoable);
         return result;
     }
 

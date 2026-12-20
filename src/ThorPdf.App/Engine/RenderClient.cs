@@ -275,6 +275,22 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeIndex(payload, 2) == 1;
     }
 
+    public async Task<PlaceResult> MoveTextBlockAsync(MoveTextRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.MoveTextBlock, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    public async Task<PlaceResult> AddTextAsync(AddTextRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.AddText, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    public async Task<PlaceResult> AddImageAsync(AddImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.AddImage, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    private async Task<PlaceResult> PlaceAsync(MessageType request, byte[] body, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(request, body, Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Placed);
+        return MessageCodec.DecodePlaceResult(payload);
+    }
+
     public async Task<bool> DeleteImageAsync(int pageIndex, PageImageInfo image, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.DeleteImage, MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct).ConfigureAwait(false);

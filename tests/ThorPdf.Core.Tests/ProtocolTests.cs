@@ -385,6 +385,27 @@ public class InteractionMessagesTests
     }
 
     [Fact]
+    public void PlaceMessages_RoundTrip_AndRejectBadValues()
+    {
+        var move = new MoveTextRequest(1, 3, "párrafo", 0.1f, 0.4f, false);
+        var m = MessageCodec.DecodeMoveText(MessageCodec.Encode(move));
+        Assert.Equal((1, 3, "párrafo", 0.1f, 0.4f, false), (m.PageIndex, m.BlockId, m.OriginalText, m.X, m.Y, m.PushBelow));
+
+        var add = new AddTextRequest(0, 0.12f, 0.3f, 0.7f, "Hola\nmundo", 11, 0x123456, 2, "Arial", [9]);
+        var a = MessageCodec.DecodeAddText(MessageCodec.Encode(add));
+        Assert.Equal((0.12f, 0.3f, 0.7f, "Hola\nmundo", 11f, 0x123456u, 2, "Arial", true), (a.X, a.Y, a.W, a.Text, a.FontSize, a.Rgb, a.StyleBlockId, a.FallbackName, a.PushBelow));
+        Assert.Equal(new byte[] { 9 }, a.FallbackFont);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddText(MessageCodec.Encode(add with { FontSize = 900 })));
+
+        var image = MessageCodec.DecodeAddImage(MessageCodec.Encode(new AddImageRequest(4, 0.1f, 0.5f, 0.6f, [1, 2], false)));
+        Assert.Equal((4, 0.1f, 0.5f, 0.6f, false), (image.PageIndex, image.X, image.Y, image.MaxW, image.PushBelow));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddImage(MessageCodec.Encode(new AddImageRequest(0, 0.1f, 0.5f, 0.6f, []))));
+
+        var result = new PlaceResult(true, 4, false, true, "Arial");
+        Assert.Equal(result, MessageCodec.DecodePlaceResult(MessageCodec.Encode(result)));
+    }
+
+    [Fact]
     public void TextEdit_RoundTrips_AndFontFallbackKeepsFamilyAndStyle()
     {
         var request = new ReplaceTextRequest(2, 5, "antes", "después", "Arial", [1, 2, 3]);

@@ -247,9 +247,18 @@
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Grid Width="{Binding Width}" MinHeight="{Binding Height}">
+                                <Grid x:Name="Root" Width="{Binding Width}" MinHeight="{Binding Height}">
                                     <Rectangle x:Name="Frame" Stroke="#8A93A6" StrokeThickness="1" StrokeDashArray="3 2" Fill="#01FFFFFF"
                                                Cursor="IBeam" ToolTip="Clic para editar este párrafo" MouseLeftButtonDown="TextBlock_MouseDown" />
+                                    <!-- Asa para mover el párrafo: aparece al pasar el mouse (zona invisible pegada al borde) -->
+                                    <Border x:Name="GripArea" Width="20" Height="24" Margin="-20,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            Background="#01FFFFFF" Cursor="SizeAll" ToolTip="Arrastre para mover el párrafo: se alinea solo con los demás (Alt: libre)"
+                                            MouseLeftButtonDown="TextGrip_MouseDown" MouseMove="TextGrip_MouseMove" MouseLeftButtonUp="TextGrip_MouseUp">
+                                        <Border x:Name="Grip" Width="16" Height="22" HorizontalAlignment="Left" CornerRadius="3" Background="#2457D6" Visibility="Hidden">
+                                            <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE7C2;" Foreground="White" FontSize="11"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Border>
                                     <TextBox x:Name="Editor" Style="{x:Null}" Visibility="Collapsed" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
                                              FontFamily="{Binding PreviewFont}" FontSize="{Binding PreviewFontSize}" FontWeight="{Binding PreviewWeight}"
                                              FontStyle="{Binding PreviewStyle}" Foreground="{Binding Foreground}" Background="White"
@@ -259,11 +268,35 @@
                                              PreviewKeyDown="TextEditor_PreviewKeyDown" IsVisibleChanged="TextEditor_IsVisibleChanged" />
                                 </Grid>
                                 <DataTemplate.Triggers>
+                                    <Trigger SourceName="Root" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Grip" Property="Visibility" Value="Visible" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsDragging}" Value="True">
+                                        <Setter TargetName="Grip" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Frame" Property="Stroke" Value="#2457D6" />
+                                        <Setter TargetName="Frame" Property="StrokeDashArray" Value="{x:Null}" />
+                                        <Setter TargetName="Frame" Property="Fill" Value="#142457D6" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding IsEditing}" Value="True">
                                         <Setter TargetName="Editor" Property="Visibility" Value="Visible" />
                                         <Setter TargetName="Frame" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="GripArea" Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <!-- Guías de alineación al mover o agregar texto o imágenes -->
+                    <ItemsControl ItemsSource="{Binding Guides}" Focusable="False" IsHitTestVisible="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Line X1="{Binding X1}" Y1="{Binding Y1}" X2="{Binding X2}" Y2="{Binding Y2}" Stroke="#E0457B"
+                                      StrokeThickness="1" StrokeDashArray="4 3" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -579,11 +612,16 @@
                     BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar" Click="EndImageEdit_Click" />
+                    <CheckBox x:Name="ImagePushBelowCheck" DockPanel.Dock="Right" Content="Correr lo de abajo" IsChecked="True" VerticalAlignment="Center" Margin="8,0,8,0"
+                              ToolTip="Al agregar una imagen, lo que sigue debajo en su columna se corre según el alto de la imagen" />
                     <Button x:Name="DeleteImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;"
                             Content="Eliminar" Click="DeleteImage_Click" IsEnabled="False" ToolTip="Quitar la imagen seleccionada (Supr)" />
                     <Button x:Name="ReplaceImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;"
                             Content="Reemplazar…" Click="ReplaceImage_Click" IsEnabled="False"
                             ToolTip="Poner otra imagen (JPG, PNG…) en el mismo lugar, sin deformarla" />
+                    <Button x:Name="AddImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;"
+                            Content="Agregar imagen…" Click="AddImage_Click"
+                            ToolTip="Elegir una imagen y hacer clic donde va: se acomoda entre los párrafos y lo de abajo se corre" />
                     <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xEB9F;" FontSize="16" VerticalAlignment="Center" />
                     <TextBlock x:Name="ImageEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Text="Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño (con Mayús, sin mantener la proporción)." />
@@ -597,6 +635,9 @@
                         <Button x:Name="TextCancelButton" Style="{StaticResource Thor.ToolButton}" Content="Cancelar (Esc)" Click="TextCancel_Click" Visibility="Collapsed" />
                         <Button x:Name="TextApplyButton" Style="{StaticResource Thor.PrimaryButton}" Content="Aplicar (Ctrl+Enter)" Click="TextApply_Click"
                                 Visibility="Collapsed" Margin="6,0,6,0" />
+                        <Button x:Name="AddTextButton" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="Agregar texto"
+                                Click="AddText_Click" Margin="0,0,6,0"
+                                ToolTip="Hacer clic donde quiere escribir: se alinea con los párrafos y usa la letra del texto cercano" />
                         <CheckBox x:Name="PushBelowCheck" Content="Correr lo de abajo" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
                                   ToolTip="Si el párrafo crece o se achica, lo que está debajo en su columna se corre para que no se encime (si cabe en la página)" />
                         <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar edición" Click="EndTextEdit_Click" />

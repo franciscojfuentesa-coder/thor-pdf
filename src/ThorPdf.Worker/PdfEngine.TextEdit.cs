@@ -144,41 +144,8 @@ internal sealed partial class PdfEngine
 
             // Fuente: la misma si tiene todas las letras nuevas; si no, una estándar parecida (cubre español).
             string newText = request.NewText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\t', ' ');
-            var known = new HashSet<char>(members.Where(p => p.Piece.FontKey == block.FontKey).SelectMany(p => p.Piece.Text)) { ' ' };
-            bool embedded = main.Font != IntPtr.Zero && FPDFFont_GetIsEmbedded(main.Font) != 0;
-            // Fuente no incrustada: además de las letras ya usadas, sirve el ASCII imprimible (toda codificación lo tiene);
-            // una tilde, ñ o € que no aparecía puede no estar en su codificación, y entonces se usa una fuente estándar.
-            bool sameFont = main.Font != IntPtr.Zero && newText.Where(c => c != '\n').All(c => known.Contains(c) ||
-                (!embedded && c is >= ' ' and <= '~'));
-            IntPtr font = main.Font;
-            string substitute = "";
-            if (!sameFont)
-            {
-                // Las fuentes estándar del PDF no sirven aquí: según la página, PDFium puede leer sus tildes con otra
-                // codificación. Una TrueType incrustada (Unicode) escribe y se lee igual en cualquier lector.
-                if (request.FallbackFont is not { Length: > 0 } data || request.FallbackName.Length == 0)
-                {
-                    throw new EngineException(WorkerErrorCode.InvalidRequest, "La fuente del párrafo no tiene todas las letras nuevas y no se encontró otra para reemplazarla.");
-                }
-                if (!_editFonts.TryGetValue(request.FallbackName, out font))
-                {
-                    font = FPDFText_LoadFont(_document, data, (uint)data.Length, FPDF_FONT_TRUETYPE, 1);
-                    if (font == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo usar la fuente {request.FallbackName}.");
-                    _editFonts[request.FallbackName] = font;
-                }
-                substitute = request.FallbackName;
-            }
-
-            double Measure(string s)
-            {
-                double total = 0;
-                foreach (char c in s)
-                {
-                    if (FPDFFont_GetGlyphWidth(font, c, size, out float w) != 0 && w > 0) total += w;
-                    else total += size * 0.5;
-                }
-                return total;
-            }
+            var (font, substitute) = ResolveFont(main.Font, StyleChars(members, block), newText, request.FallbackName, request.FallbackFont);
+            double Measure(string s) => MeasureText(font, size, s);
 
             double width = (block.MaxWidth + Math.Max(0, block.FirstX0 - block.Left)) * 1.01;
             double indent = Math.Max(0, block.FirstX0 - block.Left);
@@ -226,17 +193,7 @@ internal sealed partial class PdfEngine
             for (int i = 0; i < lines.Count; i++)
             {
                 if (lines[i].Text.Length == 0) continue;
-                IntPtr obj = FPDFPageObj_CreateTextObj(_document, font, size);
-                if (obj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
-                if (FPDFText_SetText(obj, lines[i].Text) == 0)
-                {
-                    FPDFPageObj_Destroy(obj);
-                    throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
-                }
-                FPDFPageObj_SetFillColor(obj, (main.Rgb >> 16) & 0xFF, (main.Rgb >> 8) & 0xFF, main.Rgb & 0xFF, 255);
-                double x = i == 0 ? block.FirstX0 : block.Left;
-                FPDFPageObj_Transform(obj, 1, 0, 0, 1, x, baselines[i]);
-                FPDFPage_InsertObject(page, obj);
+                InsertTextLine(page, font, size, main.Rgb, lines[i].Text, i == 0 ? block.FirstX0 : block.Left, baselines[i]);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
             return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom);
@@ -246,6 +203,62 @@ internal sealed partial class PdfEngine
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
         }
+    }
+
+    private static HashSet<char> StyleChars(IEnumerable<PieceObject> members, TextBlockBuilder.Block block) =>
+        new(members.Where(p => p.Piece.FontKey == block.FontKey).SelectMany(p => p.Piece.Text)) { ' ' };
+
+    /// <summary>
+    /// La fuente del párrafo si tiene todas las letras del texto; si no, la TrueType de Windows que envió la ventana
+    /// (incrustada una sola vez por documento). Devuelve también su nombre cuando se usó la de reemplazo.
+    /// </summary>
+    private (IntPtr Font, string Substitute) ResolveFont(IntPtr original, HashSet<char> known, string text, string fallbackName, byte[]? fallback)
+    {
+        bool embedded = original != IntPtr.Zero && FPDFFont_GetIsEmbedded(original) != 0;
+        // Fuente no incrustada: además de las letras ya usadas, sirve el ASCII imprimible (toda codificación lo tiene);
+        // una tilde, ñ o € que no aparecía puede no estar en su codificación, y entonces se usa una fuente estándar.
+        bool sameFont = original != IntPtr.Zero && text.Where(c => c != '\n').All(c => known.Contains(c) ||
+            (!embedded && c is >= ' ' and <= '~'));
+        if (sameFont) return (original, "");
+        // Las fuentes estándar del PDF no sirven aquí: según la página, PDFium puede leer sus tildes con otra
+        // codificación. Una TrueType incrustada (Unicode) escribe y se lee igual en cualquier lector.
+        if (fallback is not { Length: > 0 } data || fallbackName.Length == 0)
+        {
+            throw new EngineException(WorkerErrorCode.InvalidRequest, "La fuente del párrafo no tiene todas las letras nuevas y no se encontró otra para reemplazarla.");
+        }
+        if (!_editFonts.TryGetValue(fallbackName, out IntPtr font))
+        {
+            font = FPDFText_LoadFont(_document, data, (uint)data.Length, FPDF_FONT_TRUETYPE, 1);
+            if (font == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo usar la fuente {fallbackName}.");
+            _editFonts[fallbackName] = font;
+        }
+        return (font, fallbackName);
+    }
+
+    private static double MeasureText(IntPtr font, float size, string s)
+    {
+        double total = 0;
+        foreach (char c in s)
+        {
+            if (FPDFFont_GetGlyphWidth(font, c, size, out float w) != 0 && w > 0) total += w;
+            else total += size * 0.5;
+        }
+        return total;
+    }
+
+    /// <summary>Escribe una línea de texto con su línea base en (x, baseline).</summary>
+    private void InsertTextLine(IntPtr page, IntPtr font, float size, uint rgb, string line, double x, double baseline)
+    {
+        IntPtr obj = FPDFPageObj_CreateTextObj(_document, font, size);
+        if (obj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
+        if (FPDFText_SetText(obj, line) == 0)
+        {
+            FPDFPageObj_Destroy(obj);
+            throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
+        }
+        FPDFPageObj_SetFillColor(obj, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
+        FPDFPageObj_Transform(obj, 1, 0, 0, 1, x, baseline);
+        FPDFPage_InsertObject(page, obj);
     }
 
     /// <summary>

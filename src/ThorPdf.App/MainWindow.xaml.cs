@@ -710,7 +710,7 @@ public partial class MainWindow : Window
         }
         if (e.OriginalSource is FrameworkElement { DataContext: LinkOverlay }) return; // clic en un enlace
         if (IsInFieldEditor(e.OriginalSource)) return;
-        if (CommitTextEditOnPageClick(e.OriginalSource))
+        if (CommitTextEditOnPageClick(e.OriginalSource) || StartAddTextOnPageClick(sender, e) || PlacePendingImageOnPageClick(sender, e))
         {
             e.Handled = true;
             return;
@@ -846,6 +846,20 @@ public partial class MainWindow : Window
         if (e.Key == Key.Delete && InImageEdit && _selectedImage is not null && Keyboard.FocusedElement is not TextBox)
         {
             _ = DeleteSelectedImageAsync();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && _pendingImage is not null)
+        {
+            CancelPendingImage();
+            StatusText.Text = "Agregar imagen cancelado.";
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && _addTextArmed && _editingBlock is null)
+        {
+            SetAddTextArmed(false);
+            StatusText.Text = "Agregar texto cancelado.";
             e.Handled = true;
             return;
         }

@@ -136,6 +136,75 @@ public class TextEditTests
         Assert.Equal(before, kept, 3);
     }
 
+    private static float BottomOf(TextBlockInfo[] blocks, string text) => blocks.Where(b => b.Text.Contains(text, StringComparison.Ordinal)).Max(b => b.Y + b.H);
+
+    [Fact]
+    public void AddText_WritesWithTheNearbyStyle_AndPushesWhatFollows()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+        var before = engine.GetTextBlocks(0);
+        float last = BottomOf(before, "sostenida");
+        var result = engine.AddText(new AddTextRequest(0, 72f / 595, (842f - 660) / 842, 0.7f, "Nota agregada", 11, 0, 1));
+        Assert.Equal("", result.SubstituteFont);
+        Assert.True(result.MovedBelow > 0);
+        Assert.False(result.NoRoom);
+        var after = engine.GetTextBlocks(0);
+        Assert.Contains(after, b => b.Text.Contains("Nota agregada", StringComparison.Ordinal));
+        Assert.True(BottomOf(after, "sostenida") > last + 0.005f);
+        engine.UndoTextEdit();
+        Assert.DoesNotContain(engine.GetTextBlocks(0), b => b.Text.Contains("Nota", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void MoveTextBlock_MovesTheParagraph_AndMakesRoom()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+        var blocks = engine.GetTextBlocks(0);
+        float firstBottom = BottomOf(blocks, Line1);
+        // El último párrafo va al lugar del primero: el primero se corre hacia abajo.
+        var result = engine.MoveTextBlock(new MoveTextRequest(0, 2, blocks[2].Text, blocks[1].X, blocks[1].Y));
+        Assert.True(result.MovedBelow > 0);
+        var after = engine.GetTextBlocks(0);
+        var moved = after.First(b => b.Text.StartsWith("Las ventas", StringComparison.Ordinal));
+        Assert.Equal(blocks[1].Y, moved.Y, 2);
+        Assert.True(BottomOf(after, Line1) > firstBottom + 0.01f);
+    }
+
+    [Fact]
+    public void AddImage_GoesBetweenParagraphs_PushesTheRest_AndShrinksWhenNeeded()
+    {
+        static byte[] Jpeg(int w, int h)
+        {
+            byte[] pixels = new byte[w * h * 3];
+            Array.Fill(pixels, (byte)90);
+            return ThorPdf.Core.Imaging.JpegEncoder.Encode(pixels, w, h, 3, 70);
+        }
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+            float last = BottomOf(engine.GetTextBlocks(0), "sostenida");
+            var result = engine.AddImage(new AddImageRequest(0, 72f / 595, (842f - 705) / 842, 0.5f, Jpeg(400, 200)));
+            Assert.False(result.Shrunk);
+            Assert.True(result.MovedBelow > 0);
+            var image = Assert.Single(engine.GetImages(0));
+            Assert.Equal(0.5f, image.W, 2);
+            Assert.Equal(148.75f / 842, image.H, 2);
+            Assert.True(BottomOf(engine.GetTextBlocks(0), "sostenida") > last + 0.1f);
+        }
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+            var result = engine.AddImage(new AddImageRequest(0, 72f / 595, (842f - 705) / 842, 0.5f, Jpeg(400, 900)));
+            Assert.True(result.Shrunk);
+            Assert.False(result.NoRoom);
+            var image = Assert.Single(engine.GetImages(0));
+            Assert.True(image.H < 669f / 842);
+            Assert.True(BottomOf(engine.GetTextBlocks(0), "sostenida") < 0.95f); // no pasó al pie de página
+        }
+    }
+
     [Fact]
     public void WrapWithBreaks_MarksNewParagraphsAfterEnter()
     {

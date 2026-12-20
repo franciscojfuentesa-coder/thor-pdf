@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
@@ -246,6 +247,81 @@ public partial class MainWindow
         }
     }
 
+    // ---------------------------------------------------------------- Agregar imagen
+
+    private byte[]? _pendingImage;
+
+    private async void AddImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_imageDoc is null || _movingImage) return;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Imagen para agregar",
+            Filter = "Imágenes|*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.bmp;*.gif;*.webp|Todos los archivos|*.*",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            var info = new System.IO.FileInfo(dialog.FileName);
+            if (info.Length == 0 || info.Length > ThorPdf.Core.Limits.MaxImageBytes)
+            {
+                ShowError("La imagen está vacía o es demasiado grande (máximo 100 MB).");
+                return;
+            }
+            _pendingImage = await System.IO.File.ReadAllBytesAsync(dialog.FileName);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ShowError("No se pudo leer la imagen: " + ex.Message);
+            return;
+        }
+        AddImageButton.Content = "Haga clic en la página…";
+        StatusText.Text = "Agregar imagen: haga clic donde va su esquina superior izquierda; se acomoda entre los párrafos. Esc para cancelar.";
+    }
+
+    private void CancelPendingImage()
+    {
+        _pendingImage = null;
+        AddImageButton.Content = "Agregar imagen…";
+    }
+
+    /// <summary>Clic en la página con una imagen elegida: se pone ahí, alineada con los párrafos.</summary>
+    private bool PlacePendingImageOnPageClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_pendingImage is not { } data || _imageDoc is not { } doc || sender is not Border { DataContext: PageViewModel page } border ||
+            page.Owner != doc || page.DisplayWidth <= 0 || page.DisplayHeight <= 0) return false;
+        _ = PlaceImageAsync(doc, page, data, e.GetPosition(border));
+        return true;
+    }
+
+    private async Task PlaceImageAsync(DocumentViewModel doc, PageViewModel page, byte[] data, Point p)
+    {
+        if (_movingImage) return;
+        _movingImage = true;
+        CancelPendingImage();
+        StatusText.Text = "Agregando la imagen…";
+        try
+        {
+            double dw = page.DisplayWidth, dh = page.DisplayHeight;
+            var infos = await doc.GetTextBlocksAsync(page);
+            var (x, y, _) = ParagraphSnap.Snap(infos, -1, p.X / dw, p.Y / dh, 0.2, 0, 20 / dw, 20 / dh, dw, dh);
+            x = Math.Clamp(x, 0, 0.9);
+            y = Math.Clamp(y, 0, 0.9);
+            double maxW = ParagraphSnap.ColumnWidth(infos, x);
+            var result = await doc.AddImageAsync(page, (float)x, (float)y, (float)Math.Clamp(maxW, 0.05, 1 - x), data, ImagePushBelowCheck.IsChecked == true);
+            StatusText.Text = PlaceNotes("Imagen agregada", result);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
+        {
+            ErrorDialog.Show(this, "No se pudo agregar la imagen.", ex);
+        }
+        finally
+        {
+            _movingImage = false;
+            if (_imageDoc == doc) await LoadImagesAsync(doc, page);
+        }
+    }
+
     private void ClearImageSelection()
     {
         _selectedImage = null;
@@ -262,6 +338,7 @@ public partial class MainWindow
         _imageDoc = null;
         _dragImage = null;
         ClearImageSelection();
+        CancelPendingImage();
         ImageEditBar.Visibility = Visibility.Collapsed;
         StatusText.Text = "Edición de imágenes terminada.";
     }

@@ -92,6 +92,10 @@ public enum MessageType : byte
     ImageMoved = 133,
     DeleteImage = 134,
     ReplaceImage = 135,
+    MoveTextBlock = 136,
+    AddText = 137,
+    AddImage = 138,
+    Placed = 139,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

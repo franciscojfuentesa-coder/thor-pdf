@@ -43,6 +43,22 @@ public sealed record TextEditResult(string SubstituteFont, int OriginalLines, in
 /// <summary>Reemplazar una imagen por otra (JPG, PNG…), que se ajusta sin deformarse al mismo recuadro.</summary>
 public sealed record ReplaceImageRequest(int PageIndex, int Id, PageImageInfo From, byte[] Data);
 
+/// <summary>Mover un párrafo: su esquina superior izquierda va a (X, Y), relativos a la página tal como se ve.</summary>
+public sealed record MoveTextRequest(int PageIndex, int BlockId, string OriginalText, float X, float Y, bool PushBelow = true);
+
+/// <summary>
+/// Escribir texto nuevo en la página desde (X, Y) con el ancho W (relativos). El estilo es el de un párrafo cercano
+/// (<see cref="StyleBlockId"/>, −1 si no hay) y, si su fuente no tiene las letras, la de Windows que envía la ventana.
+/// </summary>
+public sealed record AddTextRequest(int PageIndex, float X, float Y, float W, string Text, float FontSize, uint Rgb,
+    int StyleBlockId = -1, string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true);
+
+/// <summary>Poner una imagen nueva con su esquina superior izquierda en (X, Y) y como máximo el ancho MaxW (relativos).</summary>
+public sealed record AddImageRequest(int PageIndex, float X, float Y, float MaxW, byte[] Data, bool PushBelow = true);
+
+/// <summary>Resultado de mover o agregar algo: si se corrió lo de abajo, si no cupo y si la imagen se achicó para caber.</summary>
+public sealed record PlaceResult(bool Undoable, int MovedBelow = 0, bool NoRoom = false, bool Shrunk = false, string SubstituteFont = "");
+
 /// <summary>Imagen movible de una página (Editar → Imágenes), relativa a la página tal como se ve (0..1).</summary>
 public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
 
@@ -640,6 +656,95 @@ public static class MessageCodec
         Require(IsUnit(image.X) && IsUnit(image.Y) && IsUnit(image.W) && IsUnit(image.H), "Imagen fuera de la página.");
         return (page, image);
     });
+
+    // ---------------------------------------------------------------- Mover párrafos y agregar texto o imágenes
+
+    private static bool NearPage(float v) => float.IsFinite(v) && v >= -0.5f && v <= 1.5f;
+
+    public static byte[] Encode(MoveTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.BlockId);
+        WriteString(w, m.OriginalText);
+        w.Write(m.X); w.Write(m.Y);
+        w.Write(m.PushBelow);
+    });
+
+    public static MoveTextRequest DecodeMoveText(byte[] payload) => Read(payload, r =>
+    {
+        var m = new MoveTextRequest(r.ReadInt32(), r.ReadInt32(), ReadString(r, Limits.MaxTextBlockChars), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
+        Require(NearPage(m.X) && NearPage(m.Y), "Posición inválida.");
+        return m;
+    });
+
+    public static byte[] Encode(AddTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X); w.Write(m.Y); w.Write(m.W);
+        WriteString(w, m.Text);
+        w.Write(m.FontSize);
+        w.Write(m.Rgb);
+        w.Write(m.StyleBlockId);
+        WriteString(w, Truncate(m.FallbackName, 120));
+        byte[] font = m.FallbackFont ?? [];
+        w.Write(font.Length);
+        w.Write(font);
+        w.Write(m.PushBelow);
+    });
+
+    public static AddTextRequest DecodeAddText(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        float x = r.ReadSingle(), y = r.ReadSingle(), width = r.ReadSingle();
+        string text = ReadString(r, Limits.MaxTextBlockChars);
+        float size = r.ReadSingle();
+        uint rgb = r.ReadUInt32();
+        int style = r.ReadInt32();
+        string fallback = ReadString(r, 120);
+        int length = r.ReadInt32();
+        Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
+        var m = new AddTextRequest(page, x, y, width, text, size, rgb & 0xFFFFFF, style, fallback, r.ReadBytes(length), r.ReadBoolean());
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        Require(IsUnit(x) && IsUnit(y) && float.IsFinite(width) && width >= 0.01f && width <= 1, "Posición inválida.");
+        Require(float.IsFinite(size) && size >= 4 && size <= 200, "Tamaño de letra inválido.");
+        Require(style >= -1 && style < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(AddImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X); w.Write(m.Y); w.Write(m.MaxW);
+        w.Write(m.Data.Length);
+        w.Write(m.Data);
+        w.Write(m.PushBelow);
+    });
+
+    public static AddImageRequest DecodeAddImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        float x = r.ReadSingle(), y = r.ReadSingle(), maxW = r.ReadSingle();
+        int length = r.ReadInt32();
+        Require(length > 0 && length <= Limits.MaxImageBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Imagen de tamaño inválido.");
+        var m = new AddImageRequest(page, x, y, maxW, r.ReadBytes(length), r.ReadBoolean());
+        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+        Require(IsUnit(x) && IsUnit(y) && float.IsFinite(maxW) && maxW >= 0.02f && maxW <= 1, "Posición inválida.");
+        return m;
+    });
+
+    public static byte[] Encode(PlaceResult m) => Write(w =>
+    {
+        w.Write(m.Undoable);
+        w.Write(m.MovedBelow);
+        w.Write(m.NoRoom);
+        w.Write(m.Shrunk);
+        WriteString(w, Truncate(m.SubstituteFont, 120));
+    });
+
+    public static PlaceResult DecodePlaceResult(byte[] payload) => Read(payload, r =>
+        new PlaceResult(r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean(), ReadString(r, 120)));
 
     // ---------------------------------------------------------------- Mover imágenes
 
