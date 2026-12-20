@@ -255,7 +255,7 @@ while (true)
             case MessageType.DeleteImage:
             {
                 var (pageIndex, image) = MessageCodec.DecodeImageRef(payload);
-                await FrameIO.WriteAsync(output, MessageType.ImageMoved, MessageCodec.EncodeIndex(engine.DeleteImage(pageIndex, image) ? 1 : 0), ct);
+                await FrameIO.WriteAsync(output, MessageType.ImageMoved, MessageCodec.EncodeIndex(engine.DeleteImage(pageIndex, image) ? engine.UndoDepth : 0), ct);
                 break;
             }
             case MessageType.MoveTextBlock:
@@ -269,7 +269,7 @@ while (true)
                 break;
             case MessageType.ReplaceImage:
                 await FrameIO.WriteAsync(output, MessageType.ImageMoved,
-                    MessageCodec.EncodeIndex(engine.ReplaceImage(MessageCodec.DecodeReplaceImage(payload)) ? 1 : 0), ct);
+                    MessageCodec.EncodeIndex(engine.ReplaceImage(MessageCodec.DecodeReplaceImage(payload)) ? engine.UndoDepth : 0), ct);
                 break;
             case MessageType.UndoTextEdit:
                 MessageCodec.RequireEmpty(payload);

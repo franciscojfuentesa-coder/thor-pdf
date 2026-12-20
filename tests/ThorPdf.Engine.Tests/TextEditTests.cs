@@ -82,9 +82,9 @@ public class TextEditTests
         Assert.Equal(spanish, engine.GetTextBlocks(0)[2].Text);
     }
 
-    /// <summary>En un PDF muy grande no se guarda copia para deshacer (la copia cerraba el motor por memoria).</summary>
+    /// <summary>En un PDF muy grande se guarda solo la copia del último cambio (varias no cabrían en la memoria del motor).</summary>
     [Fact]
-    public void ReplaceTextBlock_OnAHugeDocument_WorksWithoutUndo()
+    public void ReplaceTextBlock_OnAHugeDocument_UndoesOnlyTheLastChange()
     {
         byte[] padding = new byte[70 * 1024 * 1024];
         byte[] pdf = MiniPdf.Build(
@@ -99,10 +99,14 @@ public class TextEditTests
         using var engine = new PdfEngine();
         engine.Open(new OpenDocumentRequest(pdf, null));
         var block = Assert.Single(engine.GetTextBlocks(0));
-        var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, block.Text, "Texto cambiado en un documento grande."));
-        Assert.False(result.Undoable);
-        Assert.False(engine.CanUndoTextEdit);
+        var first = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, block.Text, "Texto cambiado en un documento grande."));
+        Assert.True(first.Undoable);
+        Assert.Equal(1, first.UndoDepth);
+        var second = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, "Texto cambiado en un documento grande.", "Otra vez cambiado."));
+        Assert.Equal(1, second.UndoDepth);
+        engine.UndoTextEdit();
         Assert.Equal("Texto cambiado en un documento grande.", engine.GetTextBlocks(0)[0].Text);
+        Assert.False(engine.CanUndoTextEdit);
     }
 
     [Fact]

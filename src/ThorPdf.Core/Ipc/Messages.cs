@@ -38,7 +38,7 @@ public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string Origi
 
 /// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
 public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines, bool Undoable = true,
-    int MovedBelow = 0, bool NoRoom = false);
+    int MovedBelow = 0, bool NoRoom = false, int UndoDepth = 0);
 
 /// <summary>Reemplazar una imagen por otra (JPG, PNG…), que se ajusta sin deformarse al mismo recuadro.</summary>
 public sealed record ReplaceImageRequest(int PageIndex, int Id, PageImageInfo From, byte[] Data);
@@ -57,7 +57,8 @@ public sealed record AddTextRequest(int PageIndex, float X, float Y, float W, st
 public sealed record AddImageRequest(int PageIndex, float X, float Y, float MaxW, byte[] Data, bool PushBelow = true);
 
 /// <summary>Resultado de mover o agregar algo: si se corrió lo de abajo, si no cupo y si la imagen se achicó para caber.</summary>
-public sealed record PlaceResult(bool Undoable, int MovedBelow = 0, bool NoRoom = false, bool Shrunk = false, string SubstituteFont = "");
+public sealed record PlaceResult(bool Undoable, int MovedBelow = 0, bool NoRoom = false, bool Shrunk = false, string SubstituteFont = "",
+    int UndoDepth = 0);
 
 /// <summary>Imagen movible de una página (Editar → Imágenes), relativa a la página tal como se ve (0..1).</summary>
 public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
@@ -616,10 +617,11 @@ public static class MessageCodec
         w.Write(m.Undoable);
         w.Write(m.MovedBelow);
         w.Write(m.NoRoom);
+        w.Write(m.UndoDepth);
     });
 
     public static TextEditResult DecodeTextEditResult(byte[] payload) => Read(payload, r =>
-        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean()));
+        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean(), r.ReadInt32()));
 
     public static byte[] Encode(ReplaceImageRequest m) => Write(w =>
     {
@@ -741,10 +743,11 @@ public static class MessageCodec
         w.Write(m.NoRoom);
         w.Write(m.Shrunk);
         WriteString(w, Truncate(m.SubstituteFont, 120));
+        w.Write(m.UndoDepth);
     });
 
     public static PlaceResult DecodePlaceResult(byte[] payload) => Read(payload, r =>
-        new PlaceResult(r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean(), ReadString(r, 120)));
+        new PlaceResult(r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean(), r.ReadBoolean(), ReadString(r, 120), r.ReadInt32()));
 
     // ---------------------------------------------------------------- Mover imágenes
 

@@ -34,7 +34,7 @@ internal sealed partial class PdfEngine
 
             var (x, y) = ToPage(page, request.X, request.Y);
             double dx = x - block.Left, dy = y - block.Top;
-            if (Math.Abs(dx) < 0.05 && Math.Abs(dy) < 0.05) return new PlaceResult(CanUndoTextEdit);
+            if (Math.Abs(dx) < 0.05 && Math.Abs(dy) < 0.05) return new PlaceResult(CanUndoTextEdit, UndoDepth: UndoDepth);
 
             bool undoable = SnapshotIfSmall();
             foreach (var o in members) FPDFPageObj_Transform(o, 1, 0, 0, 1, dx, dy);
@@ -42,7 +42,7 @@ internal sealed partial class PdfEngine
                 ? MakeRoom(page, block.Left + dx, block.Right + dx, block.Top + dy, block.Bottom + dy, VisualParagraphGap(blocks, block), members)
                 : (0, false);
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom);
+            return new PlaceResult(undoable, moved, noRoom, UndoDepth: UndoDepth);
         }
         finally
         {
@@ -104,7 +104,7 @@ internal sealed partial class PdfEngine
                 if (lines[i].Text.Length > 0) InsertTextLine(page, font, size, request.Rgb, lines[i].Text, left, baselines[i]);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom, false, substitute);
+            return new PlaceResult(undoable, moved, noRoom, false, substitute, UndoDepth);
         }
         finally
         {
@@ -171,7 +171,7 @@ internal sealed partial class PdfEngine
             FPDFPage_InsertObject(page, image);
             image = IntPtr.Zero; // ahora pertenece a la página
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom, shrunk);
+            return new PlaceResult(undoable, moved, noRoom, shrunk, UndoDepth: UndoDepth);
         }
         finally
         {

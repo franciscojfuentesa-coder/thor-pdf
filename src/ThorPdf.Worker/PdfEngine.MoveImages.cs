@@ -107,7 +107,7 @@ internal sealed partial class PdfEngine
                 }
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new PlaceResult(undoable, moved, noRoom);
+            return new PlaceResult(undoable, moved, noRoom, UndoDepth: UndoDepth);
         }
         finally
         {
@@ -237,14 +237,33 @@ internal sealed partial class PdfEngine
         return images[from.Id].Object;
     }
 
-    /// <summary>Copia para deshacer, salvo en documentos muy grandes (no cabría en la memoria del motor).</summary>
+    /// <summary>Memoria máxima del motor aislado (la pone la ventana al crearlo).</summary>
+    private const long EngineMemoryLimit = 2048L * 1024 * 1024;
+
+    /// <summary>
+    /// Copia para deshacer antes de un cambio. En documentos normales se guardan varias; en los muy grandes (más de
+    /// 64 MB) solo la del último cambio, y solo si cabe con holgura en la memoria del motor (si no, el cambio se hace
+    /// igual, sin poder deshacerlo).
+    /// </summary>
     private bool SnapshotIfSmall()
     {
-        bool undoable = (long)_bufferLength <= MaxUndoableDocumentBytes;
-        if (undoable) PushTextSnapshot(SaveWithChanges());
-        else _textSnapshots.Clear();
-        return undoable;
+        if ((long)_bufferLength <= MaxUndoableDocumentBytes)
+        {
+            PushTextSnapshot(SaveWithChanges());
+            return true;
+        }
+        _textSnapshots.Clear();
+        MemoryReleaser.ReleaseNow();
+        long used;
+        using (var self = System.Diagnostics.Process.GetCurrentProcess()) used = self.PrivateMemorySize64;
+        long needed = (long)(_bufferLength * 1.25) + 64L * 1024 * 1024;
+        if (used + needed > EngineMemoryLimit - 384L * 1024 * 1024) return false;
+        _textSnapshots.AddLast(SaveWithChanges());
+        return true;
     }
+
+    /// <summary>Cuántos cambios se pueden deshacer ahora.</summary>
+    public int UndoDepth => _textSnapshots.Count;
 
     private static bool Same(PageImageInfo a, PageImageInfo b) =>
         Math.Abs(a.X - b.X) < 0.002f && Math.Abs(a.Y - b.Y) < 0.002f && Math.Abs(a.W - b.W) < 0.002f && Math.Abs(a.H - b.H) < 0.002f;

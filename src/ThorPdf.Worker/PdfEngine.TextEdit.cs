@@ -166,9 +166,7 @@ internal sealed partial class PdfEngine
             double delta = oldLast - newLast; // > 0: el párrafo creció hacia abajo; < 0: se achicó
 
             // Copia para deshacer, antes de tocar la página (solo en documentos de tamaño normal).
-            bool undoable = (long)_bufferLength <= MaxUndoableDocumentBytes;
-            if (undoable) PushTextSnapshot(SaveWithChanges());
-            else _textSnapshots.Clear(); // las copias anteriores ya no corresponderían al orden de los cambios
+            bool undoable = SnapshotIfSmall();
 
             foreach (var p in members)
             {
@@ -196,7 +194,7 @@ internal sealed partial class PdfEngine
                 InsertTextLine(page, font, size, main.Rgb, lines[i].Text, i == 0 ? block.FirstX0 : block.Left, baselines[i]);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom);
+            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom, UndoDepth);
         }
         finally
         {

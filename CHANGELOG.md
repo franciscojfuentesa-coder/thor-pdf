@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.12] — 2026-12-20
+
+### Cambiado
+
+- Editar texto e imágenes en **PDF muy grandes** (más de 64 MB): ahora **Ctrl+Z deshace el último cambio** (antes no se
+  podía deshacer nada). El motor guarda una sola copia, y solo si cabe con holgura en su memoria; en documentos
+  normales se siguen pudiendo deshacer varios cambios.
+
 ## [1.2.0-beta.11] — 2026-12-20
 
 ### Cambiado

@@ -401,7 +401,7 @@ public class InteractionMessagesTests
         Assert.Equal((4, 0.1f, 0.5f, 0.6f, false), (image.PageIndex, image.X, image.Y, image.MaxW, image.PushBelow));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddImage(MessageCodec.Encode(new AddImageRequest(0, 0.1f, 0.5f, 0.6f, []))));
 
-        var result = new PlaceResult(true, 4, false, true, "Arial");
+        var result = new PlaceResult(true, 4, false, true, "Arial", 3);
         Assert.Equal(result, MessageCodec.DecodePlaceResult(MessageCodec.Encode(result)));
     }
 

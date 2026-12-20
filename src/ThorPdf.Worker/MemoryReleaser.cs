@@ -12,6 +12,14 @@ internal static class MemoryReleaser
     private const long Threshold = 64L * 1024 * 1024;
     private static long _baseline;
 
+    /// <summary>Libera ya (antes de reservar una copia grande para deshacer).</summary>
+    public static void ReleaseNow()
+    {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        _baseline = GC.GetTotalMemory(false);
+    }
+
     public static void ReleaseIfLarge()
     {
         long now = GC.GetTotalMemory(false);

@@ -186,7 +186,7 @@ public partial class MainWindow
             bool undoable = await doc.DeleteImageAsync(page, image.Info);
             StatusText.Text = undoable
                 ? "Imagen eliminada; queda pendiente (•) hasta Guardar. Ctrl+Z la recupera."
-                : "Imagen eliminada; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se puede deshacer.";
+                : "Imagen eliminada; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.";
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
@@ -232,7 +232,7 @@ public partial class MainWindow
             bool undoable = await doc.ReplaceImageAsync(page, image.Info, data);
             StatusText.Text = undoable
                 ? "Imagen reemplazada (ajustada sin deformar); queda pendiente (•) hasta Guardar. Ctrl+Z la deshace."
-                : "Imagen reemplazada; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se puede deshacer.";
+                : "Imagen reemplazada; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.";
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {

@@ -976,7 +976,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback, pushBelow), _lifetime.Token);
         _textBlocks.Remove(page.Index);
         _unsavedAnnotations++;
-        _textUndoDepth = result.Undoable ? Math.Min(_textUndoDepth + 1, 10) : 0;
+        _textUndoDepth = Math.Clamp(result.UndoDepth, 0, 10);
         _textEditMark = _unsavedAnnotations;
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(CanUndoTextEdit));
@@ -1008,7 +1008,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var result = await client.MoveTextBlockAsync(new MoveTextRequest(page.Index, block.Id, block.Text, x, y, pushBelow), _lifetime.Token);
-        AfterPageEdit(page, result.Undoable);
+        AfterPageEdit(page, result.UndoDepth);
         return result;
     }
 
@@ -1022,7 +1022,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             : ("", null);
         var result = await client.AddTextAsync(new AddTextRequest(page.Index, x, y, w, text, style?.FontSize is > 4 and < 200 ? style.FontSize : 11,
             style?.Rgb ?? 0, style?.Id ?? -1, fallbackName, fallback, pushBelow), _lifetime.Token);
-        AfterPageEdit(page, result.Undoable);
+        AfterPageEdit(page, result.UndoDepth);
         return result;
     }
 
@@ -1030,7 +1030,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var result = await client.AddImageAsync(new AddImageRequest(page.Index, x, y, maxW, data, pushBelow), _lifetime.Token);
-        AfterPageEdit(page, result.Undoable);
+        AfterPageEdit(page, result.UndoDepth);
         return result;
     }
 
@@ -1047,31 +1047,31 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var result = await client.MoveImageAsync(new MoveImageRequest(page.Index, image.Id, image, x, y, w, h, pushBelow), _lifetime.Token);
-        AfterPageEdit(page, result.Undoable);
+        AfterPageEdit(page, result.UndoDepth);
         return result;
     }
 
     public async Task<bool> DeleteImageAsync(PageViewModel page, PageImageInfo image)
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
-        bool undoable = await client.DeleteImageAsync(page.Index, image, _lifetime.Token);
-        AfterPageEdit(page, undoable);
-        return undoable;
+        int depth = await client.DeleteImageAsync(page.Index, image, _lifetime.Token);
+        AfterPageEdit(page, depth);
+        return depth > 0;
     }
 
     public async Task<bool> ReplaceImageAsync(PageViewModel page, PageImageInfo image, byte[] data)
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
-        bool undoable = await client.ReplaceImageAsync(new ReplaceImageRequest(page.Index, image.Id, image, data), _lifetime.Token);
-        AfterPageEdit(page, undoable);
-        return undoable;
+        int depth = await client.ReplaceImageAsync(new ReplaceImageRequest(page.Index, image.Id, image, data), _lifetime.Token);
+        AfterPageEdit(page, depth);
+        return depth > 0;
     }
 
-    private void AfterPageEdit(PageViewModel page, bool undoable)
+    private void AfterPageEdit(PageViewModel page, int undoDepth)
     {
         _textBlocks.Remove(page.Index);
         _unsavedAnnotations++;
-        _textUndoDepth = undoable ? Math.Min(_textUndoDepth + 1, 10) : 0;
+        _textUndoDepth = Math.Clamp(undoDepth, 0, 10); // el motor dice cuántos quedan (en PDF muy grandes, solo el último)
         _textEditMark = _unsavedAnnotations;
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(CanUndoTextEdit));

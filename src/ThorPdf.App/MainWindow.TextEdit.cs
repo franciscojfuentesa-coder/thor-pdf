@@ -219,8 +219,8 @@ public partial class MainWindow
             {
                 result.Undoable
                     ? "Párrafo actualizado; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace."
-                    : "Párrafo actualizado; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se " +
-                      "puede deshacer: si se equivoca, edítelo de nuevo o cierre sin guardar.",
+                    : "Párrafo actualizado; queda pendiente (•) hasta Guardar. El documento es tan grande que no " +
+                      "quedó memoria para la copia de deshacer: si se equivoca, edítelo de nuevo o cierre sin guardar.",
             };
             if (result.SubstituteFont.Length > 0)
             {
@@ -383,7 +383,7 @@ public partial class MainWindow
         {
             result.Undoable
                 ? $"{what}; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace."
-                : $"{what}; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se puede deshacer.",
+                : $"{what}; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.",
         };
         if (result.SubstituteFont.Length > 0) notes.Add($"La fuente del texto cercano no tenía todas las letras: se usó {result.SubstituteFont}.");
         if (result.Shrunk) notes.Add("La imagen se achicó para que cupiera en la página.");
