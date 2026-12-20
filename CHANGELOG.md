@@ -10,6 +10,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   clic en ellos para escribir. Deshacer ya no vuelve a crear las páginas de la pestaña: solo las vuelve a dibujar.
 - Si la página queda sin marcas, un clic en ella las vuelve a buscar; un error al leerlas se muestra en la barra de
   Editar texto.
+- Después del OCR o de crear campos de formulario en la misma pestaña, los párrafos e imágenes se vuelven a marcar.
+- Si una página no tiene texto editable (por ejemplo, una página que es una imagen con el texto del OCR invisible),
+  la barra de Editar texto lo explica y sugiere «Agregar texto».
 
 ## [1.2.0] — 2026-12-20
 

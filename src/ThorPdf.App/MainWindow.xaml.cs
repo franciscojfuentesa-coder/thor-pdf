@@ -1099,6 +1099,7 @@ public partial class MainWindow : Window
                 if (!doc.IsEncrypted && doc.IsLoaded && _documents.Contains(doc))
                 {
                     await doc.ReplaceContentAsync(pdf);
+                    ReloadEditMarks(doc);
                     if (Current == doc)
                     {
                         Dispatcher.InvokeAsync(() =>
