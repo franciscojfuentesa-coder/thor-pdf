@@ -140,9 +140,7 @@ public class TextEditTests
     public void WrapWithBreaks_MarksNewParagraphsAfterEnter()
     {
         static double M(string s) => s.Length * 5.0;
-        var lines = TextBlockBuilder.WrapWithBreaks("uno dos tres
-
-cuatro", 50, 0, M);
+        var lines = TextBlockBuilder.WrapWithBreaks("uno dos tres\n\ncuatro", 50, 0, M);
         Assert.Equal([("uno dos", false), ("tres", false), ("cuatro", true)], lines);
     }
 
