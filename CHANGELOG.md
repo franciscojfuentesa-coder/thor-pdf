@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.3] — 2026-12-19
+
+### Cambiado
+
+- El botón «+» de la barra de título (y Ctrl+T) muestra la pantalla de inicio con los archivos recientes, aunque haya
+  documentos abiertos, como la pestaña nueva de un navegador. Elegir una pestaña vuelve a su documento.
+- Identificar formularios: doble clic en un campo de la lista lleva la vista a ese campo en la página.
+
+### Corregido
+
+- Identificar formularios proponía como opción la «o» de una palabra en páginas escaneadas con OCR (p. ej. en el pie
+  de página). Ahora se descarta si el OCR la leyó dentro de una palabra, y los círculos menores de 5,5 pt no cuentan.
+
 ## [1.2.0-beta.2] — 2026-12-19
 
 ### Corregido

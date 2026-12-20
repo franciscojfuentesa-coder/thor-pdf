@@ -237,7 +237,7 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
                 <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE710;" Margin="2,0,0,4" Width="30" Height="30"
-                        Command="ApplicationCommands.Open" ToolTip="Abrir otro PDF (Ctrl+O)" AutomationProperties.Name="Abrir otro PDF"
+                        Click="NewTab_Click" ToolTip="Inicio: archivos recientes y abrir un PDF (Ctrl+T)" AutomationProperties.Name="Inicio: archivos recientes y abrir un PDF"
                         WindowChrome.IsHitTestVisibleInChrome="True" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -943,6 +943,7 @@
                     <TextBlock DockPanel.Dock="Bottom" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Thor.SubText}"
                                Text="Los nombres salen del texto junto a cada cuadro. Al crearlos quedan pendientes (•) hasta Guardar." />
                     <ListBox x:Name="ProposalList" BorderThickness="0" Background="Transparent" SelectionChanged="ProposalList_SelectionChanged"
+                             MouseDoubleClick="ProposalList_MouseDoubleClick" ToolTip="Doble clic: ir al campo en la página"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Campos identificados">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">

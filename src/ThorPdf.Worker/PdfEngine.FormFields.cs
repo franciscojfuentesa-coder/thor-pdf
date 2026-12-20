@@ -52,7 +52,7 @@ internal sealed partial class PdfEngine
                     case FormFieldKind.Radio:
                         // Una letra «o» del texto no es una opción (el texto invisible del OCR no cuenta: puede haber
                         // leído el círculo como una «o»).
-                        if (VisibleTextInside(text, page, x, y, w, h)) continue;
+                        if (LetterInside(text, page, x, y, w, h)) continue;
                         radios.Add((b, ""));
                         break;
                     case FormFieldKind.CheckBox:
@@ -163,8 +163,11 @@ internal sealed partial class PdfEngine
         return last ? lines[^1] : lines[0];
     }
 
-    /// <summary>Una letra o cifra visible del texto del PDF ocupa el centro del recuadro.</summary>
-    private static bool VisibleTextInside(IntPtr text, IntPtr page, float x, float y, float w, float h)
+    /// <summary>
+    /// Una letra del texto ocupa el centro del recuadro: si es visible, o si es parte de una palabra del OCR (la «o»
+    /// de «generado»). Una letra suelta del OCR no cuenta: suele ser el propio círculo leído como «o».
+    /// </summary>
+    private static bool LetterInside(IntPtr text, IntPtr page, float x, float y, float w, float h)
     {
         if (text == IntPtr.Zero) return false;
         var (l, t) = ToPage(page, x + w * 0.2f, y + h * 0.2f);
@@ -178,10 +181,24 @@ internal sealed partial class PdfEngine
             uint u = FPDFText_GetUnicode(text, i);
             if (u > 0xFFFF || !char.IsLetterOrDigit((char)u)) continue;
             IntPtr obj = FPDFText_GetTextObject(text, i);
-            if (obj != IntPtr.Zero && FPDFTextObj_GetTextRenderMode(obj) == 3) continue; // invisible: capa del OCR
-            return true;
+            bool invisible = obj != IntPtr.Zero && FPDFTextObj_GetTextRenderMode(obj) == 3;
+            if (!invisible) return true;
+            double size = Math.Max(1, ct - cb);
+            if (IsWordNeighbor(text, i - 1, count, cl, cb, ct, size) || IsWordNeighbor(text, i + 1, count, cr, cb, ct, size)) return true;
         }
         return false;
+    }
+
+    /// <summary>El carácter vecino es una letra en la misma línea y pegada (misma palabra).</summary>
+    private static bool IsWordNeighbor(IntPtr text, int index, int count, double edge, double bottom, double top, double size)
+    {
+        if (index < 0 || index >= count) return false;
+        uint u = FPDFText_GetUnicode(text, index);
+        if (u > 0xFFFF || !char.IsLetterOrDigit((char)u)) return false;
+        if (FPDFText_GetCharBox(text, index, out double l, out double r, out double b, out double t) == 0) return false;
+        bool sameLine = Math.Min(t, top) - Math.Max(b, bottom) > -0.5 * size;
+        double gap = Math.Min(Math.Abs(l - edge), Math.Abs(r - edge));
+        return sameLine && gap < 0.6 * size;
     }
 
     private static List<(float X, float Y, float W, float H)> ExistingWidgets(IntPtr page)

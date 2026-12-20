@@ -108,6 +108,31 @@ public partial class MainWindow
         StatusText.Text = "Archivos recientes activados: solo se guardan en este equipo.";
     }
 
+    /// <summary>
+    /// Pantalla de inicio (recientes, abrir, accesos): sin documentos, o al pulsar «+» (Ctrl+T) aunque haya pestañas
+    /// abiertas, como la pestaña nueva de un navegador. Elegir una pestaña vuelve a su documento.
+    /// </summary>
+    private void UpdateHomeVisibility()
+    {
+        bool home = _documents.Count == 0 || Tabs.SelectedItem is null;
+        Tabs.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+        EmptyState.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void NewTab_Click(object sender, RoutedEventArgs e) => ShowHome();
+
+    private void ShowHome()
+    {
+        if (InFormReview) ExitFormReview();
+        Tabs.SelectedItem = null;
+        UpdateHomeVisibility();
+        UpdateToolbar();
+        RefreshRecent();
+        StatusText.Text = _documents.Count > 0
+            ? "Inicio: abra un reciente u otro PDF. Sus documentos siguen en las pestañas de arriba."
+            : "Listo. Abra un PDF con Ctrl+O o arrástrelo a la ventana.";
+    }
+
     /// <summary>PDF abiertos con doble clic mientras THOR ya estaba abierto: pestañas nuevas en esta ventana.</summary>
     internal async void OpenFromOtherInstance(IReadOnlyList<string> paths)
     {

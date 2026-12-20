@@ -248,7 +248,7 @@ internal sealed class FieldDetector
 
     private IEnumerable<Box> Circles()
     {
-        int minD = Pt(4), maxD = Pt(22);
+        int minD = Pt(5.5), maxD = Pt(22); // más chico que eso suele ser una letra «o»
         // Componentes conexos de píxeles oscuros (8 vecinos), solo los de tamaño de una opción.
         var label = new int[_w * _h];
         var stack = new Stack<int>();

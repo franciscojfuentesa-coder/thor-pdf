@@ -32,9 +32,7 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
         _documents.CollectionChanged += (_, _) =>
         {
-            bool any = _documents.Count > 0;
-            Tabs.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
-            EmptyState.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+            UpdateHomeVisibility();
             UpdateToolbar();
         };
         InitRecent();
@@ -322,6 +320,7 @@ public partial class MainWindow : Window
         {
             // Cambiar de documento cierra la revisión de campos (no se crea nada).
             if (_reviewDoc is not null && Current != _reviewDoc) ExitFormReview();
+            UpdateHomeVisibility();
             UpdateToolbar();
         }
     }
@@ -824,6 +823,12 @@ public partial class MainWindow : Window
         {
             CancelDrawing();
             SetTool(AnnotTool.None);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            ShowHome();
             e.Handled = true;
             return;
         }

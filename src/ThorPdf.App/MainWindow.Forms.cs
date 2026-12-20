@@ -118,6 +118,16 @@ public partial class MainWindow
         FieldEditor.Visibility = ProposalList.SelectedItem is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>Doble clic en la lista: lleva la vista al campo en la página.</summary>
+    private void ProposalList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is not FieldProposalItem item) return;
+        if (e.OriginalSource is System.Windows.Controls.Primitives.ToggleButton) return; // doble clic en la casilla «incluir»
+        GoToPage(item.PageIndex + 1, Math.Max(0, item.Y - 0.08));
+        item.IsSelected = true;
+        StatusText.Text = $"Campo «{item.Name}» (página {item.PageIndex + 1}).";
+    }
+
     private void FieldProposal_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not FieldProposalItem item) return;

@@ -34,7 +34,11 @@ public class FormFieldTests
             "72 480 200 22 re S",
             "BT /F1 10 Tf 80 487 Td (Celda con texto) Tj ET",
             // Capa invisible de un OCR que leyó los círculos como letras «o».
-            ocrText ? "BT 3 Tr /F1 10 Tf 197 603 Td (o) Tj ET BT 3 Tr /F1 10 Tf 297 603 Td (o) Tj ET" : "")),
+            ocrText ? "BT 3 Tr /F1 10 Tf 197 603 Td (o) Tj ET BT 3 Tr /F1 10 Tf 297 603 Td (o) Tj ET" : "",
+            // Pie de página escaneado: la «o» de una palabra parece un círculo, y el OCR la leyó dentro de «generado».
+            ocrText ? "403.5 100 m 403.5 101.93 401.93 103.5 400 103.5 c 398.07 103.5 396.5 101.93 396.5 100 c " +
+                      "396.5 98.07 398.07 96.5 400 96.5 c 401.93 96.5 403.5 98.07 403.5 100 c S " +
+                      "BT 3 Tr /F1 10 Tf 359.8 96.5 Td (generado) Tj ET" : "")),
         MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
     ]);
 
@@ -66,7 +70,7 @@ public class FormFieldTests
         using var engine = new PdfEngine();
         engine.Open(new OpenDocumentRequest(DrawnForm(ocrText: true), null));
         var radios = engine.DetectFormFields(0).Where(f => f.Kind == FormFieldKind.Radio).ToList();
-        Assert.Equal(2, radios.Count);
+        Assert.Equal(2, radios.Count); // el círculo del pie (una «o» de «generado») no es una opción
         Assert.All(radios, r => Assert.Equal("Horario preferido", r.Group));
     }
 
