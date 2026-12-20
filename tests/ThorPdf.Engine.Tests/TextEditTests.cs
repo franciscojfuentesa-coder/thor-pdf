@@ -245,7 +245,9 @@ public class TextEditTests
     [Fact]
     public void SeveralImageSteps_AreUndoneOneByOne_AndTheTextGoesBack()
     {
-        using var engine = new PdfEngine();
+        byte[] saved;
+        using (var engine = new PdfEngine())
+        {
         engine.Open(new OpenDocumentRequest(Paragraphs(), null));
         var original = engine.GetTextBlocks(0);
         float last = BottomOf(original, "sostenida");
@@ -268,7 +270,8 @@ public class TextEditTests
         Assert.False(engine.CanUndoTextEdit);
 
         // Lo deshecho queda así al guardar.
-        byte[] saved = engine.SaveWithChanges();
+        saved = engine.SaveWithChanges();
+        }
         using var check = new PdfEngine();
         check.Open(new OpenDocumentRequest(saved, null));
         Assert.Empty(check.GetImages(0));
