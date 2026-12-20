@@ -20,6 +20,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ### Corregido
 
+- «Memoria insuficiente» al organizar, extraer, girar o combinar un PDF de cientos de MB: el documento nuevo se
+  copiaba varias veces en memoria (guardar, agregar el índice, verificar). Ahora queda en una sola copia, en memoria
+  nativa, y se envía sin duplicarlo.
 - Editar texto: después de deshacer (Ctrl+Z), los párrafos de la página podían quedar sin marcar y no se podía hacer
   clic en ellos para escribir. Deshacer ya no vuelve a crear las páginas de la pestaña: solo las vuelve a dibujar.
 - Si la página queda sin marcas, un clic en ella las vuelve a buscar; un error al leerlas se muestra en la barra de

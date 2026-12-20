@@ -297,8 +297,8 @@ while (true)
             }
             case MessageType.BuildDocument:
             {
-                var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));
-                await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf, ct);
+                using var pdf = engine.BuildDocumentNative(MessageCodec.DecodeBuildDocument(payload));
+                await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf.Memory, ct);
                 break;
             }
             case MessageType.CloseDocument:
