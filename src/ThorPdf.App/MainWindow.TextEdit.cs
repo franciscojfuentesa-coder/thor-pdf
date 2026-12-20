@@ -73,6 +73,7 @@ public partial class MainWindow
         {
             var blocks = await doc.GetTextBlocksAsync(page);
             if (_textDoc != doc || !doc.Pages.Contains(page)) return;
+            if (_editingPage == page) return; // no se borra el cuadro donde se está escribiendo
             page.TextBlocks.Clear();
             foreach (var b in blocks)
             {
@@ -88,7 +89,10 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException)
         {
-            StatusText.Text = $"No se pudieron leer los párrafos de la página {page.Index + 1}: {ex.Message}";
+            // También en la barra de Editar texto, que no se sobrescribe con otros mensajes.
+            string message = $"No se pudieron leer los párrafos de la página {page.Index + 1}: {ex.Message}";
+            StatusText.Text = message;
+            if (_textDoc == doc && _editingBlock is null) TextEditInfo.Text = message + " Haga clic en la página para reintentar.";
         }
     }
 

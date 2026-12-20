@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.1] — 2026-12-20
+
+### Corregido
+
+- Editar texto: después de deshacer (Ctrl+Z), los párrafos de la página podían quedar sin marcar y no se podía hacer
+  clic en ellos para escribir. Deshacer ya no vuelve a crear las páginas de la pestaña: solo las vuelve a dibujar.
+- Si la página queda sin marcas, un clic en ella las vuelve a buscar; un error al leerlas se muestra en la barra de
+  Editar texto.
+
 ## [1.2.0] — 2026-12-20
 
 Mismo código que 1.2.0-beta.15, probado por el autor en su equipo (también con un PDF de 437 MB). Los motores

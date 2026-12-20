@@ -1081,8 +1081,11 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public async Task UndoTextEditAsync()
     {
         if (_client is not { } client || !CanUndoTextEdit) return;
-        var info = await client.UndoTextEditAsync(_lifetime.Token);
-        ReloadFrom(info);
+        _ = await client.UndoTextEditAsync(_lifetime.Token);
+        // El motor deshizo el paso en la misma página (sin volver a abrir el documento): las páginas se conservan y
+        // solo se vuelven a dibujar. Así no se pierden los párrafos marcados ni el resto del estado de la pestaña.
+        _textBlocks.Clear();
+        foreach (var page in Pages) RefreshPage(page);
         _textUndoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
         _textEditMark = _unsavedAnnotations;

@@ -715,6 +715,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        // En Editar texto o Imágenes, si la página quedó sin marcas, un clic las vuelve a buscar.
+        if (sender is Border { DataContext: PageViewModel { Owner: { } markDoc } markPage })
+        {
+            if (_textDoc == markDoc && markPage.TextBlocks.Count == 0) _ = LoadTextBlocksAsync(markDoc, markPage);
+            if (_imageDoc == markDoc && markPage.ImageOverlays.Count == 0) _ = LoadImagesAsync(markDoc, markPage);
+        }
         CloseFieldEditor(commit: true);
         if (sender is Border { DataContext: PageViewModel { Owner: { } moveDoc } movePage } moveBorder &&
             MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out bool onCorner) is { } movable)
