@@ -13,10 +13,10 @@ public class FormFieldTests
                                      "295 604.24 297.24 602 300 602 c 302.76 602 305 604.24 305 607 c S";
 
     /// <summary>Formulario impreso sin campos: dos recuadros, dos opciones, una casilla, una banda de color y una celda con texto.</summary>
-    private static byte[] DrawnForm(bool ocrText = false) => MiniPdf.Build(
+    private static byte[] DrawnForm(bool ocrText = false, bool twoPages = false) => MiniPdf.Build(
     [
         MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
-        MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+        MiniPdf.Obj(twoPages ? "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>" : "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
         MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
         MiniPdf.Stream("", string.Join('\n',
             "0.2 0.3 0.5 rg 0 790 595 52 re f 0 g",
@@ -40,7 +40,32 @@ public class FormFieldTests
                       "396.5 98.07 398.07 96.5 400 96.5 c 401.93 96.5 403.5 98.07 403.5 100 c S " +
                       "BT 3 Tr /F1 10 Tf 359.8 96.5 Td (generado) Tj ET" : "")),
         MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+        // Segunda página con el mismo contenido (solo se usa si está en /Kids).
+        MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
     ]);
+
+    [Fact]
+    public void AddFormFields_OnSeveralPages()
+    {
+        byte[] result;
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(DrawnForm(twoPages: true), null));
+            var first = engine.DetectFormFields(0);
+            var second = engine.DetectFormFields(1);
+            Assert.All(second, f => Assert.Equal(1, f.Page));
+            // En la segunda página los nombres se distinguen (lo hace la ventana al juntar las páginas).
+            var renamed = second.Select(f => f.Kind == FormFieldKind.Radio
+                ? f with { Group = f.Group + " 2", Name = f.Name + " 2" } : f with { Name = f.Name + " 2" });
+            result = engine.AddFormFields(new AddFormFieldsRequest([.. first, .. renamed]));
+        }
+        using var reopened = new PdfEngine();
+        reopened.Open(new OpenDocumentRequest(result, null));
+        var list = reopened.ListFormFields();
+        Assert.Equal(10, list.Items.Length);
+        Assert.Equal(5, list.Items.Count(f => f.PageIndex == 1));
+        Assert.Contains(list.Items, f => f.PageIndex == 1 && f.Name == "Nombre 2");
+    }
 
     [Fact]
     public void Detect_FindsBoxesRadiosAndCheckbox_WithNamesFromNearbyText()
@@ -105,7 +130,7 @@ public class FormFieldTests
             engine.Open(new OpenDocumentRequest(DrawnForm(), null));
             var fields = engine.DetectFormFields(0);
             fields = [.. fields.Select(f => f.Name == "Nombre" ? f with { Required = true } : f)];
-            result = engine.AddFormFields(new AddFormFieldsRequest(0, fields));
+            result = engine.AddFormFields(new AddFormFieldsRequest(fields));
         }
 
         using var reopened = new PdfEngine();

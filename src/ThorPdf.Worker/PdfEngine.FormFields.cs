@@ -16,6 +16,7 @@ internal sealed partial class PdfEngine
 {
     private const double DetectPixelsPerPoint = 2.0; // 144 ppp: líneas de 0,5 pt siguen siendo visibles
     private const int DetectMaxSide = 2600;
+    private const int MaxFieldsPerPage = 300;
 
     public FormFieldProposal[] DetectFormFields(int pageIndex)
     {
@@ -47,7 +48,7 @@ internal sealed partial class PdfEngine
             dark[i] = lum[i] < lineThreshold;
             blob[i] = lum[i] < blobThreshold;
         }
-        var boxes = new FieldDetector(dark, pw, ph, scale, blob).Run(Limits.MaxProposedFields);
+        var boxes = new FieldDetector(dark, pw, ph, scale, blob).Run(MaxFieldsPerPage);
 
         IntPtr page = FPDF_LoadPage(_document, pageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
@@ -81,7 +82,7 @@ internal sealed partial class PdfEngine
                 }
             }
             proposals.AddRange(GroupRadios(radios, text, page, pw, ph));
-            return [.. Number(proposals).Take(Limits.MaxProposedFields)];
+            return [.. Number(proposals).Take(MaxFieldsPerPage).Select(f => f with { Page = pageIndex })];
         }
         finally
         {
@@ -254,26 +255,29 @@ internal sealed partial class PdfEngine
     public byte[] AddFormFields(AddFormFieldsRequest request)
     {
         RequireDocument();
-        RequirePage(request.PageIndex);
         RequireAnnotationsAllowed();
         if (IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Quite primero la protección del documento para crear campos.");
+        foreach (var f in request.Fields) RequirePage(f.Page);
 
-        // Rectángulos en puntos PDF de la página (las coordenadas relativas son de la página tal como se ve).
-        IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
-        if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
-        var rects = new List<(double L, double B, double R, double T)>();
-        try
+        // Rectángulos en puntos PDF de cada página (las coordenadas relativas son de la página tal como se ve).
+        var rects = new (double L, double B, double R, double T)[request.Fields.Length];
+        foreach (var group in request.Fields.Select((f, i) => (f, i)).GroupBy(x => x.f.Page))
         {
-            foreach (var f in request.Fields)
+            IntPtr page = FPDF_LoadPage(_document, group.Key);
+            if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {group.Key + 1}.");
+            try
             {
-                var (x1, y1) = ToPage(page, f.X, f.Y);
-                var (x2, y2) = ToPage(page, f.X + f.W, f.Y + f.H);
-                rects.Add((Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2)));
+                foreach (var (f, i) in group)
+                {
+                    var (x1, y1) = ToPage(page, f.X, f.Y);
+                    var (x2, y2) = ToPage(page, f.X + f.W, f.Y + f.H);
+                    rects[i] = (Math.Min(x1, x2), Math.Min(y1, y2), Math.Max(x1, x2), Math.Max(y1, y2));
+                }
             }
-        }
-        finally
-        {
-            FPDF_ClosePage(page);
+            finally
+            {
+                FPDF_ClosePage(page);
+            }
         }
 
         byte[] current = SaveWithChanges();
@@ -365,11 +369,9 @@ internal sealed partial class PdfEngine
             return "/" + (s.Length > 0 ? s : $"Opcion{index + 1}");
         }
 
-        public void Add(AddFormFieldsRequest request, List<(double L, double B, double R, double T)> rects)
+        public void Add(AddFormFieldsRequest request, (double L, double B, double R, double T)[] rects)
         {
             uint root = QpdfNative.qpdf_get_root(q);
-            uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)request.PageIndex);
-            if (QpdfNative.qpdf_oh_is_dictionary(q, page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se encontró la página.");
 
             uint helv = Font("/Helvetica", winAnsi: true);
             uint zadb = Font("/ZapfDingbats", winAnsi: false);
@@ -391,13 +393,23 @@ internal sealed partial class PdfEngine
             if (!Has(drFonts, "/Helv")) Set(drFonts, "/Helv", helv);
             if (!Has(drFonts, "/ZaDb")) Set(drFonts, "/ZaDb", zadb);
 
-            uint annots = Has(page, "/Annots") && QpdfNative.qpdf_oh_is_array(q, Get(page, "/Annots")) != 0 ? Get(page, "/Annots") : QpdfNative.qpdf_oh_new_array(q);
-            Set(page, "/Annots", annots);
+            // Página y lista de anotaciones de cada página con campos nuevos.
+            var pages = new Dictionary<int, (uint Page, uint Annots)>();
+            (uint Page, uint Annots) PageOf(int index)
+            {
+                if (pages.TryGetValue(index, out var known)) return known;
+                uint page = QpdfNative.qpdf_get_page_n(q, (UIntPtr)index);
+                if (QpdfNative.qpdf_oh_is_dictionary(q, page) == 0) throw new EngineException(WorkerErrorCode.PageError, $"No se encontró la página {index + 1}.");
+                uint list = Has(page, "/Annots") && QpdfNative.qpdf_oh_is_array(q, Get(page, "/Annots")) != 0 ? Get(page, "/Annots") : QpdfNative.qpdf_oh_new_array(q);
+                Set(page, "/Annots", list);
+                return pages[index] = (page, list);
+            }
 
             var groups = new Dictionary<string, (uint Parent, uint Kids)>(StringComparer.Ordinal);
             for (int i = 0; i < request.Fields.Length; i++)
             {
                 var f = request.Fields[i];
+                var (page, annots) = PageOf(f.Page);
                 var (l, b, r, t) = rects[i];
                 double w = Math.Max(1, r - l), h = Math.Max(1, t - b);
                 uint widget = Dict();

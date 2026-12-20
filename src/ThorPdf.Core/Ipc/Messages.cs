@@ -19,9 +19,10 @@ public enum FormFieldKind { Text = 0, CheckBox = 1, Radio = 2 }
 /// preferido») y <see cref="Option"/> la respuesta («Mañana»).
 /// </summary>
 public sealed record FormFieldProposal(FormFieldKind Kind, float X, float Y, float W, float H, string Name,
-    string Group = "", string Option = "", bool Required = false);
+    string Group = "", string Option = "", bool Required = false, int Page = 0);
 
-public sealed record AddFormFieldsRequest(int PageIndex, FormFieldProposal[] Fields);
+/// <summary>Campos a crear, cada uno en su página (puede haber varias).</summary>
+public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
 
 /// <summary>
 /// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
@@ -503,19 +504,13 @@ public static class MessageCodec
 
     public static FormFieldProposal[] DecodeFormFields(byte[] payload) => Read(payload, ReadFields);
 
-    public static byte[] Encode(AddFormFieldsRequest m) => Write(w =>
-    {
-        w.Write(m.PageIndex);
-        WriteFields(w, m.Fields);
-    });
+    public static byte[] Encode(AddFormFieldsRequest m) => Write(w => WriteFields(w, m.Fields));
 
     public static AddFormFieldsRequest DecodeAddFormFields(byte[] payload) => Read(payload, r =>
     {
-        int page = r.ReadInt32();
-        Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
         var fields = ReadFields(r);
         Require(fields.Length > 0, "No hay campos para crear.");
-        return new AddFormFieldsRequest(page, fields);
+        return new AddFormFieldsRequest(fields);
     });
 
     private static void WriteFields(BinaryWriter w, FormFieldProposal[] fields)
@@ -532,6 +527,7 @@ public static class MessageCodec
             WriteString(w, Truncate(f.Group, Limits.MaxFieldNameChars));
             WriteString(w, Truncate(f.Option, Limits.MaxFieldNameChars));
             w.Write(f.Required);
+            w.Write(f.Page);
         }
     }
 
@@ -551,7 +547,9 @@ public static class MessageCodec
             string group = ReadString(r, Limits.MaxFieldNameChars);
             string option = ReadString(r, Limits.MaxFieldNameChars);
             bool required = r.ReadBoolean();
-            fields[i] = new FormFieldProposal(kind, x, y, w, h, name, group, option, required);
+            int page = r.ReadInt32();
+            Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
+            fields[i] = new FormFieldProposal(kind, x, y, w, h, name, group, option, required, page);
         }
         return fields;
     }

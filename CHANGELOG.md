@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.5] — 2026-12-19
+
+### Añadido
+
+- Identificar formularios → **Buscar en todas las páginas**: revisa el documento completo, página por página (se
+  puede cancelar), y agrega a la lista los campos de cada una, con su página. Si un nombre se repite en otra página,
+  se le agrega «(pág. N)». «Dibujar campo» funciona en cualquier página, y los campos de varias páginas se crean de
+  una vez.
+
 ## [1.2.0-beta.4] — 2026-12-19
 
 ### Corregido

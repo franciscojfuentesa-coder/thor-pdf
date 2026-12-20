@@ -15,9 +15,11 @@ namespace ThorPdf.App;
 public partial class MainWindow
 {
     private DocumentViewModel? _reviewDoc;
-    private PageViewModel? _reviewPage;
+    private readonly SortedSet<int> _reviewedPages = [];
     private readonly System.Collections.ObjectModel.ObservableCollection<FieldProposalItem> _proposals = [];
     private bool _signedFormWarned;
+    private bool _searching;
+    private int _reviewSession;
 
     private bool InFormReview => _reviewDoc is not null;
 
@@ -56,7 +58,6 @@ public partial class MainWindow
         }
 
         int pageIndex = Math.Clamp(doc.CurrentPage, 1, doc.PageCount) - 1;
-        var page = doc.Pages[pageIndex];
         StatusText.Text = $"Buscando recuadros, casillas y círculos en la página {pageIndex + 1}…";
         FormFieldProposal[] found;
         try
@@ -71,26 +72,89 @@ public partial class MainWindow
         if (Current != doc || !doc.IsLoaded) return;
 
         _reviewDoc = doc;
-        _reviewPage = page;
+        _reviewSession++;
+        _reviewedPages.Clear();
         _proposals.Clear();
-        page.FieldProposals.Clear();
-        foreach (var p in found) AddProposal(new FieldProposalItem(p, pageIndex));
+        AddPageResults(pageIndex, found);
         ProposalList.ItemsSource = _proposals;
         FormReviewBar.Visibility = Visibility.Visible;
         FormReviewPanel.Visibility = Visibility.Visible;
+        SearchAllPagesButton.Visibility = doc.PageCount > 1 ? Visibility.Visible : Visibility.Collapsed;
+        SearchAllPagesButton.IsEnabled = true;
         GoToPage(pageIndex + 1);
         UpdateReviewTexts();
         if (_proposals.Count > 0) ProposalList.SelectedIndex = 0;
         StatusText.Text = _proposals.Count > 0
             ? "Revise los campos: nada cambia en el documento hasta pulsar «Crear campos». Esc para cancelar."
-            : "No se identificaron campos. Use «Dibujar campo» para agregarlos a mano, o Cancelar.";
+            : "No se identificaron campos en esta página. Pruebe «Buscar en todas las páginas» o «Dibujar campo».";
     }
+
+    /// <summary>Agrega los campos de una página; si un nombre ya está en otra página, le suma la página.</summary>
+    private void AddPageResults(int pageIndex, FormFieldProposal[] found)
+    {
+        _reviewedPages.Add(pageIndex);
+        var names = new HashSet<string>(_proposals.Where(p => p.Kind != FormFieldKind.Radio).Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        var groups = new HashSet<string>(_proposals.Where(p => p.Kind == FormFieldKind.Radio).Select(p => p.Group), StringComparer.OrdinalIgnoreCase);
+        foreach (var p in found)
+        {
+            var item = new FieldProposalItem(p, pageIndex);
+            if (item.Kind == FormFieldKind.Radio ? groups.Contains(item.Group) : names.Contains(item.Name)) item.DistinguishByPage();
+            AddProposal(item);
+        }
+    }
+
+    /// <summary>Busca en las páginas que faltan, una por una (se puede cancelar).</summary>
+    private async void SearchAllPages_Click(object sender, RoutedEventArgs e)
+    {
+        if (_reviewDoc is not { Client: { } client } doc || _searching) return;
+        _searching = true;
+        SearchAllPagesButton.IsEnabled = false;
+        int session = _reviewSession;
+        int before = _proposals.Count;
+        try
+        {
+            for (int i = 0; i < doc.PageCount; i++)
+            {
+                if (_reviewedPages.Contains(i)) continue;
+                if (session != _reviewSession || _reviewDoc != doc) return; // se canceló o se cerró
+                FormReviewText.Text = $"Buscando en la página {i + 1} de {doc.PageCount}… (Cancelar para detener)";
+                var found = await client.DetectFormFieldsAsync(i, CancellationToken.None);
+                if (session != _reviewSession || _reviewDoc != doc) return;
+                AddPageResults(i, found);
+                FormReviewCount.Text = $"{_proposals.Count(p => p.Included)} de {_proposals.Count}";
+            }
+            int added = _proposals.Count - before;
+            StatusText.Text = added > 0
+                ? $"Se agregaron {added} campo(s) de otras páginas. Doble clic en la lista para ir a cada uno."
+                : "No se encontraron más campos en las otras páginas.";
+            if (ProposalList.SelectedItem is null && _proposals.Count > 0) ProposalList.SelectedIndex = 0;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
+        {
+            ErrorDialog.Show(this, "No se pudo terminar la búsqueda en todas las páginas.", ex);
+        }
+        finally
+        {
+            _searching = false;
+            if (session == _reviewSession && InFormReview)
+            {
+                SearchAllPagesButton.IsEnabled = _reviewedPages.Count < doc.PageCount;
+                UpdateReviewTexts();
+            }
+        }
+    }
+
+    private PageViewModel? PageOf(FieldProposalItem item) =>
+        _reviewDoc is { } doc && item.PageIndex >= 0 && item.PageIndex < doc.Pages.Count ? doc.Pages[item.PageIndex] : null;
 
     private void AddProposal(FieldProposalItem item)
     {
         _proposals.Add(item);
-        _reviewPage?.FieldProposals.Add(item);
-        if (_reviewPage is { } page) item.Layout(page.DisplayWidth, page.DisplayHeight);
+        if (PageOf(item) is { } page)
+        {
+            page.FieldProposals.Add(item);
+            item.Layout(page.DisplayWidth, page.DisplayHeight);
+        }
         item.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(FieldProposalItem.Included)) UpdateReviewTexts();
@@ -99,12 +163,14 @@ public partial class MainWindow
 
     private void UpdateReviewTexts()
     {
+        if (_searching) return;
         int included = _proposals.Count(p => p.Included);
-        int pageNumber = (_reviewPage?.Index ?? 0) + 1;
+        int pages = _proposals.Select(p => p.PageIndex).Distinct().Count();
+        string where = _reviewedPages.Count == 1 ? $"la página {_reviewedPages.Min + 1}" : $"{_reviewedPages.Count} páginas";
         FormReviewText.Text = _proposals.Count == 0
-            ? $"No se identificaron campos en la página {pageNumber}. Puede dibujarlos con «Dibujar campo»."
-            : $"THOR identificó {_proposals.Count} campo(s) en la página {pageNumber}. Revíselos: puede cambiar el nombre y el tipo, " +
-              "quitar los que sobren o dibujar uno que falte.";
+            ? $"No se identificaron campos en {where}. Puede dibujarlos con «Dibujar campo»."
+            : $"THOR identificó {_proposals.Count} campo(s){(pages > 1 ? $" en {pages} páginas" : $" en la página {_proposals[0].PageIndex + 1}")}. " +
+              "Revíselos: puede cambiar el nombre y el tipo, quitar los que sobren o dibujar uno que falte.";
         FormReviewCount.Text = $"{included} de {_proposals.Count}";
         CreateFieldsButton.Content = included == 1 ? "Crear 1 campo" : $"Crear {included} campos";
         CreateFieldsButton.IsEnabled = included > 0;
@@ -146,7 +212,7 @@ public partial class MainWindow
         if (ProposalList.SelectedItem is not FieldProposalItem item) return;
         int index = _proposals.IndexOf(item);
         _proposals.Remove(item);
-        _reviewPage?.FieldProposals.Remove(item);
+        PageOf(item)?.FieldProposals.Remove(item);
         if (_proposals.Count > 0) ProposalList.SelectedIndex = Math.Min(index, _proposals.Count - 1);
         UpdateReviewTexts();
     }
@@ -160,11 +226,7 @@ public partial class MainWindow
     /// <summary>Recuadro dibujado por el usuario durante la revisión (coordenadas relativas 0..1 de la página).</summary>
     private void AddDrawnField(PageViewModel page, double u1, double v1, double u2, double v2)
     {
-        if (_reviewPage is null || page != _reviewPage)
-        {
-            StatusText.Text = $"Dibuje el campo en la página {(_reviewPage?.Index ?? 0) + 1}, la que se está revisando.";
-            return;
-        }
+        if (_reviewDoc is null || page.Owner != _reviewDoc) return;
         float x = (float)Math.Clamp(Math.Min(u1, u2), 0, 1), y = (float)Math.Clamp(Math.Min(v1, v2), 0, 1);
         float w = (float)Math.Min(Math.Abs(u2 - u1), 1 - x), h = (float)Math.Min(Math.Abs(v2 - v1), 1 - y);
         double wPt = w * page.WidthPt, hPt = h * page.HeightPt;
@@ -195,10 +257,11 @@ public partial class MainWindow
     private void ExitFormReview()
     {
         if (_tool == AnnotTool.FormField) SetTool(AnnotTool.None);
-        _reviewPage?.FieldProposals.Clear();
+        foreach (var p in _proposals) PageOf(p)?.FieldProposals.Remove(p);
         _proposals.Clear();
+        _reviewedPages.Clear();
+        _reviewSession++;
         _reviewDoc = null;
-        _reviewPage = null;
         FieldEditor.DataContext = null;
         FormReviewBar.Visibility = Visibility.Collapsed;
         FormReviewPanel.Visibility = Visibility.Collapsed;
@@ -206,15 +269,15 @@ public partial class MainWindow
 
     private async void CreateFields_Click(object sender, RoutedEventArgs e)
     {
-        if (_reviewDoc is not { Client: { } client } doc || _reviewPage is not { } page) return;
+        if (_reviewDoc is not { Client: { } client } doc || _searching) return;
         var fields = _proposals.Where(p => p.Included).Select(p => p.ToProposal()).ToArray();
         if (fields.Length == 0) return;
+        int pageNumber = fields.Min(f => f.Page) + 1;
         CreateFieldsButton.IsEnabled = false;
         StatusText.Text = $"Creando {fields.Length} campo(s)…";
         try
         {
-            byte[] pdf = await client.AddFormFieldsAsync(new AddFormFieldsRequest(page.Index, fields), CancellationToken.None);
-            int pageNumber = page.Index + 1;
+            byte[] pdf = await client.AddFormFieldsAsync(new AddFormFieldsRequest(fields), CancellationToken.None);
             ExitFormReview();
             await doc.ReplaceContentAsync(pdf);
             if (Current == doc)

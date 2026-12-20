@@ -44,6 +44,7 @@ public sealed class FieldProposalItem : ObservableObject
                 if (Option.Length == 0) Option = Name;
             }
             OnPropertyChanged(nameof(KindLabel));
+            OnPropertyChanged(nameof(Detail));
             OnPropertyChanged(nameof(Chip));
             OnPropertyChanged(nameof(IsText));
             OnPropertyChanged(nameof(IsCheckBox));
@@ -61,6 +62,23 @@ public sealed class FieldProposalItem : ObservableObject
         FormFieldKind.Radio => "Opción",
         _ => "Texto",
     };
+
+    /// <summary>Segunda línea de la lista: tipo y página.</summary>
+    public string Detail => $"{KindLabel} · pág. {PageIndex + 1}";
+
+    /// <summary>Mismo nombre que un campo de otra página: se agrega la página («Nombre (pág. 2)»).</summary>
+    public void DistinguishByPage()
+    {
+        string suffix = $" (pág. {PageIndex + 1})";
+        if (_kind == FormFieldKind.Radio)
+        {
+            Group = (Group.Length > 0 ? Group : _name) + suffix;
+            _name = Option.Length > 0 ? $"{Group} · {Option}" : Group;
+        }
+        else _name += suffix;
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(Chip));
+    }
 
     private string _name;
 
@@ -122,5 +140,5 @@ public sealed class FieldProposalItem : ObservableObject
         _name.Length > 0 ? _name : KindLabel,
         _kind == FormFieldKind.Radio ? (Group.Length > 0 ? Group : _name) : "",
         _kind == FormFieldKind.Radio ? (Option.Length > 0 ? Option : _name) : "",
-        _required);
+        _required, PageIndex);
 }

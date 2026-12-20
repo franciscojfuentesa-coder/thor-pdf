@@ -390,19 +390,20 @@ public class InteractionMessagesTests
         var fields = new[]
         {
             new FormFieldProposal(FormFieldKind.Text, 0.2f, 0.3f, 0.5f, 0.03f, "Nombre", Required: true),
-            new FormFieldProposal(FormFieldKind.Radio, 0.4f, 0.6f, 0.02f, 0.015f, "Horario preferido · Mañana", "Horario preferido", "Mañana"),
+            new FormFieldProposal(FormFieldKind.Radio, 0.4f, 0.6f, 0.02f, 0.015f, "Horario preferido · Mañana", "Horario preferido", "Mañana", Page: 3),
         };
         var detected = MessageCodec.DecodeFormFields(MessageCodec.EncodeFormFields(fields));
         Assert.Equal(fields, detected);
 
-        var request = MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(3, fields)));
-        Assert.Equal(3, request.PageIndex);
+        var request = MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(fields)));
         Assert.Equal(fields, request.Fields);
 
         // Fuera de la página, sin campos o con un tipo desconocido: se rechaza.
         var outside = new[] { new FormFieldProposal(FormFieldKind.Text, 0.9f, 0.1f, 0.5f, 0.1f, "X") };
-        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(0, outside))));
-        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(0, []))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(outside))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest([]))));
+        var badPage = new[] { new FormFieldProposal(FormFieldKind.Text, 0.1f, 0.1f, 0.1f, 0.1f, "X", Page: -1) };
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(badPage))));
         var unknown = new[] { new FormFieldProposal((FormFieldKind)7, 0.1f, 0.1f, 0.1f, 0.1f, "X") };
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeFormFields(MessageCodec.EncodeFormFields(unknown)));
     }

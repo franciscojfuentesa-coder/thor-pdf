@@ -485,6 +485,8 @@
                     BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="SearchAllPagesButton" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A9;" Content="Buscar en todas las páginas"
+                                Click="SearchAllPages_Click" ToolTip="Revisa el documento completo y agrega los campos de cada página a la lista" />
                         <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="Dibujar campo" Click="DrawField_Click"
                                 ToolTip="Arrastre sobre la página para agregar un campo que no se identificó" />
                         <Button Style="{StaticResource Thor.ToolButton}" Content="Cancelar" Click="CancelFormReview_Click" ToolTip="Salir sin crear campos (Esc)" />
@@ -958,7 +960,7 @@
                                               ToolTip="Incluir este campo" AutomationProperties.Name="Incluir este campo" />
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding KindLabel}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" />
+                                        <TextBlock Text="{Binding Detail}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" />
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>
