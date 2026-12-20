@@ -147,6 +147,7 @@ internal sealed partial class PdfEngine
                 room = below.Count == 0 ? top - footer : below.Min(o => o.Bottom) - footer + (top - below.Max(o => o.Top)) - spacing;
             }
             else room = top - footer;
+            room -= 1; // un punto de holgura para que el redondeo no la deje justo en el límite
             if (h > room)
             {
                 if (room < 24) throw new EngineException(WorkerErrorCode.InvalidRequest, "No queda espacio en esta página para la imagen. Pruebe más arriba o en otra página.");
