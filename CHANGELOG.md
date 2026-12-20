@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.7] — 2026-12-19
+
+### Corregido
+
+- Editar texto en un PDF muy grande (p. ej. 420 MB) cerraba el motor aislado: la copia en memoria para deshacer
+  superaba su límite de 2 GB. En documentos de más de 64 MB se edita sin copia (y se avisa que no se puede
+  deshacer). Guardar documentos grandes también usa menos memoria (el búfer ya no se duplica al crecer).
+
+### Mejorado
+
+- Si la fuente del PDF no tiene alguna letra nueva, primero se usa la misma familia si Windows la trae (Palatino
+  Linotype, Georgia, Calibri, Verdana, Segoe UI, Tahoma) y solo si no, Arial, Times New Roman o Courier New.
+
 ## [1.2.0-beta.6] — 2026-12-19
 
 ### Añadido

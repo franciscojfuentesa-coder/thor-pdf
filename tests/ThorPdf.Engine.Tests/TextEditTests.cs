@@ -82,6 +82,29 @@ public class TextEditTests
         Assert.Equal(spanish, engine.GetTextBlocks(0)[2].Text);
     }
 
+    /// <summary>En un PDF muy grande no se guarda copia para deshacer (la copia cerraba el motor por memoria).</summary>
+    [Fact]
+    public void ReplaceTextBlock_OnAHugeDocument_WorksWithoutUndo()
+    {
+        byte[] padding = new byte[70 * 1024 * 1024];
+        byte[] pdf = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>"),
+            MiniPdf.Stream("", "BT /F1 11 Tf 72 700 Td (Texto de prueba en un documento grande.) Tj ET"),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            MiniPdf.Stream("", padding), // datos de relleno sin usar
+        ]);
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(pdf, null));
+        var block = Assert.Single(engine.GetTextBlocks(0));
+        var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, block.Text, "Texto cambiado en un documento grande."));
+        Assert.False(result.Undoable);
+        Assert.False(engine.CanUndoTextEdit);
+        Assert.Equal("Texto cambiado en un documento grande.", engine.GetTextBlocks(0)[0].Text);
+    }
+
     [Fact]
     public void ReplaceTextBlock_RejectsAStaleBlock()
     {

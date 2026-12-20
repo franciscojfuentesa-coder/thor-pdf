@@ -37,7 +37,7 @@ public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string Origi
     string FallbackName = "", byte[]? FallbackFont = null);
 
 /// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
-public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines);
+public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines, bool Undoable = true);
 
 /// <summary>Campos a crear, cada uno en su página (puede haber varias).</summary>
 public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
@@ -586,10 +586,11 @@ public static class MessageCodec
         WriteString(w, Truncate(m.SubstituteFont, 120));
         w.Write(m.OriginalLines);
         w.Write(m.NewLines);
+        w.Write(m.Undoable);
     });
 
     public static TextEditResult DecodeTextEditResult(byte[] payload) => Read(payload, r =>
-        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32()));
+        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
 
     // ---------------------------------------------------------------- Identificar formularios
 

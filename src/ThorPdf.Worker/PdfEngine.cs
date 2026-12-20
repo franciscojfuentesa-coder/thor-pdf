@@ -913,9 +913,12 @@ internal sealed partial class PdfEngine : IDisposable
     private static MemoryStream? s_saveTarget;
     private static bool s_saveOverflow;
 
-    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL)
+    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL, long capacityHint = 0)
     {
-        s_saveTarget = new MemoryStream();
+        // Con un tamaño previsto se evita que el búfer se duplique varias veces (con PDF de cientos de MB eso llegaba
+        // al límite de memoria del motor y lo cerraba).
+        int capacity = (int)Math.Clamp(capacityHint, 0, Limits.MaxDocumentBytes);
+        s_saveTarget = new MemoryStream(capacity);
         s_saveOverflow = false;
         try
         {
@@ -926,7 +929,11 @@ internal sealed partial class PdfEngine : IDisposable
                     ? new EngineException(WorkerErrorCode.OutOfMemory, "El documento resultante supera el tamaño máximo admitido.")
                     : new EngineException(WorkerErrorCode.Unknown, "PDFium no pudo guardar el documento.");
             }
-            return s_saveTarget.ToArray();
+            var target = s_saveTarget;
+            // Si el tamaño previsto fue exacto, se entrega el mismo búfer sin copiarlo.
+            return target.Length == target.Capacity && target.TryGetBuffer(out var whole) && whole.Offset == 0 && whole.Count == whole.Array!.Length
+                ? whole.Array
+                : target.ToArray();
         }
         finally
         {

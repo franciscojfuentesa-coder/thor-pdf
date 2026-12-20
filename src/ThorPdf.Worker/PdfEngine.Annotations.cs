@@ -698,13 +698,13 @@ internal sealed partial class PdfEngine
         RequireDocument();
         try
         {
-            byte[] incremental = Save(_document, FPDF_INCREMENTAL);
+            byte[] incremental = Save(_document, FPDF_INCREMENTAL, (long)_bufferLength + 8 * 1024 * 1024);
             // Defecto de PDFium con catálogos de generación ≠ 0: en ese caso se reescribe el archivo completo.
             if (ThorPdf.Core.Pdf.PdfAppendix.RootLooksValid(incremental)) return incremental;
         }
         catch (EngineException ex) when (ex.Code != WorkerErrorCode.OutOfMemory)
         {
         }
-        return Save(_document); // reescrito completo (también si el guardado incremental no es posible)
+        return Save(_document, FPDF_NO_INCREMENTAL, (long)_bufferLength + 8 * 1024 * 1024); // reescrito completo (también si el guardado incremental no es posible)
     }
 }

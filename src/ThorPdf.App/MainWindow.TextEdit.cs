@@ -204,7 +204,13 @@ public partial class MainWindow
                 ShowTextEditIdle();
                 await LoadTextBlocksAsync(doc, page);
             }
-            var notes = new List<string> { "Párrafo actualizado; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace." };
+            var notes = new List<string>
+            {
+                result.Undoable
+                    ? "Párrafo actualizado; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace."
+                    : "Párrafo actualizado; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se " +
+                      "puede deshacer: si se equivoca, edítelo de nuevo o cierre sin guardar.",
+            };
             if (result.SubstituteFont.Length > 0)
             {
                 notes.Add($"La fuente original no tenía todas las letras: se usó {result.SubstituteFont}.");

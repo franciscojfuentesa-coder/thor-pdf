@@ -970,17 +970,20 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         // Fuente de Windows por si la del PDF no tiene alguna letra nueva (el motor aislado no puede leer archivos).
-        var (fallbackName, fallbackFile) = ThorPdf.Core.Pdf.FontFallback.For(block.FontName, block.Bold, block.Italic);
+        string fallbackName = "";
         byte[]? fallback = null;
         bool needsFallback = block.MixedStyles || newText.Any(c => !char.IsWhiteSpace(c) && !block.Text.Contains(c, StringComparison.Ordinal));
         if (needsFallback)
         {
             try
             {
-                string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), fallbackFile);
-                if (System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length <= Limits.MaxFontBytes)
+                foreach (var (name, file) in ThorPdf.Core.Pdf.FontFallback.Candidates(block.FontName, block.Bold, block.Italic))
                 {
+                    string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file);
+                    if (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length > Limits.MaxFontBytes) continue;
                     fallback = await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token);
+                    fallbackName = name;
+                    break;
                 }
             }
             catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
@@ -992,7 +995,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback), _lifetime.Token);
         _textBlocks.Remove(page.Index);
         _unsavedAnnotations++;
-        _textUndoDepth = Math.Min(_textUndoDepth + 1, 10);
+        _textUndoDepth = result.Undoable ? Math.Min(_textUndoDepth + 1, 10) : 0;
         _textEditMark = _unsavedAnnotations;
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(CanUndoTextEdit));

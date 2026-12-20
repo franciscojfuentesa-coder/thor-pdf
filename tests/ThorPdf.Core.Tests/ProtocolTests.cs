@@ -397,6 +397,8 @@ public class InteractionMessagesTests
         Assert.Equal(("Times New Roman negrita", "timesbd.ttf"), ThorPdf.Core.Pdf.FontFallback.For("TimesNewRomanPS-BoldMT", true, false));
         Assert.Equal(("Arial cursiva", "ariali.ttf"), ThorPdf.Core.Pdf.FontFallback.For("Calibri-Italic", false, true));
         Assert.Equal(("Courier New", "cour.ttf"), ThorPdf.Core.Pdf.FontFallback.For("Consolas", false, false));
+        Assert.Equal([("Palatino Linotype negrita", "palab.ttf"), ("Times New Roman negrita", "timesbd.ttf")],
+            ThorPdf.Core.Pdf.FontFallback.Candidates("PalatinoLinotype-Bold", true, false));
     }
 
     [Fact]

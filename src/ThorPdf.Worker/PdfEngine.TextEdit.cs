@@ -15,6 +15,12 @@ internal sealed partial class PdfEngine
 {
     private const int MaxTextSnapshots = 10;
     private const long MaxSnapshotBytes = 200L * 1024 * 1024;
+
+    /// <summary>
+    /// Más grande que esto, no se guarda copia para deshacer: con un PDF de cientos de MB la copia en memoria superaba
+    /// el límite del motor aislado (2 GB) y lo cerraba.
+    /// </summary>
+    private const long MaxUndoableDocumentBytes = 64L * 1024 * 1024;
     private readonly LinkedList<byte[]> _textSnapshots = new();
 
     /// <summary>Fuentes de Windows ya incrustadas en este documento (una sola copia de cada una).</summary>
@@ -178,8 +184,10 @@ internal sealed partial class PdfEngine
             double indent = Math.Max(0, block.FirstX0 - block.Left);
             List<string> lines = newText.Trim().Length == 0 ? [] : TextBlockBuilder.Wrap(newText, width, indent, Measure);
 
-            // Copia para deshacer, antes de tocar la página.
-            PushTextSnapshot(SaveWithChanges());
+            // Copia para deshacer, antes de tocar la página (solo en documentos de tamaño normal).
+            bool undoable = (long)_bufferLength <= MaxUndoableDocumentBytes;
+            if (undoable) PushTextSnapshot(SaveWithChanges());
+            else _textSnapshots.Clear(); // las copias anteriores ya no corresponderían al orden de los cambios
 
             foreach (var p in members)
             {
@@ -202,7 +210,7 @@ internal sealed partial class PdfEngine
                 FPDFPage_InsertObject(page, obj);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new TextEditResult(substitute, block.Lines.Count, lines.Count);
+            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable);
         }
         finally
         {
