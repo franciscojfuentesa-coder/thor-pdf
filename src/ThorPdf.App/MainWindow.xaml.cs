@@ -452,11 +452,12 @@ public partial class MainWindow : Window
         e.Handled = true;
         if (_syncingMode || ViewModeBox is null || Current is not { IsLoaded: true } doc) return;
         int page = doc.CurrentPage;
-        doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 2));
+        doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 3));
         StatusText.Text = doc.Mode switch
         {
             ViewMode.SinglePage => "Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con Ctrl+AvPág / Ctrl+RePág.",
             ViewMode.TwoPage => "Vista de dos páginas.",
+            ViewMode.Book => "Vista de libro: la portada sola y después las páginas de a dos, como un libro abierto (2-3, 4-5…).",
             _ => "Vista continua.",
         };
         // Al cambiar de vista se encaja: «Continua» al ancho; «Una página» y «Dos páginas» con la página o el par
@@ -494,7 +495,7 @@ public partial class MainWindow : Window
     private void FitWhole(DocumentViewModel doc)
     {
         if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
-        IEnumerable<IReadOnlyList<PageViewModel>> rows = doc.Mode == ViewMode.TwoPage
+        IEnumerable<IReadOnlyList<PageViewModel>> rows = doc.IsSpread
             ? doc.Rows.Select(r => (IReadOnlyList<PageViewModel>)r.Pages)
             : doc.Pages.Select(p => (IReadOnlyList<PageViewModel>)[p]);
         var list = rows.ToList();
@@ -573,9 +574,11 @@ public partial class MainWindow : Window
     private int StepTarget(int direction)
     {
         if (Current is not { } d) return 1;
-        if (d.Mode != ViewMode.TwoPage) return d.CurrentPage + direction;
+        if (!d.IsSpread) return d.CurrentPage + direction;
         int row = d.RowIndexOf(d.CurrentPage - 1) + direction;
-        return Math.Clamp(row * 2 + 1, 1, d.PageCount);
+        // Primera página de la fila: en «Dos», 1, 3, 5…; en «Libro», la portada y después 2, 4, 6…
+        int first = d.Mode == ViewMode.Book ? (row <= 0 ? 1 : row * 2) : row * 2 + 1;
+        return Math.Clamp(first, 1, d.PageCount);
     }
 
     // ---------------------------------------------------------------- Menú
@@ -608,7 +611,7 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller || doc.PageCount == 0) return;
         // Fila de la página actual (una o dos páginas), con tamaños a zoom 1 y la rotación actual.
-        var rowPages = doc.Mode == ViewMode.TwoPage
+        var rowPages = doc.IsSpread
             ? doc.Rows[Math.Clamp(doc.RowIndexOf(doc.CurrentPage - 1), 0, doc.Rows.Count - 1)].Pages
             : [doc.Pages[doc.CurrentPage - 1]];
         double width1 = rowPages.Sum(p => p.DisplayWidth) / doc.Zoom;
@@ -624,8 +627,8 @@ public partial class MainWindow : Window
     {
         if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
         // Fila más ancha a zoom 1: en doble página, la suma de las dos páginas más sus márgenes.
-        int perRow = doc.Mode == ViewMode.TwoPage ? 2 : 1;
-        double widest = doc.Mode == ViewMode.TwoPage
+        int perRow = doc.IsSpread ? 2 : 1;
+        double widest = doc.IsSpread
             ? doc.Rows.Max(r => r.Pages.Sum(p => p.DisplayWidth)) / doc.Zoom
             : doc.Pages.Max(p => p.DisplayWidth) / doc.Zoom;
         int current = doc.CurrentPage;

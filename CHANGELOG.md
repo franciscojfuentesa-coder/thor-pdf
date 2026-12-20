@@ -4,6 +4,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [1.2.1] — 2026-12-20
 
+### Añadido
+
+- Vista **Libro** (junto a Continua, Una y Dos): la portada sola y después las páginas de a dos (2-3, 4-5…), como un
+  libro abierto, para que las páginas pensadas para ir juntas (mapas a doble página, por ejemplo) queden lado a lado.
+
 ### Corregido
 
 - Editar texto: después de deshacer (Ctrl+Z), los párrafos de la página podían quedar sin marcar y no se podía hacer

@@ -15,6 +15,9 @@ public enum ViewMode
     Continuous = 0,
     SinglePage = 1,
     TwoPage = 2,
+
+    /// <summary>Como un libro abierto: la portada sola y después las páginas de a dos (2-3, 4-5…).</summary>
+    Book = 3,
 }
 
 /// <summary>Fila del visor: una página o, en doble página, dos lado a lado.</summary>
@@ -269,16 +272,27 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     Rows.Add(new PageRow(i + 1 < Pages.Count ? [Pages[i], Pages[i + 1]] : [Pages[i]]));
                 }
                 break;
+            case ViewMode.Book:
+                Rows.Add(new PageRow([Pages[0]]));
+                for (int i = 1; i < Pages.Count; i += 2)
+                {
+                    Rows.Add(new PageRow(i + 1 < Pages.Count ? [Pages[i], Pages[i + 1]] : [Pages[i]]));
+                }
+                break;
             default:
                 foreach (var p in Pages) Rows.Add(new PageRow([p]));
                 break;
         }
     }
 
+    /// <summary>Vista de a dos páginas (con o sin la portada sola).</summary>
+    public bool IsSpread => Mode is ViewMode.TwoPage or ViewMode.Book;
+
     /// <summary>Fila que contiene una página (en modo página individual siempre es la 0).</summary>
     public int RowIndexOf(int pageIndex) => Mode switch
     {
         ViewMode.TwoPage => pageIndex / 2,
+        ViewMode.Book => (pageIndex + 1) / 2,
         ViewMode.SinglePage => 0,
         _ => pageIndex,
     };
