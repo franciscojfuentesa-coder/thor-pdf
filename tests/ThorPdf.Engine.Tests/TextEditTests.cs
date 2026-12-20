@@ -338,6 +338,34 @@ public class TextEditTests
         }
     }
 
+    /// <summary>Generar un documento nuevo (organizar) en memoria nativa: se abre bien y lleva la información agregada al final.</summary>
+    [Fact]
+    public void BuildDocument_FromDisk_OpensAndKeepsInfo()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"thor-test-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(path, Paragraphs());
+        try
+        {
+            byte[] built;
+            using (var engine = new PdfEngine())
+            {
+                var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                long length = RandomAccess.GetLength(handle);
+                long raw = handle.DangerousGetHandle().ToInt64();
+                handle.SetHandleAsInvalid();
+                engine.OpenFile(new OpenFileHandleRequest(raw, length, null));
+                built = engine.BuildDocument(new BuildDocumentRequest([new PagePick(0, 0, 1)]));
+            }
+            Assert.Contains("/Producer", System.Text.Encoding.Latin1.GetString(built[^4096..]), StringComparison.Ordinal);
+            using var check = new PdfEngine();
+            Assert.Equal(1, check.Open(new OpenDocumentRequest(built, null)).PageCount);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void WrapWithBreaks_MarksNewParagraphsAfterEnter()
     {
