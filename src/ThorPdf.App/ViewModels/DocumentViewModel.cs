@@ -163,7 +163,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private readonly List<(int Page, int Match)> _matches = [];
 
     // Caché de páginas que salieron de pantalla: volver atrás no exige dibujarlas de nuevo.
-    private const long ImageCacheBudgetBytes = 256L * 1024 * 1024;
+    /// <summary>
+    /// Páginas ya dibujadas que se guardan para volver a ellas al instante. La pestaña que se mira usa hasta esto; las
+    /// de segundo plano se reducen a <see cref="BackgroundImageCacheBytes"/> (ver <see cref="TrimImageCache"/>), para
+    /// que el consumo no crezca con cada pestaña abierta.
+    /// </summary>
+    private const long ImageCacheBudgetBytes = 96L * 1024 * 1024;
+
+    public const long BackgroundImageCacheBytes = 16L * 1024 * 1024;
     private readonly LinkedList<(int Page, double Zoom, int Rotation, BitmapSource Image, long Bytes)> _imageCache = new();
     private long _imageCacheBytes;
 
@@ -1188,6 +1195,16 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             }
         }
         page.Image = null;
+    }
+
+    /// <summary>Deja la caché de páginas dibujadas en como mucho <paramref name="budget"/> bytes (quita las más antiguas).</summary>
+    public void TrimImageCache(long budget)
+    {
+        while (_imageCacheBytes > budget && _imageCache.Last is { } last)
+        {
+            _imageCacheBytes -= last.Value.Bytes;
+            _imageCache.RemoveLast();
+        }
     }
 
     private bool TakeFromCache(PageViewModel page)

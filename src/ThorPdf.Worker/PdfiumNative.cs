@@ -35,6 +35,10 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDF_LoadMemDocument64(IntPtr dataBuf, nuint size, byte[]? password);
 
+    /// <summary>Abre leyendo por bloques con <see cref="FPDF_FILEACCESS"/>, que debe seguir vivo mientras el documento esté abierto.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe IntPtr FPDF_LoadCustomDocument(FPDF_FILEACCESS* fileAccess, byte[]? password);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern void FPDF_CloseDocument(IntPtr document);
 

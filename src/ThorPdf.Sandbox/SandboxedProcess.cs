@@ -172,6 +172,22 @@ public sealed class SandboxedProcess : IDisposable
     }
 
     /// <summary>
+    /// Entrega al motor un identificador de SOLO LECTURA de un archivo que la ventana ya abrió, para que lo lea del
+    /// disco por partes. El motor no gana acceso a ningún otro archivo ni puede abrir rutas: solo recibe este
+    /// identificador, válido en su proceso. Devuelve su valor en el proceso del motor.
+    /// </summary>
+    public long ShareReadOnly(Microsoft.Win32.SafeHandles.SafeFileHandle file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ObjectDisposedException.ThrowIf(_disposed || _process == IntPtr.Zero, this);
+        if (!DuplicateHandle(GetCurrentProcess(), file, _process, out IntPtr target, GENERIC_READ, false, 0))
+        {
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "No se pudo entregar el archivo al motor.");
+        }
+        return target.ToInt64();
+    }
+
+    /// <summary>
     /// Espera a que el proceso termine (hasta el tiempo indicado) y devuelve su código de salida,
     /// o null si sigue en ejecución. Sirve para diagnosticar un motor que se cerró al iniciar.
     /// </summary>

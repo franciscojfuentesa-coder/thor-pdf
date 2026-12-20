@@ -53,6 +53,14 @@ while (true)
     {
         switch (type)
         {
+            case MessageType.OpenFileHandle:
+            {
+                var request = MessageCodec.DecodeOpenFileHandle(payload);
+                CryptographicOperations.ZeroMemory(payload); // la trama puede llevar la contraseña
+                var info = engine.OpenFile(request);
+                await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(info), ct);
+                break;
+            }
             case MessageType.OpenDocument:
             {
                 var request = MessageCodec.DecodeOpenDocument(payload);

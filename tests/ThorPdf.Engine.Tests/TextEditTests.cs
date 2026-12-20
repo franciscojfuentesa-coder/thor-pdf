@@ -302,6 +302,42 @@ public class TextEditTests
         Assert.True(BottomOf(engine.GetTextBlocks(0), "sostenida") > last + 0.1f);
     }
 
+    /// <summary>Abrir leyendo del disco (identificador de solo lectura) funciona igual que desde memoria, editar y guardar incluidos.</summary>
+    [Fact]
+    public void OpenFile_ReadsFromDisk_EditsAndSaves()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"thor-test-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(path, Paragraphs());
+        try
+        {
+            byte[] saved;
+            using (var engine = new PdfEngine())
+            {
+                var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                long length = RandomAccess.GetLength(handle);
+                long raw = handle.DangerousGetHandle().ToInt64();
+                handle.SetHandleAsInvalid(); // ahora es del motor (como el que duplica la ventana)
+                var info = engine.OpenFile(new OpenFileHandleRequest(raw, length, null));
+                Assert.Equal(1, info.PageCount);
+
+                // Mientras está abierto, otro programa no puede modificarlo.
+                Assert.ThrowsAny<IOException>(() => File.OpenWrite(path).Dispose());
+
+                var blocks = engine.GetTextBlocks(0);
+                engine.ReplaceTextBlock(new ReplaceTextRequest(0, 1, blocks[1].Text, "Texto nuevo desde el disco."));
+                saved = engine.SaveWithChanges();
+            }
+            using var check = new PdfEngine();
+            check.Open(new OpenDocumentRequest(saved, null));
+            Assert.Contains(check.GetTextBlocks(0), b => b.Text == "Texto nuevo desde el disco.");
+            File.OpenWrite(path).Dispose(); // al cerrar, el archivo queda libre
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void WrapWithBreaks_MarksNewParagraphsAfterEnter()
     {

@@ -385,6 +385,16 @@ public class InteractionMessagesTests
     }
 
     [Fact]
+    public void OpenFileHandle_RoundTrips_AndRejectsBadValues()
+    {
+        var m = MessageCodec.DecodeOpenFileHandle(MessageCodec.Encode(new OpenFileHandleRequest(1234, 5678, "clave")));
+        Assert.Equal((1234L, 5678L, "clave"), (m.Handle, m.Length, m.Password));
+        Assert.Null(MessageCodec.DecodeOpenFileHandle(MessageCodec.Encode(new OpenFileHandleRequest(8, 9, null))).Password);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOpenFileHandle(MessageCodec.Encode(new OpenFileHandleRequest(0, 9, null))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOpenFileHandle(MessageCodec.Encode(new OpenFileHandleRequest(8, (long)Limits.MaxDocumentBytes + 1, null))));
+    }
+
+    [Fact]
     public void PlaceMessages_RoundTrip_AndRejectBadValues()
     {
         var move = new MoveTextRequest(1, 3, "párrafo", 0.1f, 0.4f, false);

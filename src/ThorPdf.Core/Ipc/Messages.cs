@@ -5,6 +5,13 @@ namespace ThorPdf.Core.Ipc;
 
 public sealed record OpenDocumentRequest(byte[] Data, string? Password);
 
+/// <summary>
+/// Abrir el PDF leyéndolo del disco a medida que se necesita, en vez de recibirlo entero: <see cref="Handle"/> es un
+/// identificador de solo lectura de ese único archivo, que la ventana duplicó en el proceso del motor (el motor sigue
+/// sin poder abrir archivos por su ruta). Así un PDF de cientos de MB no ocupa su tamaño en memoria.
+/// </summary>
+public sealed record OpenFileHandleRequest(long Handle, long Length, string? Password);
+
 public readonly record struct PageSize(float WidthPt, float HeightPt);
 
 /// <summary>Gira una página del documento abierto en cuartos de vuelta (−1, 1 o 2), sin guardar todavía.</summary>
@@ -1606,6 +1613,24 @@ public static class MessageCodec
         w.Write(rects.Length);
         foreach (var r in rects) WriteRect(w, r);
     }
+
+    public static byte[] Encode(OpenFileHandleRequest m) => Write(w =>
+    {
+        w.Write(m.Handle);
+        w.Write(m.Length);
+        w.Write(m.Password is not null);
+        if (m.Password is not null) WriteString(w, m.Password);
+    });
+
+    public static OpenFileHandleRequest DecodeOpenFileHandle(byte[] payload) => Read(payload, r =>
+    {
+        long handle = r.ReadInt64();
+        long length = r.ReadInt64();
+        Require(handle > 0, "Identificador de archivo inválido.");
+        Require(length > 0 && length <= Limits.MaxDocumentBytes, "Tamaño de documento fuera de rango.");
+        string? password = r.ReadBoolean() ? ReadString(r, Limits.MaxPasswordChars) : null;
+        return new OpenFileHandleRequest(handle, length, password);
+    });
 
     // ---------- Decodificación ----------
 

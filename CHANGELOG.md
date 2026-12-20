@@ -9,6 +9,15 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - Vista **Libro** (junto a Continua, Una y Dos): la portada sola y después las páginas de a dos (2-3, 4-5…), como un
   libro abierto, para que las páginas pensadas para ir juntas (mapas a doble página, por ejemplo) queden lado a lado.
 
+### Cambiado
+
+- **Mucha menos memoria con PDF grandes.** El motor ya no recibe el PDF entero: la ventana le entrega un identificador
+  de solo lectura de ese único archivo y el motor lo lee del disco por partes, como Acrobat (sigue sin poder abrir
+  ningún archivo por su cuenta). Con un PDF de 437 MB, el motor pasa de ~520 MB a ~100 MB. Mientras está abierto,
+  otros programas pueden leer el archivo pero no modificarlo; THOR sí puede guardar encima.
+- **Páginas dibujadas en memoria:** la pestaña que se mira guarda hasta 96 MB (antes 256 MB por pestaña) y las de
+  segundo plano se reducen a 16 MB, para que el consumo no crezca con cada PDF abierto.
+
 ### Corregido
 
 - Editar texto: después de deshacer (Ctrl+Z), los párrafos de la página podían quedar sin marcar y no se podía hacer

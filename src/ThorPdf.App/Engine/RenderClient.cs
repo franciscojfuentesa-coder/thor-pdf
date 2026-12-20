@@ -93,6 +93,19 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeDocumentInfo(payload);
     }
 
+    /// <summary>
+    /// Abre el PDF desde el disco: el motor recibe un identificador de solo lectura de ese archivo y lo lee por partes,
+    /// sin copiarlo entero a su memoria.
+    /// </summary>
+    public async Task<DocumentInfo> OpenFileAsync(Microsoft.Win32.SafeHandles.SafeFileHandle file, long length, string? password, CancellationToken ct)
+    {
+        long handle = _process.ShareReadOnly(file);
+        var (type, payload) = await SendSensitiveAsync(MessageType.OpenFileHandle,
+            MessageCodec.Encode(new OpenFileHandleRequest(handle, length, password)), Limits.OpenTimeout, ct, Limits.MaxResponsePayloadBytes).ConfigureAwait(false);
+        Expect(type, MessageType.DocumentInfo);
+        return MessageCodec.DecodeDocumentInfo(payload);
+    }
+
     public async Task<PageBitmap> RenderAsync(RenderPageRequest request, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.RenderPage, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
