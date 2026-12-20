@@ -75,8 +75,10 @@ public class TextEditTests
         engine.Open(new OpenDocumentRequest(Paragraphs(), null));
         var block = engine.GetTextBlocks(0)[2];
         const string spanish = "Año de cosecha en Ñuñoa: según el informe, subió un 12 % (8.500 €) «récord».";
-        var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 2, block.Text, spanish));
-        Assert.Equal("Helvetica", result.SubstituteFont);
+        var (name, file) = ThorPdf.Core.Pdf.FontFallback.For(block.FontName, block.Bold, block.Italic);
+        byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file));
+        var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 2, block.Text, spanish, name, font));
+        Assert.Equal("Arial", result.SubstituteFont);
         Assert.Equal(spanish, engine.GetTextBlocks(0)[2].Text);
     }
 
@@ -97,13 +99,5 @@ public class TextEditTests
         var cut = TextBlockBuilder.Wrap("abcdefghijklmn", 30, 0, M);
         Assert.All(cut, l => Assert.True(M(l) <= 30));
         Assert.Equal("abcdefghijklmn", string.Concat(cut));
-    }
-
-    [Fact]
-    public void StandardFontFor_KeepsFamilyAndStyle()
-    {
-        Assert.Equal("Times-Bold", PdfEngine.StandardFontFor("TimesNewRomanPS-BoldMT", bold: true, italic: false));
-        Assert.Equal("Helvetica-Oblique", PdfEngine.StandardFontFor("Calibri-Italic", bold: false, italic: true));
-        Assert.Equal("Courier", PdfEngine.StandardFontFor("Consolas", bold: false, italic: false));
     }
 }

@@ -29,7 +29,12 @@ public sealed record FormFieldProposal(FormFieldKind Kind, float X, float Y, flo
 public sealed record TextBlockInfo(int Id, float X, float Y, float W, float H, string Text, string FontName, float FontSize,
     uint Rgb, bool Bold, bool Italic, int Lines, bool MixedStyles);
 
-public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string OriginalText, string NewText);
+/// <summary>
+/// Editar un párrafo. <see cref="FallbackFont"/> es el archivo de una fuente de Windows (lo lee la ventana: el motor no
+/// tiene acceso a archivos) que se incrusta solo si la fuente original no tiene todas las letras nuevas.
+/// </summary>
+public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string OriginalText, string NewText,
+    string FallbackName = "", byte[]? FallbackFont = null);
 
 /// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
 public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines);
@@ -558,11 +563,19 @@ public static class MessageCodec
         w.Write(m.BlockId);
         WriteString(w, m.OriginalText);
         WriteString(w, m.NewText);
+        WriteString(w, Truncate(m.FallbackName, 120));
+        byte[] font = m.FallbackFont ?? [];
+        w.Write(font.Length);
+        w.Write(font);
     });
 
     public static ReplaceTextRequest DecodeReplaceText(byte[] payload) => Read(payload, r =>
     {
-        var m = new ReplaceTextRequest(r.ReadInt32(), r.ReadInt32(), ReadString(r, Limits.MaxTextBlockChars), ReadString(r, Limits.MaxTextBlockChars));
+        int page = r.ReadInt32(), block = r.ReadInt32();
+        string original = ReadString(r, Limits.MaxTextBlockChars), text = ReadString(r, Limits.MaxTextBlockChars), fallback = ReadString(r, 120);
+        int length = r.ReadInt32();
+        Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
+        var m = new ReplaceTextRequest(page, block, original, text, fallback, r.ReadBytes(length));
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
         return m;

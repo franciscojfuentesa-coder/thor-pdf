@@ -385,6 +385,21 @@ public class InteractionMessagesTests
     }
 
     [Fact]
+    public void TextEdit_RoundTrips_AndFontFallbackKeepsFamilyAndStyle()
+    {
+        var request = new ReplaceTextRequest(2, 5, "antes", "después", "Arial", [1, 2, 3]);
+        var decoded = MessageCodec.DecodeReplaceText(MessageCodec.Encode(request));
+        Assert.Equal((2, 5, "antes", "después", "Arial"), (decoded.PageIndex, decoded.BlockId, decoded.OriginalText, decoded.NewText, decoded.FallbackName));
+        Assert.Equal(new byte[] { 1, 2, 3 }, decoded.FallbackFont);
+        var blocks = new[] { new TextBlockInfo(0, 0.1f, 0.2f, 0.5f, 0.05f, "Hola", "Arial", 11, 0x112233, false, true, 2, false) };
+        Assert.Equal(blocks, MessageCodec.DecodeTextBlocks(MessageCodec.EncodeTextBlocks(blocks)));
+
+        Assert.Equal(("Times New Roman negrita", "timesbd.ttf"), ThorPdf.Core.Pdf.FontFallback.For("TimesNewRomanPS-BoldMT", true, false));
+        Assert.Equal(("Arial cursiva", "ariali.ttf"), ThorPdf.Core.Pdf.FontFallback.For("Calibri-Italic", false, true));
+        Assert.Equal(("Courier New", "cour.ttf"), ThorPdf.Core.Pdf.FontFallback.For("Consolas", false, false));
+    }
+
+    [Fact]
     public void FormFields_RoundTrip_AndRejectInvalidInput()
     {
         var fields = new[]

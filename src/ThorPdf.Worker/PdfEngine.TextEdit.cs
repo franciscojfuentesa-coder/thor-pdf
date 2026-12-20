@@ -17,6 +17,15 @@ internal sealed partial class PdfEngine
     private const long MaxSnapshotBytes = 200L * 1024 * 1024;
     private readonly LinkedList<byte[]> _textSnapshots = new();
 
+    /// <summary>Fuentes de Windows ya incrustadas en este documento (una sola copia de cada una).</summary>
+    private readonly Dictionary<string, IntPtr> _editFonts = new(StringComparer.Ordinal);
+
+    private void CloseEditFonts()
+    {
+        foreach (var f in _editFonts.Values) FPDFFont_Close(f);
+        _editFonts.Clear();
+    }
+
     private sealed record PieceObject(TextBlockBuilder.Piece Piece, IntPtr Object, IntPtr Font, bool Bold, bool Italic, uint Rgb, string FontName);
 
     public TextBlockInfo[] GetTextBlocks(int pageIndex)
@@ -113,7 +122,6 @@ internal sealed partial class PdfEngine
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
         IntPtr text = FPDFText_LoadPage(page);
-        IntPtr standardFont = IntPtr.Zero;
         try
         {
             var pieces = ReadTextPieces(page, text);
@@ -140,10 +148,19 @@ internal sealed partial class PdfEngine
             string substitute = "";
             if (!sameFont)
             {
-                substitute = StandardFontFor(main.FontName, main.Bold, main.Italic);
-                standardFont = FPDFText_LoadStandardFont(_document, substitute);
-                if (standardFont == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo cargar una fuente para el texto nuevo.");
-                font = standardFont;
+                // Las fuentes estándar del PDF no sirven aquí: según la página, PDFium puede leer sus tildes con otra
+                // codificación. Una TrueType incrustada (Unicode) escribe y se lee igual en cualquier lector.
+                if (request.FallbackFont is not { Length: > 0 } data || request.FallbackName.Length == 0)
+                {
+                    throw new EngineException(WorkerErrorCode.InvalidRequest, "La fuente del párrafo no tiene todas las letras nuevas y no se encontró otra para reemplazarla.");
+                }
+                if (!_editFonts.TryGetValue(request.FallbackName, out font))
+                {
+                    font = FPDFText_LoadFont(_document, data, (uint)data.Length, FPDF_FONT_TRUETYPE, 1);
+                    if (font == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo usar la fuente {request.FallbackName}.");
+                    _editFonts[request.FallbackName] = font;
+                }
+                substitute = request.FallbackName;
             }
 
             double Measure(string s)
@@ -191,27 +208,7 @@ internal sealed partial class PdfEngine
         {
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
-            if (standardFont != IntPtr.Zero) FPDFFont_Close(standardFont);
         }
-    }
-
-    /// <summary>Una de las 14 fuentes estándar del PDF según el nombre y el estilo de la original.</summary>
-    internal static string StandardFontFor(string name, bool bold, bool italic)
-    {
-        string n = name.ToUpperInvariant();
-        string family = n.Contains("COURIER", StringComparison.Ordinal) || n.Contains("MONO", StringComparison.Ordinal) || n.Contains("CONSOL", StringComparison.Ordinal)
-            ? "Courier"
-            : n.Contains("TIMES", StringComparison.Ordinal) || (n.Contains("SERIF", StringComparison.Ordinal) && !n.Contains("SANS", StringComparison.Ordinal)) ||
-              n.Contains("GEORGIA", StringComparison.Ordinal) || n.Contains("GARAMOND", StringComparison.Ordinal) || n.Contains("CAMBRIA", StringComparison.Ordinal) ||
-              n.Contains("BOOK", StringComparison.Ordinal) || n.Contains("PALATINO", StringComparison.Ordinal)
-                ? "Times"
-                : "Helvetica";
-        return family switch
-        {
-            "Times" => bold && italic ? "Times-BoldItalic" : bold ? "Times-Bold" : italic ? "Times-Italic" : "Times-Roman",
-            "Courier" => bold && italic ? "Courier-BoldOblique" : bold ? "Courier-Bold" : italic ? "Courier-Oblique" : "Courier",
-            _ => bold && italic ? "Helvetica-BoldOblique" : bold ? "Helvetica-Bold" : italic ? "Helvetica-Oblique" : "Helvetica",
-        };
     }
 
     private void PushTextSnapshot(byte[] snapshot)

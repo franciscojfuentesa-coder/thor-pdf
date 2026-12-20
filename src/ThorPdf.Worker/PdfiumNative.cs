@@ -362,6 +362,11 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFFont_GetIsEmbedded(IntPtr font);
+
+    public const int FPDF_FONT_TRUETYPE = 2;
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFText_LoadFont(IntPtr document, byte[] data, uint size, int fontType, int cid);
     public const int FPDFBitmap_Gray = 1;
     public const int FPDFBitmap_BGR = 2;
     public const int FPDFBitmap_BGRA = 4;

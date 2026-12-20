@@ -962,6 +962,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         ReleaseSources();
         ExitForms();
+        CloseEditFonts();
         if (_document != IntPtr.Zero)
         {
             FPDF_CloseDocument(_document);

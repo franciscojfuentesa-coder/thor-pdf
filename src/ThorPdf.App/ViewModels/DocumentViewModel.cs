@@ -969,7 +969,27 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public async Task<TextEditResult> ReplaceTextAsync(PageViewModel page, TextBlockInfo block, string newText)
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
-        var result = await client.ReplaceTextBlockAsync(new ReplaceTextRequest(page.Index, block.Id, block.Text, newText), _lifetime.Token);
+        // Fuente de Windows por si la del PDF no tiene alguna letra nueva (el motor aislado no puede leer archivos).
+        var (fallbackName, fallbackFile) = ThorPdf.Core.Pdf.FontFallback.For(block.FontName, block.Bold, block.Italic);
+        byte[]? fallback = null;
+        bool needsFallback = block.MixedStyles || newText.Any(c => !char.IsWhiteSpace(c) && !block.Text.Contains(c, StringComparison.Ordinal));
+        if (needsFallback)
+        {
+            try
+            {
+                string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), fallbackFile);
+                if (System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length <= Limits.MaxFontBytes)
+                {
+                    fallback = await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token);
+                }
+            }
+            catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+            {
+                fallback = null; // sin fuente de respaldo: el motor avisará si la hace falta
+            }
+        }
+        var result = await client.ReplaceTextBlockAsync(
+            new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback), _lifetime.Token);
         _textBlocks.Remove(page.Index);
         _unsavedAnnotations++;
         _textUndoDepth = Math.Min(_textUndoDepth + 1, 10);
