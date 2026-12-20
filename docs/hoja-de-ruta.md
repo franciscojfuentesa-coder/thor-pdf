@@ -14,7 +14,7 @@ aunque las fases más difíciles tarden).
 | 0.4.0 | Fase 4: OCR español/inglés, conversiones, traductor de texto (panel) — **beta.1 el 2026-12-16** |
 | 1.0.0 | Fases 0–4 estables, firmado, instalador y Microsoft Store (MSIX) |
 | 1.1.0 | Actualización visual: barra de título con pestañas, 6 pestañas de herramientas, temas claro/oscuro, girar solo la página actual, OCR en el mismo documento |
-| 1.2.0 | Formularios a partir de cuadros (detección automática) y edición de texto existente — ver abajo |
+| 1.2.0 | Identificar formularios, editar texto e imágenes, deshacer por pasos, archivos recientes, una sola ventana, menos memoria — **publicada el 2026-12-20** |
 | 1.3.0 | Preferencias (idioma, tema, color) e interfaz en inglés |
 | 1.4.0 | Comparar dos PDF |
 | 1.5.0 | Leer EPUB, MOBI y cómics |
@@ -72,7 +72,7 @@ Se usa versionado semántico.
 - [ ] Medir la calidad de traducción (COMET/chrF) y de OCR sobre un corpus propio
 - [ ] Crear campos de formulario en PDF que no los tienen
 
-## Versión 1.2 (planificada, pedida el 2026-12-19)
+## Versión 1.2 (publicada el 2026-12-20; pedida el 2026-12-19)
 
 **A. Identificar formularios (formularios a partir de cuadros).** En un PDF sin formulario (escaneado, desde imágenes o desde Word), THOR
 detecta en la página los recuadros, casillas y círculos y propone convertirlos en campos rellenables:

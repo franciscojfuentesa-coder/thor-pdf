@@ -2,6 +2,25 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0] — 2026-12-20
+
+Mismo código que 1.2.0-beta.15, probado por el autor en su equipo (también con un PDF de 437 MB). Los motores
+aislados, la seguridad y la privacidad no cambian. Resumen de las betas:
+
+- **Pantalla de inicio con archivos recientes** (se muestran 10 y se recuerdan 20; se pueden quitar o desactivar).
+  El botón «+» de las pestañas lleva al inicio.
+- **Una sola ventana:** abrir un PDF con doble clic o arrastrándolo agrega una pestaña a la ventana abierta.
+- **Identificar formularios:** detecta recuadros, líneas, casillas y círculos (en la página actual o en todas) y los
+  convierte en campos rellenables reales, con revisión previa; doble clic en un campo de la lista lleva a su página.
+- **Editar texto:** escribir libremente en un párrafo (se acomoda solo en su ancho, con la misma fuente o una de
+  Windows parecida), Enter con el espacio entre párrafos de la página, lo de abajo se corre para no encimarse, mover
+  párrafos con guías de alineación y agregar texto nuevo.
+- **Imágenes:** mover, cambiar de tamaño, agregar, reemplazar y eliminar; el texto de abajo sigue a la imagen.
+- **Deshacer hasta 30 pasos** en Editar texto e Imágenes, también en PDF de cientos de MB (sin copiar el documento).
+- **Menos memoria:** un PDF de 420 MB pasó de 1,36 GB a unos 475 MB en el motor; guardar archivos grandes ya no
+  duplica el documento en memoria.
+- **OCR más liviano:** de 51 a 23 MB (bibliotecas que no usaba reemplazadas por sustitutos vacíos).
+
 ## [1.2.0-beta.15] — 2026-12-20
 
 ### Cambiado
