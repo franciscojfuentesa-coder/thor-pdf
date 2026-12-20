@@ -200,7 +200,7 @@ public partial class MainWindow
         StatusText.Text = "Aplicando el texto…";
         try
         {
-            var result = await doc.ReplaceTextAsync(page, block.Info, newText);
+            var result = await doc.ReplaceTextAsync(page, block.Info, newText, PushBelowCheck.IsChecked == true);
             block.IsEditing = false;
             _editingBlock = null;
             _editingPage = null;
@@ -220,7 +220,16 @@ public partial class MainWindow
             {
                 notes.Add($"La fuente original no tenía todas las letras: se usó {result.SubstituteFont}.");
             }
-            if (result.NewLines > result.OriginalLines)
+            if (result.NoRoom)
+            {
+                notes.Add($"Ahora ocupa {result.NewLines} líneas (antes {result.OriginalLines}) y lo de abajo no cabe más abajo en esta " +
+                          "página: no se movió. Revise si quedó encimado (Ctrl+Z para deshacer) o acorte el texto.");
+            }
+            else if (result.MovedBelow > 0)
+            {
+                notes.Add("Lo que estaba debajo se corrió para que no se encime.");
+            }
+            else if (result.NewLines > result.OriginalLines)
             {
                 notes.Add($"Ahora ocupa {result.NewLines} líneas (antes {result.OriginalLines}): revise que no quede encima de lo que está debajo.");
             }

@@ -252,6 +252,16 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.ImageMoved,
                     MessageCodec.EncodeIndex(engine.MoveImage(MessageCodec.DecodeMoveImage(payload)) ? 1 : 0), ct);
                 break;
+            case MessageType.DeleteImage:
+            {
+                var (pageIndex, image) = MessageCodec.DecodeImageRef(payload);
+                await FrameIO.WriteAsync(output, MessageType.ImageMoved, MessageCodec.EncodeIndex(engine.DeleteImage(pageIndex, image) ? 1 : 0), ct);
+                break;
+            }
+            case MessageType.ReplaceImage:
+                await FrameIO.WriteAsync(output, MessageType.ImageMoved,
+                    MessageCodec.EncodeIndex(engine.ReplaceImage(MessageCodec.DecodeReplaceImage(payload)) ? 1 : 0), ct);
+                break;
             case MessageType.UndoTextEdit:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(engine.UndoTextEdit()), ct);

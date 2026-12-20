@@ -106,6 +106,47 @@ public class TextEditTests
     }
 
     [Fact]
+    public void ReplaceTextBlock_PushesTheNextParagraphDown_AndKeepsItWhenAsked()
+    {
+        string longer = string.Join(' ', Enumerable.Repeat("Una frase mas para que el parrafo crezca varias lineas.", 6));
+        float before, after, kept;
+        int grown;
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+            var blocks = engine.GetTextBlocks(0);
+            before = blocks[2].Y;
+            var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 1, blocks[1].Text, longer));
+            grown = result.NewLines - result.OriginalLines;
+            Assert.True(grown > 0);
+            Assert.True(result.MovedBelow > 0);
+            Assert.False(result.NoRoom);
+            after = engine.GetTextBlocks(0).Last().Y;
+        }
+        Assert.Equal(before + grown * 13.5f / 842f, after, 2);
+
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+            var blocks = engine.GetTextBlocks(0);
+            var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 1, blocks[1].Text, longer, PushBelow: false));
+            Assert.Equal(0, result.MovedBelow);
+            kept = engine.GetTextBlocks(0).Last().Y;
+        }
+        Assert.Equal(before, kept, 3);
+    }
+
+    [Fact]
+    public void WrapWithBreaks_MarksNewParagraphsAfterEnter()
+    {
+        static double M(string s) => s.Length * 5.0;
+        var lines = TextBlockBuilder.WrapWithBreaks("uno dos tres
+
+cuatro", 50, 0, M);
+        Assert.Equal([("uno dos", false), ("tres", false), ("cuatro", true)], lines);
+    }
+
+    [Fact]
     public void ReplaceTextBlock_RejectsAStaleBlock()
     {
         using var engine = new PdfEngine();

@@ -966,7 +966,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         return blocks;
     }
 
-    public async Task<TextEditResult> ReplaceTextAsync(PageViewModel page, TextBlockInfo block, string newText)
+    public async Task<TextEditResult> ReplaceTextAsync(PageViewModel page, TextBlockInfo block, string newText, bool pushBelow = true)
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         // Fuente de Windows por si la del PDF no tiene alguna letra nueva (el motor aislado no puede leer archivos).
@@ -992,7 +992,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             }
         }
         var result = await client.ReplaceTextBlockAsync(
-            new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback), _lifetime.Token);
+            new ReplaceTextRequest(page.Index, block.Id, block.Text, newText, fallbackName, fallback, pushBelow), _lifetime.Token);
         _textBlocks.Remove(page.Index);
         _unsavedAnnotations++;
         _textUndoDepth = result.Undoable ? Math.Min(_textUndoDepth + 1, 10) : 0;
@@ -1024,6 +1024,33 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(CanUndoTextEdit));
         RefreshPage(page);
         return undoable;
+    }
+
+    public async Task<bool> DeleteImageAsync(PageViewModel page, PageImageInfo image)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        bool undoable = await client.DeleteImageAsync(page.Index, image, _lifetime.Token);
+        AfterPageEdit(page, undoable);
+        return undoable;
+    }
+
+    public async Task<bool> ReplaceImageAsync(PageViewModel page, PageImageInfo image, byte[] data)
+    {
+        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        bool undoable = await client.ReplaceImageAsync(new ReplaceImageRequest(page.Index, image.Id, image, data), _lifetime.Token);
+        AfterPageEdit(page, undoable);
+        return undoable;
+    }
+
+    private void AfterPageEdit(PageViewModel page, bool undoable)
+    {
+        _textBlocks.Remove(page.Index);
+        _unsavedAnnotations++;
+        _textUndoDepth = undoable ? Math.Min(_textUndoDepth + 1, 10) : 0;
+        _textEditMark = _unsavedAnnotations;
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        RefreshPage(page);
     }
 
     public async Task UndoTextEditAsync()

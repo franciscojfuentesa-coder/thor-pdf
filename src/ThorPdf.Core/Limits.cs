@@ -91,6 +91,9 @@ public static class Limits
     public const int MaxTextBlockChars = 20_000;
     public const int MaxFontBytes = 40 * 1024 * 1024;
 
+    /// <summary>Imagen que reemplaza a otra en una página (Editar → Imágenes → Reemplazar).</summary>
+    public const int MaxImageBytes = 100 * 1024 * 1024;
+
     /// <summary>Campos propuestos o creados de una vez en una página (identificar formularios).</summary>
     public const int MaxProposedFields = 2_000;
 

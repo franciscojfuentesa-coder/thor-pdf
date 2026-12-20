@@ -843,6 +843,12 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.Delete && InImageEdit && _selectedImage is not null && Keyboard.FocusedElement is not TextBox)
+        {
+            _ = DeleteSelectedImageAsync();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && InImageEdit && _dragImage is null)
         {
             EndImageEdit();

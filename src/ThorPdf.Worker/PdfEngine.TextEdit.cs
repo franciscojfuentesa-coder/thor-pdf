@@ -182,7 +182,21 @@ internal sealed partial class PdfEngine
 
             double width = (block.MaxWidth + Math.Max(0, block.FirstX0 - block.Left)) * 1.01;
             double indent = Math.Max(0, block.FirstX0 - block.Left);
-            List<string> lines = newText.Trim().Length == 0 ? [] : TextBlockBuilder.Wrap(newText, width, indent, Measure);
+            List<(string Text, bool NewParagraph)> lines = newText.Trim().Length == 0 ? [] : TextBlockBuilder.WrapWithBreaks(newText, width, indent, Measure);
+            double gap = block.LineGap;
+            double paragraphSpace = ParagraphSpacing(blocks, block);
+
+            // Línea base de cada línea nueva: interlineado, más el espacio entre párrafos después de un Enter.
+            var baselines = new double[lines.Count];
+            double y = block.FirstBaseline;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (i > 0) y -= gap + (lines[i].NewParagraph ? paragraphSpace : 0);
+                baselines[i] = y;
+            }
+            double oldLast = block.Lines[^1].Baseline;
+            double newLast = lines.Count > 0 ? baselines[^1] : block.FirstBaseline + gap;
+            double delta = oldLast - newLast; // > 0: el párrafo creció hacia abajo; < 0: se achicó
 
             // Copia para deshacer, antes de tocar la página (solo en documentos de tamaño normal).
             bool undoable = (long)_bufferLength <= MaxUndoableDocumentBytes;
@@ -193,30 +207,100 @@ internal sealed partial class PdfEngine
             {
                 if (FPDFPage_RemoveObject(page, p.Object) != 0) FPDFPageObj_Destroy(p.Object);
             }
-            double gap = block.LineGap;
+            // Lo que está debajo del párrafo (en su columna) se corre para que no se encime, si cabe en la página.
+            int moved = 0;
+            bool noRoom = false;
+            if (request.PushBelow && Math.Abs(delta) > 0.5)
+            {
+                var below = ObjectsBelow(page, block, members.Select(p => p.Object).ToHashSet());
+                double pageBottom = PageBottomLimit(page);
+                double lowest = below.Count > 0 ? below.Min(o => o.Bottom) : double.MaxValue;
+                if (below.Count > 0 && delta > 0 && lowest - delta < pageBottom) noRoom = true;
+                else
+                {
+                    foreach (var o in below) FPDFPageObj_Transform(o.Object, 1, 0, 0, 1, 0, -delta);
+                    moved = below.Count;
+                }
+            }
+
             for (int i = 0; i < lines.Count; i++)
             {
-                if (lines[i].Length == 0) continue;
+                if (lines[i].Text.Length == 0) continue;
                 IntPtr obj = FPDFPageObj_CreateTextObj(_document, font, size);
                 if (obj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
-                if (FPDFText_SetText(obj, lines[i]) == 0)
+                if (FPDFText_SetText(obj, lines[i].Text) == 0)
                 {
                     FPDFPageObj_Destroy(obj);
                     throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
                 }
                 FPDFPageObj_SetFillColor(obj, (main.Rgb >> 16) & 0xFF, (main.Rgb >> 8) & 0xFF, main.Rgb & 0xFF, 255);
                 double x = i == 0 ? block.FirstX0 : block.Left;
-                FPDFPageObj_Transform(obj, 1, 0, 0, 1, x, block.FirstBaseline - i * gap);
+                FPDFPageObj_Transform(obj, 1, 0, 0, 1, x, baselines[i]);
                 FPDFPage_InsertObject(page, obj);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
-            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable);
+            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom);
         }
         finally
         {
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
         }
+    }
+
+    /// <summary>
+    /// Espacio extra entre párrafos de la página (además del interlineado): la mediana de lo que hay entre párrafos
+    /// seguidos de la misma columna y tamaño de letra; si no hay con qué comparar, media letra.
+    /// </summary>
+    private static double ParagraphSpacing(List<TextBlockBuilder.Block> blocks, TextBlockBuilder.Block block)
+    {
+        var gaps = new List<double>();
+        var ordered = blocks.OrderByDescending(b => b.FirstBaseline).ToList();
+        for (int i = 0; i + 1 < ordered.Count; i++)
+        {
+            var a = ordered[i];
+            var b = ordered[i + 1];
+            if (Math.Abs(a.Left - b.Left) > Math.Max(4, a.Size) || Math.Abs(a.Size - b.Size) > 0.15 * a.Size) continue;
+            double extra = a.Lines[^1].Baseline - b.FirstBaseline - a.LineGap;
+            if (extra > 0 && extra < 3 * a.Size) gaps.Add(extra);
+        }
+        if (gaps.Count == 0) return block.Size * 0.5;
+        gaps.Sort();
+        return gaps[gaps.Count / 2];
+    }
+
+    private sealed record BelowObject(IntPtr Object, double Bottom);
+
+    /// <summary>
+    /// Objetos que están enteros debajo del párrafo y en su misma columna (texto, imágenes y dibujos). No cuentan los
+    /// fondos de página ni el pie de página.
+    /// </summary>
+    private static List<BelowObject> ObjectsBelow(IntPtr page, TextBlockBuilder.Block block, HashSet<IntPtr> exclude)
+    {
+        var list = new List<BelowObject>();
+        if (FPDF_GetPageBoundingBox(page, out var box) == 0) return list;
+        double pageW = box.Right - box.Left, pageH = box.Top - box.Bottom;
+        double footer = PageBottomLimit(page);
+        int count = Math.Min(FPDFPage_CountObjects(page), 200_000);
+        for (int i = 0; i < count; i++)
+        {
+            IntPtr obj = FPDFPage_GetObject(page, i);
+            if (obj == IntPtr.Zero || exclude.Contains(obj)) continue;
+            if (FPDFPageObj_GetBounds(obj, out float l, out float b, out float r, out float t) == 0) continue;
+            if ((r - l) * (t - b) > 0.85 * pageW * pageH) continue;       // fondo
+            if (t > block.Bottom + 0.5) continue;                          // no está entero debajo
+            if (t < footer) continue;                                      // pie de página
+            if (r < block.Left - 2 || l > block.Right + 2) continue;       // otra columna
+            list.Add(new BelowObject(obj, b));
+        }
+        return list;
+    }
+
+    /// <summary>Límite inferior del contenido: lo que queda por debajo se considera pie de página (6 % del alto).</summary>
+    private static double PageBottomLimit(IntPtr page)
+    {
+        if (FPDF_GetPageBoundingBox(page, out var box) == 0) return 0;
+        return box.Bottom + 0.06 * (box.Top - box.Bottom);
     }
 
     private void PushTextSnapshot(byte[] snapshot)

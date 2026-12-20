@@ -48,6 +48,36 @@ public class MoveImageTests
     }
 
     [Fact]
+    public void DeleteImage_RemovesIt()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(WithImage(), null));
+        var image = Assert.Single(engine.GetImages(0));
+        Assert.True(engine.DeleteImage(0, image));
+        Assert.Empty(engine.GetImages(0));
+        engine.UndoTextEdit();
+        Assert.Single(engine.GetImages(0));
+    }
+
+    [Fact]
+    public void ReplaceImage_FitsTheNewOneWithoutDistortion()
+    {
+        // JPEG de 4 × 2 píxeles (proporción 2:1) en un recuadro de 119 × 84,2 pt: queda de 119 × 59,5, centrado.
+        byte[] pixels = new byte[4 * 2 * 3];
+        Array.Fill(pixels, (byte)200);
+        byte[] jpeg = ThorPdf.Core.Imaging.JpegEncoder.Encode(pixels, 4, 2, 3, 80);
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(WithImage(), null));
+        var image = Assert.Single(engine.GetImages(0));
+        Assert.True(engine.ReplaceImage(new ReplaceImageRequest(0, 0, image, jpeg)));
+        var replaced = Assert.Single(engine.GetImages(0));
+        Assert.Equal(image.X, replaced.X, 2);
+        Assert.Equal(image.W, replaced.W, 2);
+        Assert.Equal(59.5f / 842f, replaced.H, 2);
+        Assert.Equal(image.Y + (84.2f - 59.5f) / 2 / 842f, replaced.Y, 2);
+    }
+
+    [Fact]
     public void MoveImage_RejectsAStaleImage()
     {
         using var engine = new PdfEngine();

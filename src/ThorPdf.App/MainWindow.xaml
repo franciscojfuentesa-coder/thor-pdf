@@ -579,6 +579,11 @@
                     BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar" Click="EndImageEdit_Click" />
+                    <Button x:Name="DeleteImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;"
+                            Content="Eliminar" Click="DeleteImage_Click" IsEnabled="False" ToolTip="Quitar la imagen seleccionada (Supr)" />
+                    <Button x:Name="ReplaceImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;"
+                            Content="Reemplazar…" Click="ReplaceImage_Click" IsEnabled="False"
+                            ToolTip="Poner otra imagen (JPG, PNG…) en el mismo lugar, sin deformarla" />
                     <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xEB9F;" FontSize="16" VerticalAlignment="Center" />
                     <TextBlock x:Name="ImageEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Text="Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño (con Mayús, sin mantener la proporción)." />
@@ -592,6 +597,8 @@
                         <Button x:Name="TextCancelButton" Style="{StaticResource Thor.ToolButton}" Content="Cancelar (Esc)" Click="TextCancel_Click" Visibility="Collapsed" />
                         <Button x:Name="TextApplyButton" Style="{StaticResource Thor.PrimaryButton}" Content="Aplicar (Ctrl+Enter)" Click="TextApply_Click"
                                 Visibility="Collapsed" Margin="6,0,6,0" />
+                        <CheckBox x:Name="PushBelowCheck" Content="Correr lo de abajo" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
+                                  ToolTip="Si el párrafo crece o se achica, lo que está debajo en su columna se corre para que no se encime (si cabe en la página)" />
                         <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar edición" Click="EndTextEdit_Click" />
                     </StackPanel>
                     <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE8AC;" FontSize="16" VerticalAlignment="Center" />

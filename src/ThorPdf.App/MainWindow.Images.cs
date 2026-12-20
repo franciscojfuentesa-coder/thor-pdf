@@ -21,6 +21,9 @@ public partial class MainWindow
     private Rect _dragImageRect;
     private bool _movingImage;
 
+    private ImageOverlay? _selectedImage;
+    private PageViewModel? _selectedImagePage;
+
     private bool InImageEdit => _imageDoc is not null;
 
     private void EditImages_Click(object sender, RoutedEventArgs e)
@@ -93,6 +96,9 @@ public partial class MainWindow
         var page = doc.Pages.ElementAtOrDefault(image.PageIndex);
         if (page is null || !_pageElements.TryGetValue(page, out var pageElement)) return;
         foreach (var other in page.ImageOverlays) other.IsSelected = other == image;
+        _selectedImage = image;
+        _selectedImagePage = page;
+        ReplaceImageButton.IsEnabled = DeleteImageButton.IsEnabled = true;
         _dragImage = image;
         _dragImagePage = page;
         _dragImageElement = pageElement;
@@ -163,10 +169,89 @@ public partial class MainWindow
         {
             _movingImage = false;
             if (_imageDoc == doc) await LoadImagesAsync(doc, page);
+            ClearImageSelection();
         }
     }
 
     private void EndImageEdit_Click(object sender, RoutedEventArgs e) => EndImageEdit();
+
+    private async void DeleteImage_Click(object sender, RoutedEventArgs e) => await DeleteSelectedImageAsync();
+
+    private async Task DeleteSelectedImageAsync()
+    {
+        if (_selectedImage is not { } image || _selectedImagePage is not { } page || _imageDoc is not { } doc || _movingImage) return;
+        _movingImage = true;
+        try
+        {
+            bool undoable = await doc.DeleteImageAsync(page, image.Info);
+            StatusText.Text = undoable
+                ? "Imagen eliminada; queda pendiente (•) hasta Guardar. Ctrl+Z la recupera."
+                : "Imagen eliminada; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se puede deshacer.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
+        {
+            ErrorDialog.Show(this, "No se pudo eliminar la imagen.", ex);
+        }
+        finally
+        {
+            _movingImage = false;
+            ClearImageSelection();
+            if (_imageDoc == doc) await LoadImagesAsync(doc, page);
+        }
+    }
+
+    private async void ReplaceImage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedImage is not { } image || _selectedImagePage is not { } page || _imageDoc is not { } doc || _movingImage) return;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Imagen para reemplazar",
+            Filter = "Imágenes|*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.bmp;*.gif;*.webp|Todos los archivos|*.*",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        byte[] data;
+        try
+        {
+            var info = new System.IO.FileInfo(dialog.FileName);
+            if (info.Length == 0 || info.Length > ThorPdf.Core.Limits.MaxImageBytes)
+            {
+                ShowError("La imagen está vacía o es demasiado grande (máximo 100 MB).");
+                return;
+            }
+            data = await System.IO.File.ReadAllBytesAsync(dialog.FileName);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ShowError("No se pudo leer la imagen: " + ex.Message);
+            return;
+        }
+        _movingImage = true;
+        StatusText.Text = "Reemplazando la imagen…";
+        try
+        {
+            bool undoable = await doc.ReplaceImageAsync(page, image.Info, data);
+            StatusText.Text = undoable
+                ? "Imagen reemplazada (ajustada sin deformar); queda pendiente (•) hasta Guardar. Ctrl+Z la deshace."
+                : "Imagen reemplazada; queda pendiente (•) hasta Guardar. En documentos tan grandes (más de 64 MB) no se puede deshacer.";
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
+        {
+            ErrorDialog.Show(this, "No se pudo reemplazar la imagen.", ex);
+        }
+        finally
+        {
+            _movingImage = false;
+            ClearImageSelection();
+            if (_imageDoc == doc) await LoadImagesAsync(doc, page);
+        }
+    }
+
+    private void ClearImageSelection()
+    {
+        _selectedImage = null;
+        _selectedImagePage = null;
+        ReplaceImageButton.IsEnabled = DeleteImageButton.IsEnabled = false;
+    }
 
     private void EndImageEdit()
     {
@@ -176,6 +261,7 @@ public partial class MainWindow
         }
         _imageDoc = null;
         _dragImage = null;
+        ClearImageSelection();
         ImageEditBar.Visibility = Visibility.Collapsed;
         StatusText.Text = "Edición de imágenes terminada.";
     }

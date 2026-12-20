@@ -34,10 +34,14 @@ public sealed record TextBlockInfo(int Id, float X, float Y, float W, float H, s
 /// tiene acceso a archivos) que se incrusta solo si la fuente original no tiene todas las letras nuevas.
 /// </summary>
 public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string OriginalText, string NewText,
-    string FallbackName = "", byte[]? FallbackFont = null);
+    string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true);
 
 /// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
-public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines, bool Undoable = true);
+public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines, bool Undoable = true,
+    int MovedBelow = 0, bool NoRoom = false);
+
+/// <summary>Reemplazar una imagen por otra (JPG, PNG…), que se ajusta sin deformarse al mismo recuadro.</summary>
+public sealed record ReplaceImageRequest(int PageIndex, int Id, PageImageInfo From, byte[] Data);
 
 /// <summary>Imagen movible de una página (Editar → Imágenes), relativa a la página tal como se ve (0..1).</summary>
 public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
@@ -573,6 +577,7 @@ public static class MessageCodec
         byte[] font = m.FallbackFont ?? [];
         w.Write(font.Length);
         w.Write(font);
+        w.Write(m.PushBelow);
     });
 
     public static ReplaceTextRequest DecodeReplaceText(byte[] payload) => Read(payload, r =>
@@ -581,7 +586,7 @@ public static class MessageCodec
         string original = ReadString(r, Limits.MaxTextBlockChars), text = ReadString(r, Limits.MaxTextBlockChars), fallback = ReadString(r, 120);
         int length = r.ReadInt32();
         Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
-        var m = new ReplaceTextRequest(page, block, original, text, fallback, r.ReadBytes(length));
+        var m = new ReplaceTextRequest(page, block, original, text, fallback, r.ReadBytes(length), r.ReadBoolean());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
         return m;
@@ -593,10 +598,48 @@ public static class MessageCodec
         w.Write(m.OriginalLines);
         w.Write(m.NewLines);
         w.Write(m.Undoable);
+        w.Write(m.MovedBelow);
+        w.Write(m.NoRoom);
     });
 
     public static TextEditResult DecodeTextEditResult(byte[] payload) => Read(payload, r =>
-        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
+        new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadInt32(), r.ReadBoolean()));
+
+    public static byte[] Encode(ReplaceImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Id);
+        w.Write(m.From.Id); w.Write(m.From.X); w.Write(m.From.Y); w.Write(m.From.W); w.Write(m.From.H);
+        w.Write(m.Data.Length);
+        w.Write(m.Data);
+    });
+
+    public static ReplaceImageRequest DecodeReplaceImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32(), id = r.ReadInt32();
+        var from = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(page >= 0 && page < Limits.MaxPages && id >= 0 && id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        Require(IsUnit(from.X) && IsUnit(from.Y) && IsUnit(from.W) && IsUnit(from.H), "Imagen fuera de la página.");
+        int length = r.ReadInt32();
+        Require(length > 0 && length <= Limits.MaxImageBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Imagen de tamaño inválido.");
+        return new ReplaceImageRequest(page, id, from, r.ReadBytes(length));
+    });
+
+    /// <summary>Quitar una imagen: la misma forma que mover, sin destino.</summary>
+    public static byte[] EncodeImageRef(int pageIndex, PageImageInfo image) => Write(w =>
+    {
+        w.Write(pageIndex);
+        w.Write(image.Id); w.Write(image.X); w.Write(image.Y); w.Write(image.W); w.Write(image.H);
+    });
+
+    public static (int PageIndex, PageImageInfo Image) DecodeImageRef(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        var image = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(page >= 0 && page < Limits.MaxPages && image.Id >= 0 && image.Id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        Require(IsUnit(image.X) && IsUnit(image.Y) && IsUnit(image.W) && IsUnit(image.H), "Imagen fuera de la página.");
+        return (page, image);
+    });
 
     // ---------------------------------------------------------------- Mover imágenes
 

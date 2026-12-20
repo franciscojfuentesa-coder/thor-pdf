@@ -171,15 +171,28 @@ internal static class TextBlockBuilder
     /// Reparte el texto en líneas que caben en <paramref name="width"/> (la primera con la sangría indicada). Un salto de
     /// línea del usuario empieza una línea nueva; una palabra más larga que el ancho se corta por letras.
     /// </summary>
-    public static List<string> Wrap(string text, double width, double firstIndent, Func<string, double> measure)
+    public static List<string> Wrap(string text, double width, double firstIndent, Func<string, double> measure) =>
+        [.. WrapWithBreaks(text, width, firstIndent, measure).Select(l => l.Text)];
+
+    /// <summary>
+    /// Como <see cref="Wrap"/>, pero marca las líneas que empiezan un párrafo nuevo (después de un Enter): ahí se deja el
+    /// espacio entre párrafos de la página, no solo el interlineado.
+    /// </summary>
+    public static List<(string Text, bool NewParagraph)> WrapWithBreaks(string text, double width, double firstIndent, Func<string, double> measure)
     {
-        var result = new List<string>();
+        var result = new List<(string Text, bool NewParagraph)>();
+        bool startOfParagraph = false;
+        void Add(string line)
+        {
+            result.Add((line, startOfParagraph && result.Count > 0));
+            startOfParagraph = false;
+        }
         foreach (string paragraph in text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'))
         {
             var words = paragraph.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (words.Length == 0)
             {
-                result.Add("");
+                startOfParagraph = true; // una línea vacía solo separa párrafos
                 continue;
             }
             string current = "";
@@ -194,7 +207,7 @@ internal static class TextBlockBuilder
                 }
                 if (current.Length > 0)
                 {
-                    result.Add(current);
+                    Add(current);
                     current = "";
                     available = width;
                 }
@@ -204,16 +217,15 @@ internal static class TextBlockBuilder
                 {
                     int cut = rest.Length - 1;
                     while (cut > 1 && measure(rest[..cut]) > available) cut--;
-                    result.Add(rest[..cut]);
+                    Add(rest[..cut]);
                     rest = rest[cut..];
                     available = width;
                 }
                 current = rest;
             }
-            result.Add(current);
+            Add(current);
+            startOfParagraph = true;
         }
-        // Sin líneas vacías al final (un Enter de más).
-        while (result.Count > 1 && result[^1].Length == 0) result.RemoveAt(result.Count - 1);
         return result;
     }
 }

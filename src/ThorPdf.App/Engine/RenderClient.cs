@@ -275,6 +275,20 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeIndex(payload, 2) == 1;
     }
 
+    public async Task<bool> DeleteImageAsync(int pageIndex, PageImageInfo image, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.DeleteImage, MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.ImageMoved);
+        return MessageCodec.DecodeIndex(payload, 2) == 1;
+    }
+
+    public async Task<bool> ReplaceImageAsync(ReplaceImageRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.ReplaceImage, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.ImageMoved);
+        return MessageCodec.DecodeIndex(payload, 2) == 1;
+    }
+
     /// <summary>Deshace la última edición de texto: el motor vuelve a la copia previa y devuelve el documento.</summary>
     public async Task<DocumentInfo> UndoTextEditAsync(CancellationToken ct)
     {

@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.9] — 2026-12-20
+
+### Añadido
+
+- Editar texto: **«Correr lo de abajo»** (activado por defecto). Si el párrafo crece o se achica, lo que está debajo en
+  su columna (texto, imágenes y dibujos) se corre para que no se encime, como en Word, siempre que quepa en la página
+  sin tocar el pie de página; si no cabe, no se mueve y se avisa.
+- Editar texto: un **Enter** empieza un párrafo nuevo con el espacio entre párrafos que usa la página (no solo el
+  interlineado).
+- Editar → Imágenes: **Eliminar** (también con Supr) y **Reemplazar…** por otra imagen (JPG, PNG, TIFF, BMP, GIF,
+  WebP), que se ajusta sin deformarse al mismo recuadro. La imagen nueva se lee en la ventana y se decodifica en el
+  motor aislado.
+
 ## [1.2.0-beta.8] — 2026-12-19
 
 ### Añadido
