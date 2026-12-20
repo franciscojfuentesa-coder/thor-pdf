@@ -132,9 +132,10 @@ internal sealed partial class PdfEngine
             string newText = request.NewText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\t', ' ');
             var known = new HashSet<char>(members.Where(p => p.Piece.FontKey == block.FontKey).SelectMany(p => p.Piece.Text)) { ' ' };
             bool embedded = main.Font != IntPtr.Zero && FPDFFont_GetIsEmbedded(main.Font) != 0;
-            // Fuente no incrustada: sirve una letra que su codificación tenga (ancho mayor que cero).
+            // Fuente no incrustada: además de las letras ya usadas, sirve el ASCII imprimible (toda codificación lo tiene);
+            // una tilde, ñ o € que no aparecía puede no estar en su codificación, y entonces se usa una fuente estándar.
             bool sameFont = main.Font != IntPtr.Zero && newText.Where(c => c != '\n').All(c => known.Contains(c) ||
-                (!embedded && FPDFFont_GetGlyphWidth(main.Font, c, size, out float cw) != 0 && cw > 0));
+                (!embedded && c is >= ' ' and <= '~'));
             IntPtr font = main.Font;
             string substitute = "";
             if (!sameFont)

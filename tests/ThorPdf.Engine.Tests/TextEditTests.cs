@@ -19,7 +19,7 @@ public class TextEditTests
             "BT /F1 18 Tf 72 760 Td (Resumen de la temporada) Tj ET",
             $"BT /F1 11 Tf 72 730 Td ({Line1}) Tj ET",
             $"BT /F1 11 Tf 72 716.5 Td ({Line2}) Tj ET",
-            "BT /F1 11 Tf 72 690 Td (Las ventas crecieron de forma sostenida.) Tj ET")),
+            "BT /F1 11 Tf 72 640 Td (Las ventas crecieron de forma sostenida.) Tj ET")),
         MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
     ]);
 
