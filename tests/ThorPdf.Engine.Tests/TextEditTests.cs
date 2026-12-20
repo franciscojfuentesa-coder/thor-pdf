@@ -107,6 +107,13 @@ public class TextEditTests
         engine.UndoTextEdit();
         Assert.Equal("Texto cambiado en un documento grande.", engine.GetTextBlocks(0)[0].Text);
         Assert.False(engine.CanUndoTextEdit);
+
+        // Guardar desde memoria nativa (sin copia administrada) da un PDF que se vuelve a abrir igual.
+        byte[] saved;
+        using (var native = engine.SaveNativeWithChanges()) saved = native.Memory.ToArray();
+        using var reopened = new PdfEngine();
+        reopened.Open(new OpenDocumentRequest(saved, null));
+        Assert.Equal("Texto cambiado en un documento grande.", Assert.Single(reopened.GetTextBlocks(0)).Text);
     }
 
     [Fact]

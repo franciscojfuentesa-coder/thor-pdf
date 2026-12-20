@@ -247,19 +247,27 @@ internal sealed partial class PdfEngine
     /// </summary>
     private bool SnapshotIfSmall()
     {
-        if ((long)_bufferLength <= MaxUndoableDocumentBytes)
+        if ((long)_bufferLength > MaxUndoableDocumentBytes)
         {
-            PushTextSnapshot(SaveWithChanges());
+            ClearTextSnapshots(); // en documentos grandes, solo la copia del último cambio
+            MemoryReleaser.ReleaseNow();
+            long used;
+            using (var self = System.Diagnostics.Process.GetCurrentProcess()) used = self.PrivateMemorySize64;
+            long needed = (long)(_bufferLength * 1.2) + 64L * 1024 * 1024;
+            if (used + needed > EngineMemoryLimit - 384L * 1024 * 1024) return false;
+        }
+        try
+        {
+            PushTextSnapshot(SaveNativeWithChanges());
             return true;
         }
-        _textSnapshots.Clear();
-        MemoryReleaser.ReleaseNow();
-        long used;
-        using (var self = System.Diagnostics.Process.GetCurrentProcess()) used = self.PrivateMemorySize64;
-        long needed = (long)(_bufferLength * 1.25) + 64L * 1024 * 1024;
-        if (used + needed > EngineMemoryLimit - 384L * 1024 * 1024) return false;
-        _textSnapshots.AddLast(SaveWithChanges());
-        return true;
+        catch (Exception ex) when (ex is OutOfMemoryException || ex is EngineException { Code: WorkerErrorCode.OutOfMemory })
+        {
+            // Sin memoria para la copia: el cambio se hace igual, sin poder deshacerlo.
+            ClearTextSnapshots();
+            MemoryReleaser.ReleaseNow();
+            return false;
+        }
     }
 
     /// <summary>Cuántos cambios se pueden deshacer ahora.</summary>

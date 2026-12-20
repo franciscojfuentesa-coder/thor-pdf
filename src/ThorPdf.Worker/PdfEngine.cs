@@ -28,11 +28,33 @@ internal sealed partial class PdfEngine : IDisposable
     public DocumentInfo Open(OpenDocumentRequest request)
     {
         CloseDocument();
-        _textSnapshots.Clear(); // las copias para deshacer eran del documento anterior
+        ClearTextSnapshots(); // las copias para deshacer eran del documento anterior
 
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
         (_buffer, _document) = Load(request);
         _bufferLength = (nuint)request.Data.Length;
+        return AfterOpen();
+    }
+
+    /// <summary>
+    /// Abre una copia que ya está en memoria nativa (deshacer), sin volver a copiarla: el documento pasa a ser dueño
+    /// de ese bloque. Así, con un PDF de cientos de MB no se necesitan dos copias a la vez.
+    /// </summary>
+    private DocumentInfo OpenNative(IntPtr buffer, nuint length)
+    {
+        CloseDocument();
+        IntPtr document = LoadWithPassword(buffer, length, null);
+        if (document == IntPtr.Zero)
+        {
+            Marshal.FreeHGlobal(buffer);
+            throw new EngineException(WorkerErrorCode.FileCorrupt, "No se pudo volver a la copia anterior del documento.");
+        }
+        (_buffer, _document, _bufferLength) = (buffer, document, length);
+        return AfterOpen();
+    }
+
+    private DocumentInfo AfterOpen()
+    {
         _ownerUnlocked = false;
 
         int count = FPDF_GetPageCount(_document);
@@ -913,6 +935,63 @@ internal sealed partial class PdfEngine : IDisposable
     private static MemoryStream? s_saveTarget;
     private static bool s_saveOverflow;
 
+    // Guardado directo a memoria nativa (copias para deshacer): sin pasar por el montón administrado ni duplicar el
+    // búfer al final, que con PDF de cientos de MB superaba la memoria del motor.
+    private static IntPtr s_nativeTarget;
+    private static long s_nativeLength;
+    private static long s_nativeCapacity;
+    private static bool s_nativeFailed;
+
+    private static unsafe (IntPtr Buffer, nuint Length) SaveNative(IntPtr document, uint flags, long capacityHint)
+    {
+        long capacity = Math.Clamp(capacityHint, 1024 * 1024, Limits.MaxDocumentBytes);
+        s_nativeTarget = Marshal.AllocHGlobal((nint)capacity);
+        s_nativeLength = 0;
+        s_nativeCapacity = capacity;
+        s_nativeFailed = false;
+        try
+        {
+            var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &NativeWriteBlock };
+            if (FPDF_SaveAsCopy(document, &writer, flags) == 0 || s_nativeFailed)
+            {
+                throw new EngineException(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente para la copia de deshacer.");
+            }
+            var result = (s_nativeTarget, (nuint)s_nativeLength);
+            s_nativeTarget = IntPtr.Zero;
+            return result;
+        }
+        finally
+        {
+            if (s_nativeTarget != IntPtr.Zero) Marshal.FreeHGlobal(s_nativeTarget);
+            s_nativeTarget = IntPtr.Zero;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe int NativeWriteBlock(FPDF_FILEWRITE* self, void* data, uint size)
+    {
+        if (s_nativeTarget == IntPtr.Zero || s_nativeFailed) return 0;
+        long needed = s_nativeLength + size;
+        if (needed > Limits.MaxDocumentBytes) { s_nativeFailed = true; return 0; }
+        if (needed > s_nativeCapacity)
+        {
+            long grown = Math.Min(Limits.MaxDocumentBytes, Math.Max(needed, s_nativeCapacity + s_nativeCapacity / 8));
+            try
+            {
+                s_nativeTarget = Marshal.ReAllocHGlobal(s_nativeTarget, (nint)grown);
+            }
+            catch (OutOfMemoryException)
+            {
+                s_nativeFailed = true;
+                return 0;
+            }
+            s_nativeCapacity = grown;
+        }
+        Buffer.MemoryCopy(data, (byte*)s_nativeTarget + s_nativeLength, s_nativeCapacity - s_nativeLength, size);
+        s_nativeLength = needed;
+        return 1;
+    }
+
     private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL, long capacityHint = 0)
     {
         // Con un tamaño previsto se evita que el búfer se duplique varias veces (con PDF de cientos de MB eso llegaba
@@ -990,6 +1069,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         CloseTesseract();
         CloseDocument();
+        ClearTextSnapshots();
         FPDF_DestroyLibrary();
     }
 

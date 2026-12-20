@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.13] — 2026-12-20
+
+### Corregido
+
+- «Memoria insuficiente» al agregar una imagen (o hacer otro cambio) en un PDF de cientos de MB: la copia para deshacer
+  se duplicaba un momento en memoria. Ahora se guarda directo en memoria nativa, sin copias de más, y si aun así no
+  cabe, el cambio se hace igual (sin poder deshacerlo) en vez de fallar. Guardar también envía el documento sin
+  copiarlo, lo que baja la memoria máxima del motor al guardar archivos grandes.
+
 ## [1.2.0-beta.12] — 2026-12-20
 
 ### Cambiado

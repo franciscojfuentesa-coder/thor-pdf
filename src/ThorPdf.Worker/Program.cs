@@ -280,9 +280,13 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.AnnotationUndone, MessageCodec.EncodeIndex(engine.UndoAnnotation()), ct);
                 break;
             case MessageType.SaveDocument:
+            {
                 MessageCodec.RequireEmpty(payload);
-                await FrameIO.WriteAsync(output, MessageType.SavedDocument, engine.SaveWithChanges(), ct);
+                // Directo desde memoria nativa: con PDF de cientos de MB, una copia más superaba la memoria del motor.
+                using var saved = engine.SaveNativeWithChanges();
+                await FrameIO.WriteAsync(output, MessageType.SavedDocument, saved.Memory, ct);
                 break;
+            }
             case MessageType.BuildDocument:
             {
                 var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));

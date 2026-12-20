@@ -21,7 +21,35 @@ internal sealed partial class PdfEngine
     /// el límite del motor aislado (2 GB) y lo cerraba.
     /// </summary>
     private const long MaxUndoableDocumentBytes = 64L * 1024 * 1024;
-    private readonly LinkedList<byte[]> _textSnapshots = new();
+    private readonly LinkedList<NativeBuffer> _textSnapshots = new();
+
+    private void ClearTextSnapshots()
+    {
+        foreach (var s in _textSnapshots) ((IDisposable)s).Dispose();
+        _textSnapshots.Clear();
+    }
+
+    /// <summary>
+    /// El documento con sus cambios, guardado en memoria nativa (copia para deshacer, o para enviarlo a la ventana
+    /// al guardar sin pasar por el montón administrado).
+    /// </summary>
+    public NativeBuffer SaveNativeWithChanges()
+    {
+        RequireDocument();
+        long hint = (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10);
+        var (buffer, length) = SaveNative(_document, FPDF_INCREMENTAL, hint);
+        unsafe
+        {
+            // Mismo defecto de PDFium que al guardar (catálogo con generación ≠ 0): entonces, copia completa.
+            if (ThorPdf.Core.Pdf.PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
+            {
+                return new NativeBuffer(buffer, length);
+            }
+        }
+        System.Runtime.InteropServices.Marshal.FreeHGlobal(buffer);
+        (buffer, length) = SaveNative(_document, FPDF_NO_INCREMENTAL, hint);
+        return new NativeBuffer(buffer, length);
+    }
 
     /// <summary>Fuentes de Windows ya incrustadas en este documento (una sola copia de cada una).</summary>
     private readonly Dictionary<string, IntPtr> _editFonts = new(StringComparer.Ordinal);
@@ -314,13 +342,14 @@ internal sealed partial class PdfEngine
         return box.Bottom + 0.06 * (box.Top - box.Bottom);
     }
 
-    private void PushTextSnapshot(byte[] snapshot)
+    private void PushTextSnapshot(NativeBuffer snapshot)
     {
         _textSnapshots.AddLast(snapshot);
         long total = _textSnapshots.Sum(s => (long)s.Length);
         while (_textSnapshots.Count > MaxTextSnapshots || (total > MaxSnapshotBytes && _textSnapshots.Count > 1))
         {
-            total -= _textSnapshots.First!.Value.Length;
+            total -= (long)_textSnapshots.First!.Value.Length;
+            ((IDisposable)_textSnapshots.First.Value).Dispose();
             _textSnapshots.RemoveFirst();
         }
     }
@@ -332,9 +361,20 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         if (_textSnapshots.Last is not { } last) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay ediciones de texto para deshacer.");
-        byte[] snapshot = last.Value;
-        var rest = _textSnapshots.Take(_textSnapshots.Count - 1).ToList();
-        var info = Open(new OpenDocumentRequest(snapshot, null));
+        var snapshot = last.Value;
+        _textSnapshots.RemoveLast();
+        var rest = _textSnapshots.ToList();
+        _textSnapshots.Clear(); // las anteriores se conservan: siguen valiendo después de volver atrás
+        DocumentInfo info;
+        try
+        {
+            info = OpenNative(snapshot.Take(), snapshot.Length);
+        }
+        catch
+        {
+            foreach (var s in rest) ((IDisposable)s).Dispose();
+            throw;
+        }
         foreach (var s in rest) _textSnapshots.AddLast(s);
         return info;
     }
