@@ -74,9 +74,10 @@ public class TextEditTests
         using var engine = new PdfEngine();
         engine.Open(new OpenDocumentRequest(Paragraphs(), null));
         var block = engine.GetTextBlocks(0)[2];
-        var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 2, block.Text, "Las ventas subieron un 12 % (8.500 €)."));
+        const string spanish = "Año de cosecha en Ñuñoa: según el informe, subió un 12 % (8.500 €) «récord».";
+        var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 2, block.Text, spanish));
         Assert.Equal("Helvetica", result.SubstituteFont);
-        Assert.Contains("€", engine.GetTextBlocks(0)[2].Text);
+        Assert.Equal(spanish, engine.GetTextBlocks(0)[2].Text);
     }
 
     [Fact]
