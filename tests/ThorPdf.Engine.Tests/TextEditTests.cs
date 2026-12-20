@@ -356,7 +356,7 @@ public class TextEditTests
                 engine.OpenFile(new OpenFileHandleRequest(raw, length, null));
                 built = engine.BuildDocument(new BuildDocumentRequest([new PagePick(0, 0, 1)]));
             }
-            Assert.Contains("/Producer", System.Text.Encoding.Latin1.GetString(built[^4096..]), StringComparison.Ordinal);
+            Assert.Contains("/Producer", System.Text.Encoding.Latin1.GetString(built[Math.Max(0, built.Length - 4096)..]), StringComparison.Ordinal);
             using var check = new PdfEngine();
             Assert.Equal(1, check.Open(new OpenDocumentRequest(built, null)).PageCount);
         }
