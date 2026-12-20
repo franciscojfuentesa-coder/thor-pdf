@@ -96,21 +96,24 @@ public class TextEditTests
             MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
             MiniPdf.Stream("", padding), // datos de relleno sin usar
         ]);
-        using var engine = new PdfEngine();
-        engine.Open(new OpenDocumentRequest(pdf, null));
-        var block = Assert.Single(engine.GetTextBlocks(0));
-        var first = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, block.Text, "Texto cambiado en un documento grande."));
-        Assert.True(first.Undoable);
-        Assert.Equal(1, first.UndoDepth);
-        var second = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, "Texto cambiado en un documento grande.", "Otra vez cambiado."));
-        Assert.Equal(1, second.UndoDepth);
-        engine.UndoTextEdit();
-        Assert.Equal("Texto cambiado en un documento grande.", engine.GetTextBlocks(0)[0].Text);
-        Assert.False(engine.CanUndoTextEdit);
-
-        // Guardar desde memoria nativa (sin copia administrada) da un PDF que se vuelve a abrir igual.
         byte[] saved;
-        using (var native = engine.SaveNativeWithChanges()) saved = native.Memory.ToArray();
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(pdf, null));
+            var block = Assert.Single(engine.GetTextBlocks(0));
+            var first = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, block.Text, "Texto cambiado en un documento grande."));
+            Assert.True(first.Undoable);
+            Assert.Equal(1, first.UndoDepth);
+            var second = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 0, "Texto cambiado en un documento grande.", "Otra vez cambiado."));
+            Assert.Equal(1, second.UndoDepth);
+            engine.UndoTextEdit();
+            Assert.Equal("Texto cambiado en un documento grande.", engine.GetTextBlocks(0)[0].Text);
+            Assert.False(engine.CanUndoTextEdit);
+
+            // Guardar desde memoria nativa (sin copia administrada) da un PDF que se vuelve a abrir igual.
+            using var native = engine.SaveNativeWithChanges();
+            saved = native.Memory.ToArray();
+        }
         using var reopened = new PdfEngine();
         reopened.Open(new OpenDocumentRequest(saved, null));
         Assert.Equal("Texto cambiado en un documento grande.", Assert.Single(reopened.GetTextBlocks(0)).Text);
