@@ -191,6 +191,47 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- Imágenes movibles (Editar → Imágenes): arrastrar para mover; esquinas para cambiar el tamaño -->
+                    <ItemsControl ItemsSource="{Binding ImageOverlays}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{Binding Left}" />
+                                <Setter Property="Canvas.Top" Value="{Binding Top}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Width="{Binding Width}" Height="{Binding Height}">
+                                    <Rectangle x:Name="Frame" Stroke="#2457D6" StrokeThickness="1.5" StrokeDashArray="4 2" Fill="#102457D6"
+                                               Cursor="SizeAll" Tag="move" ToolTip="Imagen · arrastre para mover · esquinas: tamaño (Mayús: libre)"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNWSE" Tag="nw" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNESW" Tag="ne" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNESW" Tag="sw" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                    <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-5" Fill="White"
+                                               Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNWSE" Tag="se" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter TargetName="Frame" Property="StrokeDashArray" Value="{x:Null}" />
+                                        <Setter TargetName="Frame" Property="StrokeThickness" Value="2" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <!-- Párrafos editables (Editar texto): punteados; al hacer clic, cuadro para escribir con el texto acomodado -->
                     <ItemsControl ItemsSource="{Binding TextBlocks}" Focusable="False">
                         <ItemsControl.ItemsPanel>
@@ -381,8 +422,8 @@
             <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonEdit, Converter={StaticResource BoolToVisibility}}">
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AC;" Content="Editar texto" Click="EditText_Click"
                         ToolTip="Haga clic en un párrafo y escriba: el texto se acomoda solo dentro del mismo ancho" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="Imágenes" IsEnabled="False"
-                        ToolTipService.ShowOnDisabled="True" ToolTip="Mover y cambiar el tamaño de las imágenes: llega en la próxima beta" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="Imágenes" Click="EditImages_Click"
+                        ToolTip="Mover las imágenes de la página y cambiar su tamaño" />
                 <Border Style="{StaticResource Thor.Separator}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7C3;" Content="Identificar formularios" Click="IdentifyForms_Click"
                         ToolTip="Convierte los cuadros, casillas y círculos dibujados en la página en campos rellenables. Usted revisa cada uno antes de crearlos." />
@@ -531,6 +572,16 @@
                                Foreground="{DynamicResource Thor.AccentText}" />
                     <TextBlock x:Name="FormReviewText" Margin="10,0,12,0" VerticalAlignment="Center" TextWrapping="Wrap"
                                Foreground="{DynamicResource Thor.AccentText}" />
+                </DockPanel>
+            </Border>
+            <!-- Mover imágenes -->
+            <Border x:Name="ImageEditBar" Visibility="Collapsed" Background="{DynamicResource Thor.Surface}" Padding="16,6,12,6"
+                    BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="Terminar" Click="EndImageEdit_Click" />
+                    <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xEB9F;" FontSize="16" VerticalAlignment="Center" />
+                    <TextBlock x:Name="ImageEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Text="Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño (con Mayús, sin mantener la proporción)." />
                 </DockPanel>
             </Border>
             <!-- Editar texto -->

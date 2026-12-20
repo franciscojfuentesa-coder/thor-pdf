@@ -125,6 +125,7 @@ public partial class MainWindow
     {
         if (InFormReview) ExitFormReview();
         if (InTextEdit) EndTextEdit(askToApply: false);
+        if (InImageEdit) EndImageEdit();
         Tabs.SelectedItem = null;
         UpdateHomeVisibility();
         UpdateToolbar();

@@ -2,6 +2,14 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.8] — 2026-12-19
+
+### Añadido
+
+- **Editar → Imágenes**: las imágenes de la página se marcan; se arrastran para moverlas y por las esquinas se cambia
+  su tamaño (manteniendo la proporción; con Mayús, libre). Queda pendiente (•) hasta Guardar y Ctrl+Z lo deshace
+  (salvo en documentos de más de 64 MB). Una página escaneada es una sola imagen de fondo y no se separa.
+
 ## [1.2.0-beta.7] — 2026-12-19
 
 ### Corregido

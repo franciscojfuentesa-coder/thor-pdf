@@ -127,6 +127,9 @@ public sealed class PageViewModel : ObservableObject
     public bool LinksRequested { get; set; }
     public ObservableCollection<LinkOverlay> Links { get; } = [];
 
+    /// <summary>Imágenes movibles marcadas en la página (solo en Editar → Imágenes).</summary>
+    public ObservableCollection<ImageOverlay> ImageOverlays { get; } = [];
+
     /// <summary>Párrafos editables marcados en la página (solo en «Editar texto»).</summary>
     public ObservableCollection<TextBlockOverlay> TextBlocks { get; } = [];
 
@@ -190,6 +193,7 @@ public sealed class PageViewModel : ObservableObject
         ThumbWidth = Math.Max(8, Math.Round(w * s));
         ThumbHeight = Math.Max(8, Math.Round(h * s));
         foreach (var f in FieldProposals) f.Layout(DisplayWidth, DisplayHeight);
+        foreach (var i in ImageOverlays) i.Layout(DisplayWidth, DisplayHeight);
         foreach (var t in TextBlocks) t.Layout(DisplayWidth, DisplayHeight, WidthPt > 0 ? DisplayWidth / WidthPt : 1);
     }
 

@@ -26,6 +26,7 @@ public partial class MainWindow
         if (InTextEdit) { EndTextEdit(); return; }
         if (Current is not { IsLoaded: true } doc || _organizing) return;
         if (InFormReview) { StatusText.Text = "Termine primero la revisión de campos (Crear campos o Cancelar)."; return; }
+        if (InImageEdit) EndImageEdit();
         if (doc.IsEncrypted)
         {
             ShowError("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para editar su texto.");
@@ -154,11 +155,15 @@ public partial class MainWindow
         try
         {
             await doc.UndoTextEditAsync();
-            StatusText.Text = "Edición de texto deshecha.";
-            if (_textDoc == doc)
+            StatusText.Text = "Cambio deshecho.";
+            if (_textDoc == doc || _imageDoc == doc)
             {
                 await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
-                foreach (var page in doc.Pages.Where(p => p.IsRealized)) _ = LoadTextBlocksAsync(doc, page);
+                foreach (var page in doc.Pages.Where(p => p.IsRealized))
+                {
+                    if (_textDoc == doc) _ = LoadTextBlocksAsync(doc, page);
+                    if (_imageDoc == doc) _ = LoadImagesAsync(doc, page);
+                }
             }
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)

@@ -39,6 +39,12 @@ public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string Origi
 /// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
 public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines, bool Undoable = true);
 
+/// <summary>Imagen movible de una página (Editar → Imágenes), relativa a la página tal como se ve (0..1).</summary>
+public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
+
+/// <summary>Mover o cambiar el tamaño de una imagen: de dónde estaba (para comprobar que es la misma) a dónde va.</summary>
+public sealed record MoveImageRequest(int PageIndex, int Id, PageImageInfo From, float X, float Y, float W, float H);
+
 /// <summary>Campos a crear, cada uno en su página (puede haber varias).</summary>
 public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
 
@@ -591,6 +597,52 @@ public static class MessageCodec
 
     public static TextEditResult DecodeTextEditResult(byte[] payload) => Read(payload, r =>
         new TextEditResult(ReadString(r, 120), r.ReadInt32(), r.ReadInt32(), r.ReadBoolean()));
+
+    // ---------------------------------------------------------------- Mover imágenes
+
+    public static byte[] EncodeImages(PageImageInfo[] images) => Write(w =>
+    {
+        w.Write(images.Length);
+        foreach (var i in images)
+        {
+            w.Write(i.Id); w.Write(i.X); w.Write(i.Y); w.Write(i.W); w.Write(i.H);
+        }
+    });
+
+    public static PageImageInfo[] DecodeImages(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count >= 0 && count <= Limits.MaxTextBlocks, "Demasiadas imágenes.");
+        var list = new PageImageInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            list[i] = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            Require(IsUnit(list[i].X) && IsUnit(list[i].Y) && IsUnit(list[i].W) && IsUnit(list[i].H), "Imagen fuera de la página.");
+        }
+        return list;
+    });
+
+    public static byte[] Encode(MoveImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Id);
+        w.Write(m.From.Id); w.Write(m.From.X); w.Write(m.From.Y); w.Write(m.From.W); w.Write(m.From.H);
+        w.Write(m.X); w.Write(m.Y); w.Write(m.W); w.Write(m.H);
+    });
+
+    public static MoveImageRequest DecodeMoveImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32(), id = r.ReadInt32();
+        var from = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        var m = new MoveImageRequest(page, id, from, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(page >= 0 && page < Limits.MaxPages && id >= 0 && id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        // La imagen puede quedar en parte fuera de la página, pero no lejos ni sin tamaño.
+        static bool Near(float v) => float.IsFinite(v) && v >= -1f && v <= 2f;
+        Require(Near(m.X) && Near(m.Y) && float.IsFinite(m.W) && float.IsFinite(m.H) && m.W > 0.001f && m.H > 0.001f && m.W <= 3f && m.H <= 3f,
+            "Tamaño o posición inválidos.");
+        Require(IsUnit(from.X) && IsUnit(from.Y) && IsUnit(from.W) && IsUnit(from.H), "Imagen fuera de la página.");
+        return m;
+    });
 
     // ---------------------------------------------------------------- Identificar formularios
 

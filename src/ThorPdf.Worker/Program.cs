@@ -244,6 +244,14 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.TextReplaced,
                     MessageCodec.Encode(engine.ReplaceTextBlock(MessageCodec.DecodeReplaceText(payload))), ct);
                 break;
+            case MessageType.GetImages:
+                await FrameIO.WriteAsync(output, MessageType.Images,
+                    MessageCodec.EncodeImages(engine.GetImages(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                break;
+            case MessageType.MoveImage:
+                await FrameIO.WriteAsync(output, MessageType.ImageMoved,
+                    MessageCodec.EncodeIndex(engine.MoveImage(MessageCodec.DecodeMoveImage(payload)) ? 1 : 0), ct);
+                break;
             case MessageType.UndoTextEdit:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(engine.UndoTextEdit()), ct);
