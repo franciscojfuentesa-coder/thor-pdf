@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.0-beta.2] — 2026-12-19
+
+### Corregido
+
+- Identificar formularios no reconocía las opciones (círculos) en PDF con OCR: el texto invisible del OCR había leído
+  cada círculo como una letra «o» y se descartaba. Ahora solo cuenta el texto visible. También se reconoce la opción
+  ya marcada (◉) aunque en la imagen el punto y el círculo se toquen.
+- Una letra redonda pegada a una palabra (la «Q» de «Quiero») podía proponerse como casilla: ahora una casilla tiene
+  que estar separada del texto.
+
 ## [1.2.0-beta.1] — 2026-12-19
 
 ### Añadido

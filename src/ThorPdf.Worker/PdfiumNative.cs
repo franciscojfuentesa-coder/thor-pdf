@@ -203,6 +203,12 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFTextObj_SetTextRenderMode(IntPtr textObject, int renderMode);
 
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFTextObj_GetTextRenderMode(IntPtr textObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFText_GetTextObject(IntPtr textPage, int index);
+
     public const int FPDF_TEXTRENDERMODE_INVISIBLE = 3;
 
     public const int FPDF_ANNOT_FREETEXT = 3;

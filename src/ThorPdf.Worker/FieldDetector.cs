@@ -207,6 +207,12 @@ internal sealed class FieldDetector
                     if (wPt <= 30 && hPt <= 30 && wPt >= 5 && hPt >= 5 && wPt / hPt is > 0.7 and < 1.4) kind = FormFieldKind.CheckBox;
                     else if (hPt >= 8 && wPt >= 30 && wPt >= 1.6 * hPt) kind = FormFieldKind.Text;
                     else if (hPt > 40 && wPt >= 60) kind = FormFieldKind.Text; // recuadro grande para comentarios
+                    // Una casilla está separada del texto; la «Q» u «O» de una palabra tiene letras pegadas.
+                    if (kind == FormFieldKind.CheckBox)
+                    {
+                        int gap = Math.Max(2, (int)(0.3 * (cx1 - cx0)));
+                        if (Count(cx1 + 2, a.Y0, cx1 + 2 + gap, b.Y1 + 1) > 0 || Count(cx0 - 1 - gap, a.Y0, cx0 - 1, b.Y1 + 1) > 0) continue;
+                    }
                     if (kind is { } k) found.Add((new Box(k, cx0, a.Y0, cx1, b.Y1), order[ai], order[bi]));
                 }
                 break; // el primer cierre por debajo es el recuadro (o la fila) de esta línea
@@ -287,8 +293,10 @@ internal sealed class FieldDetector
             if (w < minD || h < minD || w > maxD || h > maxD) continue;
             if (Math.Abs(w - h) > Math.Max(2, 0.2 * Math.Max(w, h))) continue;
             double fill = count / (double)(w * h);
-            if (fill < 0.12 || fill > 0.6) continue;
-            if (!IsRing(x0, y0, w, h)) continue;
+            if (fill < 0.12 || fill > 0.8) continue;
+            if (!IsRing(x0, y0, w, h, out bool filled)) continue;
+            if (fill > 0.6 && !filled) continue; // mancha, no anillo; una opción marcada (◉) puede verse casi llena
+
             // Aislado: espacio libre a ambos lados (una «o» dentro de una palabra tiene letras pegadas).
             int gap = Math.Max(2, (int)(0.35 * w));
             if (Count(x0 - gap, y0, x0 - 1, y1 + 1) > 0 || Count(x1 + 2, y0, x1 + 1 + gap, y1 + 1) > 0) continue;
@@ -297,8 +305,9 @@ internal sealed class FieldDetector
     }
 
     /// <summary>Anillo: casi todo el borde del círculo es oscuro y el centro está vacío o relleno (opción marcada).</summary>
-    private bool IsRing(int x0, int y0, int w, int h)
+    private bool IsRing(int x0, int y0, int w, int h, out bool filled)
     {
+        filled = false;
         double cx = x0 + (w - 1) / 2.0, cy = y0 + (h - 1) / 2.0, r = (w + h) / 4.0 - 1;
         int hits = 0;
         const int samples = 48;
@@ -316,6 +325,7 @@ internal sealed class FieldDetector
         if (hits < samples * 0.88) return false;
         int ir = Math.Max(1, (int)(r * 0.35));
         double inner = Density((int)cx - ir, (int)cy - ir, (int)cx + ir + 1, (int)cy + ir + 1);
-        return inner < 0.1 || inner > 0.8;
+        filled = inner > 0.8;
+        return inner < 0.1 || filled;
     }
 }

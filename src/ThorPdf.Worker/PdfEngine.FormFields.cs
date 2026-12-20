@@ -50,8 +50,9 @@ internal sealed partial class PdfEngine
                 switch (b.Kind)
                 {
                     case FormFieldKind.Radio:
-                        // Una letra «o» del texto no es una opción.
-                        if (TextInside(text, page, x, y, w, h)) continue;
+                        // Una letra «o» del texto no es una opción (el texto invisible del OCR no cuenta: puede haber
+                        // leído el círculo como una «o»).
+                        if (VisibleTextInside(text, page, x, y, w, h)) continue;
                         radios.Add((b, ""));
                         break;
                     case FormFieldKind.CheckBox:
@@ -162,8 +163,26 @@ internal sealed partial class PdfEngine
         return last ? lines[^1] : lines[0];
     }
 
-    private static bool TextInside(IntPtr text, IntPtr page, float x, float y, float w, float h) =>
-        TextNear(text, page, x + w * 0.2f, y + h * 0.2f, w * 0.6f, h * 0.6f, last: false).Trim().Length > 0;
+    /// <summary>Una letra o cifra visible del texto del PDF ocupa el centro del recuadro.</summary>
+    private static bool VisibleTextInside(IntPtr text, IntPtr page, float x, float y, float w, float h)
+    {
+        if (text == IntPtr.Zero) return false;
+        var (l, t) = ToPage(page, x + w * 0.2f, y + h * 0.2f);
+        var (r, b) = ToPage(page, x + w * 0.8f, y + h * 0.8f);
+        double left = Math.Min(l, r), right = Math.Max(l, r), bottom = Math.Min(t, b), top = Math.Max(t, b);
+        int count = Math.Min(FPDFText_CountChars(text), 100_000);
+        for (int i = 0; i < count; i++)
+        {
+            if (FPDFText_GetCharBox(text, i, out double cl, out double cr, out double cb, out double ct) == 0) continue;
+            if (cr < left || cl > right || ct < bottom || cb > top) continue;
+            uint u = FPDFText_GetUnicode(text, i);
+            if (u > 0xFFFF || !char.IsLetterOrDigit((char)u)) continue;
+            IntPtr obj = FPDFText_GetTextObject(text, i);
+            if (obj != IntPtr.Zero && FPDFTextObj_GetTextRenderMode(obj) == 3) continue; // invisible: capa del OCR
+            return true;
+        }
+        return false;
+    }
 
     private static List<(float X, float Y, float W, float H)> ExistingWidgets(IntPtr page)
     {

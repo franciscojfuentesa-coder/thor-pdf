@@ -13,7 +13,7 @@ public class FormFieldTests
                                      "295 604.24 297.24 602 300 602 c 302.76 602 305 604.24 305 607 c S";
 
     /// <summary>Formulario impreso sin campos: dos recuadros, dos opciones, una casilla, una banda de color y una celda con texto.</summary>
-    private static byte[] DrawnForm() => MiniPdf.Build(
+    private static byte[] DrawnForm(bool ocrText = false) => MiniPdf.Build(
     [
         MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
         MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
@@ -32,7 +32,9 @@ public class FormFieldTests
             "72 550 11 11 re S",
             "BT /F1 12 Tf 90 552 Td (Quiero recibir avisos) Tj ET",
             "72 480 200 22 re S",
-            "BT /F1 10 Tf 80 487 Td (Celda con texto) Tj ET")),
+            "BT /F1 10 Tf 80 487 Td (Celda con texto) Tj ET",
+            // Capa invisible de un OCR que leyó los círculos como letras «o».
+            ocrText ? "BT 3 Tr /F1 10 Tf 197 603 Td (o) Tj ET BT 3 Tr /F1 10 Tf 297 603 Td (o) Tj ET" : "")),
         MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
     ]);
 
@@ -56,6 +58,16 @@ public class FormFieldTests
 
         // La banda de color y la celda con texto no son campos.
         Assert.Equal(5, fields.Length);
+    }
+
+    [Fact]
+    public void Detect_IgnoresInvisibleOcrLettersOverRadios()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(DrawnForm(ocrText: true), null));
+        var radios = engine.DetectFormFields(0).Where(f => f.Kind == FormFieldKind.Radio).ToList();
+        Assert.Equal(2, radios.Count);
+        Assert.All(radios, r => Assert.Equal("Horario preferido", r.Group));
     }
 
     [Fact]
