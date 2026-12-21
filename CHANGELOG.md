@@ -2,6 +2,35 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.2.1] — 2026-12-20
+
+### Añadido
+
+- Vista **Libro** (junto a Continua, Una y Dos): la portada sola y después las páginas de a dos (2-3, 4-5…), como un
+  libro abierto, para que las páginas pensadas para ir juntas (mapas a doble página, por ejemplo) queden lado a lado.
+
+### Cambiado
+
+- **Mucha menos memoria con PDF grandes.** El motor ya no recibe el PDF entero: la ventana le entrega un identificador
+  de solo lectura de ese único archivo y el motor lo lee del disco por partes, como Acrobat (sigue sin poder abrir
+  ningún archivo por su cuenta). Con un PDF de 437 MB, el motor pasa de ~520 MB a ~100 MB. Mientras está abierto,
+  otros programas pueden leer el archivo pero no modificarlo; THOR sí puede guardar encima.
+- **Páginas dibujadas en memoria:** la pestaña que se mira guarda hasta 96 MB (antes 256 MB por pestaña) y las de
+  segundo plano se reducen a 16 MB, para que el consumo no crezca con cada PDF abierto.
+
+### Corregido
+
+- «Memoria insuficiente» al organizar, extraer, girar o combinar un PDF de cientos de MB: el documento nuevo se
+  copiaba varias veces en memoria (guardar, agregar el índice, verificar). Ahora queda en una sola copia, en memoria
+  nativa, y se envía sin duplicarlo.
+- Editar texto: después de deshacer (Ctrl+Z), los párrafos de la página podían quedar sin marcar y no se podía hacer
+  clic en ellos para escribir. Deshacer ya no vuelve a crear las páginas de la pestaña: solo las vuelve a dibujar.
+- Si la página queda sin marcas, un clic en ella las vuelve a buscar; un error al leerlas se muestra en la barra de
+  Editar texto.
+- Después del OCR o de crear campos de formulario en la misma pestaña, los párrafos e imágenes se vuelven a marcar.
+- Si una página no tiene texto editable (por ejemplo, una página que es una imagen con el texto del OCR invisible),
+  la barra de Editar texto lo explica y sugiere «Agregar texto».
+
 ## [1.2.0] — 2026-12-20
 
 Mismo código que 1.2.0-beta.15, probado por el autor en su equipo (también con un PDF de 437 MB). Los motores

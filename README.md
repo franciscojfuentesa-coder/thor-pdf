@@ -4,7 +4,7 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 1.2.0 (versión estable: editar texto e imágenes, identificar formularios, archivos recientes).** Disponible
+> **Estado: 1.2.1 (versión estable: editar texto e imágenes, identificar formularios, vista Libro, menos memoria).** Disponible
 > en la Microsoft Store (ID 9PCGN08WX336) y como ZIP portable en GitHub. Próxima: 1.3 (preferencias e interfaz en inglés). Requisitos: [docs/requisitos.md](docs/requisitos.md) · Manual: [docs/manual-usuario.md](docs/manual-usuario.md).
 
 ## Qué hace esta versión

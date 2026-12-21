@@ -21,6 +21,20 @@ public static partial class PdfAppendix
     public static byte[] Append(byte[] pdf, IReadOnlyList<OutlineNode> outline, IReadOnlyList<KeyValuePair<string, string>> info)
     {
         ArgumentNullException.ThrowIfNull(pdf);
+        if (AppendTail(pdf, outline, info) is not { } tail) return pdf;
+        byte[] result = new byte[pdf.Length + tail.Length];
+        pdf.CopyTo(result, 0);
+        tail.CopyTo(result, pdf.Length);
+        return result;
+    }
+
+    /// <summary>
+    /// Solo lo que hay que agregar al final del PDF (actualización incremental con el índice y la información), sin
+    /// copiar el documento: con PDF de cientos de MB evita tener dos copias en memoria. Null si no hay nada que agregar.
+    /// </summary>
+    public static byte[]? AppendTail(ReadOnlySpan<byte> pdf, IReadOnlyList<OutlineNode> outline, IReadOnlyList<KeyValuePair<string, string>> info)
+    {
+        if (pdf.IsEmpty) throw new FormatException("PDF vacío.");
         ArgumentNullException.ThrowIfNull(outline);
         ArgumentNullException.ThrowIfNull(info);
 
@@ -61,7 +75,7 @@ public static partial class PdfAppendix
             objects.Add((infoNum.Value, 0, sb.ToString()));
         }
 
-        if (outlineRoot is null && infoNum is null) return pdf;
+        if (outlineRoot is null && infoNum is null) return null;
 
         if (outlineRoot is not null)
         {
@@ -69,17 +83,18 @@ public static partial class PdfAppendix
         }
 
         // Escritura: objetos, tabla xref y tráiler.
-        using var ms = new MemoryStream(pdf.Length + 4096);
-        ms.Write(pdf);
+        // Se escribe solo la cola; las posiciones se cuentan desde el inicio del archivo completo.
+        using var ms = new MemoryStream(4096);
         if (pdf[^1] != (byte)'\n' && pdf[^1] != (byte)'\r') ms.WriteByte((byte)'\n');
+        long baseOffset = pdf.Length;
         var offsets = new SortedDictionary<int, (long Offset, int Gen)>();
         foreach (var (num, gen, body) in objects)
         {
-            offsets[num] = (ms.Position, gen);
+            offsets[num] = (baseOffset + ms.Position, gen);
             Write(ms, $"{num} {gen} obj\n{body}\nendobj\n");
         }
 
-        long xrefPos = ms.Position;
+        long xrefPos = baseOffset + ms.Position;
         var x = new StringBuilder("xref\n");
         var nums = offsets.Keys.ToList();
         for (int i = 0; i < nums.Count;)
@@ -267,10 +282,10 @@ public static partial class PdfAppendix
 
     // ---------------------------------------------------------------- Lectura mínima
 
-    private static Dictionary<int, (long Offset, int Gen)> ReadXref(byte[] pdf, out long startXref, out string trailer)
+    private static Dictionary<int, (long Offset, int Gen)> ReadXref(ReadOnlySpan<byte> pdf, out long startXref, out string trailer)
     {
         int tailStart = Math.Max(0, pdf.Length - 1024);
-        string tail = Latin1.GetString(pdf, tailStart, pdf.Length - tailStart);
+        string tail = Latin1.GetString(pdf[tailStart..]);
         int sx = tail.LastIndexOf("startxref", StringComparison.Ordinal);
         if (sx < 0) throw new FormatException("Falta startxref.");
         var m = StartXrefRegex().Match(tail, sx);
@@ -279,7 +294,7 @@ public static partial class PdfAppendix
         if (startXref <= 0 || startXref >= pdf.Length - 4) throw new FormatException("startxref fuera del archivo.");
 
         int len = (int)Math.Min(pdf.Length - startXref, 64L * 1024 * 1024);
-        string text = Latin1.GetString(pdf, (int)startXref, len);
+        string text = Latin1.GetString(pdf.Slice((int)startXref, len));
         if (!text.StartsWith("xref", StringComparison.Ordinal)) throw new FormatException("Tabla de referencias no clásica.");
         int t = text.IndexOf("trailer", StringComparison.Ordinal);
         if (t < 0) throw new FormatException("Falta el tráiler.");
@@ -318,12 +333,12 @@ public static partial class PdfAppendix
     }
 
     /// <summary>Contenido (sin los delimitadores «&lt;&lt;» y «&gt;&gt;») del diccionario del objeto indicado.</summary>
-    private static string ObjectDict(byte[] pdf, Dictionary<int, (long Offset, int Gen)> xref, int num)
+    private static string ObjectDict(ReadOnlySpan<byte> pdf, Dictionary<int, (long Offset, int Gen)> xref, int num)
     {
         if (!xref.TryGetValue(num, out var entry)) throw new FormatException($"El objeto {num} no está en la tabla.");
         int start = (int)entry.Offset;
         int len = Math.Min(pdf.Length - start, 1024 * 1024);
-        string text = Latin1.GetString(pdf, start, len);
+        string text = Latin1.GetString(pdf.Slice(start, len));
         var header = ObjHeaderRegex().Match(text);
         if (!header.Success || header.Index != 0 || int.Parse(header.Groups[1].Value, CultureInfo.InvariantCulture) != num)
         {
@@ -372,11 +387,16 @@ public static partial class PdfAppendix
         throw new FormatException("Diccionario sin cerrar.");
     }
 
-    private static List<(int Num, int Gen)> CollectPages(byte[] pdf, Dictionary<int, (long Offset, int Gen)> xref, int pagesNum)
+    private static List<(int Num, int Gen)> CollectPages(ReadOnlySpan<byte> pdf, Dictionary<int, (long Offset, int Gen)> xref, int pagesNum)
     {
         var result = new List<(int, int)>();
         var seen = new HashSet<int>();
-        void Walk(int num, int gen, int depth)
+        Walk(pdf, xref, result, seen, pagesNum, xref.TryGetValue(pagesNum, out var e) ? e.Gen : 0, 0);
+        if (result.Count == 0) throw new FormatException("El documento no tiene páginas.");
+        return result;
+
+        static void Walk(ReadOnlySpan<byte> pdf, Dictionary<int, (long Offset, int Gen)> xref, List<(int, int)> result, HashSet<int> seen,
+            int num, int gen, int depth)
         {
             if (depth > 64 || !seen.Add(num)) throw new FormatException("Árbol de páginas inválido.");
             string dict = ObjectDict(pdf, xref, num);
@@ -388,7 +408,8 @@ public static partial class PdfAppendix
                 if (b < 0) throw new FormatException("Nodo de páginas sin /Kids.");
                 foreach (Match m in RefRegex().Matches(dict[(a + 1)..b]))
                 {
-                    Walk(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), depth + 1);
+                    Walk(pdf, xref, result, seen, int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
+                        int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), depth + 1);
                 }
             }
             else
@@ -396,9 +417,6 @@ public static partial class PdfAppendix
                 result.Add((num, gen));
             }
         }
-        Walk(pagesNum, xref.TryGetValue(pagesNum, out var e) ? e.Gen : 0, 0);
-        if (result.Count == 0) throw new FormatException("El documento no tiene páginas.");
-        return result;
     }
 
     private static (int Num, int Gen)? RefIn(string dict, string key)

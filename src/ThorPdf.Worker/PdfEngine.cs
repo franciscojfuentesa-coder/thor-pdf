@@ -701,19 +701,121 @@ internal sealed partial class PdfEngine : IDisposable
     /// Abre con contraseña pasándola en un búfer propio (UTF-8 terminado en cero) que se borra justo después:
     /// el paso automático de cadenas de .NET deja una copia en memoria sin borrar.
     /// </summary>
-    private static IntPtr LoadWithPassword(IntPtr buffer, nuint length, string? password)
+    private static IntPtr LoadWithPassword(IntPtr buffer, nuint length, string? password) =>
+        WithPassword(password, bytes => FPDF_LoadMemDocument64(buffer, length, bytes));
+
+    private static unsafe IntPtr LoadWithPassword(FPDF_FILEACCESS* access, string? password) =>
+        WithPassword(password, bytes => FPDF_LoadCustomDocument(access, bytes));
+
+    /// <summary>La contraseña va en UTF-8 terminada en cero y se borra de la memoria al terminar.</summary>
+    private static IntPtr WithPassword(string? password, Func<byte[]?, IntPtr> load)
     {
-        if (password is null) return FPDF_LoadMemDocument64(buffer, length, (byte[]?)null);
+        if (password is null) return load(null);
         byte[] bytes = new byte[System.Text.Encoding.UTF8.GetMaxByteCount(password.Length) + 1];
         try
         {
             System.Text.Encoding.UTF8.GetBytes(password, bytes);
-            return FPDF_LoadMemDocument64(buffer, length, bytes);
+            return load(bytes);
         }
         finally
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
         }
+    }
+
+    /// <summary>Vuelve a abrir el archivo actual (desde memoria o desde disco) con otra contraseña, para comprobarla.</summary>
+    private unsafe IntPtr LoadCurrentWithPassword(string password) =>
+        _buffer != IntPtr.Zero ? LoadWithPassword(_buffer, _bufferLength, password)
+        : _fileAccess != null ? LoadWithPassword(_fileAccess, password)
+        : IntPtr.Zero;
+
+    private static EngineException LoadError()
+    {
+        uint err = FPDF_GetLastError();
+        return err switch
+        {
+            FPDF_ERR_PASSWORD => new EngineException(WorkerErrorCode.PasswordRequired, "El documento está protegido con contraseña."),
+            FPDF_ERR_SECURITY => new EngineException(WorkerErrorCode.UnsupportedSecurity, "El esquema de seguridad del documento no es compatible."),
+            FPDF_ERR_FORMAT or FPDF_ERR_FILE => new EngineException(WorkerErrorCode.FileCorrupt, "El archivo no es un PDF válido o está dañado."),
+            _ => new EngineException(WorkerErrorCode.Unknown, $"PDFium no pudo abrir el documento (código {err})."),
+        };
+    }
+
+    // ---------------------------------------------------------------- Abrir leyendo del disco
+
+    /// <summary>Archivo del documento abierto (solo lectura), si se abrió desde disco.</summary>
+    private static Microsoft.Win32.SafeHandles.SafeFileHandle? s_file;
+    private unsafe FPDF_FILEACCESS* _fileAccess;
+
+    /// <summary>
+    /// Abre el documento leyéndolo del disco por partes con el identificador de solo lectura que duplicó la ventana:
+    /// el PDF no se copia entero a la memoria del motor.
+    /// </summary>
+    public unsafe DocumentInfo OpenFile(OpenFileHandleRequest request)
+    {
+        CloseDocument();
+        var file = new Microsoft.Win32.SafeHandles.SafeFileHandle((IntPtr)request.Handle, ownsHandle: true);
+        try
+        {
+            if (file.IsInvalid) throw new EngineException(WorkerErrorCode.InvalidRequest, "Identificador de archivo inválido.");
+            long length = RandomAccess.GetLength(file);
+            if (length != request.Length || length <= 0 || length > Limits.MaxDocumentBytes || length > uint.MaxValue)
+            {
+                throw new EngineException(WorkerErrorCode.InvalidRequest, "El archivo cambió mientras se abría.");
+            }
+            var access = (FPDF_FILEACCESS*)Marshal.AllocHGlobal(sizeof(FPDF_FILEACCESS));
+            *access = new FPDF_FILEACCESS { FileLength = (uint)length, GetBlock = &ReadFileBlock, Param = null };
+            s_file = file;
+            _fileAccess = access;
+            IntPtr document = LoadWithPassword(access, request.Password);
+            if (document == IntPtr.Zero)
+            {
+                var error = LoadError();
+                CloseFileSource();
+                throw error;
+            }
+            _document = document;
+            _bufferLength = (nuint)length;
+        }
+        catch
+        {
+            if (s_file != file) file.Dispose();
+            throw;
+        }
+        return AfterOpen();
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size)
+    {
+        if (s_file is not { IsClosed: false } file) return 0;
+        try
+        {
+            var span = new Span<byte>(buffer, checked((int)size));
+            int total = 0;
+            while (total < span.Length)
+            {
+                int n = RandomAccess.Read(file, span[total..], (long)position + total);
+                if (n <= 0) return 0; // el archivo se acortó: PDFium lo trata como dañado
+                total += n;
+            }
+            return 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException or OverflowException)
+        {
+            return 0;
+        }
+    }
+
+    private unsafe void CloseFileSource()
+    {
+        if (_fileAccess != null)
+        {
+            Marshal.FreeHGlobal((IntPtr)_fileAccess);
+            _fileAccess = null;
+        }
+        s_file?.Dispose();
+        s_file = null;
     }
 
     private static (IntPtr Buffer, IntPtr Document) Load(OpenDocumentRequest request)
@@ -723,15 +825,9 @@ internal sealed partial class PdfEngine : IDisposable
         IntPtr document = LoadWithPassword(buffer, (nuint)request.Data.Length, request.Password);
         if (document != IntPtr.Zero) return (buffer, document);
 
-        uint err = FPDF_GetLastError();
+        var error = LoadError();
         Marshal.FreeHGlobal(buffer);
-        throw err switch
-        {
-            FPDF_ERR_PASSWORD => new EngineException(WorkerErrorCode.PasswordRequired, "El documento está protegido con contraseña."),
-            FPDF_ERR_SECURITY => new EngineException(WorkerErrorCode.UnsupportedSecurity, "El esquema de seguridad del documento no es compatible."),
-            FPDF_ERR_FORMAT or FPDF_ERR_FILE => new EngineException(WorkerErrorCode.FileCorrupt, "El archivo no es un PDF válido o está dañado."),
-            _ => new EngineException(WorkerErrorCode.Unknown, $"PDFium no pudo abrir el documento (código {err})."),
-        };
+        throw error;
     }
 
     // ---------------------------------------------------------------- Organizar páginas
@@ -771,7 +867,17 @@ internal sealed partial class PdfEngine : IDisposable
     /// Genera un PDF nuevo con las páginas indicadas, en ese orden y con el giro pedido, y lo devuelve en memoria.
     /// El trabajador no escribe en disco: el broker guarda el resultado.
     /// </summary>
-    public unsafe byte[] BuildDocument(BuildDocumentRequest request)
+    public byte[] BuildDocument(BuildDocumentRequest request)
+    {
+        using var built = BuildDocumentNative(request);
+        return built.Memory.ToArray();
+    }
+
+    /// <summary>
+    /// Como <see cref="BuildDocument"/>, pero el resultado queda en memoria nativa y se envía tal cual: con un PDF de
+    /// cientos de MB, las copias intermedias (guardar, agregar el índice, verificar) superaban la memoria del motor.
+    /// </summary>
+    public unsafe NativeBuffer BuildDocumentNative(BuildDocumentRequest request)
     {
         // Los documentos cargados para combinar se liberan solo si el resultado sale bien: así un error
         // (por ejemplo, al guardar) permite reintentar sin volver a cargarlos.
@@ -823,13 +929,16 @@ internal sealed partial class PdfEngine : IDisposable
                     FPDF_ClosePage(page);
                 }
 
-                byte[] result = WithOutlineAndInfo(Save(dest), pages);
+                var (buffer, length) = SaveNative(dest, FPDF_NO_INCREMENTAL, (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10));
+                FPDF_CloseDocument(dest); // antes de agregar el índice: lo importado ya no hace falta en memoria
+                dest = IntPtr.Zero;
+                var result = WithOutlineAndInfoNative(buffer, length, pages);
                 ReleaseSources();
                 return result;
             }
             finally
             {
-                FPDF_CloseDocument(dest);
+                if (dest != IntPtr.Zero) FPDF_CloseDocument(dest);
             }
         }
     }
@@ -838,6 +947,78 @@ internal sealed partial class PdfEngine : IDisposable
     /// Copia al documento nuevo el índice y la información (título, autor…) del documento abierto, apuntando a
     /// las páginas en su nueva posición. Si algo falla, devuelve el PDF tal cual: es una mejora, no un requisito.
     /// </summary>
+    /// <summary>
+    /// Igual que <see cref="WithOutlineAndInfo"/> sobre un PDF en memoria nativa: se agrega solo la cola (índice e
+    /// información) al final del mismo bloque y se verifica sin copiar el documento.
+    /// </summary>
+    private unsafe NativeBuffer WithOutlineAndInfoNative(IntPtr buffer, nuint length, PagePick[] picks)
+    {
+        try
+        {
+            if (OutlineAndInfo(picks) is not { } extra) return new NativeBuffer(buffer, length);
+            var (outline, info) = extra;
+            byte[]? tail;
+            try
+            {
+                tail = PdfAppendix.AppendTail(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)), outline, info);
+            }
+            catch (FormatException)
+            {
+                tail = null;
+            }
+            if (tail is null) return new NativeBuffer(buffer, length);
+
+            IntPtr grown = Marshal.ReAllocHGlobal(buffer, (nint)(length + (nuint)tail.Length));
+            buffer = grown;
+            Marshal.Copy(tail, 0, (IntPtr)((byte*)grown + length), tail.Length);
+            nuint total = length + (nuint)tail.Length;
+            // Si el resultado no se abre bien, se entrega sin el índice (la cola agregada se ignora).
+            return new NativeBuffer(buffer, VerifiesAsPdf(buffer, total, picks.Length) ? total : length);
+        }
+        catch (OutOfMemoryException)
+        {
+            return new NativeBuffer(buffer, length); // sin índice antes que fallar
+        }
+    }
+
+    private static bool VerifiesAsPdf(IntPtr buffer, nuint length, int expectedPages)
+    {
+        IntPtr doc = FPDF_LoadMemDocument64(buffer, length, (byte[]?)null);
+        if (doc == IntPtr.Zero) return false;
+        try
+        {
+            return FPDF_GetPageCount(doc) == expectedPages;
+        }
+        finally
+        {
+            FPDF_CloseDocument(doc);
+        }
+    }
+
+    /// <summary>Índice e información del documento abierto, apuntando a las páginas en su nueva posición (null si no queda ninguna).</summary>
+    private (List<OutlineNode> Outline, List<KeyValuePair<string, string>> Info)? OutlineAndInfo(PagePick[] picks)
+    {
+        var newPosition = new int[_pageCount];
+        Array.Fill(newPosition, -1);
+        for (int i = 0; i < picks.Length; i++)
+        {
+            if (picks[i].Source == 0 && newPosition[picks[i].PageIndex] < 0) newPosition[picks[i].PageIndex] = i;
+        }
+        if (newPosition.All(p => p < 0)) return null;
+        var outline = GetOutline().Items
+            .Select(o => new OutlineNode(o.Title, o.Level, o.PageIndex >= 0 ? newPosition[o.PageIndex] : -1))
+            .ToList();
+        var info = new List<KeyValuePair<string, string>>();
+        foreach (string tag in (string[])["Title", "Author", "Subject", "Keywords", "Creator", "CreationDate"])
+        {
+            string value = ReadUtf16((buf, len) => FPDF_GetMetaText(_document, tag, buf, len));
+            if (!string.IsNullOrWhiteSpace(value)) info.Add(new(tag, value));
+        }
+        info.Add(new("Producer", "THOR PDF"));
+        info.Add(new("ModDate", DateTime.UtcNow.ToString("'D:'yyyyMMddHHmmss'Z'", System.Globalization.CultureInfo.InvariantCulture)));
+        return (outline, info);
+    }
+
     private byte[] WithOutlineAndInfo(byte[] pdf, PagePick[] picks)
     {
         var newPosition = new int[_pageCount];
@@ -1047,6 +1228,7 @@ internal sealed partial class PdfEngine : IDisposable
             Marshal.FreeHGlobal(_buffer);
             _buffer = IntPtr.Zero;
         }
+        CloseFileSource(); // después de cerrar el documento: PDFium lee del archivo hasta el final
         _bufferLength = 0;
         _ownerUnlocked = false;
         _pageCount = 0;

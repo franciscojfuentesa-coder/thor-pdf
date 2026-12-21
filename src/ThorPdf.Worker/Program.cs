@@ -53,6 +53,14 @@ while (true)
     {
         switch (type)
         {
+            case MessageType.OpenFileHandle:
+            {
+                var request = MessageCodec.DecodeOpenFileHandle(payload);
+                CryptographicOperations.ZeroMemory(payload); // la trama puede llevar la contraseña
+                var info = engine.OpenFile(request);
+                await FrameIO.WriteAsync(output, MessageType.DocumentInfo, MessageCodec.Encode(info), ct);
+                break;
+            }
             case MessageType.OpenDocument:
             {
                 var request = MessageCodec.DecodeOpenDocument(payload);
@@ -289,8 +297,8 @@ while (true)
             }
             case MessageType.BuildDocument:
             {
-                var pdf = engine.BuildDocument(MessageCodec.DecodeBuildDocument(payload));
-                await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf, ct);
+                using var pdf = engine.BuildDocumentNative(MessageCodec.DecodeBuildDocument(payload));
+                await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf.Memory, ct);
                 break;
             }
             case MessageType.CloseDocument:

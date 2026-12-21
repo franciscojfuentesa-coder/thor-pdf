@@ -98,6 +98,15 @@ internal static class NativeMethods
     [DllImport("kernel32.dll", ExactSpelling = true)]
     public static extern void DeleteProcThreadAttributeList(IntPtr lpAttributeList);
 
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    public static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
+    public static extern bool DuplicateHandle(IntPtr hSourceProcessHandle, Microsoft.Win32.SafeHandles.SafeFileHandle hSourceHandle,
+        IntPtr hTargetProcessHandle, out IntPtr lpTargetHandle, uint dwDesiredAccess, bool bInheritHandle, uint dwOptions);
+
+    public const uint GENERIC_READ = 0x80000000;
+
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "CreateProcessW", ExactSpelling = true)]
     public static extern bool CreateProcess(
         string? lpApplicationName, System.Text.StringBuilder lpCommandLine,

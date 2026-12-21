@@ -90,8 +90,12 @@ public partial class MainWindow : Window
         }
 
         var openTimer = Stopwatch.StartNew();
-        byte[] data;
+        byte[] data = [];
         long fileSize;
+        // El archivo queda abierto (solo lectura) mientras esté la pestaña: el motor lo lee del disco por partes, así
+        // un PDF grande no ocupa su tamaño en memoria. Otros programas pueden leerlo, pero no modificarlo mientras
+        // tanto; sí se puede reemplazar o renombrar (THOR guarda así sobre el mismo archivo).
+        FileStream? file = null;
         try
         {
             var info = new FileInfo(fullPath);
@@ -102,18 +106,21 @@ public partial class MainWindow : Window
                 ShowError($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB).");
                 return;
             }
-            fileSize = info.Length;
-            data = await File.ReadAllBytesAsync(fullPath);
+            file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
+            fileSize = file.Length;
+            byte[] header = new byte[(int)Math.Min(1024, fileSize)];
+            int read = await RandomAccess.ReadAsync(file.SafeFileHandle, header, 0);
+            if (!LooksLikePdf(header.AsSpan(0, read).ToArray()))
+            {
+                file.Dispose();
+                ShowError("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá.");
+                return;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            file?.Dispose();
             ShowError($"No se pudo leer el archivo: {ex.Message}");
-            return;
-        }
-
-        if (!LooksLikePdf(data))
-        {
-            ShowError("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá.");
             return;
         }
 
@@ -139,7 +146,21 @@ public partial class MainWindow : Window
             {
                 try
                 {
-                    opened = await client.OpenAsync(data, password, CancellationToken.None);
+                    if (file is not null)
+                    {
+                        try
+                        {
+                            opened = await client.OpenFileAsync(file.SafeFileHandle, fileSize, password, CancellationToken.None);
+                        }
+                        catch (Win32Exception)
+                        {
+                            // Si no se pudo entregar el archivo al motor, se usa el camino de siempre: leerlo y enviarlo.
+                            data = await File.ReadAllBytesAsync(fullPath);
+                            file.Dispose();
+                            file = null;
+                        }
+                    }
+                    if (file is null) opened = await client.OpenAsync(data, password, CancellationToken.None);
                 }
                 catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
                 {
@@ -195,7 +216,9 @@ public partial class MainWindow : Window
         finally
         {
             if (client is not null) await client.DisposeAsync();
-            // El broker no conserva una copia del contenido una vez entregado al motor.
+            // La ventana no conserva el archivo abierto ni una copia del contenido: el motor tiene su propio
+            // identificador (de solo lectura) y se cierra con él.
+            file?.Dispose();
             Array.Clear(data);
             data = [];
             // Con PDF muy grandes, la memoria temporal de la lectura se devuelve a Windows enseguida.
@@ -326,6 +349,14 @@ public partial class MainWindow : Window
             if (_imageDoc is not null && Current != _imageDoc) EndImageEdit();
             UpdateHomeVisibility();
             UpdateToolbar();
+            // Las pestañas que no se miran guardan pocas páginas dibujadas (cuando ya se descargaron de pantalla).
+            Dispatcher.InvokeAsync(() =>
+            {
+                foreach (var other in _documents)
+                {
+                    if (other != Current) other.TrimImageCache(DocumentViewModel.BackgroundImageCacheBytes);
+                }
+            }, DispatcherPriority.Background);
         }
     }
 
@@ -452,11 +483,12 @@ public partial class MainWindow : Window
         e.Handled = true;
         if (_syncingMode || ViewModeBox is null || Current is not { IsLoaded: true } doc) return;
         int page = doc.CurrentPage;
-        doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 2));
+        doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 3));
         StatusText.Text = doc.Mode switch
         {
             ViewMode.SinglePage => "Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con Ctrl+AvPág / Ctrl+RePág.",
             ViewMode.TwoPage => "Vista de dos páginas.",
+            ViewMode.Book => "Vista de libro: la portada sola y después las páginas de a dos, como un libro abierto (2-3, 4-5…).",
             _ => "Vista continua.",
         };
         // Al cambiar de vista se encaja: «Continua» al ancho; «Una página» y «Dos páginas» con la página o el par
@@ -494,7 +526,7 @@ public partial class MainWindow : Window
     private void FitWhole(DocumentViewModel doc)
     {
         if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
-        IEnumerable<IReadOnlyList<PageViewModel>> rows = doc.Mode == ViewMode.TwoPage
+        IEnumerable<IReadOnlyList<PageViewModel>> rows = doc.IsSpread
             ? doc.Rows.Select(r => (IReadOnlyList<PageViewModel>)r.Pages)
             : doc.Pages.Select(p => (IReadOnlyList<PageViewModel>)[p]);
         var list = rows.ToList();
@@ -573,9 +605,11 @@ public partial class MainWindow : Window
     private int StepTarget(int direction)
     {
         if (Current is not { } d) return 1;
-        if (d.Mode != ViewMode.TwoPage) return d.CurrentPage + direction;
+        if (!d.IsSpread) return d.CurrentPage + direction;
         int row = d.RowIndexOf(d.CurrentPage - 1) + direction;
-        return Math.Clamp(row * 2 + 1, 1, d.PageCount);
+        // Primera página de la fila: en «Dos», 1, 3, 5…; en «Libro», la portada y después 2, 4, 6…
+        int first = d.Mode == ViewMode.Book ? (row <= 0 ? 1 : row * 2) : row * 2 + 1;
+        return Math.Clamp(first, 1, d.PageCount);
     }
 
     // ---------------------------------------------------------------- Menú
@@ -608,7 +642,7 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller || doc.PageCount == 0) return;
         // Fila de la página actual (una o dos páginas), con tamaños a zoom 1 y la rotación actual.
-        var rowPages = doc.Mode == ViewMode.TwoPage
+        var rowPages = doc.IsSpread
             ? doc.Rows[Math.Clamp(doc.RowIndexOf(doc.CurrentPage - 1), 0, doc.Rows.Count - 1)].Pages
             : [doc.Pages[doc.CurrentPage - 1]];
         double width1 = rowPages.Sum(p => p.DisplayWidth) / doc.Zoom;
@@ -624,8 +658,8 @@ public partial class MainWindow : Window
     {
         if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
         // Fila más ancha a zoom 1: en doble página, la suma de las dos páginas más sus márgenes.
-        int perRow = doc.Mode == ViewMode.TwoPage ? 2 : 1;
-        double widest = doc.Mode == ViewMode.TwoPage
+        int perRow = doc.IsSpread ? 2 : 1;
+        double widest = doc.IsSpread
             ? doc.Rows.Max(r => r.Pages.Sum(p => p.DisplayWidth)) / doc.Zoom
             : doc.Pages.Max(p => p.DisplayWidth) / doc.Zoom;
         int current = doc.CurrentPage;
@@ -714,6 +748,12 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             return;
+        }
+        // En Editar texto o Imágenes, si la página quedó sin marcas, un clic las vuelve a buscar.
+        if (sender is Border { DataContext: PageViewModel { Owner: { } markDoc } markPage })
+        {
+            if (_textDoc == markDoc && markPage.TextBlocks.Count == 0) _ = LoadTextBlocksAsync(markDoc, markPage);
+            if (_imageDoc == markDoc && markPage.ImageOverlays.Count == 0) _ = LoadImagesAsync(markDoc, markPage);
         }
         CloseFieldEditor(commit: true);
         if (sender is Border { DataContext: PageViewModel { Owner: { } moveDoc } movePage } moveBorder &&
@@ -1093,6 +1133,7 @@ public partial class MainWindow : Window
                 if (!doc.IsEncrypted && doc.IsLoaded && _documents.Contains(doc))
                 {
                     await doc.ReplaceContentAsync(pdf);
+                    ReloadEditMarks(doc);
                     if (Current == doc)
                     {
                         Dispatcher.InvokeAsync(() =>
@@ -1586,7 +1627,7 @@ public partial class MainWindow : Window
             {
                 await fs.WriteAsync(data);
             }
-            File.Move(temp, target, overwrite: true);
+            ReplaceWith(temp, target);
         }
         finally
         {
@@ -3212,6 +3253,43 @@ public partial class MainWindow : Window
         window.ShowDialog();
     }
 
+    /// <summary>
+    /// Pone el temporal en lugar del destino. Si el destino es un PDF abierto en THOR (su motor lo lee del disco), en
+    /// algunos equipos Windows no deja reemplazarlo directamente: entonces se renombra el anterior y se borra (el
+    /// motor sigue leyendo esa versión hasta cerrar la pestaña, y Windows la elimina entonces).
+    /// </summary>
+    internal static void ReplaceWith(string temp, string target)
+    {
+        try
+        {
+            File.Move(temp, target, overwrite: true);
+            return;
+        }
+        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && File.Exists(target))
+        {
+            // sigue abajo
+        }
+        string old = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-old");
+        File.Move(target, old);
+        try
+        {
+            File.Move(temp, target);
+        }
+        catch
+        {
+            File.Move(old, target); // se deja todo como estaba
+            throw;
+        }
+        try
+        {
+            File.Delete(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // queda oculto con nombre .thor-old; no afecta al documento guardado
+        }
+    }
+
     /// <summary>Escribe en un temporal del mismo directorio y lo renombra: nunca queda un archivo a medio escribir.</summary>
     internal static async Task WriteAtomicAsync(string target, byte[] pdf)
     {
@@ -3223,7 +3301,7 @@ public partial class MainWindow : Window
             {
                 await fs.WriteAsync(pdf);
             }
-            File.Move(temp, target, overwrite: true);
+            ReplaceWith(temp, target);
         }
         finally
         {

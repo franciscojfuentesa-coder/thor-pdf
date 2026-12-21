@@ -282,6 +282,7 @@ public partial class MainWindow
             byte[] pdf = await client.AddFormFieldsAsync(new AddFormFieldsRequest(fields), CancellationToken.None);
             ExitFormReview();
             await doc.ReplaceContentAsync(pdf);
+            ReloadEditMarks(doc);
             if (Current == doc)
             {
                 await Dispatcher.InvokeAsync(() =>

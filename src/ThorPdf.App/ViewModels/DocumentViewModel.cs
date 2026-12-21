@@ -15,6 +15,9 @@ public enum ViewMode
     Continuous = 0,
     SinglePage = 1,
     TwoPage = 2,
+
+    /// <summary>Como un libro abierto: la portada sola y después las páginas de a dos (2-3, 4-5…).</summary>
+    Book = 3,
 }
 
 /// <summary>Fila del visor: una página o, en doble página, dos lado a lado.</summary>
@@ -160,7 +163,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private readonly List<(int Page, int Match)> _matches = [];
 
     // Caché de páginas que salieron de pantalla: volver atrás no exige dibujarlas de nuevo.
-    private const long ImageCacheBudgetBytes = 256L * 1024 * 1024;
+    /// <summary>
+    /// Páginas ya dibujadas que se guardan para volver a ellas al instante. La pestaña que se mira usa hasta esto; las
+    /// de segundo plano se reducen a <see cref="BackgroundImageCacheBytes"/> (ver <see cref="TrimImageCache"/>), para
+    /// que el consumo no crezca con cada pestaña abierta.
+    /// </summary>
+    private const long ImageCacheBudgetBytes = 96L * 1024 * 1024;
+
+    public const long BackgroundImageCacheBytes = 16L * 1024 * 1024;
     private readonly LinkedList<(int Page, double Zoom, int Rotation, BitmapSource Image, long Bytes)> _imageCache = new();
     private long _imageCacheBytes;
 
@@ -269,16 +279,27 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     Rows.Add(new PageRow(i + 1 < Pages.Count ? [Pages[i], Pages[i + 1]] : [Pages[i]]));
                 }
                 break;
+            case ViewMode.Book:
+                Rows.Add(new PageRow([Pages[0]]));
+                for (int i = 1; i < Pages.Count; i += 2)
+                {
+                    Rows.Add(new PageRow(i + 1 < Pages.Count ? [Pages[i], Pages[i + 1]] : [Pages[i]]));
+                }
+                break;
             default:
                 foreach (var p in Pages) Rows.Add(new PageRow([p]));
                 break;
         }
     }
 
+    /// <summary>Vista de a dos páginas (con o sin la portada sola).</summary>
+    public bool IsSpread => Mode is ViewMode.TwoPage or ViewMode.Book;
+
     /// <summary>Fila que contiene una página (en modo página individual siempre es la 0).</summary>
     public int RowIndexOf(int pageIndex) => Mode switch
     {
         ViewMode.TwoPage => pageIndex / 2,
+        ViewMode.Book => (pageIndex + 1) / 2,
         ViewMode.SinglePage => 0,
         _ => pageIndex,
     };
@@ -1081,8 +1102,11 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public async Task UndoTextEditAsync()
     {
         if (_client is not { } client || !CanUndoTextEdit) return;
-        var info = await client.UndoTextEditAsync(_lifetime.Token);
-        ReloadFrom(info);
+        _ = await client.UndoTextEditAsync(_lifetime.Token);
+        // El motor deshizo el paso en la misma página (sin volver a abrir el documento): las páginas se conservan y
+        // solo se vuelven a dibujar. Así no se pierden los párrafos marcados ni el resto del estado de la pestaña.
+        _textBlocks.Clear();
+        foreach (var page in Pages) RefreshPage(page);
         _textUndoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
         _textEditMark = _unsavedAnnotations;
@@ -1171,6 +1195,16 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             }
         }
         page.Image = null;
+    }
+
+    /// <summary>Deja la caché de páginas dibujadas en como mucho <paramref name="budget"/> bytes (quita las más antiguas).</summary>
+    public void TrimImageCache(long budget)
+    {
+        while (_imageCacheBytes > budget && _imageCache.Last is { } last)
+        {
+            _imageCacheBytes -= last.Value.Bytes;
+            _imageCache.RemoveLast();
+        }
     }
 
     private bool TakeFromCache(PageViewModel page)

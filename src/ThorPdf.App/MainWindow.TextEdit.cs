@@ -66,6 +66,24 @@ public partial class MainWindow
         TextCancelButton.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>
+    /// El contenido de la pestaña se reemplazó (OCR, campos creados): sus páginas son nuevas, así que se vuelven a
+    /// marcar los párrafos o imágenes si se estaba en Editar texto o Imágenes.
+    /// </summary>
+    private void ReloadEditMarks(DocumentViewModel doc)
+    {
+        if (_textDoc != doc && _imageDoc != doc) return;
+        Dispatcher.InvokeAsync(() =>
+        {
+            foreach (var page in doc.Pages)
+            {
+                if (!_pageElements.ContainsKey(page)) continue;
+                if (_textDoc == doc && page.TextBlocks.Count == 0) _ = LoadTextBlocksAsync(doc, page);
+                if (_imageDoc == doc && page.ImageOverlays.Count == 0) _ = LoadImagesAsync(doc, page);
+            }
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
     /// <summary>Marca los párrafos de una página (al entrar en el modo o cuando la página aparece en pantalla).</summary>
     private async Task LoadTextBlocksAsync(DocumentViewModel doc, PageViewModel page)
     {
@@ -73,6 +91,7 @@ public partial class MainWindow
         {
             var blocks = await doc.GetTextBlocksAsync(page);
             if (_textDoc != doc || !doc.Pages.Contains(page)) return;
+            if (_editingPage == page) return; // no se borra el cuadro donde se está escribiendo
             page.TextBlocks.Clear();
             foreach (var b in blocks)
             {
@@ -82,13 +101,19 @@ public partial class MainWindow
             }
             if (blocks.Length == 0 && page.Index + 1 == doc.CurrentPage)
             {
-                StatusText.Text = $"La página {page.Index + 1} no tiene texto editable: puede ser una imagen escaneada. " +
-                                  "Para escribir encima use Comentar → Texto.";
+                // También en la barra de Editar texto, que no se sobrescribe con otros mensajes.
+                string message = $"La página {page.Index + 1} no tiene texto editable: el texto que se ve es parte de una imagen " +
+                                 "(escaneo, o una copia procesada que convirtió la página en imagen). Puede escribir encima con «Agregar texto».";
+                StatusText.Text = message;
+                if (_editingBlock is null) TextEditInfo.Text = message;
             }
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException)
         {
-            StatusText.Text = $"No se pudieron leer los párrafos de la página {page.Index + 1}: {ex.Message}";
+            // También en la barra de Editar texto, que no se sobrescribe con otros mensajes.
+            string message = $"No se pudieron leer los párrafos de la página {page.Index + 1}: {ex.Message}";
+            StatusText.Text = message;
+            if (_textDoc == doc && _editingBlock is null) TextEditInfo.Text = message + " Haga clic en la página para reintentar.";
         }
     }
 

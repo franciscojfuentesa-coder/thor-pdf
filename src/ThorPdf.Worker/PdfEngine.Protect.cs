@@ -47,8 +47,8 @@ internal sealed partial class PdfEngine
     public void UnlockOwner(string password)
     {
         RequireDocument();
-        if (!IsEncrypted || _buffer == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
-        IntPtr probe = LoadWithPassword(_buffer, _bufferLength, password);
+        if (!IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
+        IntPtr probe = LoadCurrentWithPassword(password);
         if (probe == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PasswordRequired, "La contraseña no es correcta.");
         try
         {

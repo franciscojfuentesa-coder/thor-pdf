@@ -1159,7 +1159,9 @@
                                  SelectedIndex="0" SelectionChanged="ViewModeBox_SelectionChanged" AutomationProperties.Name="Modo de vista">
                             <ListBoxItem Content="Continua" AutomationProperties.Name="Vista continua" />
                             <ListBoxItem Content="Una" AutomationProperties.Name="Una página" />
-                            <ListBoxItem Content="Dos" AutomationProperties.Name="Dos páginas" />
+                            <ListBoxItem Content="Dos" AutomationProperties.Name="Dos páginas" ToolTip="Páginas de a dos: 1-2, 3-4…" />
+                            <ListBoxItem Content="Libro" AutomationProperties.Name="Libro"
+                                         ToolTip="Como un libro abierto: la portada sola y después 2-3, 4-5…" />
                         </ListBox>
                     </Border>
                 </StackPanel>
