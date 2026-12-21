@@ -23,6 +23,9 @@ public sealed class RenderClient : IAsyncDisposable
 {
     private readonly SandboxedProcess _process;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>No hay ninguna solicitud en curso con el motor.</summary>
+    public bool IsIdle => _gate.CurrentCount > 0;
     private bool _faulted;
 
     public WorkerHello Hello { get; }

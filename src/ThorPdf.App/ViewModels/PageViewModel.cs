@@ -94,6 +94,9 @@ public sealed class PageViewModel : ObservableObject
     public ImageSource? Image { get => _image; set => Set(ref _image, value); }
     public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }
 
+    /// <summary>Giro con el que se dibujó la miniatura actual.</summary>
+    public int ThumbRotation { get; set; }
+
     public string? Error
     {
         get => _error;

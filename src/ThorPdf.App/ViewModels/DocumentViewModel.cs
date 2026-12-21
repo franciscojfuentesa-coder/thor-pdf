@@ -163,16 +163,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private readonly List<(int Page, int Match)> _matches = [];
 
     // Caché de páginas que salieron de pantalla: volver atrás no exige dibujarlas de nuevo.
-    /// <summary>
-    /// Páginas ya dibujadas que se guardan para volver a ellas al instante. La pestaña que se mira usa hasta esto; las
-    /// de segundo plano se reducen a <see cref="BackgroundImageCacheBytes"/> (ver <see cref="TrimImageCache"/>), para
-    /// que el consumo no crezca con cada pestaña abierta.
-    /// </summary>
-    private const long ImageCacheBudgetBytes = 96L * 1024 * 1024;
-
-    public const long BackgroundImageCacheBytes = 16L * 1024 * 1024;
-    private readonly LinkedList<(int Page, double Zoom, int Rotation, BitmapSource Image, long Bytes)> _imageCache = new();
-    private long _imageCacheBytes;
 
     // Las páginas principales tienen prioridad sobre las miniaturas.
     private int _pendingMainRenders;
@@ -411,14 +401,104 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public void Load(RenderClient client, DocumentInfo info)
     {
-        _client = client;
-        client.Faulted += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
-            MarkEngineStopped("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
-                              "El resto de THOR sigue funcionando."));
+        AttachClient(client);
         ApplyInfo(info);
         Status = $"{info.PageCount} páginas";
         IsLoaded = true;
         _sinceLoad.Restart();
+    }
+
+    private void AttachClient(RenderClient client)
+    {
+        _client = client;
+        client.Faulted += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            if (_client == client) MarkEngineStopped("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
+                                                     "El resto de THOR sigue funcionando.");
+        });
+    }
+
+    // ---------------------------------------------------------------- Pestañas en reposo
+
+    /// <summary>
+    /// El archivo del documento, abierto en solo lectura mientras dure la pestaña. Mientras el contenido del motor sea
+    /// exactamente este archivo, la pestaña puede ponerse en reposo: se cierra su motor (y la memoria que usa) y al
+    /// volver se abre uno nuevo con el mismo archivo, en la misma página. Si hay cambios sin guardar, no se duerme.
+    /// </summary>
+    private FileStream? _sourceFile;
+    private bool _contentIsSource;
+    private bool _waking;
+    private int _searching;
+
+    /// <summary>La pestaña está en reposo: sin motor hasta que se vuelva a mirar.</summary>
+    public bool IsHibernated { get; private set; }
+
+    /// <summary>Cuándo se dejó de mirar (para decidir cuándo ponerla en reposo).</summary>
+    public DateTime InactiveSince { get; set; } = DateTime.UtcNow;
+
+    /// <summary>La pestaña se queda con el archivo abierto (solo lectura) para poder despertar su motor más tarde.</summary>
+    public void KeepSource(FileStream file)
+    {
+        _sourceFile?.Dispose();
+        _sourceFile = file;
+        _contentIsSource = true;
+    }
+
+    public bool CanHibernate =>
+        !IsHibernated && !_waking && IsLoaded && _client is { IsFaulted: false } && _sourceFile is not null && _contentIsSource &&
+        !HasUnsavedChanges && _undoDepth == 0 && _textUndoDepth == 0 && !IsEncrypted && _renderGate.CurrentCount > 0 &&
+        _searching == 0 && _client.IsIdle;
+
+    /// <summary>Cierra el motor de esta pestaña (la memoria vuelve al sistema). Las páginas, la posición y el zoom se conservan.</summary>
+    public async Task HibernateAsync()
+    {
+        if (!CanHibernate) return;
+        await _renderGate.WaitAsync(_lifetime.Token); // ninguna página a medio dibujar
+        try
+        {
+            if (!CanHibernate || _client is not { } client) return;
+            _client = null;
+            IsHibernated = true;
+            RenderCache.Invalidate(this);
+            _textBlocks.Clear();
+            foreach (var p in Pages)
+            {
+                if (!p.IsRealized) p.Image = null;
+                if (!p.IsThumbRealized) p.Thumb = null;
+            }
+            await client.DisposeAsync();
+        }
+        finally
+        {
+            _renderGate.Release();
+        }
+    }
+
+    /// <summary>Vuelve a abrir el motor de una pestaña en reposo, con el mismo archivo (sin leerlo entero).</summary>
+    public async Task WakeAsync()
+    {
+        if (!IsHibernated || _waking || _sourceFile is not { } file) return;
+        _waking = true;
+        RenderClient? client = null;
+        try
+        {
+            client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
+            var info = await client.OpenFileAsync(file.SafeFileHandle, file.Length, null, _lifetime.Token);
+            if (info.PageCount != Pages.Count) throw new InvalidDataException("El archivo cambió mientras la pestaña estaba en reposo.");
+            AttachClient(client);
+            client = null;
+            IsHibernated = false;
+            foreach (var p in Pages)
+            {
+                if (p.IsRealized) RequestRender(p);
+                if (p.IsThumbRealized) RequestThumbnail(p);
+            }
+        }
+        finally
+        {
+            _waking = false;
+            if (client is not null) await client.DisposeAsync();
+        }
     }
 
     private void ApplyInfo(DocumentInfo info)
@@ -448,6 +528,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);
         _unsavedAnnotations++;
         _textUndoDepth = 0; // el motor descartó las copias para deshacer texto
@@ -914,8 +995,20 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     }
 
     /// <summary>Los comentarios ya quedaron guardados en un archivo: dejan de contar como pendientes.</summary>
-    public void MarkSaved()
+    public void MarkSaved(string? savedTo = null)
     {
+        // Lo que tiene el motor ahora es exactamente el archivo guardado: la pestaña puede volver a dormirse con él.
+        if (savedTo is not null)
+        {
+            try
+            {
+                KeepSource(new FileStream(savedTo, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _contentIsSource = false;
+            }
+        }
         _unsavedAnnotations = 0;
         _undoDepth = 0; // lo guardado ya no se deshace desde aquí
         OnPropertyChanged(nameof(TabTitle));
@@ -934,16 +1027,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private void RefreshPage(PageViewModel page)
     {
         _pageAnnotations.Remove(page.Index);
-        for (var node = _imageCache.First; node is not null;)
-        {
-            var next = node.Next;
-            if (node.Value.Page == page.Index)
-            {
-                _imageCacheBytes -= node.Value.Bytes;
-                _imageCache.Remove(node);
-            }
-            node = next;
-        }
+        RenderCache.Invalidate(this, page.Index);
         page.RenderedZoom = -1; // la imagen actual sigue visible hasta que llegue la nueva
         if (page.IsRealized) RequestRender(page);
         page.Thumb = null;
@@ -1120,16 +1204,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         var size = await client.RotatePageAsync(new RotatePageRequest(page.Index, quarterTurns), _lifetime.Token);
         _textUndoDepth = 0; // el motor olvida el historial de Editar al girar
         OnPropertyChanged(nameof(CanUndoTextEdit));
-        for (var node = _imageCache.First; node is not null;)
-        {
-            var next = node.Next;
-            if (node.Value.Page == page.Index)
-            {
-                _imageCacheBytes -= node.Value.Bytes;
-                _imageCache.Remove(node);
-            }
-            node = next;
-        }
+        RenderCache.Invalidate(this, page.Index);
         if (_selectionPoints is { } sel && sel.Page == page) _selectionPoints = null;
         page.ReplaceSize(size.WidthPt, size.HeightPt);
         page.ApplyZoom(_zoom, _rotation);
@@ -1185,50 +1260,31 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (page.Image is BitmapSource image && IsCurrentImage(page))
         {
-            long bytes = (long)image.PixelWidth * image.PixelHeight * 4;
-            _imageCache.AddFirst((page.Index, page.RenderedZoom, page.RenderedRotation, image, bytes));
-            _imageCacheBytes += bytes;
-            while (_imageCacheBytes > ImageCacheBudgetBytes && _imageCache.Last is { } last)
-            {
-                _imageCacheBytes -= last.Value.Bytes;
-                _imageCache.RemoveLast();
-            }
+            RenderCache.Put(this, false, page.Index, page.RenderedZoom, page.RenderedRotation, image);
         }
         page.Image = null;
     }
 
-    /// <summary>Deja la caché de páginas dibujadas en como mucho <paramref name="budget"/> bytes (quita las más antiguas).</summary>
-    public void TrimImageCache(long budget)
+    /// <summary>La miniatura salió de pantalla: pasa a la caché (pequeña) para volver a mostrarla sin dibujarla otra vez.</summary>
+    public void ReleaseThumb(PageViewModel page)
     {
-        while (_imageCacheBytes > budget && _imageCache.Last is { } last)
+        if (page.Thumb is BitmapSource thumb && page.ThumbRotation == _rotation)
         {
-            _imageCacheBytes -= last.Value.Bytes;
-            _imageCache.RemoveLast();
+            RenderCache.Put(this, true, page.Index, 0, _rotation, thumb);
         }
+        page.Thumb = null;
     }
 
     private bool TakeFromCache(PageViewModel page)
     {
-        for (var node = _imageCache.First; node is not null; node = node.Next)
-        {
-            var e = node.Value;
-            if (e.Page != page.Index) continue;
-            _imageCache.Remove(node);
-            _imageCacheBytes -= e.Bytes;
-            if (Math.Abs(e.Zoom - _zoom) >= 0.001 || e.Rotation != _rotation) return false;
-            page.Image = e.Image;
-            page.RenderedZoom = e.Zoom;
-            page.RenderedRotation = e.Rotation;
-            return true;
-        }
-        return false;
+        if (RenderCache.Take(this, false, page.Index, _zoom, _rotation) is not { } image) return false;
+        page.Image = image;
+        page.RenderedZoom = _zoom;
+        page.RenderedRotation = _rotation;
+        return true;
     }
 
-    private void ClearImageCache()
-    {
-        _imageCache.Clear();
-        _imageCacheBytes = 0;
-    }
+    private void ClearImageCache() => RenderCache.Invalidate(this);
 
     private bool IsCurrentImage(PageViewModel page) =>
         page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation;
@@ -1291,6 +1347,12 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public void RequestThumbnail(PageViewModel page)
     {
         if (_client is null || page.IsThumbRendering || page.Thumb is not null) return;
+        if (RenderCache.Take(this, true, page.Index, 0, _rotation) is { } cached)
+        {
+            page.Thumb = cached;
+            page.ThumbRotation = _rotation;
+            return;
+        }
         _ = ThumbnailAsync(page);
     }
 
@@ -1313,6 +1375,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
                 var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation), _lifetime.Token);
                 page.Thumb = ToBitmapSource(bitmap);
+                page.ThumbRotation = _rotation;
             }
             finally
             {
@@ -1412,6 +1475,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         SearchQuery = query;
         SearchMatchCase = matchCase;
 
+        _searching++;
         try
         {
             for (int i = 0; i < Pages.Count; i++)
@@ -1445,6 +1509,10 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         catch (EngineFaultedException ex)
         {
             MarkEngineStopped(ex.Message);
+        }
+        finally
+        {
+            _searching--;
         }
     }
 
@@ -1504,6 +1572,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             _client = null;
         }
         ClearImageCache();
+        _sourceFile?.Dispose();
+        _sourceFile = null;
         foreach (var p in Pages)
         {
             p.Image = null;

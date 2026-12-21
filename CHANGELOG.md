@@ -2,6 +2,23 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.2] — 2026-12-21
+
+### Cambiado (memoria con varias pestañas)
+
+- **Caché única para todas las pestañas** de páginas y miniaturas ya dibujadas: un solo tope que depende de la RAM del
+  equipo (1/80, entre 48 y 160 MB; 100 MB con 8 GB) y que baja a la mitad si Windows tiene la memoria ocupada sobre el
+  80 % (y al mínimo sobre el 90 %). Se descartan primero las imágenes de pestañas que no se miran. Antes eran hasta
+  96 MB por pestaña. Las miniaturas que salen de pantalla también se guardan (16 MB en total) en vez de dibujarse de
+  nuevo.
+- **Pestañas en reposo:** una pestaña que no se mira, sin cambios pendientes, cierra su motor tras 3 minutos (20
+  segundos si hay más de 4 pestañas o falta memoria). Al volver a ella se abre otro motor con el mismo archivo, en la
+  misma página y con el mismo zoom. Las pestañas con cambios sin guardar, deshacer pendiente, búsquedas en curso o
+  contraseña no se duermen.
+- **Después de trabajos grandes** (guardar, organizar, comprimir, proteger o exportar un PDF de más de 64 MB, o más de
+  20 imágenes), la ventana devuelve la memoria de esos búferes y, si el documento no tiene cambios, su motor se
+  reinicia con el mismo archivo: PDFium guardaba en memoria lo que había leído para el trabajo.
+
 ## [1.3.0-beta.1] — 2026-12-21
 
 Prioridad de la 1.3: consumo de memoria con varios documentos abiertos. Esta beta solo agrega la medición, para tener

@@ -36,6 +36,7 @@ public partial class MainWindow : Window
             UpdateToolbar();
         };
         InitRecent();
+        StartMemoryCare();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
         ContentRendered += (_, _) =>
         {
@@ -196,6 +197,11 @@ public partial class MainWindow : Window
                 if (Current == doc) StatusText.Text = $"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)";
             };
             doc.Load(client, opened);
+            if (file is not null && password is null)
+            {
+                doc.KeepSource(file); // la pestaña conserva el archivo para poder dormir y despertar su motor
+                file = null;
+            }
             if (!_memoryTestOpen) RecentFiles.Add(fullPath);
             _ = doc.LoadOutlineAsync();
             _ = doc.LoadAttachmentsAsync();
@@ -353,13 +359,11 @@ public partial class MainWindow : Window
             UpdateHomeVisibility();
             UpdateToolbar();
             // Las pestañas que no se miran guardan pocas páginas dibujadas (cuando ya se descargaron de pantalla).
-            Dispatcher.InvokeAsync(() =>
-            {
-                foreach (var other in _documents)
-                {
-                    if (other != Current) other.TrimImageCache(DocumentViewModel.BackgroundImageCacheBytes);
-                }
-            }, DispatcherPriority.Background);
+            if (_lastCurrent is { } previous && previous != Current) previous.InactiveSince = DateTime.UtcNow;
+            _lastCurrent = Current;
+            RenderCache.ActiveOwner = Current;
+            if (Current is { IsHibernated: true } sleeping) _ = WakeAsync(sleeping);
+            Dispatcher.InvokeAsync(() => RenderCache.TrimInactive(8L << 20), DispatcherPriority.Background);
         }
     }
 
@@ -1542,6 +1546,7 @@ public partial class MainWindow : Window
                 await WriteFileAtomicAsync(names[n], encoded);
             }
             StatusText.Text = $"{choice.Pages.Length} imagen(es) guardada(s) en {folder}";
+            if (choice.Pages.Length > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
             if (MessageBox.Show(this, $"Se guardaron {choice.Pages.Length} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?", "Exportar imágenes",
                     MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
             {
@@ -1715,7 +1720,7 @@ public partial class MainWindow : Window
             byte[] pdf = await doc.SaveWithChangesAsync();
             await WriteAtomicAsync(target, pdf);
             Mouse.OverrideCursor = null;
-            doc.MarkSaved();
+            doc.MarkSaved(target);
             StatusText.Text = $"Guardado: {target}";
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
@@ -3079,7 +3084,7 @@ public partial class MainWindow : Window
             byte[] pdf = await doc.SaveWithChangesAsync();
             await WriteAtomicAsync(target, pdf);
             Mouse.OverrideCursor = null;
-            doc.MarkSaved();
+            doc.MarkSaved(target);
             StatusText.Text = $"Guardado: {target}";
             return true;
         }
@@ -3311,6 +3316,7 @@ public partial class MainWindow : Window
         {
             if (File.Exists(temp)) File.Delete(temp);
         }
+        if (pdf.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
     }
 
     private void OfferToOpen(string path, Window? owner = null)
@@ -3360,7 +3366,7 @@ public partial class MainWindow : Window
         if (sender is FrameworkElement { DataContext: PageViewModel page })
         {
             page.IsThumbRealized = false;
-            page.Thumb = null;
+            if (page.Owner is { } doc) doc.ReleaseThumb(page); else page.Thumb = null;
         }
     }
 
