@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core.Pdf;
