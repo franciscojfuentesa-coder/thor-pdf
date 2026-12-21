@@ -108,9 +108,6 @@ internal sealed partial class PdfEngine : IDisposable
     /// Dibuja una página. Con <paramref name="form"/> los campos de formulario se dibujan con el motor de formularios
     /// (muestra los valores actuales); sin él, con su apariencia guardada.
     /// </summary>
-    /// <summary>Opciones de dibujo adicionales (solo para comparar variantes en las pruebas de rendimiento).</summary>
-    internal static int ExtraRenderFlags { get; set; }
-
     private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default)
     {
         // Con 90/270 grados el resultado tiene ancho y alto intercambiados.
@@ -137,7 +134,7 @@ internal sealed partial class PdfEngine : IDisposable
                     throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para renderizar la página.");
                 }
                 FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
-                FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT | ExtraRenderFlags);
+                FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
                 if (form != IntPtr.Zero)
                 {
                     uint* pixels = (uint*)(p + MessageCodec.PageBitmapHeaderSize);
