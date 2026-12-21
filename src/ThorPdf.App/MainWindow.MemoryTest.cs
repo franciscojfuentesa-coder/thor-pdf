@@ -45,6 +45,48 @@ public partial class MainWindow
         return new MemorySample(self.PrivateMemorySize64, self.WorkingSet64, enginesPrivate, enginesResident, count);
     }
 
+    /// <summary>Prueba automática: escribe el informe en un archivo (para la compilación). Devuelve el código de salida.</summary>
+    internal async Task<int> RunMemoryTestToFileAsync(string pdf, string reportPath)
+    {
+        string? generated = null;
+        var log = new System.Text.StringBuilder();
+        try
+        {
+            if (pdf == "generar-2000")
+            {
+                generated = Path.Combine(Path.GetTempPath(), $"THOR-prueba-2000-paginas-{Guid.NewGuid():N}.pdf");
+                await File.WriteAllBytesAsync(generated, await Task.Run(() => ThorPdf.Core.Pdf.TestDocument.Build(2000)));
+                pdf = generated;
+            }
+            string report = await RunMemoryTestAsync(pdf, new Progress<string>(line => log.AppendLine(line)));
+            await File.WriteAllTextAsync(reportPath, report + Environment.NewLine + "Detalle:" + Environment.NewLine + log);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            await File.WriteAllTextAsync(reportPath, "La prueba falló: " + ex + Environment.NewLine + log);
+            return 1;
+        }
+        finally
+        {
+            if (generated is not null) File.Delete(generated);
+        }
+    }
+
+    /// <summary>Qué ocupa la memoria de la ventana en este momento (para encontrar lo que no se libera).</summary>
+    private string MemoryDetail()
+    {
+        var gc = GC.GetGCMemoryInfo();
+        int withImage = _documents.Sum(d => d.Pages.Count(p => p.Image is not null));
+        int withThumb = _documents.Sum(d => d.Pages.Count(p => p.Thumb is not null));
+        int realized = _documents.Sum(d => d.Pages.Count(p => p.IsRealized));
+        long imageBytes = _documents.Sum(d => d.Pages.Sum(p => p.Image is System.Windows.Media.Imaging.BitmapSource b ? (long)b.PixelWidth * b.PixelHeight * 4 : 0));
+        return $"      .NET: montón {gc.HeapSizeBytes >> 20} MB, comprometido {gc.TotalCommittedBytes >> 20} MB, fragmentado {gc.FragmentedBytes >> 20} MB, " +
+               $"recolecciones gen2 {GC.CollectionCount(2)} · páginas con imagen {withImage} ({imageBytes >> 20} MB), realizadas {realized}, " +
+               $"miniaturas {withThumb} · caché {RenderCache.PageBytes >> 20}+{RenderCache.ThumbBytes >> 20} MB · búferes {ThorPdf.Core.Ipc.PayloadPool.PooledBytes >> 20} MB · " +
+               $"elementos {_pageElements.Count}";
+    }
+
     private async Task<string> RunMemoryTestAsync(string path, IProgress<string> progress)
     {
         var report = new StringBuilder();
@@ -123,6 +165,7 @@ public partial class MainWindow
                          $"{Mb(s.TotalPrivate)} / {Mb(s.TotalResident)} | {Mb(peakPrivate)} / {Mb(peakResident)} | {openTimes.Average(),6:0}   | " +
                          $"{Percentile(pageTimes, 0.5),5:0} / {Percentile(pageTimes, 0.95),5:0} / {pageTimes[^1],5:0}  | {switchTimes.Average(),5:0}");
                 progress.Report(rows[^1]);
+                progress.Report(MemoryDetail());
             }
         }
         finally
@@ -138,6 +181,8 @@ public partial class MainWindow
 
         await Task.Delay(3000);
         var after = SampleMemory();
+        progress.Report("Después de cerrar:");
+        progress.Report(MemoryDetail());
         report.AppendLine($"Antes de la prueba: total {Mb(baseline.TotalPrivate).Trim()} MB privados / {Mb(baseline.TotalResident).Trim()} MB residentes " +
                           $"(interfaz {Mb(baseline.UiPrivate).Trim()}, {baseline.Engines} motor(es) {Mb(baseline.EnginesPrivate).Trim()}).");
         report.AppendLine();

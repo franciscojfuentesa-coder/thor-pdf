@@ -9,8 +9,11 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Prueba de memoria automática (la usa la compilación): ThorPdf.exe --prueba-memoria <pdf|generar-2000> <informe.txt>
+        bool memoryTest = e.Args.Length == 3 && e.Args[0] == "--prueba-memoria";
+
         // Una sola ventana: si THOR ya está abierto, le entrega los archivos y esta copia termina sin mostrarse.
-        _single = SingleInstance.Start(e.Args);
+        _single = SingleInstance.Start(memoryTest ? [] : e.Args);
         if (_single is null)
         {
             Shutdown(0);
@@ -38,6 +41,15 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
         _single.FilesReceived += paths => Dispatcher.InvokeAsync(() => window.OpenFromOtherInstance(paths));
+        if (memoryTest)
+        {
+            window.Loaded += async (_, _) =>
+            {
+                int code = await window.RunMemoryTestToFileAsync(e.Args[1], e.Args[2]);
+                Shutdown(code);
+            };
+            return;
+        }
 
         foreach (string arg in e.Args)
         {
