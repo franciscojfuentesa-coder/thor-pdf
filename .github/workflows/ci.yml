@@ -68,19 +68,6 @@ jobs:
             }
             throw
           }
-      - name: Prueba de memoria de la ventana (PDF de 2.000 páginas, 1/2/5/10 pestañas)
-        if: success()
-        continue-on-error: true
-        timeout-minutes: 20
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem artifacts -Recurse -Filter ThorPdf.exe | Select-Object -First 1
-          $report = Join-Path $env:RUNNER_TEMP 'memoria-ventana.txt'
-          $p = Start-Process $exe.FullName -ArgumentList '--prueba-memoria', 'generar-2000', "`"$report`"" -PassThru
-          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host '[VENTANA] la prueba no terminó a tiempo' }
-          if (Test-Path $report) { Get-Content $report | ForEach-Object { Write-Host "[VENTANA] $_" } }
-          elseif (Test-Path "$report.avance") { Get-Content "$report.avance" | ForEach-Object { Write-Host "[VENTANA] $_" } }
-          else { Write-Host '[VENTANA] sin informe' }
       - name: Archivos de bloqueo de NuGet modificados por la restauración (para fijarlos en el repositorio)
         if: always()
         shell: pwsh

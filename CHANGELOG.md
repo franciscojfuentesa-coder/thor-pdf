@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.4] — 2026-12-21
+
+### Corregido
+
+- **Imágenes de página que quedaban colgadas:** al saltar lejos en el documento, las páginas que pasaban por la
+  pantalla mientras se dibujaban se quedaban con su imagen (decenas de MB cada una) aunque ya no se vieran, y nada la
+  soltaba. Ahora esa imagen va a la caché limitada. Lo mismo con las miniaturas.
+- La prueba de memoria cierra sus pestañas por el mismo camino que el usuario y agrega al informe un «Detalle» con lo
+  que ocupa la ventana en cada paso (páginas con imagen, caché, búferes, montón de .NET).
+
 ## [1.3.0-beta.3] — 2026-12-21
 
 ### Corregido (medido con la prueba de memoria de la beta 1)

@@ -93,8 +93,15 @@ public partial class MainWindow
                $"elementos {_pageElements.Count}";
     }
 
-    private async Task<string> RunMemoryTestAsync(string path, IProgress<string> progress)
+    private async Task<string> RunMemoryTestAsync(string path, IProgress<string> shown)
     {
+        // Todo lo que se va mostrando queda también al final del informe («Detalle»), para encontrar lo que no se libera.
+        var detail = new StringBuilder();
+        IProgress<string> progress = new Progress<string>(line =>
+        {
+            detail.AppendLine(line);
+            shown.Report(line);
+        });
         var report = new StringBuilder();
         var fileInfo = new FileInfo(path);
         report.AppendLine($"Prueba de memoria — {DateTime.Now:yyyy-MM-dd HH:mm}  ·  THOR PDF {SecurityWindow.AppVersion}");
@@ -202,6 +209,10 @@ public partial class MainWindow
         report.AppendLine("Privada = memoria propia de cada proceso; residente = la que ocupa en la RAM física en ese momento.");
         report.AppendLine("Página = tiempo desde que se pide una página hasta que se ve dibujada (30 saltos por pestaña).");
         report.AppendLine("Estas mediciones no salen del equipo. Copie el informe para compararlo entre versiones.");
+        await Task.Delay(100); // que lleguen los últimos avisos de avance
+        report.AppendLine();
+        report.AppendLine("Detalle:");
+        report.Append(detail);
         return report.ToString();
     }
 
