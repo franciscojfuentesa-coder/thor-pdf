@@ -7,7 +7,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 ### Cambiado
 
 - **La reserva de búferes de página se suelta cuando no se usa:** al cerrar el último documento y tras 2 minutos sin
-  dibujar páginas (hasta 160 MB que antes quedaban guardados). Si se vuelven a necesitar, se piden de nuevo.
+  dibujar páginas (hasta 160 MB que antes quedaban guardados). Si se vuelven a necesitar, se piden de nuevo. En ese
+  momento la recolección es la «agresiva», la única que devuelve a Windows las regiones vacías del montón: medido con
+  156 MB guardados, la recolección normal no bajó la memoria privada (293 → 293 MB) y la agresiva sí (293 → 183 MB).
 - **Prueba de memoria:** al final abre, recorre y cierra 10 pestañas 3 veces seguidas y anota lo que queda después de
   cada ciclo, para distinguir memoria que .NET reutiliza (se mantiene) de una fuga (crece en cada ciclo).
 
