@@ -65,6 +65,9 @@ if (-not $SkipTests) {
     Step 'Ejecutando pruebas'
     $results = Join-Path $root 'artifacts\test-results'
     Run dotnet @('test', 'ThorPdf.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $results)
+    # Mediciones de memoria y tiempos del motor que dejan las pruebas: se muestran en el registro de la compilación.
+    Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones') -Filter *.txt -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-Content $_.FullName | ForEach-Object { Write-Host "[MEDICION] $_" } }
 }
 
 Step 'Publicando versión portable'
