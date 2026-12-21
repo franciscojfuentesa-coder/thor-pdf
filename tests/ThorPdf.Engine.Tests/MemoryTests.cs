@@ -12,6 +12,11 @@ namespace ThorPdf.Engine.Tests;
 /// las páginas y al cerrar (para detectar crecimiento progresivo o fugas). Los números quedan en la salida de la
 /// prueba (registro de la compilación) para comparar entre versiones.
 /// </summary>
+[CollectionDefinition("Memoria", DisableParallelization = true)]
+public sealed class MemoryCollection;
+
+/// <summary>Se ejecuta sola (sin otras pruebas en paralelo) para que la memoria medida sea solo la suya.</summary>
+[Collection("Memoria")]
 public class MemoryTests(ITestOutputHelper helper)
 {
     private void Report(string line)
