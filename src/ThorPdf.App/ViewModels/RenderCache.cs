@@ -42,7 +42,12 @@ internal static class RenderCache
 
     public static void Put(object owner, bool isThumb, int page, double zoom, int rotation, BitmapSource image)
     {
-        Remove(owner, isThumb, page);
+        for (var node = s_entries.First; node is not null;)
+        {
+            var next = node.Next;
+            if (node.Value.Owner == owner && node.Value.IsThumb == isThumb && node.Value.Page == page) Drop(node);
+            node = next;
+        }
         long bytes = (long)image.PixelWidth * image.PixelHeight * 4;
         s_entries.AddFirst(new Entry(owner, isThumb, page, zoom, rotation, image, bytes));
         if (isThumb) s_thumbBytes += bytes; else s_pageBytes += bytes;
