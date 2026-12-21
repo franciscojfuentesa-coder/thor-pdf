@@ -62,7 +62,8 @@ public partial class MainWindow
             string report = await RunMemoryTestAsync(pdf, new Progress<string>(line =>
             {
                 log.AppendLine(line);
-                try { File.AppendAllText(reportPath + ".avance", line + Environment.NewLine); } catch (IOException) { }
+                // Solo en la prueba automática y en el archivo que se indicó al iniciarla (no es un registro de uso).
+                try { File.WriteAllText(reportPath + ".avance", log.ToString()); } catch (IOException) { }
             }));
             await File.WriteAllTextAsync(reportPath, report + Environment.NewLine + "Detalle:" + Environment.NewLine + log);
             return 0;
