@@ -88,6 +88,13 @@ jobs:
             artifacts/test-results/**
             build.log
             native/pdfium/pdfium.lock.json
+      # Mediciones de memoria y tiempos del motor (pruebas automáticas), para comparar entre versiones.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: mediciones
+          path: artifacts/mediciones/*.txt
+          if-no-files-found: ignore
       # MSIX para la Store (sin firmar) y copias de prueba firmadas con un certificado de prueba: se descargan desde
       # la página de la ejecución en GitHub Actions. No se publican en las versiones (no sirven para el público).
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

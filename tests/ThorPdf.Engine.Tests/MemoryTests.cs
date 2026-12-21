@@ -18,7 +18,13 @@ public class MemoryTests(ITestOutputHelper helper)
     {
         helper.WriteLine(line);
         Console.WriteLine("[MEMORIA] " + line); // también en el registro de la compilación
-        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary) File.AppendAllText(summary, line + "\n\n");
+        // En la compilación de GitHub queda además en el artefacto «mediciones».
+        if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is { Length: > 0 } workspace)
+        {
+            string dir = Path.Combine(workspace, "artifacts", "mediciones");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "memoria-motor.txt"), line + Environment.NewLine);
+        }
     }
 
     private static long Private()
