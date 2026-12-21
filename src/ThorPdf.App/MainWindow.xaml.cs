@@ -335,6 +335,9 @@ public partial class MainWindow : Window
             if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return;
         }
         _documents.Remove(doc);
+        foreach (var element in _elementPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _elementPage.Remove(element);
+        foreach (var element in _thumbPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _thumbPage.Remove(element);
+        foreach (var page in _pageElements.Keys.Where(p => p.Owner == doc).ToList()) _pageElements.Remove(page);
         await doc.DisposeAsync();
         ScheduleCollect();
     }
@@ -402,10 +405,20 @@ public partial class MainWindow : Window
     /// <summary>Borde visible de cada página realizada: sirve para saber su posición en cualquier modo de vista.</summary>
     private readonly Dictionary<PageViewModel, FrameworkElement> _pageElements = [];
 
+    /// <summary>
+    /// Qué página muestra cada elemento en pantalla. Al salir de pantalla (virtualización), WPF le quita el DataContext
+    /// ANTES de avisar Unloaded, así que la página se busca aquí y no en el DataContext: antes, por eso, ninguna página
+    /// soltaba nunca su imagen (cientos de MB por pestaña).
+    /// </summary>
+    private readonly Dictionary<FrameworkElement, PageViewModel> _elementPage = [];
+    private readonly Dictionary<FrameworkElement, PageViewModel> _thumbPage = [];
+
     private void Page_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page } element)
         {
+            if (_elementPage.TryGetValue(element, out var previous) && previous != page) ReleasePage(element, previous);
+            _elementPage[element] = page;
             _pageElements[page] = element;
             page.IsRealized = true;
             doc.RequestRender(page);
@@ -417,14 +430,17 @@ public partial class MainWindow : Window
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel page } element)
-        {
-            if (_pageElements.TryGetValue(page, out var known) && known == element) _pageElements.Remove(page);
-            page.IsRealized = false;
-            // La imagen pasa a una caché limitada; si se vuelve a la página no hay que dibujarla otra vez.
-            if (page.Owner is { } doc) doc.ReleaseImage(page);
-            else page.Image = null;
-        }
+        if (sender is FrameworkElement element && _elementPage.Remove(element, out var page)) ReleasePage(element, page);
+    }
+
+    private void ReleasePage(FrameworkElement element, PageViewModel page)
+    {
+        if (_pageElements.TryGetValue(page, out var known) && known == element) _pageElements.Remove(page);
+        if (_pageElements.ContainsKey(page)) return; // otro elemento la sigue mostrando
+        page.IsRealized = false;
+        // La imagen pasa a una caché limitada; si se vuelve a la página no hay que dibujarla otra vez.
+        if (page.Owner is { } doc) doc.ReleaseImage(page);
+        else page.Image = null;
     }
 
     private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
@@ -3355,8 +3371,10 @@ public partial class MainWindow : Window
 
     private void Thumb_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page })
+        if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page } element)
         {
+            if (_thumbPage.TryGetValue(element, out var previous) && previous != page) ReleaseThumb(previous);
+            _thumbPage[element] = page;
             page.IsThumbRealized = true;
             doc.RequestThumbnail(page);
         }
@@ -3364,11 +3382,13 @@ public partial class MainWindow : Window
 
     private void Thumb_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: PageViewModel page })
-        {
-            page.IsThumbRealized = false;
-            if (page.Owner is { } doc) doc.ReleaseThumb(page); else page.Thumb = null;
-        }
+        if (sender is FrameworkElement element && _thumbPage.Remove(element, out var page)) ReleaseThumb(page);
+    }
+
+    private static void ReleaseThumb(PageViewModel page)
+    {
+        page.IsThumbRealized = false;
+        if (page.Owner is { } doc) doc.ReleaseThumb(page); else page.Thumb = null;
     }
 
     private void ThumbList_SelectionChanged(object sender, SelectionChangedEventArgs e)

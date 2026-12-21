@@ -172,6 +172,24 @@ public partial class MainWindow
 
                 await Task.Delay(1500); // que se asiente
                 var s = SampleMemory();
+                progress.Report(MemoryDetail());
+
+                // Medición en reposo: se espera el tiempo real que THOR deja pasar antes de dormir las pestañas que no
+                // se miran (3 min con hasta 4 pestañas, 20 s con más), más un turno de su revisión (15 s).
+                MemorySample? rest = null;
+                double restSeconds = 0;
+                if (testDocs.Count > 1)
+                {
+                    var wait = IdleBeforeRest + _memoryTimer.Interval + TimeSpan.FromSeconds(2);
+                    progress.Report($"  esperando {wait.TotalSeconds:0} s para medir con las pestañas en reposo…");
+                    var restTimer = Stopwatch.StartNew();
+                    await Task.Delay(wait);
+                    restSeconds = restTimer.Elapsed.TotalSeconds;
+                    rest = SampleMemory();
+                    int sleeping = testDocs.Count(d => d.IsHibernated);
+                    progress.Report($"  en reposo: {sleeping} de {testDocs.Count - 1} pestañas inactivas.");
+                    progress.Report(MemoryDetail());
+                }
                 peakPrivate = Math.Max(peakPrivate, s.TotalPrivate);
                 peakResident = Math.Max(peakResident, s.TotalResident);
                 pageTimes.Sort();
@@ -179,7 +197,12 @@ public partial class MainWindow
                          $"{Mb(s.TotalPrivate)} / {Mb(s.TotalResident)} | {Mb(peakPrivate)} / {Mb(peakResident)} | {openTimes.Average(),6:0}   | " +
                          $"{Percentile(pageTimes, 0.5),5:0} / {Percentile(pageTimes, 0.95),5:0} / {pageTimes[^1],5:0}  | {switchTimes.Average(),5:0}");
                 progress.Report(rows[^1]);
-                progress.Report(MemoryDetail());
+                if (rest is not null)
+                {
+                    rows.Add($"  en reposo ({restSeconds:0} s): {Mb(rest.UiPrivate)} / {Mb(rest.UiResident)}   | {Mb(rest.EnginesPrivate)} / {Mb(rest.EnginesResident)}  | " +
+                             $"{Mb(rest.TotalPrivate)} / {Mb(rest.TotalResident)} | motores abiertos {rest.Engines}");
+                    progress.Report(rows[^1]);
+                }
             }
         }
         finally

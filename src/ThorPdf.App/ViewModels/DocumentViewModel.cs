@@ -447,10 +447,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _contentIsSource = true;
     }
 
-    public bool CanHibernate =>
+    /// <summary>
+    /// Puede ponerse en reposo sin perder nada: motor sano, contenido idéntico a su archivo, sin cambios sin guardar ni
+    /// deshacer pendiente, sin contraseña y sin búsqueda en curso. No mira si hay un dibujo en curso (eso lo decide
+    /// <see cref="CanHibernate"/> y, ya con el turno tomado, <see cref="HibernateAsync"/>).
+    /// </summary>
+    private bool IsRestEligible =>
         !IsHibernated && !_waking && IsLoaded && _client is { IsFaulted: false } && _sourceFile is not null && _contentIsSource &&
-        !HasUnsavedChanges && _undoDepth == 0 && _textUndoDepth == 0 && !IsEncrypted && _renderGate.CurrentCount > 0 &&
-        _searching == 0 && _client.IsIdle;
+        !HasUnsavedChanges && _undoDepth == 0 && _textUndoDepth == 0 && !IsEncrypted && _searching == 0;
+
+    /// <summary>Se puede poner en reposo ahora: cumple las condiciones y no hay nada en curso con el motor.</summary>
+    public bool CanHibernate => IsRestEligible && _renderGate.CurrentCount > 0 && _client!.IsIdle;
 
     /// <summary>Cierra el motor de esta pestaña (la memoria vuelve al sistema). Las páginas, la posición y el zoom se conservan.</summary>
     public async Task HibernateAsync()
@@ -459,7 +466,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         await _renderGate.WaitAsync(_lifetime.Token); // ninguna página a medio dibujar
         try
         {
-            if (!CanHibernate || _client is not { } client) return;
+            // Con el turno de dibujo ya tomado: se vuelven a comprobar las condiciones, pero no el turno (que es nuestro).
+            if (!IsRestEligible || _client is not { IsIdle: true } client) return;
             _client = null;
             IsHibernated = true;
             RenderCache.Invalidate(this);

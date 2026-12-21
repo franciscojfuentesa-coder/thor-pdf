@@ -2,6 +2,25 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.5] — 2026-12-21
+
+### Corregido (causa principal del consumo de la ventana, encontrada con el «Detalle» de la prueba)
+
+- **Las páginas nunca soltaban su imagen al salir de pantalla.** Al virtualizar la lista, WPF le quita el dato a cada
+  elemento antes de avisar que salió de pantalla, y THOR buscaba la página en ese dato: no la encontraba y la imagen
+  (unos 10 MB por página en ALERA) quedaba retenida. Con 30 páginas recorridas quedaban 65 páginas «en pantalla» por
+  pestaña (637 MB), y no se soltaban ni al cerrar. Ahora cada elemento recuerda su página. Igual con las miniaturas.
+- **Las pestañas nunca se ponían en reposo** (detectado en una revisión independiente del código): la comprobación de
+  que no hubiera un dibujo en curso se repetía después de tomar el propio turno de dibujo y siempre fallaba. Ahora las
+  condiciones (cambios sin guardar, deshacer, contraseña, búsqueda, archivo conservado) se comprueban aparte del turno.
+- La prueba de memoria mide también **después del tiempo real de reposo** (3 min con hasta 4 pestañas, 20 s con más,
+  más un turno de revisión de 15 s) e informa cuántas pestañas se durmieron.
+
+### Añadido
+
+- Pruebas automáticas de la ventana con el motor real en su proceso aislado: al poner una pestaña en reposo, el
+  proceso del motor termina; al volver, hay uno nuevo con el mismo archivo y se conservan la página y el zoom.
+
 ## [1.3.0-beta.4] — 2026-12-21
 
 ### Corregido
