@@ -58,7 +58,7 @@ public partial class MainWindow
         var testDocs = new List<DocumentViewModel>();
         var baseline = SampleMemory();
         long peakPrivate = baseline.TotalPrivate, peakResident = baseline.TotalResident;
-        using var sampler = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+        var sampler = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
         sampler.Tick += (_, _) =>
         {
             var s = SampleMemory();
