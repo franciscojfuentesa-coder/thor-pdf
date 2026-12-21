@@ -1310,7 +1310,15 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
                     var timer = Stopwatch.StartNew();
                     var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation), _lifetime.Token);
-                    page.Image = ToBitmapSource(bitmap);
+                    var image = ToBitmapSource(bitmap);
+                    if (!page.IsRealized)
+                    {
+                        // La página salió de pantalla mientras se dibujaba (por ejemplo, al saltar lejos): la imagen
+                        // va a la caché limitada. Antes quedaba colgada de la página y nunca se soltaba.
+                        RenderCache.Put(this, false, page.Index, zoom, rotation, image);
+                        break;
+                    }
+                    page.Image = image;
                     page.RenderedZoom = zoom;
                     page.RenderedRotation = rotation;
                     page.Error = null;
@@ -1377,7 +1385,13 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 double s = PageViewModel.ThumbBox * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
                 var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
                 var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation), _lifetime.Token);
-                page.Thumb = ToBitmapSource(bitmap);
+                var thumb = ToBitmapSource(bitmap);
+                if (!page.IsThumbRealized)
+                {
+                    RenderCache.Put(this, true, page.Index, 0, _rotation, thumb); // ya no se ve: a la caché, no colgada de la página
+                    return;
+                }
+                page.Thumb = thumb;
                 page.ThumbRotation = _rotation;
             }
             finally

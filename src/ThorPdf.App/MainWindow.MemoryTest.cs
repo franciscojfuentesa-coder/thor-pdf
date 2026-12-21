@@ -58,7 +58,12 @@ public partial class MainWindow
                 await File.WriteAllBytesAsync(generated, await Task.Run(() => ThorPdf.Core.Pdf.TestDocument.Build(2000)));
                 pdf = generated;
             }
-            string report = await RunMemoryTestAsync(pdf, new Progress<string>(line => log.AppendLine(line)));
+            // El avance se va escribiendo en el informe, por si la prueba no termina.
+            string report = await RunMemoryTestAsync(pdf, new Progress<string>(line =>
+            {
+                log.AppendLine(line);
+                try { File.AppendAllText(reportPath + ".avance", line + Environment.NewLine); } catch (IOException) { }
+            }));
             await File.WriteAllTextAsync(reportPath, report + Environment.NewLine + "Detalle:" + Environment.NewLine + log);
             return 0;
         }
@@ -144,6 +149,7 @@ public partial class MainWindow
                     openTimes.Add(timer.Elapsed.TotalMilliseconds);
                     pageTimes.AddRange(await BrowseAsync(doc));
                     progress.Report($"  {testDocs.Count} de 10 abiertos…");
+                    progress.Report(MemoryDetail());
                 }
 
                 // Volver a cada pestaña: lo que tarda en verse la página donde quedó.
@@ -173,8 +179,7 @@ public partial class MainWindow
             sampler.Stop();
             foreach (var doc in testDocs)
             {
-                _documents.Remove(doc);
-                await doc.DisposeAsync();
+                if (_documents.Contains(doc)) await CloseDocumentAsync(doc); // el mismo camino que cerrar una pestaña
             }
             if (userDocs.Count > 0 && _documents.Contains(userDocs[0])) Tabs.SelectedItem = userDocs[0];
         }
