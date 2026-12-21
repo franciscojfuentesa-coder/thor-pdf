@@ -32,15 +32,48 @@ public partial class MainWindow
         _memoryTimer.Start();
     }
 
+    /// <summary>
+    /// Un motor que pasó de esto (PDFium conserva lo que fue leyendo: imágenes, fuentes) se reinicia con el mismo
+    /// archivo si su documento no tiene cambios pendientes. Uno recién abierto de ALERA ocupa unos 50 MB.
+    /// </summary>
+    private const long EngineRecycleBytes = 300L << 20;
+
+    /// <summary>Tras cerrar una pestaña, .NET recoge enseguida sus imágenes (que viven fuera de su montón).</summary>
+    private void ScheduleCollect() => Dispatcher.InvokeAsync(() =>
+    {
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: true, compacting: true);
+    }, DispatcherPriority.ApplicationIdle);
+
+    private static long EnginePrivateBytes(DocumentViewModel doc)
+    {
+        if (doc.EngineProcessId is not { } pid) return 0;
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById(pid);
+            return p.PrivateMemorySize64;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return 0;
+        }
+    }
+
     private async Task RestIdleTabsAsync()
     {
         var idle = IdleBeforeRest;
+        if (RenderCache.MemoryLoadPercent() >= 90) ThorPdf.Core.Ipc.PayloadPool.Clear();
         foreach (var doc in _documents.ToList())
         {
-            if (doc == Current || !doc.CanHibernate || DateTime.UtcNow - doc.InactiveSince < idle) continue;
+            if (!doc.CanHibernate) continue;
+            bool heavy = EnginePrivateBytes(doc) > EngineRecycleBytes;
+            bool idleTab = doc != Current && DateTime.UtcNow - doc.InactiveSince >= idle;
+            if (!heavy && !idleTab) continue;
             try
             {
                 await doc.HibernateAsync();
+                // La pestaña que se mira se despierta enseguida (con su motor nuevo, ya liviano).
+                if (doc == Current) await doc.WakeAsync();
             }
             catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException or ObjectDisposedException)
             {

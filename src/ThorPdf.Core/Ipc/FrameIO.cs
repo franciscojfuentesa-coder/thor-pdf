@@ -155,7 +155,7 @@ public static class FrameIO
             throw new ProtocolException($"Tipo de mensaje desconocido: {header[4]}.");
         }
 
-        var payload = length == 0 ? Array.Empty<byte>() : new byte[length];
+        var payload = length == 0 ? Array.Empty<byte>() : PayloadPool.Rent((int)length);
         if (length > 0)
         {
             await stream.ReadExactlyAsync(payload, ct).ConfigureAwait(false);

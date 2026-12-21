@@ -336,6 +336,7 @@ public partial class MainWindow : Window
         }
         _documents.Remove(doc);
         await doc.DisposeAsync();
+        ScheduleCollect();
     }
 
     private void CloseTab_Executed(object sender, ExecutedRoutedEventArgs e)

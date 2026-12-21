@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.3] — 2026-12-21
+
+### Corregido (medido con la prueba de memoria de la beta 1)
+
+- **La ventana acumulaba gigabytes** con PDF de páginas grandes (1,3 GB por cada pestaña de ALERA, 12,8 GB con 10, y
+  no se devolvían al cerrarlas): las imágenes de WPF viven fuera del montón de .NET y el recolector no sabía cuánto
+  ocupaban, así que las páginas ya descartadas no se recogían a tiempo. Ahora cada imagen informa su tamaño real al
+  recolector (y lo descuenta al liberarse), los búferes de las páginas recibidas del motor se reutilizan en vez de
+  dejar basura de decenas de MB por dibujo, y al cerrar una pestaña se recoge enseguida lo que usaba.
+- **Motores que crecían al recorrer páginas** (unos 300 MB por pestaña de ALERA tras 30 páginas, porque PDFium conserva
+  lo que va leyendo): si un motor pasa de 300 MB y su documento no tiene cambios pendientes, se reinicia con el mismo
+  archivo (en la pestaña que se mira, en la misma página y sin parpadeo).
+
 ## [1.3.0-beta.2] — 2026-12-21
 
 ### Cambiado (memoria con varias pestañas)

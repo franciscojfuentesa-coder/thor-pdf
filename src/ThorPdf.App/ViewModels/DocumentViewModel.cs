@@ -430,6 +430,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private bool _waking;
     private int _searching;
 
+    /// <summary>Proceso del motor de esta pestaña (null si está en reposo).</summary>
+    public int? EngineProcessId => _client?.ProcessId;
+
     /// <summary>La pestaña está en reposo: sin motor hasta que se vuelva a mirar.</summary>
     public bool IsHibernated { get; private set; }
 
