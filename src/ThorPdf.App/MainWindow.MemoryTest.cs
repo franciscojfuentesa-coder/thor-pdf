@@ -219,6 +219,52 @@ public partial class MainWindow
         var after = SampleMemory();
         progress.Report("Después de cerrar:");
         progress.Report(MemoryDetail());
+
+        // Ciclos repetidos: abrir 10 pestañas, recorrer un poco y cerrarlas, 3 veces. Si lo que queda después de cerrar
+        // se mantiene, es memoria que .NET reutiliza; si crece en cada ciclo, es una fuga.
+        var cycles = new List<string>();
+        for (int cycle = 1; cycle <= 3; cycle++)
+        {
+            var opened = new List<DocumentViewModel>();
+            try
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    _memoryTestOpen = true;
+                    try
+                    {
+                        await OpenFileCoreAsync(path);
+                    }
+                    finally
+                    {
+                        _memoryTestOpen = false;
+                    }
+                    if (Current is not { IsLoaded: true } doc || userDocs.Contains(doc) || opened.Contains(doc)) break;
+                    opened.Add(doc);
+                    await WaitForCurrentPageAsync(doc);
+                    int pages = doc.PageCount;
+                    foreach (int target in new[] { Math.Max(1, pages / 3), Math.Max(1, pages / 2), pages, 1 })
+                    {
+                        GoToPage(target);
+                        await WaitForCurrentPageAsync(doc);
+                    }
+                }
+            }
+            finally
+            {
+                foreach (var doc in opened)
+                {
+                    if (_documents.Contains(doc)) await CloseDocumentAsync(doc);
+                }
+                if (userDocs.Count > 0 && _documents.Contains(userDocs[0])) Tabs.SelectedItem = userDocs[0];
+            }
+            await Task.Delay(3000);
+            var c = SampleMemory();
+            cycles.Add($"  ciclo {cycle}: {opened.Count} pestañas abiertas y cerradas → total {Mb(c.TotalPrivate).Trim()} MB privados " +
+                       $"(interfaz {Mb(c.UiPrivate).Trim()}, {c.Engines} motor(es) {Mb(c.EnginesPrivate).Trim()})");
+            progress.Report(cycles[^1]);
+            progress.Report(MemoryDetail());
+        }
         report.AppendLine($"Antes de la prueba: total {Mb(baseline.TotalPrivate).Trim()} MB privados / {Mb(baseline.TotalResident).Trim()} MB residentes " +
                           $"(interfaz {Mb(baseline.UiPrivate).Trim()}, {baseline.Engines} motor(es) {Mb(baseline.EnginesPrivate).Trim()}).");
         report.AppendLine();
@@ -228,6 +274,8 @@ public partial class MainWindow
                           $"{Mb(after.TotalResident).Trim()} MB residentes (interfaz {Mb(after.UiPrivate).Trim()}, {after.Engines} motor(es) " +
                           $"{Mb(after.EnginesPrivate).Trim()}). Lo que la interfaz no devuelve enseguida puede ser memoria que .NET " +
                           "reutiliza después; si crece en cada prueba, es una fuga.");
+        report.AppendLine("Ciclos repetidos (10 pestañas abiertas, recorridas y cerradas; medido 3 s después de cerrar):");
+        foreach (var c in cycles) report.AppendLine(c);
         report.AppendLine();
         report.AppendLine("Privada = memoria propia de cada proceso; residente = la que ocupa en la RAM física en ese momento.");
         report.AppendLine("Página = tiempo desde que se pide una página hasta que se ve dibujada (30 saltos por pestaña).");

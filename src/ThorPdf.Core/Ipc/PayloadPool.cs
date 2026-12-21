@@ -18,10 +18,16 @@ public static class PayloadPool
 
     public static long PooledBytes { get { lock (s_lock) return s_total; } }
 
+    private static long s_lastUse = Environment.TickCount64;
+
+    /// <summary>Tiempo desde que se pidió por última vez un búfer grande (para soltar la reserva si no se usa).</summary>
+    public static TimeSpan SinceLastUse => TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref s_lastUse));
+
     /// <summary>Un arreglo de exactamente <paramref name="length"/> bytes (reutilizado si hay uno libre). Su contenido no está limpio.</summary>
     public static byte[] Rent(int length)
     {
         if (length < MinPooledBytes) return new byte[length];
+        Interlocked.Exchange(ref s_lastUse, Environment.TickCount64);
         lock (s_lock)
         {
             if (s_free.TryGetValue(length, out var stack) && stack.Count > 0)
@@ -62,7 +68,10 @@ public static class PayloadPool
         }
     }
 
-    /// <summary>Suelta todo lo guardado (por ejemplo, cuando Windows tiene poca memoria libre).</summary>
+    /// <summary>
+    /// Suelta todo lo guardado: cuando Windows tiene poca memoria libre, al cerrar el último documento o tras un rato
+    /// sin dibujar páginas.
+    /// </summary>
     public static void Clear()
     {
         lock (s_lock)

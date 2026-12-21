@@ -38,6 +38,9 @@ public partial class MainWindow
     /// </summary>
     private const long EngineRecycleBytes = 300L << 20;
 
+    /// <summary>Sin dibujar páginas durante este tiempo, la reserva de búferes de página se suelta.</summary>
+    private static readonly TimeSpan PoolIdle = TimeSpan.FromMinutes(2);
+
     /// <summary>Tras cerrar una pestaña, .NET recoge enseguida sus imágenes (que viven fuera de su montón).</summary>
     private void ScheduleCollect() => Dispatcher.InvokeAsync(() =>
     {
@@ -63,6 +66,13 @@ public partial class MainWindow
     {
         var idle = IdleBeforeRest;
         if (RenderCache.MemoryLoadPercent() >= 90) ThorPdf.Core.Ipc.PayloadPool.Clear();
+        else if (ThorPdf.Core.Ipc.PayloadPool.PooledBytes > 0 && ThorPdf.Core.Ipc.PayloadPool.SinceLastUse > PoolIdle)
+        {
+            // Nada se dibujó en un rato (por ejemplo, leyendo con las páginas ya en pantalla, o todo en reposo): la
+            // reserva de búferes vuelve a Windows. Si se necesitan, se piden de nuevo.
+            ThorPdf.Core.Ipc.PayloadPool.Clear();
+            ScheduleCollect();
+        }
         foreach (var doc in _documents.ToList())
         {
             if (!doc.CanHibernate) continue;

@@ -85,4 +85,30 @@ public class MemoryTests(ITestOutputHelper helper)
             File.Delete(path);
         }
     }
+
+    /// <summary>La reserva de búferes de página vuelve a Windows al soltarla (como al cerrar el último documento).</summary>
+    [Fact]
+    public void PayloadPool_Clear_ReturnsMemory()
+    {
+        ThorPdf.Core.Ipc.PayloadPool.Clear();
+        long before = Private();
+        // Páginas de distintos tamaños (zoom distintos), como tras leer varios documentos.
+        foreach (int mb in new[] { 9, 12, 15, 18, 21, 24 })
+        {
+            var a = ThorPdf.Core.Ipc.PayloadPool.Rent(mb << 20);
+            var b = ThorPdf.Core.Ipc.PayloadPool.Rent(mb << 20);
+            Array.Fill(a, (byte)1);
+            Array.Fill(b, (byte)1);
+            ThorPdf.Core.Ipc.PayloadPool.Return(a);
+            ThorPdf.Core.Ipc.PayloadPool.Return(b);
+        }
+        long pooled = ThorPdf.Core.Ipc.PayloadPool.PooledBytes;
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        long full = Private();
+        ThorPdf.Core.Ipc.PayloadPool.Clear();
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        long cleared = Private();
+        Report($"Reserva de búferes: {pooled >> 20} MB guardados → privada {before >> 20} / con reserva {full >> 20} / tras soltarla {cleared >> 20} MB");
+        Assert.True(full - cleared > pooled / 2, "La memoria de la reserva no volvió a Windows.");
+    }
 }

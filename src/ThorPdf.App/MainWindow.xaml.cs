@@ -339,6 +339,8 @@ public partial class MainWindow : Window
         foreach (var element in _thumbPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _thumbPage.Remove(element);
         foreach (var page in _pageElements.Keys.Where(p => p.Owner == doc).ToList()) _pageElements.Remove(page);
         await doc.DisposeAsync();
+        // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
+        if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
         ScheduleCollect();
     }
 

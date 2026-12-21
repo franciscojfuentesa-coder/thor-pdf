@@ -2,6 +2,24 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.6] — 2026-12-21
+
+### Cambiado
+
+- **La reserva de búferes de página se suelta cuando no se usa:** al cerrar el último documento y tras 2 minutos sin
+  dibujar páginas (hasta 160 MB que antes quedaban guardados). Si se vuelven a necesitar, se piden de nuevo.
+- **Prueba de memoria:** al final abre, recorre y cierra 10 pestañas 3 veces seguidas y anota lo que queda después de
+  cada ciclo, para distinguir memoria que .NET reutiliza (se mantiene) de una fuga (crece en cada ciclo).
+
+### Evaluado y descartado (sin mejora medible)
+
+- **FPDF_RENDER_LIMITEDIMAGECACHE** (documento de 30 páginas con imágenes JPEG grandes, recorrido dos veces): dibujo
+  41 ms sin la opción y 40 ms con ella; memoria final del motor 258 MB en ambos casos; las 30 páginas idénticas píxel a
+  píxel. El motor ya cierra cada página después de dibujarla, así que la opción no tiene nada que liberar.
+- **Menos recolecciones completas** (600 páginas de 1600×2260 con 12 vivas): sin informar la memoria de las imágenes,
+  106 recolecciones y 418 MB de pico; como ahora, 126–199 y 363–425 MB; por presupuesto, 220–229 y 321–335 MB. La mayoría
+  las provoca WPF, que informa su propia memoria de imágenes; las pausas suman 0,15–0,3 ms por página. Se conserva lo actual.
+
 ## [1.3.0-beta.5] — 2026-12-21
 
 ### Corregido (causa principal del consumo de la ventana, encontrada con el «Detalle» de la prueba)
