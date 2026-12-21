@@ -41,11 +41,15 @@ public partial class MainWindow
     /// <summary>Sin dibujar páginas durante este tiempo, la reserva de búferes de página se suelta.</summary>
     private static readonly TimeSpan PoolIdle = TimeSpan.FromMinutes(2);
 
-    /// <summary>Tras cerrar una pestaña, .NET recoge enseguida sus imágenes (que viven fuera de su montón).</summary>
-    private void ScheduleCollect() => Dispatcher.InvokeAsync(() =>
+    /// <summary>
+    /// Tras cerrar una pestaña, .NET recoge enseguida sus imágenes (que viven fuera de su montón). Con
+    /// <paramref name="returnToWindows"/> (al soltar la reserva de búferes) la recolección es la «agresiva», la única que
+    /// devuelve a Windows las regiones del montón que quedan vacías; si no, .NET las conserva para reutilizarlas.
+    /// </summary>
+    private void ScheduleCollect(bool returnToWindows = false) => Dispatcher.InvokeAsync(() =>
     {
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: true, compacting: true);
+        GC.Collect(GC.MaxGeneration, returnToWindows ? GCCollectionMode.Aggressive : GCCollectionMode.Optimized, blocking: true, compacting: true);
     }, DispatcherPriority.ApplicationIdle);
 
     private static long EnginePrivateBytes(DocumentViewModel doc)
@@ -71,7 +75,7 @@ public partial class MainWindow
             // Nada se dibujó en un rato (por ejemplo, leyendo con las páginas ya en pantalla, o todo en reposo): la
             // reserva de búferes vuelve a Windows. Si se necesitan, se piden de nuevo.
             ThorPdf.Core.Ipc.PayloadPool.Clear();
-            ScheduleCollect();
+            ScheduleCollect(returnToWindows: true);
         }
         foreach (var doc in _documents.ToList())
         {

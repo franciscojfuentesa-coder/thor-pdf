@@ -341,7 +341,7 @@ public partial class MainWindow : Window
         await doc.DisposeAsync();
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
         if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
-        ScheduleCollect();
+        ScheduleCollect(returnToWindows: _documents.Count == 0);
     }
 
     private void CloseTab_Executed(object sender, ExecutedRoutedEventArgs e)

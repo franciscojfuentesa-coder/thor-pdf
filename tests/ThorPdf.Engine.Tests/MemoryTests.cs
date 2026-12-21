@@ -86,6 +86,15 @@ public class MemoryTests(ITestOutputHelper helper)
         }
     }
 
+    private static long AfterCollect(GCCollectionMode mode)
+    {
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, mode, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        using var p = Process.GetCurrentProcess();
+        return p.PrivateMemorySize64;
+    }
+
     /// <summary>La reserva de búferes de página vuelve a Windows al soltarla (como al cerrar el último documento).</summary>
     [Fact]
     public void PayloadPool_Clear_ReturnsMemory()
@@ -103,12 +112,12 @@ public class MemoryTests(ITestOutputHelper helper)
             ThorPdf.Core.Ipc.PayloadPool.Return(b);
         }
         long pooled = ThorPdf.Core.Ipc.PayloadPool.PooledBytes;
-        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        long full = Private();
+        long full = AfterCollect(GCCollectionMode.Aggressive);
         ThorPdf.Core.Ipc.PayloadPool.Clear();
-        System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-        long cleared = Private();
-        Report($"Reserva de búferes: {pooled >> 20} MB guardados → privada {before >> 20} / con reserva {full >> 20} / tras soltarla {cleared >> 20} MB");
+        long optimized = AfterCollect(GCCollectionMode.Optimized);
+        long cleared = AfterCollect(GCCollectionMode.Aggressive);
+        Report($"Reserva de búferes: {pooled >> 20} MB guardados → privada antes {before >> 20} / con reserva {full >> 20} / " +
+               $"soltada, recolección normal {optimized >> 20} / soltada, recolección agresiva {cleared >> 20} MB");
         Assert.True(full - cleared > pooled / 2, "La memoria de la reserva no volvió a Windows.");
     }
 }
