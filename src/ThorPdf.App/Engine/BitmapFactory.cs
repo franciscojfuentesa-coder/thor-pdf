@@ -29,8 +29,40 @@ internal static class BitmapFactory
         }
         // WPF ya copió los píxeles: el búfer recibido vuelve a usarse para la próxima página.
         PayloadPool.Return(bitmap.Pixels);
-        TrackNativeSize(source, bitmap.ByteCount);
+        switch (Pressure)
+        {
+            case PressureMode.PerImage: TrackNativeSize(source, bitmap.ByteCount); break;
+            case PressureMode.Budgeted: Budget(bitmap.ByteCount); break;
+        }
         return source;
+    }
+
+    /// <summary>Variantes que se comparan en las pruebas de rendimiento (temporal).</summary>
+    internal enum PressureMode { PerImage, None, Budgeted }
+
+    internal static PressureMode Pressure { get; set; } = PressureMode.PerImage;
+
+    internal static long BudgetBytes { get; set; } = 256L << 20;
+
+    private static long s_sinceCollect;
+    private static int s_gen2Seen;
+
+    /// <summary>
+    /// Cuenta los bytes de imagen creados desde la última recolección completa; al pasar del presupuesto pide una (en
+    /// segundo plano), para que las imágenes ya descartadas no se acumulen.
+    /// </summary>
+    private static void Budget(long bytes)
+    {
+        int gen2 = GC.CollectionCount(2);
+        if (gen2 != Volatile.Read(ref s_gen2Seen))
+        {
+            Volatile.Write(ref s_gen2Seen, gen2);
+            Interlocked.Exchange(ref s_sinceCollect, 0);
+        }
+        if (Interlocked.Add(ref s_sinceCollect, bytes) < BudgetBytes) return;
+        Interlocked.Exchange(ref s_sinceCollect, 0);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: false);
+        Volatile.Write(ref s_gen2Seen, GC.CollectionCount(2));
     }
 
     private static readonly ConditionalWeakTable<BitmapSource, NativePressure> s_pressure = new();
