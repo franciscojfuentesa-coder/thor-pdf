@@ -69,6 +69,9 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Prueba de memoria: abre el archivo aunque ya esté abierto y sin anotarlo en los recientes.</summary>
+    private bool _memoryTestOpen;
+
     private async Task OpenFileCoreAsync(string path)
     {
         string fullPath;
@@ -82,7 +85,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var existing = _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
+        var existing = _memoryTestOpen ? null : _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
             Tabs.SelectedItem = existing;
@@ -193,7 +196,7 @@ public partial class MainWindow : Window
                 if (Current == doc) StatusText.Text = $"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)";
             };
             doc.Load(client, opened);
-            RecentFiles.Add(fullPath);
+            if (!_memoryTestOpen) RecentFiles.Add(fullPath);
             _ = doc.LoadOutlineAsync();
             _ = doc.LoadAttachmentsAsync();
             client = null; // ahora pertenece al documento
@@ -726,7 +729,8 @@ public partial class MainWindow : Window
 
     private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
 
-    private void Performance_Click(object sender, RoutedEventArgs e) => new PerformanceWindow([.. _documents]) { Owner = this }.ShowDialog();
+    private void Performance_Click(object sender, RoutedEventArgs e) =>
+        new PerformanceWindow([.. _documents], RunMemoryTestAsync) { Owner = this }.ShowDialog();
 
     // ---------------------------------------------------------------- Selección de texto
 

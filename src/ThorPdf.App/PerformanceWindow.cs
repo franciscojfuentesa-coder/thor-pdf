@@ -23,10 +23,12 @@ public sealed class PerformanceWindow : Window
     };
 
     private readonly IReadOnlyList<DocumentViewModel> _documents;
+    private readonly Func<string, IProgress<string>, Task<string>>? _memoryTest;
 
-    public PerformanceWindow(IReadOnlyList<DocumentViewModel> documents)
+    public PerformanceWindow(IReadOnlyList<DocumentViewModel> documents, Func<string, IProgress<string>, Task<string>>? memoryTest = null)
     {
         _documents = documents;
+        _memoryTest = memoryTest;
         Title = "Rendimiento — THOR PDF";
         Width = 760;
         Height = 620;
@@ -42,8 +44,16 @@ public sealed class PerformanceWindow : Window
             catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "No se pudo copiar"; }
         };
         var close = new Button { Content = "Cerrar", IsCancel = true, MinWidth = 88 };
+        var test = new Button
+        {
+            Content = "Prueba de memoria…", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0),
+            ToolTip = "Abre 1, 2, 5 y 10 copias de un PDF, recorre sus páginas y mide memoria y tiempos. Las copias se cierran al terminar.",
+        };
+        test.Click += async (_, _) => await MemoryTestAsync(test, measure, close);
+        test.Visibility = _memoryTest is null ? Visibility.Collapsed : Visibility.Visible;
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(test);
         buttons.Children.Add(measure);
         buttons.Children.Add(copy);
         buttons.Children.Add(close);
@@ -122,6 +132,60 @@ public sealed class PerformanceWindow : Window
         sb.AppendLine();
         sb.AppendLine("Estas mediciones no salen del equipo. Copie el informe para registrarlo en docs/pruebas/registro-pruebas.md.");
         _report.Text = sb.ToString();
+    }
+
+    private async Task MemoryTestAsync(Button test, Button measure, Button close)
+    {
+        if (_memoryTest is null) return;
+        var choice = MessageBox.Show(this,
+            "La prueba abre el mismo PDF 1, 2, 5 y 10 veces en pestañas, recorre sus páginas y mide la memoria y los tiempos. " +
+            "Al terminar cierra esas pestañas (sus documentos abiertos no se tocan). Puede tardar unos minutos.\n\n" +
+            "«Sí»: elegir un PDF (por ejemplo, uno muy grande).\n«No»: usar un PDF de prueba de 2.000 páginas que THOR genera y borra al terminar.",
+            "Prueba de memoria", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (choice == MessageBoxResult.Cancel) return;
+        string? path = null;
+        string? generated = null;
+        if (choice == MessageBoxResult.Yes)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Documentos PDF|*.pdf", Title = "PDF para la prueba de memoria" };
+            if (dialog.ShowDialog(this) != true) return;
+            path = dialog.FileName;
+        }
+        else
+        {
+            try
+            {
+                generated = Path.Combine(Path.GetTempPath(), $"THOR-prueba-2000-paginas-{Guid.NewGuid():N}.pdf");
+                byte[] pdf = await Task.Run(() => ThorPdf.Core.Pdf.TestDocument.Build(2000));
+                await File.WriteAllBytesAsync(generated, pdf);
+                path = generated;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _report.Text = "No se pudo crear el PDF de prueba: " + ex.Message;
+                return;
+            }
+        }
+
+        test.IsEnabled = measure.IsEnabled = close.IsEnabled = false;
+        var progress = new Progress<string>(line => { _report.AppendText(line + Environment.NewLine); _report.ScrollToEnd(); });
+        _report.Text = "";
+        try
+        {
+            _report.Text = await _memoryTest(path, progress);
+        }
+        catch (Exception ex)
+        {
+            _report.AppendText(Environment.NewLine + "La prueba se detuvo: " + ex.Message);
+        }
+        finally
+        {
+            test.IsEnabled = measure.IsEnabled = close.IsEnabled = true;
+            if (generated is not null)
+            {
+                try { File.Delete(generated); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
     }
 
     private static double SafeCpu(Process p)

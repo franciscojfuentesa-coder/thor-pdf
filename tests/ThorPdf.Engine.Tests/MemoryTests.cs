@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
+using ThorPdf.Worker;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace ThorPdf.Engine.Tests;
+
+/// <summary>
+/// Medición del motor con un documento de 2.000 páginas leído del disco: memoria privada al abrir, al recorrer todas
+/// las páginas y al cerrar (para detectar crecimiento progresivo o fugas). Los números quedan en la salida de la
+/// prueba (registro de la compilación) para comparar entre versiones.
+/// </summary>
+public class MemoryTests(ITestOutputHelper helper)
+{
+    private void Report(string line)
+    {
+        helper.WriteLine(line);
+        Console.WriteLine("[MEMORIA] " + line); // también en el registro de la compilación
+        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary) File.AppendAllText(summary, line + "\n\n");
+    }
+
+    private static long Private()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        using var p = Process.GetCurrentProcess();
+        return p.PrivateMemorySize64;
+    }
+
+    [Fact]
+    public void TwoThousandPages_FromDisk_DoesNotGrowWhileBrowsing()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"thor-2000-{Guid.NewGuid():N}.pdf");
+        File.WriteAllBytes(path, TestDocument.Build(2000));
+        try
+        {
+            long start = Private(), opened, half, all, closed;
+            var timer = Stopwatch.StartNew();
+            using (var engine = new PdfEngine())
+            {
+                var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                long length = RandomAccess.GetLength(handle);
+                long raw = handle.DangerousGetHandle().ToInt64();
+                handle.SetHandleAsInvalid();
+                Assert.Equal(2000, engine.OpenFile(new OpenFileHandleRequest(raw, length, null)).PageCount);
+                long openMs = timer.ElapsedMilliseconds;
+                opened = Private();
+
+                var renderTimes = new List<double>();
+                for (int i = 0; i < 2000; i++)
+                {
+                    var t = Stopwatch.StartNew();
+                    _ = engine.RenderToPayload(new RenderPageRequest(i, 620, 877, 0));
+                    renderTimes.Add(t.Elapsed.TotalMilliseconds);
+                    if (i == 999) half = Private();
+                }
+                half = Private();
+                all = Private();
+                renderTimes.Sort();
+                Report($"2.000 páginas: apertura {openMs} ms; dibujo mediana {renderTimes[1000]:0.0} ms, p95 {renderTimes[1900]:0.0} ms, máx {renderTimes[^1]:0.0} ms");
+                Report($"Privada (MB): inicio {start >> 20}, abierto {opened >> 20}, tras 1.000 páginas {half >> 20}, tras 2.000 {all >> 20}");
+                // Recorrer la segunda mitad no debe seguir sumando memoria como la primera (crecimiento progresivo).
+                Assert.True(all - opened < 300L << 20, $"El motor creció {(all - opened) >> 20} MB al recorrer 2.000 páginas.");
+            }
+            closed = Private();
+            Report($"Privada tras cerrar: {closed >> 20} MB");
+            Assert.True(closed - start < 120L << 20, $"Quedaron {(closed - start) >> 20} MB sin liberar al cerrar.");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}

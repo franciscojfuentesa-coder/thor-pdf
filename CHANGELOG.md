@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.1] — 2026-12-21
+
+Prioridad de la 1.3: consumo de memoria con varios documentos abiertos. Esta beta solo agrega la medición, para tener
+la referencia antes de optimizar.
+
+### Añadido
+
+- Rendimiento → **Prueba de memoria…**: abre 1, 2, 5 y 10 copias de un PDF (o uno de prueba de 2.000 páginas que THOR
+  genera y borra), recorre 30 páginas por pestaña, vuelve a cada pestaña y mide memoria privada y residente de la
+  ventana y de los motores, el pico durante la prueba, la apertura y los tiempos de respuesta (mediana, p95 y máximo).
+  Al final cierra las pestañas de la prueba y mide lo que queda. No se anotan en los recientes ni se envía nada.
+- Prueba automática del motor con 2.000 páginas leídas del disco: memoria al abrir, al recorrer y al cerrar.
+
 ## [1.2.1] — 2026-12-20
 
 ### Añadido

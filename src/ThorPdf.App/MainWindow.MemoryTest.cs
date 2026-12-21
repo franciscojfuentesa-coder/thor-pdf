@@ -1,0 +1,189 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Threading;
+using ThorPdf.App.ViewModels;
+
+namespace ThorPdf.App;
+
+/// <summary>
+/// Prueba de memoria reproducible, en este equipo y sin enviar nada: abre el mismo PDF 1, 2, 5 y 10 veces, recorre
+/// páginas de cada pestaña (saltos repartidos por todo el documento y algunas seguidas), cambia de pestaña, y mide la
+/// memoria privada y residente de la ventana y de los motores, el pico durante la prueba y los tiempos de respuesta.
+/// Al final cierra las pestañas de la prueba y mide lo que queda (para ver si algo no se libera).
+/// </summary>
+public partial class MainWindow
+{
+    private sealed record MemorySample(long UiPrivate, long UiResident, long EnginesPrivate, long EnginesResident, int Engines)
+    {
+        public long TotalPrivate => UiPrivate + EnginesPrivate;
+        public long TotalResident => UiResident + EnginesResident;
+    }
+
+    private static MemorySample SampleMemory()
+    {
+        using var self = Process.GetCurrentProcess();
+        long enginesPrivate = 0, enginesResident = 0;
+        int count = 0;
+        foreach (var w in Process.GetProcessesByName("ThorPdf.Worker"))
+        {
+            using (w)
+            {
+                try
+                {
+                    enginesPrivate += w.PrivateMemorySize64;
+                    enginesResident += w.WorkingSet64;
+                    count++;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    // terminó mientras se medía
+                }
+            }
+        }
+        return new MemorySample(self.PrivateMemorySize64, self.WorkingSet64, enginesPrivate, enginesResident, count);
+    }
+
+    private async Task<string> RunMemoryTestAsync(string path, IProgress<string> progress)
+    {
+        var report = new StringBuilder();
+        var fileInfo = new FileInfo(path);
+        report.AppendLine($"Prueba de memoria — {DateTime.Now:yyyy-MM-dd HH:mm}  ·  THOR PDF {SecurityWindow.AppVersion}");
+        report.AppendLine($"Windows {Environment.OSVersion.Version}  ·  RAM total {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024 * 1024.0):0.0} GB");
+        report.AppendLine($"Archivo: «{fileInfo.Name}» ({fileInfo.Length / (1024.0 * 1024.0):0} MB)");
+        report.AppendLine();
+
+        var userDocs = _documents.ToList();
+        var testDocs = new List<DocumentViewModel>();
+        var baseline = SampleMemory();
+        long peakPrivate = baseline.TotalPrivate, peakResident = baseline.TotalResident;
+        using var sampler = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
+        sampler.Tick += (_, _) =>
+        {
+            var s = SampleMemory();
+            peakPrivate = Math.Max(peakPrivate, s.TotalPrivate);
+            peakResident = Math.Max(peakResident, s.TotalResident);
+        };
+        sampler.Start();
+
+        var rows = new List<string>();
+        static string Mb(long b) => $"{b / (1024.0 * 1024.0),6:0}";
+        rows.Add("PDF  | Interfaz priv/resid | Motores priv/resid | Total priv/resid | Pico priv/resid | Apertura | Página: mediana/p95/máx | Cambio pestaña");
+        rows.Add("(MB y ms)");
+        progress.Report("Prueba de memoria en curso (no use THOR mientras tanto)…");
+        progress.Report($"Antes: interfaz {Mb(baseline.UiPrivate).Trim()} MB privados, motores {Mb(baseline.EnginesPrivate).Trim()} MB ({baseline.Engines}).");
+
+        try
+        {
+            foreach (int target in new[] { 1, 2, 5, 10 })
+            {
+                peakPrivate = peakResident = 0;
+                var openTimes = new List<double>();
+                var pageTimes = new List<double>();
+                while (testDocs.Count < target)
+                {
+                    var timer = Stopwatch.StartNew();
+                    _memoryTestOpen = true;
+                    try
+                    {
+                        await OpenFileCoreAsync(path);
+                    }
+                    finally
+                    {
+                        _memoryTestOpen = false;
+                    }
+                    if (Current is not { IsLoaded: true } doc || userDocs.Contains(doc) || testDocs.Contains(doc))
+                    {
+                        throw new InvalidOperationException("No se pudo abrir el PDF de la prueba.");
+                    }
+                    testDocs.Add(doc);
+                    await WaitForCurrentPageAsync(doc);
+                    openTimes.Add(timer.Elapsed.TotalMilliseconds);
+                    pageTimes.AddRange(await BrowseAsync(doc));
+                    progress.Report($"  {testDocs.Count} de 10 abiertos…");
+                }
+
+                // Volver a cada pestaña: lo que tarda en verse la página donde quedó.
+                var switchTimes = new List<double>();
+                foreach (var doc in testDocs)
+                {
+                    var timer = Stopwatch.StartNew();
+                    Tabs.SelectedItem = doc;
+                    await WaitForCurrentPageAsync(doc);
+                    switchTimes.Add(timer.Elapsed.TotalMilliseconds);
+                }
+
+                await Task.Delay(1500); // que se asiente
+                var s = SampleMemory();
+                peakPrivate = Math.Max(peakPrivate, s.TotalPrivate);
+                peakResident = Math.Max(peakResident, s.TotalResident);
+                pageTimes.Sort();
+                rows.Add($"{target,4} | {Mb(s.UiPrivate)} / {Mb(s.UiResident)}   | {Mb(s.EnginesPrivate)} / {Mb(s.EnginesResident)}  | " +
+                         $"{Mb(s.TotalPrivate)} / {Mb(s.TotalResident)} | {Mb(peakPrivate)} / {Mb(peakResident)} | {openTimes.Average(),6:0}   | " +
+                         $"{Percentile(pageTimes, 0.5),5:0} / {Percentile(pageTimes, 0.95),5:0} / {pageTimes[^1],5:0}  | {switchTimes.Average(),5:0}");
+                progress.Report(rows[^1]);
+            }
+        }
+        finally
+        {
+            sampler.Stop();
+            foreach (var doc in testDocs)
+            {
+                _documents.Remove(doc);
+                await doc.DisposeAsync();
+            }
+            if (userDocs.Count > 0 && _documents.Contains(userDocs[0])) Tabs.SelectedItem = userDocs[0];
+        }
+
+        await Task.Delay(3000);
+        var after = SampleMemory();
+        report.AppendLine($"Antes de la prueba: total {Mb(baseline.TotalPrivate).Trim()} MB privados / {Mb(baseline.TotalResident).Trim()} MB residentes " +
+                          $"(interfaz {Mb(baseline.UiPrivate).Trim()}, {baseline.Engines} motor(es) {Mb(baseline.EnginesPrivate).Trim()}).");
+        report.AppendLine();
+        foreach (var r in rows) report.AppendLine(r);
+        report.AppendLine();
+        report.AppendLine($"3 s después de cerrar las pestañas de la prueba: total {Mb(after.TotalPrivate).Trim()} MB privados / " +
+                          $"{Mb(after.TotalResident).Trim()} MB residentes (interfaz {Mb(after.UiPrivate).Trim()}, {after.Engines} motor(es) " +
+                          $"{Mb(after.EnginesPrivate).Trim()}). Lo que la interfaz no devuelve enseguida puede ser memoria que .NET " +
+                          "reutiliza después; si crece en cada prueba, es una fuga.");
+        report.AppendLine();
+        report.AppendLine("Privada = memoria propia de cada proceso; residente = la que ocupa en la RAM física en ese momento.");
+        report.AppendLine("Página = tiempo desde que se pide una página hasta que se ve dibujada (30 saltos por pestaña).");
+        report.AppendLine("Estas mediciones no salen del equipo. Copie el informe para compararlo entre versiones.");
+        return report.ToString();
+    }
+
+    /// <summary>20 saltos repartidos por todo el documento y 10 páginas seguidas; devuelve lo que tardó cada una en verse.</summary>
+    private async Task<List<double>> BrowseAsync(DocumentViewModel doc)
+    {
+        var times = new List<double>();
+        int count = doc.PageCount;
+        var targets = Enumerable.Range(0, 20).Select(i => 1 + (int)((long)(count - 1) * i / 19))
+            .Concat(Enumerable.Range(2, Math.Min(10, count - 1)));
+        foreach (int page in targets)
+        {
+            var timer = Stopwatch.StartNew();
+            GoToPage(page);
+            await WaitForCurrentPageAsync(doc);
+            times.Add(timer.Elapsed.TotalMilliseconds);
+        }
+        return times;
+    }
+
+    /// <summary>Espera a que la página actual se vea dibujada (o tenga un error), como mucho 15 s.</summary>
+    private static async Task WaitForCurrentPageAsync(DocumentViewModel doc)
+    {
+        var limit = Stopwatch.StartNew();
+        await Task.Delay(16);
+        while (limit.ElapsedMilliseconds < 15000)
+        {
+            var page = doc.Pages.ElementAtOrDefault(doc.CurrentPage - 1);
+            if (page is not null && page.IsRealized && (page.HasError || (page.Image is not null && !page.IsRendering))) return;
+            await Task.Delay(10);
+        }
+    }
+
+    private static double Percentile(List<double> sorted, double p) =>
+        sorted.Count == 0 ? 0 : sorted[Math.Clamp((int)Math.Ceiling(p * sorted.Count) - 1, 0, sorted.Count - 1)];
+}
