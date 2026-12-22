@@ -72,6 +72,7 @@ public sealed class LookTests
             // Inglés, oscuro, naranja.
             Preferences.Language = AppLanguage.English;
             Localization.Install();
+            var english = Localization.LoadEnglish();
             var spanish = new List<string>();
             foreach (var (window, width, height, name) in new (Window, double, double, string)[]
             {
@@ -82,6 +83,7 @@ public sealed class LookTests
             {
                 foreach (string text in Shot(window, width, height, name))
                 {
+                    if (english.TryGetValue(text, out string? translated) && translated != text && text != "Español") spanish.Add($"{name}: {text}");
                     if (System.Text.RegularExpressions.Regex.IsMatch(text, "[áéíóúñ¿¡«»]") && !text.StartsWith("Según Windows", StringComparison.Ordinal) && text != "Español")
                     {
                         spanish.Add($"{name}: {text}");

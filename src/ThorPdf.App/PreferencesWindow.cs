@@ -98,7 +98,7 @@ internal sealed class PreferencesWindow : Window
         // Pendiente de aplicar: en los dos idiomas, porque quien cambia puede no leer el actual.
         _languageNote.Text = pending
             ? "El idioma cambiará al cerrar THOR y volver a abrirlo.\nThe language will change after you close and reopen THOR."
-            : "El cambio de idioma se aplica al volver a abrir THOR.";
+            : L.T("El cambio de idioma se aplica al volver a abrir THOR.");
         _languageNote.FontWeight = pending ? FontWeights.SemiBold : FontWeights.Normal;
     }
 

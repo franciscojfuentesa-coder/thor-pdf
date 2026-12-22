@@ -2,6 +2,32 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.7] — 2026-12-22
+
+### Añadido
+
+- **Preferencias** (engranaje de la barra de título, Herramientas › Preferencias o Ctrl+,). Se guardan solo en el equipo:
+  - **Idioma:** según Windows, español o inglés; se aplica al volver a abrir THOR.
+  - **Tema:** según Windows, claro u oscuro, sin reiniciar.
+  - **Color de acento:** siete tonos con contraste de 4,5:1 o más en claro y en oscuro (comprobado en las pruebas). Los
+    controles de todas las ventanas usan el mismo color.
+  - **Archivos recientes:** recordarlos o no, mostrar 5, 10, 15 o 20, y borrar la lista.
+- **Interfaz en inglés:** unos 1.400 textos, los mensajes del motor aislado, los sellos y el manual
+  ([docs/user-manual.md](docs/user-manual.md)). El diccionario solo se carga en inglés; el motor sigue respondiendo en
+  español y la ventana traduce sus mensajes, sin traducir nunca el texto del documento.
+- Pruebas que fallan si se agrega un texto a la interfaz sin su traducción, y que arman las ventanas en ambos idiomas y temas.
+
+### Cambiado
+
+- **Prueba de memoria:** después del cierre final registra el consumo a los 3, 15 y 30 segundos, y ya no sugiere una fuga
+  por un aumento a los 3 segundos. Las optimizaciones de la beta 6 no cambian. Medición externa de 20 minutos con la
+  beta 6: 217 MB privados tras el tercer ciclo, después 171 MB, y estable cerca de 172 MB por más de 12 minutos.
+
+### Corregido
+
+- Mensajes que hablaban de menús que ya no existen (ocultar información está en Proteger) o de funciones «en una fase
+  próxima» que ya están disponibles, y el manual con la ubicación actual de cada herramienta.
+
 ## [1.3.0-beta.6] — 2026-12-21
 
 ### Cambiado

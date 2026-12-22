@@ -801,7 +801,7 @@
                         <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xE8B7;" Click="Batch_Click">
                             <StackPanel>
                                 <TextBlock Text="{local:T 'Procesar varios archivos'}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                <TextBlock Text="{local:T 'Comprimir, proteger o limpiar en lote'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                                <TextBlock Text="{local:T 'Comprimir, combinar o dividir en lote'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button>
                     </UniformGrid>

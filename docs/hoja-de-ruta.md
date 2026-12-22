@@ -37,8 +37,8 @@ Se usa versionado semántico.
 ### Fase 1 — Visor
 - [x] Abrir, pestañas, zoom, ajustes, navegación, modos de vista, miniaturas, índice
 - [x] Búsqueda, selección y copia de texto, enlaces y adjuntos seguros, contraseñas, propiedades, impresión
-- [ ] Interfaz en inglés y selector de idioma
-- [ ] Tema claro/oscuro manual (hoy sigue al sistema)
+- [x] Interfaz en inglés y selector de idioma (1.3)
+- [x] Tema claro/oscuro manual y color de acento (1.3)
 - [ ] Revisión de accesibilidad (Accessibility Insights) y atajos para todas las acciones
 - [ ] Impresión avanzada (escala, dúplex)
 - [ ] Rendimiento con documentos de 2.000 páginas
