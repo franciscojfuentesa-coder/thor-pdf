@@ -427,7 +427,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// </summary>
     private FileStream? _sourceFile;
     private bool _contentIsSource;
-    private bool _waking;
     private int _searching;
 
     /// <summary>Proceso del motor de esta pestaña (null si está en reposo).</summary>
@@ -439,11 +438,23 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Cuándo se dejó de mirar (para decidir cuándo ponerla en reposo).</summary>
     public DateTime InactiveSince { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Último dibujo pedido al motor y último reinicio (null si nunca se reinició).</summary>
+    public DateTime LastRender { get; private set; } = DateTime.UtcNow;
+    public DateTime? LastWake { get; private set; }
+
+    /// <summary>Para la prueba de memoria: motores reiniciados en esta sesión y lo que tardó cada uno en volver (ms).</summary>
+    internal static List<double> WakeTimes { get; } = [];
+
+    private long _sourceLength;
+    private DateTime _sourceWritten;
+
     /// <summary>La pestaña se queda con el archivo abierto (solo lectura) para poder despertar su motor más tarde.</summary>
     public void KeepSource(FileStream file)
     {
-        _sourceFile?.Dispose();
+        if (_sourceFile != file) _sourceFile?.Dispose();
         _sourceFile = file;
+        _sourceLength = file.Length;
+        _sourceWritten = File.GetLastWriteTimeUtc(file.SafeFileHandle);
         _contentIsSource = true;
     }
 
@@ -453,52 +464,144 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <see cref="CanHibernate"/> y, ya con el turno tomado, <see cref="HibernateAsync"/>).
     /// </summary>
     private bool IsRestEligible =>
-        !IsHibernated && !_waking && IsLoaded && _client is { IsFaulted: false } && _sourceFile is not null && _contentIsSource &&
-        !HasUnsavedChanges && _undoDepth == 0 && _textUndoDepth == 0 && !IsEncrypted && _searching == 0;
+        !IsHibernated && IsLoaded && _client is { IsFaulted: false } && _sourceFile is not null && _contentIsSource &&
+        !HasUnsavedChanges && _undoDepth == 0 && _textUndoDepth == 0 && !IsEncrypted && _searching == 0 && !IsSelecting &&
+        !IsTranslating && !_lifetime.IsCancellationRequested;
 
     /// <summary>Se puede poner en reposo ahora: cumple las condiciones y no hay nada en curso con el motor.</summary>
-    public bool CanHibernate => IsRestEligible && _renderGate.CurrentCount > 0 && _client!.IsIdle;
+    public bool CanHibernate => IsRestEligible && _transition.CurrentCount > 0 && _renderGate.CurrentCount > 0 && _client!.IsIdle;
 
-    /// <summary>Cierra el motor de esta pestaña (la memoria vuelve al sistema). Las páginas, la posición y el zoom se conservan.</summary>
-    public async Task HibernateAsync()
+    /// <summary>Dormir y despertar van de a uno: nunca dos a la vez sobre el mismo documento.</summary>
+    private readonly SemaphoreSlim _transition = new(1, 1);
+
+    /// <summary>
+    /// Errores que pueden ocurrir al cerrar o abrir un motor y de los que la pestaña se recupera: disco o red, archivo
+    /// cambiado, el propio motor, Windows sin recursos, o el documento cerrado mientras tanto.
+    /// </summary>
+    internal static bool IsRecoverable(Exception ex) =>
+        ex is EngineErrorException or EngineFaultedException or ProtocolException or TimeoutException or OperationCanceledException or ObjectDisposedException
+            or IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException;
+
+    /// <summary>
+    /// Cierra el motor de esta pestaña (la memoria vuelve al sistema). Las páginas, la posición y el zoom se conservan.
+    /// Devuelve si quedó en reposo; nunca lanza por errores recuperables.
+    /// </summary>
+    public async Task<bool> HibernateAsync()
     {
-        if (!CanHibernate) return;
-        await _renderGate.WaitAsync(_lifetime.Token); // ninguna página a medio dibujar
+        if (!CanHibernate) return false;
         try
         {
-            // Con el turno de dibujo ya tomado: se vuelven a comprobar las condiciones, pero no el turno (que es nuestro).
-            if (!IsRestEligible || _client is not { IsIdle: true } client) return;
-            _client = null;
-            IsHibernated = true;
-            RenderCache.Invalidate(this);
-            _textBlocks.Clear();
-            foreach (var p in Pages)
+            await _transition.WaitAsync(_lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        try
+        {
+            await _renderGate.WaitAsync(_lifetime.Token); // ninguna página a medio dibujar
+            try
             {
-                if (!p.IsRealized) p.Image = null;
-                if (!p.IsThumbRealized) p.Thumb = null;
+                // Con el turno de dibujo ya tomado: se vuelven a comprobar las condiciones, pero no el turno (que es nuestro).
+                if (!IsRestEligible || _client is not { IsIdle: true } client) return false;
+                _client = null;
+                IsHibernated = true;
+                RenderCache.Invalidate(this);
+                _textBlocks.Clear();
+                foreach (var p in Pages)
+                {
+                    if (!p.IsRealized) p.Image = null;
+                    if (!p.IsThumbRealized) p.Thumb = null;
+                }
+                await client.DisposeAsync();
+                return true;
             }
-            await client.DisposeAsync();
+            finally
+            {
+                _renderGate.Release();
+            }
+        }
+        catch (Exception ex) when (IsRecoverable(ex))
+        {
+            // Cerrar el motor falló a medias: la pestaña ya no lo usa y su Job Object lo termina.
+            return IsHibernated;
         }
         finally
         {
-            _renderGate.Release();
+            _transition.Release();
         }
     }
 
-    /// <summary>Vuelve a abrir el motor de una pestaña en reposo, con el mismo archivo (sin leerlo entero).</summary>
-    public async Task WakeAsync()
+    /// <summary>
+    /// Vuelve a abrir el motor de una pestaña en reposo, con el mismo archivo (sin leerlo entero). Si falla por algo
+    /// pasajero, lo intenta una vez más. Si aun así no se puede, la pestaña lo explica y ofrece «Reabrir documento»; al
+    /// volver a elegirla también se intenta de nuevo. Devuelve si tiene motor; nunca lanza por errores recuperables.
+    /// </summary>
+    public async Task<bool> WakeAsync()
     {
-        if (!IsHibernated || _waking || _sourceFile is not { } file) return;
-        _waking = true;
+        try
+        {
+            await _transition.WaitAsync(_lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        try
+        {
+            if (!IsHibernated) return _client is not null;
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await StartEngineAgainAsync();
+                    return true;
+                }
+                catch (Exception ex) when (IsRecoverable(ex))
+                {
+                    if (_lifetime.IsCancellationRequested) return false; // se cerró la pestaña
+                    // Un archivo distinto o dañado no se arregla insistiendo.
+                    if (attempt == 1 && ex is not (InvalidDataException or EngineErrorException))
+                    {
+                        await Task.Delay(400);
+                        continue;
+                    }
+                    MarkEngineStopped(L.F($"No se pudo reanudar este documento: {L.M(ex.Message)}"));
+                    return false;
+                }
+            }
+        }
+        finally
+        {
+            _transition.Release();
+        }
+    }
+
+    private async Task StartEngineAgainAsync()
+    {
+        var clock = Stopwatch.StartNew();
         RenderClient? client = null;
         try
         {
+            if (_sourceFile is not { } file || file.SafeFileHandle.IsClosed) throw new IOException(L.T("El archivo ya no está disponible."));
+            if (file.Length != _sourceLength || File.GetLastWriteTimeUtc(file.SafeFileHandle) != _sourceWritten)
+            {
+                throw new InvalidDataException(L.T("El archivo cambió mientras la pestaña estaba en reposo."));
+            }
             client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
             var info = await client.OpenFileAsync(file.SafeFileHandle, file.Length, null, _lifetime.Token);
             if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió mientras la pestaña estaba en reposo."));
+            _lifetime.Token.ThrowIfCancellationRequested(); // cerrada mientras tanto: el motor nuevo no queda huérfano
             AttachClient(client);
             client = null;
             IsHibernated = false;
+            LastWake = LastRender = DateTime.UtcNow;
+            if (EngineStopped)
+            {
+                EngineStopped = false;
+                Error = null;
+            }
+            WakeTimes.Add(clock.Elapsed.TotalMilliseconds);
             foreach (var p in Pages)
             {
                 if (p.IsRealized) RequestRender(p);
@@ -507,7 +610,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
         finally
         {
-            _waking = false;
             if (client is not null) await client.DisposeAsync();
         }
     }
@@ -934,7 +1036,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) return;
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
-        await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y), _lifetime.Token);
+        await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y, L.IsTranslated), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1317,6 +1419,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     int rotation = _rotation;
                     var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
                     var timer = Stopwatch.StartNew();
+                    LastRender = DateTime.UtcNow;
                     var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation), _lifetime.Token);
                     var image = ToBitmapSource(bitmap);
                     if (!page.IsRealized)
@@ -1591,10 +1694,10 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         _searchCts?.Cancel();
         await _lifetime.CancelAsync();
-        if (_client is not null)
+        if (_client is { } client)
         {
-            await _client.DisposeAsync();
             _client = null;
+            await client.DisposeAsync();
         }
         ClearImageCache();
         _sourceFile?.Dispose();

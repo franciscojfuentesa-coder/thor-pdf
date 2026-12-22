@@ -144,7 +144,7 @@ public class DrawingCodecTests
         var shape = new AddShapeRequest(0, ShapeKind.Arrow, 0x5AB4FF, 2f, 0.1f, 0.2f, 0.3f, 0.4f);
         Assert.Equal(shape, MessageCodec.DecodeAddShape(MessageCodec.Encode(shape)));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddShape(MessageCodec.Encode(shape with { Kind = (ShapeKind)9 })));
-        var stamp = new AddStampRequest(2, StampKind.Confidential, 0xE0322D, 0.5f, 0.5f);
+        var stamp = new AddStampRequest(2, StampKind.Confidential, 0xE0322D, 0.5f, 0.5f, English: true);
         Assert.Equal(stamp, MessageCodec.DecodeAddStamp(MessageCodec.Encode(stamp)));
         var del = new DeleteAnnotationRequest(3, 4, 9);
         Assert.Equal(del, MessageCodec.DecodeDeleteAnnotation(MessageCodec.Encode(del)));

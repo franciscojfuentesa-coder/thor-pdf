@@ -12,9 +12,6 @@ var (applied, failed) = args.Contains("--no-self-mitigations")
     ? (Array.Empty<string>(), new[] { "Automitigaciones omitidas (modo diagnóstico)" })
     : Mitigations.Apply();
 
-// --en: interfaz en inglés (solo cambia el texto de los sellos).
-PdfEngine.EnglishStamps = args.Contains("--en");
-
 string? inHandle = null, outHandle = null, probe = null;
 for (int i = 0; i + 1 < args.Length; i++)
 {
@@ -76,6 +73,7 @@ while (true)
             {
                 var bitmap = engine.RenderToPayload(MessageCodec.DecodeRenderPage(payload));
                 await FrameIO.WriteAsync(output, MessageType.PageBitmap, bitmap, ct);
+                if (!args.Contains("--sin-reuso")) PdfEngine.Recycle(bitmap);
                 break;
             }
             case MessageType.ExtractText:

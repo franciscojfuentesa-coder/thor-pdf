@@ -63,6 +63,7 @@ Run dotnet @('build', 'ThorPdf.slnx', '-c', $Configuration, '--no-restore')
 
 if (-not $SkipTests) {
     Step 'Ejecutando pruebas'
+    $env:THOR_EXPERIMENTOS = '1' # TEMPORAL
     $results = Join-Path $root 'artifacts\test-results'
     Run dotnet @('test', 'ThorPdf.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $results)
     # Mediciones de memoria y tiempos del motor que dejan las pruebas: se muestran en el registro de la compilación.

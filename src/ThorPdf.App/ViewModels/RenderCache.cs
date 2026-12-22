@@ -31,12 +31,14 @@ internal static class RenderCache
     {
         get
         {
-            long total = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
-            long budget = Math.Clamp(total / 80, 48L << 20, 160L << 20);
+            long budget = Math.Clamp(TotalRam / 80, 48L << 20, 160L << 20);
             int load = MemoryLoadPercent();
             return load >= 90 ? 16L << 20 : load >= 80 ? budget / 2 : budget;
         }
     }
+
+    /// <summary>RAM del equipo.</summary>
+    public static long TotalRam => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
 
     public static long ThumbBudget => MemoryLoadPercent() >= 90 ? 4L << 20 : 16L << 20;
 

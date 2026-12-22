@@ -50,6 +50,8 @@ public sealed class RenderClient : IAsyncDisposable
         MemoryLimitBytes = Limits.WorkerMemoryLimitBytes,
     };
 
+    internal static string[] ExperimentArgs { get; set; } = [];
+
     public static Task<RenderClient> StartAsync(string? probeDirectory, CancellationToken ct) =>
         StartAsync(probeDirectory, DefaultOptions(), selfMitigations: true, ct);
 
@@ -59,7 +61,7 @@ public sealed class RenderClient : IAsyncDisposable
         var args = new List<string>();
         if (probeDirectory is not null) { args.Add("--probe"); args.Add(probeDirectory); }
         if (!selfMitigations) args.Add("--no-self-mitigations");
-        if (L.IsTranslated) args.Add("--en"); // texto de los sellos en inglés
+        args.AddRange(ExperimentArgs);
 
         var process = await Task.Run(() => SandboxedProcess.Start(exe, args, options), ct).ConfigureAwait(false);
         try

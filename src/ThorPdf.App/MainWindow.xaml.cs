@@ -228,14 +228,12 @@ public partial class MainWindow : Window
             // La ventana no conserva el archivo abierto ni una copia del contenido: el motor tiene su propio
             // identificador (de solo lectura) y se cierra con él.
             file?.Dispose();
+            // Solo si hubo que leer entero un PDF muy grande (lo normal es que el motor lo lea del disco por partes, y
+            // entonces no hay nada que recoger): esa memoria vuelve a Windows.
+            bool largeRead = data.LongLength > LargeBufferBytes;
             Array.Clear(data);
             data = [];
-            // Con PDF muy grandes, la memoria temporal de la lectura se devuelve a Windows enseguida.
-            if (fileSize > 64L * 1024 * 1024)
-            {
-                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-            }
+            if (largeRead) ScheduleCollect(returnToWindows: true);
         }
     }
 
@@ -312,8 +310,7 @@ public partial class MainWindow : Window
             return;
         }
         _recentReopens[path] = DateTime.UtcNow;
-        _documents.Remove(doc);
-        await doc.DisposeAsync();
+        await RemoveDocumentAsync(doc);
         await OpenFileAsync(path);
         if (Current is { FilePath: { } p } reopened && string.Equals(p, path, StringComparison.OrdinalIgnoreCase) && reopened.IsLoaded)
         {
@@ -334,14 +331,20 @@ public partial class MainWindow : Window
             if (answer == MessageBoxResult.Cancel) return;
             if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return;
         }
+        await RemoveDocumentAsync(doc);
+        // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
+        if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
+        ScheduleCollect(returnToWindows: _documents.Count == 0);
+    }
+
+    /// <summary>Quita la pestaña y cierra su motor y su archivo, sin preguntar.</summary>
+    private async Task RemoveDocumentAsync(DocumentViewModel doc)
+    {
         _documents.Remove(doc);
         foreach (var element in _elementPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _elementPage.Remove(element);
         foreach (var element in _thumbPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _thumbPage.Remove(element);
         foreach (var page in _pageElements.Keys.Where(p => p.Owner == doc).ToList()) _pageElements.Remove(page);
         await doc.DisposeAsync();
-        // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
-        if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
-        ScheduleCollect(returnToWindows: _documents.Count == 0);
     }
 
     private void CloseTab_Executed(object sender, ExecutedRoutedEventArgs e)
@@ -3518,6 +3521,7 @@ public partial class MainWindow : Window
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
+            _printing = true;
             dialog.PrintDocument(paginator, $"THOR PDF — {doc.Title}");
             StatusText.Text = L.F($"Enviadas {indices.Count} páginas a la impresora.");
         }
@@ -3527,6 +3531,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _printing = false;
             Mouse.OverrideCursor = null;
         }
     }
