@@ -138,7 +138,7 @@ public sealed class PreferencesWindowTests : IDisposable
             bool ran = false;
             main.Dispatcher.BeginInvoke(() =>
             {
-                var preferences = Application.Current.Windows.OfType<PreferencesWindow>().Single();
+                var preferences = main.OwnedWindows.OfType<PreferencesWindow>().Single();
                 try
                 {
                     WpfThread.Pump();
@@ -178,9 +178,9 @@ public sealed class PreferencesWindowTests : IDisposable
                     Step(() => { });
                     Assert.Equal((AppLanguage.Spanish, AppTheme.Light, (ReadingMode)(29 % 4)), (Preferences.Language, Preferences.Theme, Preferences.Reading));
 
-                    Step(() => ((PreferencesWindow)preferences).RestoreDefaults());
+                    Step(() => preferences.RestoreDefaults());
                     Assert.True(Preferences.AreDefaults);
-                    Step(() => ((PreferencesWindow)preferences).RestoreDefaults());
+                    Step(() => preferences.RestoreDefaults());
                     Step(() => ChooseLanguage(preferences, AppLanguage.Spanish)); // y después de restablecer se sigue usando
                     Step(() => ChooseReading(preferences, ReadingMode.Dark));
                     ran = true;
