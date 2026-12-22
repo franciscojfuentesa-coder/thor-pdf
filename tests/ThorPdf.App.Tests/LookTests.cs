@@ -20,20 +20,7 @@ namespace ThorPdf.App.Tests;
 public sealed class LookTests
 {
     [Fact]
-    public void Windows_InEveryLanguageAndTheme()
-    {
-        Exception? failure = null;
-        var thread = new Thread(() =>
-        {
-            try { Run(); }
-            catch (Exception ex) { failure = ex; }
-            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
-        });
-        thread.SetApartmentState(ApartmentState.STA);
-        thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "Las ventanas no terminaron de dibujarse.");
-        if (failure is not null) throw new InvalidOperationException(failure.ToString());
-    }
+    public void Windows_InEveryLanguageAndTheme() => WpfThread.Run(Run);
 
     private static void Run()
     {
@@ -49,15 +36,13 @@ public sealed class LookTests
             RecentFiles.Add(@"C:\Ejemplos\Informe anual.pdf");
             RecentFiles.Add(@"C:\Ejemplos\Manual.pdf");
 
-            var app = new App();
-            app.InitializeComponent();
-            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var app = Application.Current;
 
             // Español, claro, azul.
             Preferences.Language = AppLanguage.Spanish;
             Preferences.Theme = AppTheme.Light;
             Localization.Install();
-            ThorTheme.Install(app);
+            ThorTheme.Refresh(app);
             Assert.Equal(ThorTheme.ToColor(0x2457D6), Accent(app));
             Shot(new PreferencesWindow(), 640, 780, "preferencias-es-claro");
             Shot(new MainWindow(), 1200, 720, "inicio-es-claro");
@@ -97,6 +82,8 @@ public sealed class LookTests
         finally
         {
             L.Use(null);
+            LiveText.Instance.Refresh();
+            ThorPdf.App.ViewModels.DocumentViewModel.Reading = ThorPdf.Core.Ipc.ReadingMode.Original;
             Preferences.FilePath = previousPreferences;
             RecentFiles.FilePath = previousRecent;
             Preferences.Reset();
@@ -109,7 +96,7 @@ public sealed class LookTests
     /// Con un documento abierto y un cambio sin guardar: idioma, tema, color y modo de lectura cambian sin reiniciar el
     /// motor ni tocar la página, el zoom, el cambio pendiente o el deshacer.
     /// </summary>
-    private static void LiveChanges(App app, string dir, Dictionary<string, string> english)
+    private static void LiveChanges(Application app, string dir, Dictionary<string, string> english)
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         string path = Path.Combine(dir, "Ejemplo.pdf");
@@ -193,25 +180,11 @@ public sealed class LookTests
         }
     }
 
-    private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    private static void Pump() => WpfThread.Pump();
 
-    private static void PumpUntil(Func<bool> done)
-    {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!done())
-        {
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), "La ventana no terminó de dibujar.");
-            Pump();
-            Thread.Sleep(10);
-        }
-        Pump();
-    }
+    private static void PumpUntil(Func<bool> done) => WpfThread.PumpUntil(done);
 
-    private static void Wait(Task task)
-    {
-        PumpUntil(() => task.IsCompleted);
-        task.GetAwaiter().GetResult();
-    }
+    private static void Wait(Task task) => WpfThread.Wait(task);
 
     private static void CollectVisual(DependencyObject element, List<string> texts)
     {

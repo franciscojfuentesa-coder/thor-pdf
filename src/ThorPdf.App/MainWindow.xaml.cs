@@ -576,7 +576,7 @@ public partial class MainWindow : Window
     // ---------------------------------------------------------------- Navegación
 
     /// <param name="top">Posición vertical relativa dentro de la página (0 = borde superior). Si es mayor que 0, se deja a un tercio de la vista.</param>
-    private void GoToPage(int pageNumber, double top = 0)
+    internal void GoToPage(int pageNumber, double top = 0)
     {
         if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
         int index = Math.Clamp(pageNumber, 1, doc.PageCount) - 1;
