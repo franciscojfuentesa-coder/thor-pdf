@@ -10,14 +10,6 @@ namespace ThorPdf.App.Tests;
 /// </summary>
 internal static class WpfThread
 {
-    private sealed class TestApp : App
-    {
-        protected override void OnStartup(StartupEventArgs e)
-        {
-            // Sin ventana inicial ni instancia única: cada prueba crea lo que necesita.
-        }
-    }
-
     private static readonly Lazy<Dispatcher> Ui = new(Start);
 
     public static void Run(Action action)
@@ -41,7 +33,12 @@ internal static class WpfThread
             dispatcher = Dispatcher.CurrentDispatcher;
             // Que la excepción llegue a la prueba, en vez de que alguien la atienda por el camino.
             dispatcher.UnhandledExceptionFilter += (_, e) => e.RequestCatch = false;
-            var app = new TestApp { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            // Al crearse, la aplicación deja pedido su inicio normal (ventana principal, instancia única): aquí se retira,
+            // porque cada prueba crea lo que necesita.
+            DispatcherHookEventHandler skipStartup = (_, e) => e.Operation.Abort();
+            dispatcher.Hooks.OperationPosted += skipStartup;
+            var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            dispatcher.Hooks.OperationPosted -= skipStartup;
             app.InitializeComponent();
             ResponsiveWindows.Register();
             ready.Set();
