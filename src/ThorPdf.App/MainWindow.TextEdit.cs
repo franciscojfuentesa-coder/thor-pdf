@@ -265,6 +265,7 @@ public partial class MainWindow
                 notes.Add(L.F($"Ahora ocupa {result.NewLines} líneas (antes {result.OriginalLines}): revise que no quede encima de lo que está debajo."));
             }
             StatusText.Text = string.Join(" ", notes);
+            if (result.NoRoom && _editingBlock is null) TextEditInfo.Text = notes[^1]; // también arriba, donde se está mirando
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
@@ -389,6 +390,7 @@ public partial class MainWindow
         {
             var result = await doc.MoveTextAsync(page, block.Info, x, y, PushBelowCheck.IsChecked == true);
             StatusText.Text = PlaceNotes(L.T("Párrafo movido"), result);
+            if (result.NoRoom) TextEditInfo.Text = L.T("Lo de abajo no cabía más abajo en esta página y no se movió: revise si quedó encimado (Ctrl+Z para deshacer).");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {

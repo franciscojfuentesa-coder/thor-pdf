@@ -189,7 +189,7 @@ internal sealed partial class PdfEngine
             if (request.PushBelow && Math.Abs(delta) > 0.5)
             {
                 var below = ObjectsBelow(page, block, members.Select(p => p.Object).ToHashSet());
-                double pageBottom = PageBottomLimit(page);
+                double pageBottom = ColumnBottomLimit(page, block.Left, block.Right, members.Select(p => p.Object).ToHashSet());
                 double lowest = below.Count > 0 ? below.Min(o => o.Bottom) : double.MaxValue;
                 if (below.Count > 0 && delta > 0 && lowest - delta < pageBottom) noRoom = true;
                 else
@@ -307,7 +307,6 @@ internal sealed partial class PdfEngine
         var list = new List<BelowObject>();
         if (FPDF_GetPageBoundingBox(page, out var box) == 0) return list;
         double pageW = box.Right - box.Left, pageH = box.Top - box.Bottom;
-        double footer = PageBottomLimit(page);
         int count = Math.Min(FPDFPage_CountObjects(page), 200_000);
         for (int i = 0; i < count; i++)
         {
@@ -316,7 +315,7 @@ internal sealed partial class PdfEngine
             if (FPDFPageObj_GetBounds(obj, out float l, out float b, out float r, out float t) == 0) continue;
             if ((r - l) * (t - b) > 0.85 * pageW * pageH) continue;       // fondo
             if (t > block.Bottom + 0.5) continue;                          // no está entero debajo
-            if (t < footer) continue;                                      // pie de página
+            if (IsFooter(box, obj, b, t)) continue;                        // pie de página
             if (r < block.Left - 2 || l > block.Right + 2) continue;       // otra columna
             list.Add(new BelowObject(obj, b));
         }
@@ -327,6 +326,37 @@ internal sealed partial class PdfEngine
     private static double PageBottomLimit(IntPtr page)
     {
         if (FPDF_GetPageBoundingBox(page, out var box) == 0) return 0;
-        return box.Bottom + 0.06 * (box.Top - box.Bottom);
+        return FooterLine(box);
+    }
+
+    private static double FooterLine(FS_RECTF box) => box.Bottom + 0.06 * (box.Top - box.Bottom);
+
+    /// <summary>
+    /// Pie de página: lo que está bajo su límite y también el adorno o logotipo que solo asoma por encima (muchas veces, con
+    /// su borde transparente). Eso no se corre y no impide correr lo demás. Un texto que asoma puede ser la última línea del
+    /// contenido: cuenta como contenido.
+    /// </summary>
+    private static bool IsFooter(FS_RECTF box, IntPtr obj, double bottom, double top) =>
+        top < FooterLine(box) || (bottom < FooterLine(box) && (bottom + top) / 2 < box.Bottom + 0.10 * (box.Top - box.Bottom) &&
+            FPDFPageObj_GetType(obj) != FPDF_PAGEOBJ_TEXT);
+
+    /// <summary>
+    /// Hasta dónde puede bajar el contenido de una columna: el límite del pie de página, o la mitad del adorno que asoma si
+    /// queda más arriba (su borde suele ser transparente).
+    /// </summary>
+    private static double ColumnBottomLimit(IntPtr page, double left, double right, HashSet<IntPtr> exclude)
+    {
+        if (FPDF_GetPageBoundingBox(page, out var box) == 0) return 0;
+        double limit = FooterLine(box);
+        int count = Math.Min(FPDFPage_CountObjects(page), 200_000);
+        for (int i = 0; i < count; i++)
+        {
+            IntPtr obj = FPDFPage_GetObject(page, i);
+            if (obj == IntPtr.Zero || exclude.Contains(obj)) continue;
+            if (FPDFPageObj_GetBounds(obj, out float l, out float b, out float r, out float t) == 0) continue;
+            if (t < FooterLine(box) || !IsFooter(box, obj, b, t) || r < left - 2 || l > right + 2) continue;
+            limit = Math.Max(limit, (b + t) / 2);
+        }
+        return limit;
     }
 }

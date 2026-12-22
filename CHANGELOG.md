@@ -2,6 +2,15 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.10] — 2026-12-22
+
+### Corregido
+
+- **Correr lo de abajo:** en páginas con un adorno o logotipo en el pie que sobresale unos puntos del límite del pie de página,
+  THOR creía que nada cabía y no corría el texto, aunque hubiera espacio. Ahora el adorno se queda en su lugar y lo demás se
+  corre. Vale para editar, mover y agregar texto, y para mover, agregar y cambiar el tamaño de imágenes.
+- Cuando de verdad no cabe, el aviso aparece también arriba, en la barra de Editar texto, y no solo en la barra de estado.
+
 ## [1.3.0-beta.9] — 2026-12-22
 
 ### Corregido

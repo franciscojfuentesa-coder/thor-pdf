@@ -148,7 +148,7 @@ internal sealed partial class PdfEngine
             if (request.PushBelow)
             {
                 var below = ColumnBelow(page, left, left + w, top, []);
-                room = below.Count == 0 ? top - footer : below.Min(o => o.Bottom) - footer + (top - below.Max(o => o.Top)) - spacing;
+                room = below.Count == 0 ? top - footer : below.Min(o => o.Bottom) - ColumnBottomLimit(page, left, left + w, []) + (top - below.Max(o => o.Top)) - spacing;
             }
             else room = top - footer;
             room -= 1; // un punto de holgura para que el redondeo no la deje justo en el límite
@@ -220,7 +220,6 @@ internal sealed partial class PdfEngine
         var list = new List<ColumnObject>();
         if (FPDF_GetPageBoundingBox(page, out var box) == 0) return list;
         double pageArea = (box.Right - box.Left) * (box.Top - box.Bottom);
-        double footer = PageBottomLimit(page);
         int count = Math.Min(FPDFPage_CountObjects(page), 200_000);
         for (int i = 0; i < count; i++)
         {
@@ -229,7 +228,7 @@ internal sealed partial class PdfEngine
             if (FPDFPageObj_GetBounds(obj, out float l, out float b, out float r, out float t) == 0) continue;
             if ((r - l) * (t - b) > 0.85 * pageArea) continue;   // fondo
             if (t > top + 1) continue;                            // empieza más arriba (o lo que se agrega va encima)
-            if (t < footer) continue;                             // pie de página
+            if (IsFooter(box, obj, b, t)) continue;               // pie de página
             if (r < left - 2 || l > right + 2) continue;          // otra columna
             list.Add(new ColumnObject(obj, t, b));
         }
@@ -246,7 +245,7 @@ internal sealed partial class PdfEngine
         if (below.Count == 0) return (0, false);
         double shift = below.Max(o => o.Top) - bottom + spacing;
         if (shift <= 0.5) return (0, false);
-        if (below.Min(o => o.Bottom) - shift < PageBottomLimit(page)) return (0, true);
+        if (below.Min(o => o.Bottom) - shift < ColumnBottomLimit(page, left, right, exclude)) return (0, true);
         foreach (var o in below) TransformRecorded(o.Object, 1, 0, 0, 1, 0, -shift);
         return (below.Count, false);
     }
