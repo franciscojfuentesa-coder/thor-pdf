@@ -84,6 +84,35 @@
         </Setter>
     </Style>
 
+    <!-- Muestra de color de Preferencias: círculo con el color (Tag) y un anillo al elegirla -->
+    <Style x:Key="Thor.Swatch" TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Width="40" Height="40" Background="Transparent">
+                        <Ellipse x:Name="Ring" StrokeThickness="2" Stroke="Transparent" />
+                        <Ellipse Margin="5" Fill="{TemplateBinding Tag}" />
+                        <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource Thor.IconFont}" FontSize="14" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Thor.Border}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Thor.Text}" />
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Separador vertical entre grupos de herramientas -->
     <Style x:Key="Thor.Separator" TargetType="Border">
         <Setter Property="Width" Value="1" />

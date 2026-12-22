@@ -29,6 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ThorPdf.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
     <ProjectReference Include="..\ThorPdf.Sandbox\ThorPdf.Sandbox.csproj" />
   </ItemGroup>

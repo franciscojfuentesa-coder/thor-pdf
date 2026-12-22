@@ -31,6 +31,7 @@
         <CommandBinding Command="NavigationCommands.LastPage" Executed="LastPage_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.CopyPageText" Executed="CopyPageText_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.Security" Executed="Security_Executed" />
+        <CommandBinding Command="local:AppCommands.Preferences" Executed="Preferences_Executed" />
         <CommandBinding Command="local:AppCommands.About" Executed="About_Executed" />
         <CommandBinding Command="local:AppCommands.RotateRight" Executed="RotateRight_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.RotateLeft" Executed="RotateLeft_Executed" CanExecute="HasDocument_CanExecute" />
@@ -350,6 +351,8 @@
                         WindowChrome.IsHitTestVisibleInChrome="True" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE713;" Command="local:AppCommands.Preferences" Margin="0,0,6,0"
+                        ToolTip="Preferencias (Ctrl+,)" AutomationProperties.Name="Preferencias" />
                 <Button x:Name="MinimizeButton" Style="{StaticResource Thor.CaptionButton}" local:Ui.Glyph="&#xE921;"
                         Click="Minimize_Click" ToolTip="Minimizar" AutomationProperties.Name="Minimizar" />
                 <Button x:Name="MaximizeButton" Style="{StaticResource Thor.CaptionButton}" local:Ui.Glyph="&#xE922;"
@@ -587,6 +590,8 @@
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B7;" Content="Procesar varios archivos" Click="Batch_Click" />
                 <Border Style="{StaticResource Thor.Separator}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE9D9;" Content="Medir rendimiento" Click="Performance_Click" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE713;" Content="Preferencias" Command="local:AppCommands.Preferences"
+                        ToolTip="Idioma, tema, color y archivos recientes (Ctrl+,)" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE946;" Content="Acerca de THOR PDF" Command="local:AppCommands.About" ToolTip="Acerca de THOR PDF (F1)" />
             </WrapPanel>
             <!-- Revisión de «Identificar formularios» -->

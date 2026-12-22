@@ -58,6 +58,9 @@ public static class AppCommands
     public static readonly RoutedUICommand About = new("Acerca de", nameof(About), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.F1) });
 
+    public static readonly RoutedUICommand Preferences = new("Preferencias", nameof(Preferences), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.OemComma, ModifierKeys.Control, "Ctrl+,") });
+
     public static readonly RoutedUICommand Security = new("Seguridad", nameof(Security), typeof(AppCommands));
 
     public static readonly RoutedUICommand FullScreen = new("Pantalla completa", nameof(FullScreen), typeof(AppCommands),

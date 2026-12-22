@@ -5,8 +5,8 @@ using Microsoft.Win32;
 namespace ThorPdf.App;
 
 /// <summary>
-/// Colores propios de THOR PDF (claro y oscuro) como recursos dinámicos «Thor.*». Siguen el tema de Windows igual que
-/// el tema Fluent (ThemeMode="System") y se actualizan al cambiarlo, sin reiniciar la aplicación.
+/// Colores propios de THOR PDF (claro y oscuro) como recursos dinámicos «Thor.*». Siguen el tema de Windows o el que se
+/// elija en Preferencias, igual que el tema Fluent (ThemeMode), y se actualizan al cambiarlo, sin reiniciar la aplicación.
 /// </summary>
 internal static class ThorTheme
 {
@@ -21,18 +21,50 @@ internal static class ThorTheme
         ("Thor.Border", 0xE0E3E9, 0x2E333C),
         ("Thor.Text", 0x1B1D22, 0xECEEF2),
         ("Thor.SubText", 0x5B6170, 0xA3A9B6),
-        ("Thor.Accent", 0x2457D6, 0x7AA2FF),     // Azul Thor
-        ("Thor.AccentSoft", 0xE7EEFD, 0x243457),
-        ("Thor.AccentText", 0x1D46B0, 0xC6D6FF),
         ("Thor.OnAccent", 0xFFFFFF, 0x0F1115),
         ("Thor.Ok", 0x15724A, 0x6EE7A0),         // «Motor aislado · sin red»
         ("Thor.OkSoft", 0xE2F3E9, 0x16301F),
     ];
 
+    /// <summary>
+    /// Un color de acento: el color, su fondo suave y el texto sobre ese fondo, en claro y en oscuro. Las pruebas exigen
+    /// un contraste de 4,5:1 o más en todas las combinaciones que se usan (WCAG AA).
+    /// </summary>
+    internal sealed record AccentTone(string Id, string Name, uint Light, uint Dark, uint SoftLight, uint SoftDark, uint TextLight, uint TextDark);
+
+    /// <summary>El primero es el normal.</summary>
+    internal static readonly AccentTone[] Accents =
+    [
+        new("azul", "Azul Thor", 0x2457D6, 0x7AA2FF, 0xE7EEFD, 0x243457, 0x1D46B0, 0xC6D6FF),
+        new("turquesa", "Turquesa", 0x0B6E78, 0x5CCBD6, 0xDFF3F5, 0x143A40, 0x0A5A63, 0xBDEBF0),
+        new("verde", "Verde", 0x1B7340, 0x6FD398, 0xE3F4E9, 0x1A3A27, 0x155C33, 0xC3EFD3),
+        new("violeta", "Violeta", 0x6B3FC4, 0xB79CFF, 0xF0EAFC, 0x35285A, 0x5732A3, 0xDED1FF),
+        new("magenta", "Magenta", 0xB02A6B, 0xFF8FC0, 0xFCE8F1, 0x4F2239, 0x8F2157, 0xFFD0E4),
+        new("naranja", "Naranja", 0xA84A0B, 0xFFAB70, 0xFCEBDF, 0x4A2C17, 0x8A3C08, 0xFFD7BC),
+        new("grafito", "Grafito", 0x4A5264, 0xB4BCCB, 0xE9EBF0, 0x333945, 0x3C4352, 0xDDE1E9),
+    ];
+
+    internal static uint Rgb(string key, bool dark) => Palette.First(p => p.Key == key) is var p && dark ? p.Dark : p.Light;
+
+    internal static Color ToColor(uint rgb, byte alpha = 0xFF) => Color.FromArgb(alpha, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+
+    /// <summary>Aplica el tema y el color elegidos en Preferencias a todas las ventanas abiertas.</summary>
+    public static void Refresh(Application app)
+    {
+        var mode = Preferences.Theme switch
+        {
+            AppTheme.Light => ThemeMode.Light,
+            AppTheme.Dark => ThemeMode.Dark,
+            _ => ThemeMode.System,
+        };
+        if (app.ThemeMode != mode) app.ThemeMode = mode;
+        Apply(app.Resources);
+    }
+
     /// <summary>Carga los colores del tema actual y los mantiene al día.</summary>
     public static void Install(Application app)
     {
-        Apply(app.Resources);
+        Refresh(app);
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
             if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
@@ -45,13 +77,35 @@ internal static class ThorTheme
     private static void Apply(ResourceDictionary resources)
     {
         bool dark = ThemeBrushes.IsDark;
-        foreach (var (key, light, darkValue) in Palette)
+        foreach (var (key, light, darkValue) in Palette) resources[key] = Frozen(dark ? darkValue : light);
+
+        var tone = Accents.FirstOrDefault(a => a.Id == Preferences.Accent) ?? Accents[0];
+        uint accent = dark ? tone.Dark : tone.Light, text = dark ? tone.TextDark : tone.TextLight, on = Rgb("Thor.OnAccent", dark);
+        resources["Thor.Accent"] = Frozen(accent);
+        resources["Thor.AccentSoft"] = Frozen(dark ? tone.SoftDark : tone.SoftLight);
+        resources["Thor.AccentText"] = Frozen(text);
+
+        // Los controles de Windows (casillas, botones principales, campos) usan el mismo color en todas las ventanas.
+        foreach (string key in new[] { "AccentFillColorDefaultBrush", "AccentButtonBackground", "AccentFillColorSelectedTextBackgroundBrush" }) resources[key] = Frozen(accent);
+        foreach (string key in new[] { "AccentFillColorSecondaryBrush", "AccentButtonBackgroundPointerOver" }) resources[key] = Frozen(accent, 0xE6);
+        foreach (string key in new[] { "AccentFillColorTertiaryBrush", "AccentButtonBackgroundPressed" }) resources[key] = Frozen(accent, 0xCC);
+        foreach (string key in new[] { "AccentTextFillColorPrimaryBrush", "AccentTextFillColorSecondaryBrush", "AccentTextFillColorTertiaryBrush" }) resources[key] = Frozen(text);
+        foreach (string key in new[] { "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSelectedTextBrush", "AccentButtonForeground", "AccentButtonForegroundPointerOver" }) resources[key] = Frozen(on);
+        foreach (var key in new[]
         {
-            uint rgb = dark ? darkValue : light;
-            var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
-            brush.Freeze();
-            resources[key] = brush;
+            SystemColors.AccentColorKey, SystemColors.AccentColorLight1Key, SystemColors.AccentColorLight2Key, SystemColors.AccentColorLight3Key,
+            SystemColors.AccentColorDark1Key, SystemColors.AccentColorDark2Key, SystemColors.AccentColorDark3Key,
+        })
+        {
+            resources[key] = ToColor(accent);
         }
+    }
+
+    private static SolidColorBrush Frozen(uint rgb, byte alpha = 0xFF)
+    {
+        var brush = new SolidColorBrush(ToColor(rgb, alpha));
+        brush.Freeze();
+        return brush;
     }
 }
 

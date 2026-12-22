@@ -7,13 +7,13 @@ namespace ThorPdf.App;
 
 /// <summary>
 /// Lista de archivos abiertos recientemente. Se guarda solo en este equipo (%LOCALAPPDATA%\ThorPdf\recientes.json):
-/// la ruta y la fecha de apertura de cada PDF, sin miniaturas ni contenido. Se muestran <see cref="Shown"/> y se
+/// la ruta y la fecha de apertura de cada PDF, sin miniaturas ni contenido. Se muestran <see cref="Shown"/> (Preferencias) y se
 /// recuerdan <see cref="Remembered"/>: al quitar uno, sube el siguiente. «Quitar» lo borra del registro; «No recordar»
 /// borra la lista y deja de anotar.
 /// </summary>
 internal static class RecentFiles
 {
-    public const int Shown = 10;
+    public static int Shown => Preferences.RecentCount;
     public const int Remembered = 20;
 
     private static readonly object Gate = new();
@@ -23,6 +23,9 @@ internal static class RecentFiles
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ThorPdf", "recientes.json");
 
     public static event Action? Changed;
+
+    /// <summary>Cambió cuántos se muestran: la pantalla de inicio se actualiza.</summary>
+    public static void NotifyChanged() => Changed?.Invoke();
 
     public static bool Enabled
     {

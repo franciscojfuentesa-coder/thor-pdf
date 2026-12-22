@@ -1084,6 +1084,8 @@ public partial class MainWindow : Window
         return n.Length == 0 ? "adjunto" : n;
     }
 
+    private void Preferences_Executed(object sender, ExecutedRoutedEventArgs e) => new PreferencesWindow { Owner = this }.ShowDialog();
+
     private void About_Executed(object sender, ExecutedRoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 
     // ---------------------------------------------------------------- Organizar páginas (fase 2)
