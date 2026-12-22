@@ -117,16 +117,22 @@ internal static class Preferences
 
     private static void Save(Data data)
     {
-        try
+        // Con cambios muy seguidos, el antivirus o el indexador de Windows pueden tener tomado el archivo un instante.
+        for (int attempt = 1; attempt <= 4; attempt++)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            string temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(data, PreferencesJson.Default.Data));
-            File.Move(temp, FilePath, overwrite: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Sin permiso para escribir: valen durante esta sesión.
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                string temp = FilePath + ".tmp";
+                File.WriteAllText(temp, JsonSerializer.Serialize(data, PreferencesJson.Default.Data));
+                File.Move(temp, FilePath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Si de verdad no hay permiso para escribir, valen durante esta sesión.
+                if (attempt < 4) Thread.Sleep(10 * attempt);
+            }
         }
     }
 

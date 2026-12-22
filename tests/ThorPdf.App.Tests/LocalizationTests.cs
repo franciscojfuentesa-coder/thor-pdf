@@ -61,7 +61,7 @@ public sealed partial class LocalizationTests : IDisposable
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) continue;
             // Textos fijos, enteros o partidos en varias líneas con «+».
-            foreach (Match m in Regex.Matches(File.ReadAllText(file), @"\bL\.T\(((?:""(?:[^""\\]|\\.)*""\s*\+?\s*)+)\)"))
+            foreach (Match m in Regex.Matches(File.ReadAllText(file), @"\b(?:L\.T|new TExtension|new LiveChoice)\(((?:""(?:[^""\\]|\\.)*""\s*\+?\s*)+)\)"))
             {
                 string key = string.Concat(Regex.Matches(m.Groups[1].Value, @"""((?:[^""\\]|\\.)*)""").Select(p => p.Groups[1].Value));
                 Check(file, Regex.Unescape(key));

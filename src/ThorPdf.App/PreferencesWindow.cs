@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using ThorPdf.Core.Ipc;
@@ -10,20 +12,31 @@ namespace ThorPdf.App;
 /// <summary>
 /// Preferencias: idioma, tema, modo de lectura, color de acento y archivos recientes. Todo se guarda y se aplica al
 /// elegirlo, con los documentos abiertos, y queda solo en este equipo.
+/// <para>
+/// El contenido se arma una sola vez. Los textos están enlazados al idioma y los colores al tema, así que un cambio actualiza
+/// los controles que ya están: la ventana nunca se rearma y ningún control cambia de contenedor.
+/// </para>
 /// </summary>
 internal sealed class PreferencesWindow : Window
 {
-    private readonly Action? _languageChanged;
+    private readonly Action _languageChanged;
     private readonly Action? _readingChanged;
-    private Button _reset = null!;
-    private readonly ContentControl _preview = new() { Focusable = false, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly Button _reset;
+    private readonly ComboBox _language, _theme;
+    private readonly LiveChoice[] _themes = [new LiveChoice("Según Windows"), new LiveChoice("Claro"), new LiveChoice("Oscuro")];
+    private readonly Dictionary<ReadingMode, RadioButton> _readings = [];
+    private readonly Dictionary<string, RadioButton> _accents = [];
+    private readonly TextBlock _previewName = HintBlock();
+    private readonly List<Action<ThorTheme.AccentTone>> _samples = [];
+    private readonly ComboBox _recentCount = new() { MinWidth = 88, VerticalAlignment = VerticalAlignment.Center };
 
     /// <param name="languageChanged">Pasa la ventana principal al idioma nuevo.</param>
     /// <param name="readingChanged">Pone el modo de lectura nuevo en los documentos abiertos.</param>
     public PreferencesWindow(Action? languageChanged = null, Action? readingChanged = null)
     {
-        _languageChanged = languageChanged;
+        _languageChanged = languageChanged ?? (static () => Localization.Install());
         _readingChanged = readingChanged;
+        Confirm = (question, title) => MessageBox.Show(this, question, title, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
         Width = 640;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -31,35 +44,32 @@ internal sealed class PreferencesWindow : Window
         ShowInTaskbar = false;
         SetResourceReference(BackgroundProperty, "Thor.Base");
         SetResourceReference(ForegroundProperty, "Thor.Text");
-        Build();
-    }
+        SetBinding(TitleProperty, new TExtension("Preferencias"));
 
-    /// <summary>Arma el contenido con los valores y el idioma actuales (también después de cambiar el idioma o restablecer).</summary>
-    private void Build()
-    {
-        Title = L.T("Preferencias");
-        var reset = _reset = new Button { Content = L.T("Restablecer valores predeterminados"), HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 5, 12, 6) };
-        reset.IsEnabled = !Preferences.AreDefaults;
-        reset.Click += (_, _) =>
+        _language = LanguageBox();
+        _theme = ThemeBox();
+        _reset = new Button { HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 5, 12, 6), IsEnabled = !Preferences.AreDefaults };
+        _reset.SetBinding(ContentProperty, new TExtension("Restablecer valores predeterminados"));
+        _reset.Click += (_, _) =>
         {
-            if (MessageBox.Show(this, L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales y a 10 archivos recientes?\n\n" +
-                    "La lista de recientes y sus documentos abiertos no cambian."),
-                    L.T("Restablecer preferencias"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes) RestoreDefaults();
+            if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales y a 10 archivos recientes?\n\n" +
+                    "La lista de recientes y sus documentos abiertos no cambian."), L.T("Restablecer preferencias"))) RestoreDefaults();
         };
-        var close = new Button { Content = L.T("Cerrar"), IsCancel = true, IsDefault = true, MinWidth = 96 };
+        var close = new Button { IsCancel = true, IsDefault = true, MinWidth = 96 };
+        close.SetBinding(ContentProperty, new TExtension("Cerrar"));
         close.Click += (_, _) => Close();
         var buttons = new DockPanel { Margin = new Thickness(20, 12, 20, 20) };
         DockPanel.SetDock(close, Dock.Right);
         buttons.Children.Add(close);
-        buttons.Children.Add(reset);
+        buttons.Children.Add(_reset);
 
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition());
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
         top.ColumnDefinitions.Add(new ColumnDefinition());
-        var theme = Card(L.T("Tema de la aplicación"), ThemeBox());
+        var theme = Card(new TExtension("Tema de la aplicación"), _theme);
         Grid.SetColumn(theme, 2);
-        top.Children.Add(Card(L.T("Idioma"), LanguageBox()));
+        top.Children.Add(Card(new TExtension("Idioma"), _language));
         top.Children.Add(theme);
 
         var cards = new StackPanel
@@ -68,57 +78,60 @@ internal sealed class PreferencesWindow : Window
             Children =
             {
                 top,
-                Card(L.T("Lectura del documento"), ReadingChoices(), Hint(L.T("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten."))),
-                Card(L.T("Color de acento"), AccentChoices(), _preview),
-                Card(L.T("Archivos recientes"), RecentPanel()),
-                Hint(L.T("Las preferencias se guardan solo en este equipo.")),
+                Card(new TExtension("Lectura del documento"), ReadingChoices(), Hint(new TExtension("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten."))),
+                Card(new TExtension("Color de acento"), AccentChoices(), Preview()),
+                Card(new TExtension("Archivos recientes"), RecentPanel()),
+                Hint(new TExtension("Las preferencias se guardan solo en este equipo.")),
             },
         };
         var root = new DockPanel();
         DockPanel.SetDock(buttons, Dock.Bottom);
         root.Children.Add(buttons);
         root.Children.Add(new ScrollViewer { Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false });
-        ShowPreview(CurrentTone);
         Content = root;
     }
 
-    /// <summary>Rearma el contenido cuando la lista o el botón que se usó terminen lo suyo, y deja el foco en el mismo control.</summary>
-    private void RebuildLater()
-    {
-        string? focused = System.Windows.Input.Keyboard.FocusedElement is DependencyObject element ? AutomationProperties.GetAutomationId(element) : null;
-        Dispatcher.BeginInvoke(() =>
-        {
-            Build();
-            if (string.IsNullOrEmpty(focused)) return;
-            UpdateLayout();
-            Find(this, focused)?.Focus();
-        }, System.Windows.Threading.DispatcherPriority.Background);
-    }
+    /// <summary>Pide confirmación con «No» como respuesta normal (las pruebas la reemplazan).</summary>
+    internal Func<string, string, bool> Confirm { get; set; }
 
-    private static UIElement? Find(DependencyObject root, string id)
-    {
-        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
-        {
-            if (child is UIElement element && AutomationProperties.GetAutomationId(element) == id) return element;
-            if (Find(child, id) is { } found) return found;
-        }
-        return null;
-    }
-
-    /// <summary>Restablece y aplica todo de una vez.</summary>
+    /// <summary>Restablece y aplica todo de una vez, y después pone al día los controles.</summary>
     internal void RestoreDefaults()
     {
+        bool focused = _reset.IsKeyboardFocused;
         Preferences.RestoreDefaults();
         ThorTheme.Refresh(Application.Current);
-        _languageChanged?.Invoke();
+        ApplyLanguage();
         _readingChanged?.Invoke();
         RecentFiles.NotifyChanged();
-        Build();
+
+        // Cada control compara con lo guardado: ya es igual, así que no se aplica nada por segunda vez.
+        _language.SelectedIndex = (int)Preferences.Language;
+        _theme.SelectedIndex = (int)Preferences.Theme;
+        _readings[Preferences.Reading].IsChecked = true;
+        _accents[Preferences.Accent].IsChecked = true;
+        _recentCount.SelectedItem = Preferences.RecentCount;
+        Changed();
+        if (focused) _language.Focus(); // el botón queda desactivado: el teclado sigue en la ventana
     }
 
-    private static Border Card(string title, params UIElement[] content)
+    /// <summary>Los textos enlazados cambian solos; aquí van los que se escriben desde el código.</summary>
+    private void ApplyLanguage()
     {
-        var heading = new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
+        _languageChanged();
+        foreach (var choice in _themes) choice.Refresh();
+    }
+
+    /// <summary>Lo que depende de varias preferencias a la vez.</summary>
+    private void Changed()
+    {
+        ShowPreview(CurrentTone);
+        _reset.IsEnabled = !Preferences.AreDefaults;
+    }
+
+    private static Border Card(TExtension title, params UIElement[] content)
+    {
+        var heading = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
+        heading.SetBinding(TextBlock.TextProperty, title);
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
         var stack = new StackPanel { Children = { heading } };
         foreach (var element in content) stack.Children.Add(element);
@@ -128,9 +141,16 @@ internal sealed class PreferencesWindow : Window
         return card;
     }
 
-    private static TextBlock Hint(string text)
+    private static TextBlock Hint(TExtension text)
     {
-        var hint = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        var hint = HintBlock();
+        hint.SetBinding(TextBlock.TextProperty, text);
+        return hint;
+    }
+
+    private static TextBlock HintBlock()
+    {
+        var hint = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "Thor.SubText");
         return hint;
     }
@@ -139,7 +159,7 @@ internal sealed class PreferencesWindow : Window
     {
         // Los nombres de los idiomas van siempre en su propio idioma, para poder volver si uno se equivoca.
         var box = new ComboBox();
-        AutomationProperties.SetName(box, L.T("Idioma"));
+        box.SetBinding(AutomationProperties.NameProperty, new TExtension("Idioma"));
         AutomationProperties.SetAutomationId(box, "idioma");
         box.Items.Add("Según Windows · System default");
         box.Items.Add("Español");
@@ -147,27 +167,30 @@ internal sealed class PreferencesWindow : Window
         box.SelectedIndex = (int)Preferences.Language;
         box.SelectionChanged += (_, _) =>
         {
-            Preferences.Language = (AppLanguage)box.SelectedIndex;
-            _languageChanged?.Invoke();
-            RebuildLater();
+            var language = (AppLanguage)box.SelectedIndex;
+            if (Preferences.Language == language) return;
+            Preferences.Language = language;
+            ApplyLanguage();
+            Changed();
         };
         return box;
     }
 
     private ComboBox ThemeBox()
     {
-        var box = new ComboBox();
-        AutomationProperties.SetName(box, L.T("Tema de la aplicación"));
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(LiveChoice.Text)));
+        var box = new ComboBox { ItemTemplate = new DataTemplate { VisualTree = text }, ItemsSource = _themes };
+        box.SetBinding(AutomationProperties.NameProperty, new TExtension("Tema de la aplicación"));
         AutomationProperties.SetAutomationId(box, "tema");
-        box.Items.Add(L.T("Según Windows"));
-        box.Items.Add(L.T("Claro"));
-        box.Items.Add(L.T("Oscuro"));
         box.SelectedIndex = (int)Preferences.Theme;
         box.SelectionChanged += (_, _) =>
         {
-            Preferences.Theme = (AppTheme)box.SelectedIndex;
+            var theme = (AppTheme)box.SelectedIndex;
+            if (Preferences.Theme == theme) return;
+            Preferences.Theme = theme;
             ThorTheme.Refresh(Application.Current);
-            RebuildLater();
+            Changed();
         };
         return box;
     }
@@ -177,27 +200,29 @@ internal sealed class PreferencesWindow : Window
         var grid = new Grid();
         foreach (var (mode, name) in new[]
         {
-            (ReadingMode.Original, L.T("Original")), (ReadingMode.Sepia, L.T("Sepia")), (ReadingMode.Dark, L.T("Oscuro")), (ReadingMode.Gray, L.T("Gris suave")),
+            (ReadingMode.Original, new TExtension("Original")), (ReadingMode.Sepia, new TExtension("Sepia")),
+            (ReadingMode.Dark, new TExtension("Oscuro")), (ReadingMode.Gray, new TExtension("Gris suave")),
         })
         {
+            var label = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) };
+            label.SetBinding(TextBlock.TextProperty, name);
             var choice = new RadioButton
             {
                 GroupName = "reading",
                 IsChecked = Preferences.Reading == mode,
                 Style = (Style)Application.Current.FindResource("Thor.Tile"),
-                Content = new StackPanel
-                {
-                    Children = { MiniPage(mode), new TextBlock { Text = name, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) } },
-                },
+                Content = new StackPanel { Children = { MiniPage(mode), label } },
             };
-            AutomationProperties.SetName(choice, name);
+            choice.SetBinding(AutomationProperties.NameProperty, name);
             AutomationProperties.SetAutomationId(choice, "lectura-" + mode);
             choice.Checked += (_, _) =>
             {
+                if (Preferences.Reading == mode) return;
                 Preferences.Reading = mode;
                 _readingChanged?.Invoke();
-                RebuildLater();
+                Changed();
             };
+            _readings.Add(mode, choice);
             grid.ColumnDefinitions.Add(new ColumnDefinition());
             Grid.SetColumn(choice, grid.ColumnDefinitions.Count - 1);
             grid.Children.Add(choice);
@@ -243,59 +268,75 @@ internal sealed class PreferencesWindow : Window
                 GroupName = "accent",
                 IsChecked = Preferences.Accent == accent.Id,
                 Margin = new Thickness(0, 0, 10, 0),
-                ToolTip = L.T(accent.Name),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 Tag = new SolidColorBrush(ThorTheme.ToColor(accent.Light)),
                 Style = (Style)Application.Current.FindResource("Thor.Swatch"),
             };
-            AutomationProperties.SetName(choice, L.T(accent.Name));
+            choice.SetBinding(ToolTipProperty, new TExtension(accent.Name));
+            choice.SetBinding(AutomationProperties.NameProperty, new TExtension(accent.Name));
             // Al pasar por encima se ve cómo quedaría, sin aplicarlo.
             choice.MouseEnter += (_, _) => ShowPreview(accent);
             choice.MouseLeave += (_, _) => ShowPreview(CurrentTone);
             choice.Checked += (_, _) =>
             {
+                if (Preferences.Accent == accent.Id) return;
                 Preferences.Accent = accent.Id;
                 ThorTheme.Refresh(Application.Current);
-                ShowPreview(accent);
-                _reset.IsEnabled = !Preferences.AreDefaults;
+                Changed();
             };
+            _accents.Add(accent.Id, choice);
             row.Children.Add(choice);
         }
         return row;
     }
 
     /// <summary>Vista previa del tono en claro y en oscuro: pestaña activa, botón principal y elemento elegido.</summary>
-    private void ShowPreview(ThorTheme.AccentTone tone)
+    private StackPanel Preview()
     {
-        var grid = new Grid();
+        var grid = new Grid { Margin = new Thickness(0, 6, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
-        var dark = Sample(tone, dark: true);
+        var dark = Sample(dark: true);
         Grid.SetColumn(dark, 2);
-        grid.Children.Add(Sample(tone, dark: false));
+        grid.Children.Add(Sample(dark: false));
         grid.Children.Add(dark);
-        _preview.Content = new StackPanel { Children = { Hint(L.F($"Vista previa: {L.T(tone.Name)}")), new Border { Height = 6 }, grid } };
-        AutomationProperties.SetName(_preview, L.F($"Vista previa: {L.T(tone.Name)}"));
+        ShowPreview(CurrentTone);
+        return new StackPanel { Margin = new Thickness(0, 10, 0, 0), Children = { _previewName, grid } };
     }
 
-    private static Border Sample(ThorTheme.AccentTone tone, bool dark)
+    /// <summary>Cambia el nombre y los colores de la vista previa que ya está en la ventana.</summary>
+    private void ShowPreview(ThorTheme.AccentTone tone)
+    {
+        _previewName.Text = L.F($"Vista previa: {L.T(tone.Name)}");
+        foreach (var show in _samples) show(tone);
+    }
+
+    private Border Sample(bool dark)
     {
         static SolidColorBrush Brush(uint rgb) => new(ThorTheme.ToColor(rgb));
-        uint accent = dark ? tone.Dark : tone.Light, soft = dark ? tone.SoftDark : tone.SoftLight, text = dark ? tone.TextDark : tone.TextLight;
+        SolidColorBrush accent = new(), soft = new(), text = new();
+        _samples.Add(tone =>
+        {
+            accent.Color = ThorTheme.ToColor(dark ? tone.Dark : tone.Light);
+            soft.Color = ThorTheme.ToColor(dark ? tone.SoftDark : tone.SoftLight);
+            text.Color = ThorTheme.ToColor(dark ? tone.TextDark : tone.TextLight);
+        });
+        static TextBlock Label(TExtension label, Brush foreground)
+        {
+            var block = new TextBlock { Foreground = foreground, FontWeight = FontWeights.SemiBold };
+            block.SetBinding(TextBlock.TextProperty, label);
+            return block;
+        }
+        static Border Pill(TextBlock label, Brush background)
+        {
+            label.FontSize = 12;
+            return new() { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 5), Margin = new Thickness(12, 0, 0, 0), Background = background, Child = label };
+        }
         var tab = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Children =
-            {
-                new TextBlock { Text = L.T("Inicio"), FontWeight = FontWeights.SemiBold, Foreground = Brush(text) },
-                new Border { Height = 2, Margin = new Thickness(0, 3, 0, 0), Background = Brush(accent) },
-            },
-        };
-        Border Pill(string label, uint background, uint foreground) => new()
-        {
-            CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 5), Margin = new Thickness(12, 0, 0, 0), Background = Brush(background),
-            Child = new TextBlock { Text = label, Foreground = Brush(foreground), FontWeight = FontWeights.SemiBold, FontSize = 12 },
+            Children = { Label(new TExtension("Inicio"), text), new Border { Height = 2, Margin = new Thickness(0, 3, 0, 0), Background = accent } },
         };
         return new Border
         {
@@ -304,17 +345,28 @@ internal sealed class PreferencesWindow : Window
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Children = { tab, Pill(L.T("Abrir"), accent, ThorTheme.Rgb("Thor.OnAccent", dark)), Pill(L.T("Páginas"), soft, text) },
+                Children =
+                {
+                    tab,
+                    Pill(Label(new TExtension("Abrir"), Brush(ThorTheme.Rgb("Thor.OnAccent", dark))), accent),
+                    Pill(Label(new TExtension("Páginas"), text), soft),
+                },
             },
         };
     }
 
     private StackPanel RecentPanel()
     {
-        var remember = new CheckBox { Content = L.T("Recordar los PDF que abro"), IsChecked = RecentFiles.Enabled };
-        var count = new ComboBox { MinWidth = 88, VerticalAlignment = VerticalAlignment.Center };
-        var clear = new Button { Content = L.T("Borrar lista"), MinWidth = 110 };
-        AutomationProperties.SetName(count, L.T("Cuántos mostrar"));
+        var remember = new CheckBox { IsChecked = RecentFiles.Enabled };
+        var count = _recentCount;
+        var clear = new Button { MinWidth = 110 };
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        remember.SetBinding(ContentProperty, new TExtension("Recordar los PDF que abro"));
+        clear.SetBinding(ContentProperty, new TExtension("Borrar lista"));
+        label.SetBinding(TextBlock.TextProperty, new TExtension("Cuántos mostrar"));
+        count.SetBinding(AutomationProperties.NameProperty, new TExtension("Cuántos mostrar"));
+        AutomationProperties.SetAutomationId(remember, "recordar");
+        AutomationProperties.SetAutomationId(clear, "borrar-recientes");
         AutomationProperties.SetAutomationId(count, "recientes");
         foreach (int choice in Preferences.RecentChoices) count.Items.Add(choice);
         count.SelectedItem = Preferences.RecentCount;
@@ -327,17 +379,17 @@ internal sealed class PreferencesWindow : Window
 
         count.SelectionChanged += (_, _) =>
         {
-            if (count.SelectedItem is not int choice) return;
+            if (count.SelectedItem is not int choice || Preferences.RecentCount == choice) return;
             Preferences.RecentCount = choice;
             RecentFiles.NotifyChanged();
-            RebuildLater();
+            Refresh();
+            Changed();
         };
         remember.Click += (_, _) =>
         {
             bool enable = remember.IsChecked == true;
             if (!enable && RecentFiles.Items.Count > 0 &&
-                MessageBox.Show(this, L.T("THOR dejará de recordar los PDF que abra y borrará la lista actual. Los archivos no se borran."),
-                    L.T("Archivos recientes"), MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK)
+                !Confirm(L.T("THOR dejará de recordar los PDF que abra y borrará la lista actual. Los archivos no se borran.") + "\n\n" + L.T("¿Continuar?"), L.T("Archivos recientes")))
             {
                 remember.IsChecked = true;
                 return;
@@ -347,8 +399,7 @@ internal sealed class PreferencesWindow : Window
         };
         clear.Click += (_, _) =>
         {
-            if (MessageBox.Show(this, L.T("¿Borrar la lista de archivos recientes de este equipo?\n\nLos archivos no se borran; solo la lista."),
-                    L.T("Archivos recientes"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (!Confirm(L.T("¿Borrar la lista de archivos recientes de este equipo?\n\nLos archivos no se borran; solo la lista."), L.T("Archivos recientes"))) return;
             RecentFiles.Clear();
             Refresh();
         };
@@ -362,11 +413,23 @@ internal sealed class PreferencesWindow : Window
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 0, 14, 0),
-            Children = { new TextBlock { Text = L.T("Cuántos mostrar"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, count },
+            Children = { label, count },
         };
         DockPanel.SetDock(show, Dock.Right);
         row.Children.Add(show);
         row.Children.Add(remember);
         return new StackPanel { Children = { row } };
+    }
+
+    /// <summary>Una opción de lista cuyo texto sigue al idioma sin cambiar de elemento (la selección se conserva).</summary>
+    private sealed class LiveChoice(string key) : INotifyPropertyChanged
+    {
+        public string Text => L.T(key);
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
+
+        public override string ToString() => Text;
     }
 }

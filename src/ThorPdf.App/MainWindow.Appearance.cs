@@ -19,7 +19,9 @@ public partial class MainWindow
     /// </summary>
     internal void ApplyLanguage()
     {
+        bool translated = L.IsTranslated;
         var convert = Localization.Install();
+        if (translated == L.IsTranslated) return; // por ejemplo, de «Según Windows» a «Español» en un Windows en español
         foreach (var field in typeof(AppCommands).GetFields(BindingFlags.Public | BindingFlags.Static))
         {
             if (field.GetValue(null) is RoutedUICommand command) command.Text = convert(command.Text);

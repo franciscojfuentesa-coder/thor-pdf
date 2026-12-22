@@ -2,6 +2,27 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.9] — 2026-12-22
+
+### Corregido
+
+- **Preferencias:** cambiar el idioma, el tema, el modo de lectura o cuántos recientes se muestran aplicaba el cambio y
+  después daba el error «Specified element is already the logical child of another element». La ventana se rearmaba entera
+  tras cada cambio y volvía a usar la vista previa del color, que todavía pertenecía al contenido anterior. Restablecer
+  valores predeterminados tenía el mismo problema. Ahora la ventana se arma una sola vez y cada control se actualiza en su
+  sitio, sin reconstrucciones pendientes ni pérdida del foco.
+- Elegir lo que ya estaba elegido no vuelve a aplicar ni a guardar nada, y pasar de «Según Windows» al mismo idioma no
+  recorre la ventana principal.
+- Si otro programa (antivirus, indexador) tiene tomado un instante el archivo de preferencias, se reintenta guardar.
+
+### Pruebas
+
+- La ventana real de Preferencias, abierta con Ctrl+, sobre un documento con un cambio sin guardar: todas las opciones, varias
+  vueltas con la misma ventana, 150 cambios seguidos sin esperar y restablecer. Cualquier excepción pendiente hace fallar la
+  prueba; contra el código de la beta 8 reproduce el error.
+
+Las optimizaciones de memoria de la beta 8 no cambian.
+
 ## [1.3.0-beta.8] — 2026-12-22
 
 ### Añadido

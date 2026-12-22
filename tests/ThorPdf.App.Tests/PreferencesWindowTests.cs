@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using ThorPdf.App;
 using ThorPdf.App.ViewModels;
@@ -67,6 +68,9 @@ public sealed class PreferencesWindowTests : IDisposable
     }
 
     private static T ById<T>(DependencyObject root, string id) where T : FrameworkElement => All<T>(root).Single(e => AutomationProperties.GetAutomationId(e) == id);
+
+    private static List<Control> Controls(Window w) =>
+        [.. All<Control>(w).Where(c => c.TemplatedParent is null && c is ComboBox or ButtonBase)];
 
     private static void ChooseLanguage(Window w, AppLanguage value) => ById<ComboBox>(w, "idioma").SelectedIndex = (int)value;
 
@@ -142,12 +146,14 @@ public sealed class PreferencesWindowTests : IDisposable
                 try
                 {
                     WpfThread.Pump();
+                    var controls = Controls(preferences);
                     void Step(Action change)
                     {
                         change();
                         WpfThread.Pump();
                         AssertInSync(preferences);
                         Assert.True(preferences.IsVisible);
+                        Assert.Equal(controls, Controls(preferences)); // los mismos controles: la ventana no se rearma
                         Assert.Equal(before, (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId));
                     }
 
@@ -177,6 +183,13 @@ public sealed class PreferencesWindowTests : IDisposable
                     }
                     Step(() => { });
                     Assert.Equal((AppLanguage.Spanish, AppTheme.Light, (ReadingMode)(29 % 4)), (Preferences.Language, Preferences.Theme, Preferences.Reading));
+
+                    // Imagen de la ventana después de todo eso, en otro idioma, tema, lectura y color que al abrirla.
+                    Step(() => ChooseLanguage(preferences, AppLanguage.English));
+                    Step(() => ChooseTheme(preferences, AppTheme.Dark));
+                    Step(() => ChooseReading(preferences, ReadingMode.Sepia));
+                    Step(() => ChooseAccent(preferences, 2));
+                    LookTests.Save(preferences, "preferencias-tras-cambios");
 
                     Step(() => preferences.RestoreDefaults());
                     Assert.True(Preferences.AreDefaults);
@@ -219,6 +232,99 @@ public sealed class PreferencesWindowTests : IDisposable
             documents.Clear();
             main.Close();
             WpfThread.Pump();
+        }
+    });
+
+    /// <summary>Cada elección se aplica una sola vez, y elegir lo que ya estaba no hace nada.</summary>
+    [Fact]
+    public void EachChange_IsAppliedOnce() => WpfThread.Run(() =>
+    {
+        Prepare();
+        int language = 0, reading = 0, recent = 0;
+        void CountRecent() => recent++;
+        var w = new PreferencesWindow(() => { language++; Localization.Install(); }, () => reading++) { ShowActivated = false };
+        w.Show();
+        RecentFiles.Changed += CountRecent;
+        try
+        {
+            WpfThread.Pump();
+            Assert.Equal((0, 0, 0), (language, reading, recent)); // abrir la ventana no aplica nada
+            ChooseLanguage(w, AppLanguage.English);
+            ChooseLanguage(w, AppLanguage.English);
+            ChooseReading(w, ReadingMode.Sepia);
+            ChooseReading(w, ReadingMode.Sepia);
+            ChooseRecent(w, 20);
+            ChooseRecent(w, 20);
+            WpfThread.Pump();
+            Assert.Equal((1, 1, 1), (language, reading, recent));
+
+            w.RestoreDefaults();
+            WpfThread.Pump();
+            Assert.Equal((2, 2, 2), (language, reading, recent));
+            AssertInSync(w);
+        }
+        finally
+        {
+            RecentFiles.Changed -= CountRecent;
+            w.Close();
+        }
+    });
+
+    /// <summary>Recordar, borrar la lista y restablecer, con sus botones y respondiendo que no y que sí.</summary>
+    [Fact]
+    public void RecentFiles_AndReset_WithTheirButtons() => WpfThread.Run(() =>
+    {
+        Prepare();
+        for (int i = 0; i < 12; i++) RecentFiles.Add(Path.Combine(_dir, $"Documento {i}.pdf"));
+        bool answer = false;
+        int questions = 0;
+        var w = new PreferencesWindow { ShowActivated = false };
+        w.Confirm = (_, _) => { questions++; return answer; };
+        w.Show();
+        WpfThread.Pump();
+        static void Click(ButtonBase b)
+        {
+            if (b is ToggleButton t) t.IsChecked = t.IsChecked != true;
+            b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, b));
+            WpfThread.Pump();
+        }
+        try
+        {
+            var remember = ById<CheckBox>(w, "recordar");
+            var clear = ById<Button>(w, "borrar-recientes");
+            var reset = All<Button>(w).Single(b => Equals(b.Content, L.T("Restablecer valores predeterminados")));
+            ChooseRecent(w, 5);
+            WpfThread.Pump();
+            Assert.Equal(5, RecentFiles.Items.Count);
+
+            Click(clear);
+            Click(remember);
+            Assert.True(remember.IsChecked == true && RecentFiles.Enabled);
+            Click(reset);
+            Assert.Equal((3, 5, 5), (questions, RecentFiles.Items.Count, Preferences.RecentCount));
+
+            answer = true;
+            Click(reset);
+            Assert.True(Preferences.AreDefaults);
+            Assert.False(reset.IsEnabled);
+            Assert.Equal(10, RecentFiles.Items.Count); // restablecer no borra la lista
+            AssertInSync(w);
+            Click(clear);
+            Assert.Empty(RecentFiles.Items);
+            Assert.False(clear.IsEnabled);
+            Click(remember);
+            Assert.False(RecentFiles.Enabled || ById<ComboBox>(w, "recientes").IsEnabled);
+            ChooseLanguage(w, AppLanguage.English);
+            WpfThread.Pump();
+            Click(remember);
+            RecentFiles.Reset();
+            Assert.True(RecentFiles.Enabled && ById<ComboBox>(w, "recientes").IsEnabled);
+            AssertInSync(w);
+            Assert.True(reset.IsEnabled);
+        }
+        finally
+        {
+            w.Close();
         }
     });
 }

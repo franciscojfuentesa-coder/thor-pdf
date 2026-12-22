@@ -218,9 +218,9 @@ public sealed class LookTests
         return texts;
     }
 
-    private static void Save(FrameworkElement host, string name)
+    internal static void Save(FrameworkElement host, string name)
     {
-        var bitmap = new RenderTargetBitmap((int)host.Width, (int)host.Height, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap((int)host.ActualWidth, (int)host.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(host);
         if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is { Length: > 0 } workspace)
         {
