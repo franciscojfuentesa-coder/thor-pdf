@@ -54,7 +54,7 @@ public sealed partial class LocalizationTests : IDisposable
             foreach (Match m in Regex.Matches(text, @"\{local:T '([^']*)'\}")) Check(file, WebUtility.HtmlDecode(m.Groups[1].Value));
             foreach (Match m in Regex.Matches(text, @"\b(?:Text|Content|ToolTip|Header|AutomationProperties\.Name)=""([^""{&]*[a-záéíóúñ]{3}[^""]*)"""))
             {
-                if (m.Groups[1].Value is not ("THOR PDF" or "Word" or "Excel" or "PowerPoint")) missing.Add($"{Path.GetFileName(file)}, sin local:T: {m.Groups[1].Value}");
+                if (m.Groups[1].Value is not ("THOR PDF" or "Ctrl+F" or "Word" or "Excel" or "PowerPoint")) missing.Add($"{Path.GetFileName(file)}, sin local:T: {m.Groups[1].Value}");
             }
         }
         foreach (string file in Directory.EnumerateFiles(app, "*.cs", SearchOption.AllDirectories))
