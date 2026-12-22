@@ -11,6 +11,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
   tras cada cambio y volvía a usar la vista previa del color, que todavía pertenecía al contenido anterior. Restablecer
   valores predeterminados tenía el mismo problema. Ahora la ventana se arma una sola vez y cada control se actualiza en su
   sitio, sin reconstrucciones pendientes ni pérdida del foco.
+- **Color de acento:** las casillas, los campos con foco y las listas conservaban el color anterior hasta cambiar de tema o
+  reiniciar. Ahora cambian junto con el resto.
 - Elegir lo que ya estaba elegido no vuelve a aplicar ni a guardar nada, y pasar de «Según Windows» al mismo idioma no
   recorre la ventana principal.
 - Si otro programa (antivirus, indexador) tiene tomado un instante el archivo de preferencias, se reintenta guardar.

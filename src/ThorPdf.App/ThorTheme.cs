@@ -84,31 +84,72 @@ internal static class ThorTheme
         };
     }
 
+    // El tema Fluent calcula estos pinceles una sola vez, al cargarse, a partir del acento que haya en ese momento: sin
+    // ponerlos aquí, las casillas, campos y listas se quedan con el color anterior al cambiar el acento.
+    private static readonly string[] AccentFills =
+    [
+        "AccentFillColorDefaultBrush", "AccentButtonBackground", "AccentFillColorSelectedTextBackgroundBrush",
+        "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked",
+        "CheckBoxCheckBackgroundFillIndeterminate", "CheckBoxCheckBackgroundStrokeIndeterminate",
+        "RadioButtonOuterEllipseCheckedFill", "RadioButtonOuterEllipseCheckedStroke",
+        "ComboBoxBorderBrushFocused", "ComboBoxItemPillFillBrush", "ListViewItemPillFillBrush",
+        "TextControlFocusedBorderBrush", "TextControlSelectionHighlightColor",
+        "ToggleButtonBackgroundChecked", "ProgressBarForeground", "SliderThumbBackground",
+    ];
+
+    private static readonly string[] AccentHoverFills =
+    [
+        "AccentFillColorSecondaryBrush", "AccentButtonBackgroundPointerOver",
+        "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPointerOver",
+        "CheckBoxCheckBackgroundFillIndeterminatePointerOver", "CheckBoxCheckBackgroundStrokeIndeterminatePointerOver",
+        "RadioButtonCheckOuterEllipseCheckedFillPointerOver", "RadioButtonOuterEllipseCheckedStrokePointerOver",
+        "ToggleButtonBackgroundCheckedPointerOver", "SliderThumbBackgroundPointerOver",
+    ];
+
+    private static readonly string[] AccentPressedFills =
+    [
+        "AccentFillColorTertiaryBrush", "AccentButtonBackgroundPressed",
+        "CheckBoxCheckBackgroundFillCheckedPressed", "CheckBoxCheckBackgroundStrokeCheckedPressed",
+        "CheckBoxCheckBackgroundFillIndeterminatePressed", "CheckBoxCheckBackgroundStrokeIndeterminatePressed",
+        "RadioButtonCheckOuterEllipseCheckedFillPressed", "RadioButtonCheckOuterEllipseCheckedStrokePressed",
+        "ToggleButtonBackgroundCheckedPressed",
+    ];
+
     private static void Apply(ResourceDictionary resources)
     {
         bool dark = ThemeBrushes.IsDark;
-        foreach (var (key, light, darkValue) in Palette) resources[key] = Frozen(dark ? darkValue : light);
+        foreach (var (key, light, darkValue) in Palette) Set(key, dark ? darkValue : light);
 
         var tone = Accents.FirstOrDefault(a => a.Id == Preferences.Accent) ?? Accents[0];
         uint accent = dark ? tone.Dark : tone.Light, text = dark ? tone.TextDark : tone.TextLight, on = Rgb("Thor.OnAccent", dark);
-        resources["Thor.Page"] = Frozen(PageColor(Preferences.Reading)); // la hoja antes de que llegue su dibujo
-        resources["Thor.Accent"] = Frozen(accent);
-        resources["Thor.AccentSoft"] = Frozen(dark ? tone.SoftDark : tone.SoftLight);
-        resources["Thor.AccentText"] = Frozen(text);
+        Set("Thor.Page", PageColor(Preferences.Reading)); // la hoja antes de que llegue su dibujo
+        Set("Thor.Accent", accent);
+        Set("Thor.AccentSoft", dark ? tone.SoftDark : tone.SoftLight);
+        Set("Thor.AccentText", text);
 
         // Los controles de Windows (casillas, botones principales, campos) usan el mismo color en todas las ventanas.
-        foreach (string key in new[] { "AccentFillColorDefaultBrush", "AccentButtonBackground", "AccentFillColorSelectedTextBackgroundBrush" }) resources[key] = Frozen(accent);
-        foreach (string key in new[] { "AccentFillColorSecondaryBrush", "AccentButtonBackgroundPointerOver" }) resources[key] = Frozen(accent, 0xE6);
-        foreach (string key in new[] { "AccentFillColorTertiaryBrush", "AccentButtonBackgroundPressed" }) resources[key] = Frozen(accent, 0xCC);
-        foreach (string key in new[] { "AccentTextFillColorPrimaryBrush", "AccentTextFillColorSecondaryBrush", "AccentTextFillColorTertiaryBrush" }) resources[key] = Frozen(text);
-        foreach (string key in new[] { "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSelectedTextBrush", "AccentButtonForeground", "AccentButtonForegroundPointerOver" }) resources[key] = Frozen(on);
+        foreach (string key in AccentFills) Set(key, accent);
+        foreach (string key in AccentHoverFills) Set(key, accent, 0xE6);
+        foreach (string key in AccentPressedFills) Set(key, accent, 0xCC);
+        // El elemento elegido de una lista: el mismo tono, translúcido como en Windows.
+        Set("ListBoxItemSelectedBackgroundThemeBrush", accent, dark ? (byte)0x99 : (byte)0x66);
+        Set("ListBoxItemSelectedBackgroundPointerOverThemeBrush", accent, dark ? (byte)0xCC : (byte)0x99);
+        Set("ListBoxItemSelectedBackgroundPressedThemeBrush", accent, dark ? (byte)0xE6 : (byte)0xB3);
+        foreach (string key in new[] { "AccentTextFillColorPrimaryBrush", "AccentTextFillColorSecondaryBrush", "AccentTextFillColorTertiaryBrush" }) Set(key, text);
+        foreach (string key in new[] { "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSelectedTextBrush", "AccentButtonForeground", "AccentButtonForegroundPointerOver" }) Set(key, on);
         foreach (var key in new[]
         {
             SystemColors.AccentColorKey, SystemColors.AccentColorLight1Key, SystemColors.AccentColorLight2Key, SystemColors.AccentColorLight3Key,
             SystemColors.AccentColorDark1Key, SystemColors.AccentColorDark2Key, SystemColors.AccentColorDark3Key,
         })
         {
-            resources[key] = ToColor(accent);
+            if (resources[key] is not Color current || current != ToColor(accent)) resources[key] = ToColor(accent);
+        }
+
+        // Cada recurso que se pone hace que todas las ventanas lo busquen de nuevo: solo los que cambian.
+        void Set(string key, uint rgb, byte alpha = 0xFF)
+        {
+            if (resources[key] is not SolidColorBrush { Opacity: 1 } current || current.Color != ToColor(rgb, alpha)) resources[key] = Frozen(rgb, alpha);
         }
     }
 

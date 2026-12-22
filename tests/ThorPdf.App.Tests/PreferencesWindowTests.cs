@@ -106,6 +106,9 @@ public sealed class PreferencesWindowTests : IDisposable
         Assert.Equal(L.T("Preferencias"), w.Title);
         var tone = ThorTheme.Accents[accent];
         Assert.Equal(ThorTheme.ToColor(ThemeBrushes.IsDark ? tone.Dark : tone.Light), ((SolidColorBrush)Application.Current.Resources["Thor.Accent"]).Color);
+        // También los controles propios de Windows: la casilla que se está viendo.
+        var box = All<Border>(ById<CheckBox>(w, "recordar")).First(b => b.Name == "ControlBorderIconPresenter");
+        if (RecentFiles.Enabled) Assert.Equal(((SolidColorBrush)Application.Current.Resources["Thor.Accent"]).Color, ((SolidColorBrush)box.Background).Color);
 
         // Ningún texto en el otro idioma, ni dos vistas previas, ni restos de un contenido anterior.
         var texts = All<TextBlock>(w).Select(t => t.Text).Where(t => t.Length > 0).ToList();
