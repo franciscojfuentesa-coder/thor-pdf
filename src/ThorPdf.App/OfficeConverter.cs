@@ -10,7 +10,7 @@ public enum OfficeApp
     PowerPoint,
 }
 
-public sealed class OfficeNotInstalledException(string app) : Exception($"No se encontró Microsoft {app} en este equipo.");
+public sealed class OfficeNotInstalledException(string app) : Exception(L.F($"No se encontró Microsoft {app} en este equipo."));
 
 /// <summary>
 /// Conversiones con el Microsoft Office instalado (automatización COM). THOR no interpreta el documento de Office:
@@ -47,7 +47,7 @@ public static class OfficeConverter
     /// <summary>Convierte un documento de Office a PDF. El resultado se escribe primero en un temporal junto al destino.</summary>
     public static Task ToPdfAsync(string source, string target)
     {
-        var app = AppFor(source) ?? throw new NotSupportedException("Tipo de archivo no admitido.");
+        var app = AppFor(source) ?? throw new NotSupportedException(L.T("Tipo de archivo no admitido."));
         return RunAsync(app, office => ExportPdf(app, office, Path.GetFullPath(source), Path.GetFullPath(target)), target);
     }
 
@@ -104,7 +104,7 @@ public static class OfficeConverter
             {
                 info.ArgumentList.Add(arg);
             }
-            using var process = System.Diagnostics.Process.Start(info) ?? throw new IOException("No se pudo iniciar LibreOffice.");
+            using var process = System.Diagnostics.Process.Start(info) ?? throw new IOException(L.T("No se pudo iniciar LibreOffice."));
             using var cts = new CancellationTokenSource(Timeout);
             try
             {
@@ -113,14 +113,14 @@ public static class OfficeConverter
             catch (OperationCanceledException)
             {
                 try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                throw new TimeoutException($"LibreOffice no terminó la conversión en {Timeout.TotalMinutes:0} minutos.");
+                throw new TimeoutException(L.F($"LibreOffice no terminó la conversión en {Timeout.TotalMinutes:0} minutos."));
             }
             string expected = Path.Combine(output, Path.GetFileNameWithoutExtension(source) + ".pdf");
             // soffice.exe puede terminar un instante antes de que el archivo quede escrito.
             for (int i = 0; i < 20 && !File.Exists(expected); i++) await Task.Delay(250);
             if (!File.Exists(expected))
             {
-                throw new IOException("LibreOffice no generó el PDF (¿el documento está protegido con contraseña o dañado?).");
+                throw new IOException(L.T("LibreOffice no generó el PDF (¿el documento está protegido con contraseña o dañado?)."));
             }
             string temp = TempNextTo(target);
             File.Copy(expected, temp, overwrite: true);
@@ -187,8 +187,8 @@ public static class OfficeConverter
     {
         if (await Task.WhenAny(task, Task.Delay(Timeout)) != task)
         {
-            throw new TimeoutException($"Microsoft {app} no terminó la conversión en {Timeout.TotalMinutes:0} minutos. " +
-                "Puede que esté esperando una respuesta (por ejemplo, una contraseña); revise si quedó una ventana abierta.");
+            throw new TimeoutException(L.F($"Microsoft {app} no terminó la conversión en {Timeout.TotalMinutes:0} minutos. " +
+                $"Puede que esté esperando una respuesta (por ejemplo, una contraseña); revise si quedó una ventana abierta."));
         }
         await task;
     }
@@ -251,7 +251,7 @@ public static class OfficeConverter
                     break;
                 }
             }
-            if (!File.Exists(temp) || new FileInfo(temp).Length == 0) throw new IOException("Office no generó el PDF.");
+            if (!File.Exists(temp) || new FileInfo(temp).Length == 0) throw new IOException(L.T("Office no generó el PDF."));
             File.Move(temp, target, overwrite: true);
         }
         finally
@@ -313,7 +313,7 @@ public static class OfficeConverter
                 doc.Close(SaveChanges: false);
                 Marshal.FinalReleaseComObject(doc);
             }
-            if (!File.Exists(temp) || new FileInfo(temp).Length == 0) throw new IOException("Word no generó el documento.");
+            if (!File.Exists(temp) || new FileInfo(temp).Length == 0) throw new IOException(L.T("Word no generó el documento."));
             File.Move(temp, target, overwrite: true);
         }
         finally

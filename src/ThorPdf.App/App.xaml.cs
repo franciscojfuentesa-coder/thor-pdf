@@ -12,6 +12,9 @@ public partial class App : Application
         // Prueba de memoria automática (la usa la compilación): ThorPdf.exe --prueba-memoria <pdf|generar-2000> <informe.txt>
         bool memoryTest = e.Args.Length == 3 && e.Args[0] == "--prueba-memoria";
 
+        // Idioma de la interfaz, antes de crear cualquier ventana, comando o aviso.
+        Localization.Install();
+
         // Una sola ventana: si THOR ya está abierto, le entrega los archivos y esta copia termina sin mostrarse.
         _single = SingleInstance.Start(memoryTest ? [] : e.Args);
         if (_single is null)
@@ -34,7 +37,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            ErrorDialog.Show(null, "THOR PDF no pudo iniciar la ventana principal.", ex);
+            ErrorDialog.Show(null, L.T("THOR PDF no pudo iniciar la ventana principal."), ex);
             Shutdown(1);
             return;
         }
@@ -71,6 +74,6 @@ public partial class App : Application
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
-        ErrorDialog.Show(MainWindow, "Se produjo un error inesperado.", e.Exception);
+        ErrorDialog.Show(MainWindow, L.T("Se produjo un error inesperado."), e.Exception);
     }
 }

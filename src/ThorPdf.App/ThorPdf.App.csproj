@@ -26,6 +26,8 @@
   <ItemGroup>
     <Resource Include="Assets\thor-logo-64.png" />
     <Resource Include="Assets\thor-logo-256.png" />
+    <!-- Interfaz en inglés: texto en español → texto en inglés. -->
+    <EmbeddedResource Include="Idiomas\en.json" LogicalName="ThorPdf.App.Idiomas.en.json" />
   </ItemGroup>
 
   <ItemGroup>

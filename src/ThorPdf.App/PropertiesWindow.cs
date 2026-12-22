@@ -11,7 +11,7 @@ public sealed class PropertiesWindow : Window
 {
     public PropertiesWindow(DocumentViewModel doc, DocumentProperties properties)
     {
-        Title = $"Propiedades — {doc.Title}";
+        Title = L.F($"Propiedades — {doc.Title}");
         Width = 620;
         SizeToContent = SizeToContent.Height;
         MaxHeight = 720;
@@ -20,10 +20,10 @@ public sealed class PropertiesWindow : Window
 
         var rows = new List<(string Name, string Value)>
         {
-            ("Archivo", doc.FilePath),
-            ("Tamaño", FormatSize(doc.FileSize)),
+            (L.T("Archivo"), doc.FilePath),
+            (L.T("Tamaño"), FormatSize(doc.FileSize)),
         };
-        rows.AddRange(properties.Entries.Select(e => (e.Name, string.IsNullOrWhiteSpace(e.Value) ? "—" : e.Value)));
+        rows.AddRange(properties.Entries.Select(e => (L.M(e.Name), string.IsNullOrWhiteSpace(e.Value) ? "—" : InfoFields.Contains(e.Name) ? e.Value : L.M(e.Value))));
 
         var grid = new Grid { Margin = new Thickness(16) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -49,7 +49,7 @@ public sealed class PropertiesWindow : Window
             grid.Children.Add(value);
         }
 
-        var close = new Button { Content = "Cerrar", IsCancel = true, IsDefault = true, MinWidth = 88, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 0, 16, 16) };
+        var close = new Button { Content = L.T("Cerrar"), IsCancel = true, IsDefault = true, MinWidth = 88, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(16, 0, 16, 16) };
         close.Click += (_, _) => Close();
 
         var root = new DockPanel();
@@ -58,6 +58,9 @@ public sealed class PropertiesWindow : Window
         root.Children.Add(new ScrollViewer { Content = grid, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         Content = root;
     }
+
+    /// <summary>Datos escritos por el autor del PDF: se muestran tal cual.</summary>
+    private static readonly HashSet<string> InfoFields = ["Título", "Autor", "Asunto", "Palabras clave", "Aplicación de origen", "Generador PDF"];
 
     private static string FormatSize(long bytes)
     {

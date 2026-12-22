@@ -46,7 +46,7 @@ public partial class MainWindow : Window
         };
         if (Environment.GetEnvironmentVariable("THORPDF_UNSAFE_NO_APPCONTAINER") == "1")
         {
-            IsolationText.Text = "⚠ MODO DE DESARROLLO SIN AISLAMIENTO";
+            IsolationText.Text = L.T("⚠ MODO DE DESARROLLO SIN AISLAMIENTO");
             IsolationText.Foreground = Brushes.Red;
         }
     }
@@ -66,7 +66,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ErrorDialog.Show(this, "No se pudo abrir el documento.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo abrir el documento."), ex);
         }
     }
 
@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
-            ShowError($"La ruta no es válida: {path}");
+            ShowError(L.F($"La ruta no es válida: {path}"));
             return;
         }
 
@@ -103,11 +103,11 @@ public partial class MainWindow : Window
         try
         {
             var info = new FileInfo(fullPath);
-            if (!info.Exists) { ShowError($"No se encontró el archivo:\n{fullPath}"); return; }
-            if (info.Length == 0) { ShowError("El archivo está vacío."); return; }
+            if (!info.Exists) { ShowError(L.F($"No se encontró el archivo:\n{fullPath}")); return; }
+            if (info.Length == 0) { ShowError(L.T("El archivo está vacío.")); return; }
             if (info.Length > Limits.MaxDocumentBytes)
             {
-                ShowError($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB).");
+                ShowError(L.F($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB)."));
                 return;
             }
             file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
@@ -117,14 +117,14 @@ public partial class MainWindow : Window
             if (!LooksLikePdf(header.AsSpan(0, read).ToArray()))
             {
                 file.Dispose();
-                ShowError("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá.");
+                ShowError(L.T("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá."));
                 return;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             file?.Dispose();
-            ShowError($"No se pudo leer el archivo: {ex.Message}");
+            ShowError(L.F($"No se pudo leer el archivo: {ex.Message}"));
             return;
         }
 
@@ -132,7 +132,7 @@ public partial class MainWindow : Window
         var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
         _documents.Add(doc);
         Tabs.SelectedItem = doc;
-        StatusText.Text = $"Abriendo {doc.Title}…";
+        StatusText.Text = L.F($"Abriendo {doc.Title}…");
 
         RenderClient? client = null;
         try
@@ -141,7 +141,7 @@ public partial class MainWindow : Window
             client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
             long engineMs = openTimer.ElapsedMilliseconds - beforeEngine;
             long beforeParse = openTimer.ElapsedMilliseconds;
-            IsolationText.Text = client.IsAppContainer ? "Motor aislado · sin red" : "⚠ Motor SIN aislamiento";
+            IsolationText.Text = client.IsAppContainer ? L.T("Motor aislado · sin red") : L.T("⚠ Motor SIN aislamiento");
             if (!client.IsAppContainer) IsolationText.Foreground = ThemeBrushes.Danger;
 
             string? password = null;
@@ -177,24 +177,24 @@ public partial class MainWindow : Window
             {
                 await client.DisposeAsync();
                 await CloseDocumentAsync(doc);
-                StatusText.Text = "Apertura cancelada.";
+                StatusText.Text = L.T("Apertura cancelada.");
                 return;
             }
 
             long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
-            string openSummary = $"{doc.Title}: {opened.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
-                                 $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})" +
+            string openSummary = L.F($"{doc.Title}: {opened.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
+                                 $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})") +
                                  opened.Form switch
                                  {
-                                     FormKind.AcroForm => " · tiene formulario: rellénelo en la pestaña «Formulario»",
-                                     FormKind.Xfa => " · formulario dinámico (XFA): no se puede rellenar",
+                                     FormKind.AcroForm => L.T(" · tiene formulario: rellénelo en la pestaña «Formulario»"),
+                                     FormKind.Xfa => L.T(" · formulario dinámico (XFA): no se puede rellenar"),
                                      _ => "",
                                  };
             doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
                 doc.FirstPageMilliseconds = ms;
-                if (Current == doc) StatusText.Text = $"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)";
+                if (Current == doc) StatusText.Text = L.F($"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)");
             };
             doc.Load(client, opened);
             if (file is not null && password is null)
@@ -213,13 +213,13 @@ public partial class MainWindow : Window
         catch (EngineErrorException ex)
         {
             doc.Error = ex.Message;
-            doc.Status = "No se pudo abrir el documento.";
+            doc.Status = L.T("No se pudo abrir el documento.");
             StatusText.Text = ex.Message;
         }
         catch (Exception ex) when (ex is EngineFaultedException or Win32Exception or FileNotFoundException or UnauthorizedAccessException)
         {
-            doc.Error = "No se pudo iniciar el motor aislado: " + ex.Message;
-            doc.Status = "Error del motor.";
+            doc.Error = L.T("No se pudo iniciar el motor aislado: ") + L.M(ex.Message);
+            doc.Status = L.T("Error del motor.");
             StatusText.Text = doc.Error;
         }
         finally
@@ -251,9 +251,9 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "Documentos PDF (*.pdf)|*.pdf",
+            Filter = L.T("Documentos PDF (*.pdf)|*.pdf"),
             Multiselect = true,
-            Title = "Abrir PDF",
+            Title = L.T("Abrir PDF"),
         };
         if (dialog.ShowDialog(this) == true)
         {
@@ -305,9 +305,9 @@ public partial class MainWindow : Window
         if ((sender as FrameworkElement)?.DataContext is not DocumentViewModel { FilePath: { } path } doc) return;
         int page = doc.CurrentPage;
         if (_recentReopens.TryGetValue(path, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(2) &&
-            MessageBox.Show(this, "El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que " +
-                "use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.\n\n¿Reabrirlo de todos modos?",
-                "Reabrir documento", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            MessageBox.Show(this, L.T("El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que " +
+                "use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.\n\n¿Reabrirlo de todos modos?"),
+                L.T("Reabrir documento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
@@ -318,7 +318,7 @@ public partial class MainWindow : Window
         if (Current is { FilePath: { } p } reopened && string.Equals(p, path, StringComparison.OrdinalIgnoreCase) && reopened.IsLoaded)
         {
             GoToPage(Math.Min(page, reopened.PageCount));
-            StatusText.Text = "Documento reabierto con un motor nuevo.";
+            StatusText.Text = L.T("Documento reabierto con un motor nuevo.");
         }
     }
 
@@ -329,8 +329,8 @@ public partial class MainWindow : Window
         if (_imageDoc == doc) EndImageEdit();
         if (doc.HasUnsavedChanges)
         {
-            var answer = MessageBox.Show(this, $"«{doc.Title}» tiene comentarios sin guardar.\n\n¿Desea guardarlos antes de cerrar?",
-                "Comentarios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            var answer = MessageBox.Show(this, L.F($"«{doc.Title}» tiene comentarios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
+                L.T("Comentarios sin guardar"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
             if (answer == MessageBoxResult.Cancel) return;
             if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return;
         }
@@ -378,9 +378,9 @@ public partial class MainWindow : Window
         int unsaved = _documents.Count(d => d.HasUnsavedChanges);
         if (unsaved > 0 && MessageBox.Show(this,
                 unsaved == 1
-                    ? "Hay un documento con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"
-                    : $"Hay {unsaved} documentos con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?",
-                "Comentarios sin guardar", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    ? L.T("Hay un documento con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?")
+                    : L.F($"Hay {unsaved} documentos con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"),
+                L.T("Comentarios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             e.Cancel = true;
             return;
@@ -512,10 +512,10 @@ public partial class MainWindow : Window
         doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 3));
         StatusText.Text = doc.Mode switch
         {
-            ViewMode.SinglePage => "Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con Ctrl+AvPág / Ctrl+RePág.",
-            ViewMode.TwoPage => "Vista de dos páginas.",
-            ViewMode.Book => "Vista de libro: la portada sola y después las páginas de a dos, como un libro abierto (2-3, 4-5…).",
-            _ => "Vista continua.",
+            ViewMode.SinglePage => L.T("Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con Ctrl+AvPág / Ctrl+RePág."),
+            ViewMode.TwoPage => L.T("Vista de dos páginas."),
+            ViewMode.Book => L.T("Vista de libro: la portada sola y después las páginas de a dos, como un libro abierto (2-3, 4-5…)."),
+            _ => L.T("Vista continua."),
         };
         // Al cambiar de vista se encaja: «Continua» al ancho; «Una página» y «Dos páginas» con la página o el par
         // completo a la vista (ancho y alto), y se mantiene encajado al cambiar el tamaño de la ventana.
@@ -717,11 +717,11 @@ public partial class MainWindow : Window
             string text = await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None);
             if (string.IsNullOrWhiteSpace(text))
             {
-                StatusText.Text = $"La página {doc.CurrentPage} no tiene texto seleccionable (puede ser una imagen escaneada; el OCR llega en la fase 4).";
+                StatusText.Text = L.F($"La página {doc.CurrentPage} no tiene texto seleccionable (puede ser una imagen escaneada; use Herramientas → Reconocer texto).");
                 return;
             }
             Clipboard.SetText(text);
-            StatusText.Text = $"Texto de la página {doc.CurrentPage} copiado ({text.Length} caracteres).";
+            StatusText.Text = L.F($"Texto de la página {doc.CurrentPage} copiado ({text.Length} caracteres).");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException)
         {
@@ -739,7 +739,7 @@ public partial class MainWindow : Window
             WindowState = WindowState.Normal; // necesario para cubrir la barra de tareas
             WindowState = WindowState.Maximized;
             ToolBars.Visibility = StatusBarArea.Visibility = TitleBar.Visibility = Visibility.Collapsed;
-            StatusText.Text = "Pantalla completa: F11 para salir.";
+            StatusText.Text = L.T("Pantalla completa: F11 para salir.");
         }
         else
         {
@@ -862,7 +862,7 @@ public partial class MainWindow : Window
         if (moved)
         {
             UpdateSelectionFromDrag(p);
-            StatusText.Text = "Texto seleccionado: Ctrl+C para copiar, Esc para quitar la selección.";
+            StatusText.Text = L.T("Texto seleccionado: Ctrl+C para copiar, Esc para quitar la selección.");
         }
         _dragBorder = null;
         e.Handled = true;
@@ -887,11 +887,11 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(doc.SelectedText);
-            StatusText.Text = $"Copiados {doc.SelectedText.Length} caracteres.";
+            StatusText.Text = L.F($"Copiados {doc.SelectedText.Length} caracteres.");
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            StatusText.Text = "No se pudo acceder al portapapeles; inténtelo de nuevo.";
+            StatusText.Text = L.T("No se pudo acceder al portapapeles; inténtelo de nuevo.");
         }
     }
 
@@ -906,7 +906,7 @@ public partial class MainWindow : Window
         e.Handled = true;
         if (Current is not { CanUndoTextEdit: true } doc)
         {
-            StatusText.Text = "No hay cambios para deshacer.";
+            StatusText.Text = L.T("No hay cambios para deshacer.");
             return;
         }
         _ = UndoTextEditAsync(doc);
@@ -936,14 +936,14 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape && _pendingImage is not null)
         {
             CancelPendingImage();
-            StatusText.Text = "Agregar imagen cancelado.";
+            StatusText.Text = L.T("Agregar imagen cancelado.");
             e.Handled = true;
             return;
         }
         if (e.Key == Key.Escape && _addTextArmed && _editingBlock is null)
         {
             SetAddTextArmed(false);
-            StatusText.Text = "Agregar texto cancelado.";
+            StatusText.Text = L.T("Agregar texto cancelado.");
             e.Handled = true;
             return;
         }
@@ -962,14 +962,14 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape && InFormReview && Keyboard.FocusedElement is not TextBox)
         {
             ExitFormReview();
-            StatusText.Text = "Identificar formularios cancelado: el documento no cambió.";
+            StatusText.Text = L.T("Identificar formularios cancelado: el documento no cambió.");
             e.Handled = true;
             return;
         }
         if (e.Key == Key.Escape && Current is { } doc && doc.SelectedText.Length > 0)
         {
             doc.ClearSelection();
-            StatusText.Text = "Selección quitada.";
+            StatusText.Text = L.T("Selección quitada.");
             e.Handled = true;
         }
     }
@@ -999,15 +999,15 @@ public partial class MainWindow : Window
                     !(uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeMailto))
                 {
                     MessageBox.Show(this,
-                        $"El documento contiene un enlace de un tipo que THOR PDF no abre por seguridad:\n\n{link.Target}",
-                        "Enlace bloqueado", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        L.F($"El documento contiene un enlace de un tipo que THOR PDF no abre por seguridad:\n\n{link.Target}"),
+                        L.T("Enlace bloqueado"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
-                string warning = uri.Scheme == Uri.UriSchemeHttp ? "\n\nAtención: la conexión no está cifrada (http)." : "";
-                string host = uri.Scheme == Uri.UriSchemeMailto ? "" : $"\nSitio: {uri.IdnHost}";
+                string warning = uri.Scheme == Uri.UriSchemeHttp ? L.T("\n\nAtención: la conexión no está cifrada (http).") : "";
+                string host = uri.Scheme == Uri.UriSchemeMailto ? "" : L.F($"\nSitio: {uri.IdnHost}");
                 var answer = MessageBox.Show(this,
-                    $"Este documento quiere abrir un enlace externo en su navegador:\n\n{uri.AbsoluteUri}{host}{warning}\n\n¿Desea abrirlo?",
-                    "Abrir enlace externo", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+                    L.F($"Este documento quiere abrir un enlace externo en su navegador:\n\n{uri.AbsoluteUri}{host}{warning}\n\n¿Desea abrirlo?"),
+                    L.T("Abrir enlace externo"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
                 if (answer == MessageBoxResult.Yes)
                 {
                     try
@@ -1016,15 +1016,15 @@ public partial class MainWindow : Window
                     }
                     catch (Win32Exception ex)
                     {
-                        StatusText.Text = "No se pudo abrir el enlace: " + ex.Message;
+                        StatusText.Text = L.T("No se pudo abrir el enlace: ") + ex.Message;
                     }
                 }
                 break;
 
             default:
                 MessageBox.Show(this,
-                    $"Este enlace intenta {link.Target}. THOR PDF bloquea este tipo de acciones por seguridad.",
-                    "Acción bloqueada", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    L.F($"Este enlace intenta {link.Target}. THOR PDF bloquea este tipo de acciones por seguridad."),
+                    L.T("Acción bloqueada"), MessageBoxButton.OK, MessageBoxImage.Warning);
                 break;
         }
     }
@@ -1047,31 +1047,31 @@ public partial class MainWindow : Window
         if (RiskyExtensions.Contains(ext))
         {
             var answer = MessageBox.Show(this,
-                $"«{safeName}» es un tipo de archivo que puede ejecutar programas o macros ({ext}).\n\n" +
-                "THOR PDF no lo abrirá. Guárdelo solo si confía en quien le envió el documento. ¿Desea guardarlo?",
-                "Adjunto potencialmente peligroso", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                L.F($"«{safeName}» es un tipo de archivo que puede ejecutar programas o macros ({ext}).\n\n" +
+                $"THOR PDF no lo abrirá. Guárdelo solo si confía en quien le envió el documento. ¿Desea guardarlo?"),
+                L.T("Adjunto potencialmente peligroso"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return;
         }
 
         var dialog = new SaveFileDialog
         {
             FileName = safeName,
-            Filter = "Todos los archivos (*.*)|*.*",
-            Title = "Guardar adjunto",
+            Filter = L.T("Todos los archivos (*.*)|*.*"),
+            Title = L.T("Guardar adjunto"),
             OverwritePrompt = true,
         };
         if (dialog.ShowDialog(this) != true) return;
 
         try
         {
-            StatusText.Text = $"Extrayendo «{safeName}»…";
+            StatusText.Text = L.F($"Extrayendo «{safeName}»…");
             byte[] data = await client.GetAttachmentAsync(entry.Index, CancellationToken.None);
             await File.WriteAllBytesAsync(dialog.FileName, data);
-            StatusText.Text = $"Adjunto guardado en {dialog.FileName} ({data.Length:N0} bytes). No se ha abierto.";
+            StatusText.Text = L.F($"Adjunto guardado en {dialog.FileName} ({data.Length:N0} bytes). No se ha abierto.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
-            ErrorDialog.Show(this, "No se pudo guardar el adjunto.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo guardar el adjunto."), ex);
         }
     }
 
@@ -1081,7 +1081,7 @@ public partial class MainWindow : Window
         string n = Path.GetFileName(name.Replace('/', '\\'));
         foreach (char c in Path.GetInvalidFileNameChars()) n = n.Replace(c, '_');
         n = n.Trim().TrimEnd('.', ' ');
-        return n.Length == 0 ? "adjunto" : n;
+        return n.Length == 0 ? L.T("adjunto") : n;
     }
 
     private void Preferences_Executed(object sender, ExecutedRoutedEventArgs e) => new PreferencesWindow { Owner = this }.ShowDialog();
@@ -1098,12 +1098,12 @@ public partial class MainWindow : Window
     {
         if (_organizing)
         {
-            StatusText.Text = "Ya hay una operación en curso.";
+            StatusText.Text = L.T("Ya hay una operación en curso.");
             return null;
         }
         if (Current is not { IsLoaded: true, Client: not null } doc)
         {
-            MessageBox.Show(this, "Abra primero un documento PDF.", "Organizar páginas", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("Abra primero un documento PDF."), L.T("Organizar páginas"), MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
         if (!doc.CanAssemble)
@@ -1121,8 +1121,8 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll")))
         {
-            MessageBox.Show(this, "No se encontró el motor de OCR (carpeta «ocr» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo.",
-                "Reconocer texto (OCR)", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("No se encontró el motor de OCR (carpeta «ocr» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo."),
+                L.T("Reconocer texto (OCR)"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         var window = new OcrWindow(doc.Title, doc.PageCount,
@@ -1140,8 +1140,8 @@ public partial class MainWindow : Window
                     while (true)
                     {
                         string? password = PasswordDialog.Ask(this, doc.Title, wrong, permissions: true,
-                            purpose: "El autor de este PDF no permite modificarlo. Para agregarle el texto reconocido se necesita su contraseña de permisos " +
-                                     "(si no la tiene, no se puede aplicar OCR a este documento):");
+                            purpose: L.T("El autor de este PDF no permite modificarlo. Para agregarle el texto reconocido se necesita su contraseña de permisos " +
+                                     "(si no la tiene, no se puede aplicar OCR a este documento):"));
                         if (string.IsNullOrEmpty(password)) return null;
                         try
                         {
@@ -1171,12 +1171,12 @@ public partial class MainWindow : Window
                         }, DispatcherPriority.Loaded);
                         UpdateToolbar();
                     }
-                    StatusText.Text = "Texto reconocido agregado al documento. Ya puede buscarlo con Ctrl+F; Ctrl+S lo guarda.";
+                    StatusText.Text = L.T("Texto reconocido agregado al documento. Ya puede buscarlo con Ctrl+F; Ctrl+S lo guarda.");
                     return;
                 }
-                if (AskTarget(doc, " - OCR", "Guardar el PDF con texto reconocido como") is not { } target) return;
+                if (AskTarget(doc, " - OCR", L.T("Guardar el PDF con texto reconocido como")) is not { } target) return;
                 await WriteAtomicAsync(target, pdf);
-                StatusText.Text = $"PDF con texto reconocido guardado: {target}";
+                StatusText.Text = L.F($"PDF con texto reconocido guardado: {target}");
                 OfferToOpen(target);
             }) { Owner = this };
         window.ShowDialog();
@@ -1226,10 +1226,10 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true } doc) return;
         if (doc.SelectedText.Trim().Length == 0)
         {
-            doc.TranslationStatus = "Primero seleccione texto en la página (arrastrando con el ratón).";
+            doc.TranslationStatus = L.T("Primero seleccione texto en la página (arrastrando con el ratón).");
             return;
         }
-        _ = TranslateAsync(doc, doc.SelectedText, "la selección");
+        _ = TranslateAsync(doc, doc.SelectedText, L.T("la selección"));
     }
 
     private async void TranslatePage_Click(object sender, RoutedEventArgs e)
@@ -1240,14 +1240,14 @@ public partial class MainWindow : Window
             string text = await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None);
             if (text.Trim().Length == 0)
             {
-                doc.TranslationStatus = "Esta página no tiene texto (¿es un escaneo?). Use primero Herramientas → Reconocer texto (OCR).";
+                doc.TranslationStatus = L.T("Esta página no tiene texto (¿es un escaneo?). Use primero Herramientas → Reconocer texto (OCR).");
                 return;
             }
-            await TranslateAsync(doc, text, $"la página {doc.CurrentPage}");
+            await TranslateAsync(doc, text, L.F($"la página {doc.CurrentPage}"));
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException)
         {
-            doc.TranslationStatus = "No se pudo leer el texto de la página.";
+            doc.TranslationStatus = L.T("No se pudo leer el texto de la página.");
         }
     }
 
@@ -1257,11 +1257,11 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(doc.TranslationText);
-            doc.TranslationStatus = "Traducción copiada.";
+            doc.TranslationStatus = L.T("Traducción copiada.");
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            doc.TranslationStatus = "No se pudo acceder al portapapeles; inténtelo de nuevo.";
+            doc.TranslationStatus = L.T("No se pudo acceder al portapapeles; inténtelo de nuevo.");
         }
     }
 
@@ -1269,14 +1269,14 @@ public partial class MainWindow : Window
     {
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "traductor", "manifest.json")))
         {
-            doc.TranslationStatus = "No se encontró el traductor (carpeta «traductor» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo.";
+            doc.TranslationStatus = L.T("No se encontró el traductor (carpeta «traductor» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo.");
             return;
         }
         if (text.Length > Limits.MaxTranslateChars) text = text[..Limits.MaxTranslateChars];
         string pair = doc.TranslateDirection == 1 ? "es-en" : "en-es";
         doc.IsTranslating = true;
         var timer = System.Diagnostics.Stopwatch.StartNew();
-        doc.TranslationStatus = $"Traduciendo {what}… (la primera vez se carga y verifica el modelo; tarda unos segundos)";
+        doc.TranslationStatus = L.F($"Traduciendo {what}… (la primera vez se carga y verifica el modelo; tarda unos segundos)");
         await _translatorGate.WaitAsync();
         try
         {
@@ -1287,12 +1287,12 @@ public partial class MainWindow : Window
             }
             string result = await _translator.TranslateAsync(new TranslateRequest(pair, text), CancellationToken.None);
             doc.TranslationText = result.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal);
-            doc.TranslationStatus = $"Traducido {what} ({(pair == "en-es" ? "inglés → español" : "español → inglés")}) en {timer.Elapsed.TotalSeconds:0.0} s. " +
-                                    "Traducción automática: revísela antes de usarla.";
+            doc.TranslationStatus = L.F($"Traducido {what} ({(pair == "en-es" ? L.T("inglés → español") : L.T("español → inglés"))}) en {timer.Elapsed.TotalSeconds:0.0} s. " +
+                                    $"Traducción automática: revísela antes de usarla.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            doc.TranslationStatus = "No se pudo traducir: " + ex.Message;
+            doc.TranslationStatus = L.T("No se pudo traducir: ") + ex.Message;
         }
         finally
         {
@@ -1314,12 +1314,12 @@ public partial class MainWindow : Window
     {
         if (_externalAppAcknowledged) return true;
         var answer = MessageBox.Show(this,
-            $"Para esta conversión THOR abrirá el documento con {app}. Ese programa corre FUERA del motor aislado de THOR, con los " +
-            "permisos de su usuario de Windows (puede leer sus archivos y usar la red).\n\n" +
+            L.F($"Para esta conversión THOR abrirá el documento con {app}. Ese programa corre FUERA del motor aislado de THOR, con los " +
+            $"permisos de su usuario de Windows (puede leer sus archivos y usar la red).\n\n" +
             $"THOR lo abre sin ventana, en solo lectura y con las macros desactivadas, pero un documento malicioso podría aprovechar " +
             $"un fallo de {app}. Convierta solo documentos de confianza y mantenga {app} actualizado.\n\n" +
-            "¿Continuar? (No se volverá a preguntar hasta que cierre THOR.)",
-            "Programa externo fuera del aislamiento", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            $"¿Continuar? (No se volverá a preguntar hasta que cierre THOR.)"),
+            L.T("Programa externo fuera del aislamiento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         _externalAppAcknowledged = answer == MessageBoxResult.Yes;
         return _externalAppAcknowledged;
     }
@@ -1333,16 +1333,16 @@ public partial class MainWindow : Window
         {
             var open = new OpenFileDialog
             {
-                Title = "Elija el documento de Office",
-                Filter = "Documentos de Office|" + string.Join(";", OfficeConverter.WordExtensions.Concat(OfficeConverter.ExcelExtensions)
-                    .Concat(OfficeConverter.PowerPointExtensions).Select(x => "*" + x)) + "|Todos los archivos|*.*",
+                Title = L.T("Elija el documento de Office"),
+                Filter = L.T("Documentos de Office|") + string.Join(";", OfficeConverter.WordExtensions.Concat(OfficeConverter.ExcelExtensions)
+                    .Concat(OfficeConverter.PowerPointExtensions).Select(x => "*" + x)) + L.T("|Todos los archivos|*.*"),
             };
             if (open.ShowDialog(this) != true) return;
             source = open.FileName;
         }
         if (OfficeConverter.AppFor(source) is not { } app)
         {
-            MessageBox.Show(this, "Ese tipo de archivo no se puede convertir.", "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("Ese tipo de archivo no se puede convertir."), L.T("Convertir a PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         // Microsoft Office es opcional: sin él se usa LibreOffice (gratuito) si está instalado.
@@ -1350,28 +1350,28 @@ public partial class MainWindow : Window
         if (!OfficeConverter.IsInstalled(app) && libreOffice is null)
         {
             MessageBox.Show(this,
-                $"Para convertir este archivo hace falta un programa de oficina instalado en este equipo: Microsoft {app} o " +
-                "LibreOffice, que es gratuito (libreoffice.org).\n\nTHOR PDF no descarga ni instala nada por su cuenta: si quiere usar " +
-                "LibreOffice, instálelo usted y vuelva a intentarlo.",
-                "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+                L.F($"Para convertir este archivo hace falta un programa de oficina instalado en este equipo: Microsoft {app} o " +
+                $"LibreOffice, que es gratuito (libreoffice.org).\n\nTHOR PDF no descarga ni instala nada por su cuenta: si quiere usar " +
+                $"LibreOffice, instálelo usted y vuelva a intentarlo."),
+                L.T("Convertir a PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (!ConfirmExternalApp(libreOffice is not null ? "LibreOffice" : $"Microsoft {app}")) return;
         var save = new SaveFileDialog
         {
-            Title = "Guardar el PDF",
-            Filter = "Documento PDF (*.pdf)|*.pdf",
+            Title = L.T("Guardar el PDF"),
+            Filter = L.T("Documento PDF (*.pdf)|*.pdf"),
             FileName = SafeFileName(Path.GetFileNameWithoutExtension(source)) + ".pdf",
             InitialDirectory = Path.GetDirectoryName(source),
         };
         if (save.ShowDialog(this) != true) return;
         if (libreOffice is not null)
         {
-            await RunOfficeJobAsync(() => OfficeConverter.LibreOfficeToPdfAsync(libreOffice, source, save.FileName), "Convirtiendo con LibreOffice…", save.FileName, openResult: true);
+            await RunOfficeJobAsync(() => OfficeConverter.LibreOfficeToPdfAsync(libreOffice, source, save.FileName), L.T("Convirtiendo con LibreOffice…"), save.FileName, openResult: true);
         }
         else
         {
-            await RunOfficeJobAsync(() => OfficeConverter.ToPdfAsync(source, save.FileName), $"Convirtiendo con Microsoft {app}…", save.FileName, openResult: true);
+            await RunOfficeJobAsync(() => OfficeConverter.ToPdfAsync(source, save.FileName), L.F($"Convirtiendo con Microsoft {app}…"), save.FileName, openResult: true);
         }
     }
 
@@ -1386,24 +1386,24 @@ public partial class MainWindow : Window
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;
         if (doc.HasUnsavedChanges &&
-            MessageBox.Show(this, "Word convertirá el archivo tal como está guardado; los cambios sin guardar no se incluirán.\n\n¿Continuar?",
-                "Exportar a Word", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            MessageBox.Show(this, L.T("Word convertirá el archivo tal como está guardado; los cambios sin guardar no se incluirán.\n\n¿Continuar?"),
+                L.T("Exportar a Word"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
         }
         var save = new SaveFileDialog
         {
-            Title = "Guardar como documento de Word",
-            Filter = "Documento de Word (*.docx)|*.docx",
+            Title = L.T("Guardar como documento de Word"),
+            Filter = L.T("Documento de Word (*.docx)|*.docx"),
             FileName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title)) + ".docx",
             InitialDirectory = Path.GetDirectoryName(doc.FilePath),
         };
         if (save.ShowDialog(this) != true) return;
-        await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName), "Convirtiendo con Microsoft Word…", save.FileName, openResult: false);
+        await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName), L.T("Convirtiendo con Microsoft Word…"), save.FileName, openResult: false);
         if (File.Exists(save.FileName))
         {
-            MessageBox.Show(this, "Documento de Word guardado:\n" + save.FileName + "\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, " +
-                "sobre todo con tablas, columnas o páginas escaneadas.", "Exportar a Word", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("Documento de Word guardado:\n") + save.FileName + L.T("\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, ") +
+                L.T("sobre todo con tablas, columnas o páginas escaneadas."), L.T("Exportar a Word"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }
 
@@ -1411,12 +1411,12 @@ public partial class MainWindow : Window
     {
         _organizing = true;
         Mouse.OverrideCursor = Cursors.Wait;
-        StatusText.Text = status + " (puede tardar un poco la primera vez)";
+        StatusText.Text = status + L.T(" (puede tardar un poco la primera vez)");
         try
         {
             await job();
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"Guardado: {target}";
+            StatusText.Text = L.F($"Guardado: {target}");
             if (openResult) OfferToOpen(target);
         }
         catch (System.Runtime.InteropServices.COMException ex) when (ex.Message.Contains("impresora", StringComparison.OrdinalIgnoreCase) ||
@@ -1424,23 +1424,23 @@ public partial class MainWindow : Window
         {
             // Excel (y a veces Word) necesita una impresora instalada para calcular las páginas, aunque no imprima nada.
             Mouse.OverrideCursor = null;
-            StatusText.Text = "No se pudo convertir: Office necesita una impresora instalada.";
+            StatusText.Text = L.T("No se pudo convertir: Office necesita una impresora instalada.");
             MessageBox.Show(this,
-                "Office necesita que haya al menos una impresora instalada en Windows para calcular las páginas del PDF " +
+                L.T("Office necesita que haya al menos una impresora instalada en Windows para calcular las páginas del PDF " +
                 "(no imprime nada). La impresora virtual «Microsoft Print to PDF» sirve y viene con Windows:\n\n" +
                 "1. Pulse Windows + R, escriba  optionalfeatures  y pulse Enter.\n" +
                 "2. Marque «Microsoft Print to PDF» y pulse Aceptar.\n" +
                 "3. Vuelva a convertir el documento.\n\n" +
-                "Si ya está marcada, revise en Configuración → Bluetooth y dispositivos → Impresoras y escáneres que aparezca en la lista.",
-                "Convertir a PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Si ya está marcada, revise en Configuración → Bluetooth y dispositivos → Impresoras y escáneres que aparezca en la lista."),
+                L.T("Convertir a PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException
             or TimeoutException or OfficeNotInstalledException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
             or System.ComponentModel.Win32Exception)
         {
             Mouse.OverrideCursor = null;
-            StatusText.Text = "No se pudo convertir.";
-            ErrorDialog.Show(this, "El programa de oficina no pudo convertir el documento (¿está protegido con contraseña o dañado?).", ex);
+            StatusText.Text = L.T("No se pudo convertir.");
+            ErrorDialog.Show(this, L.T("El programa de oficina no pudo convertir el documento (¿está protegido con contraseña o dañado?)."), ex);
         }
         finally
         {
@@ -1462,9 +1462,9 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true } doc || !string.Equals(doc.FilePath, path, StringComparison.OrdinalIgnoreCase)) return;
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll"))) return;
         if (MessageBox.Show(this,
-                "Si las imágenes contienen texto (fotos de documentos, capturas o escaneos), THOR puede reconocerlo para que pueda " +
-                "buscarlo, seleccionarlo y copiarlo. Todo se hace en este equipo, sin internet.\n\n¿Reconocer el texto ahora (OCR)?",
-                "Crear PDF desde imágenes", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
+                L.T("Si las imágenes contienen texto (fotos de documentos, capturas o escaneos), THOR puede reconocerlo para que pueda " +
+                "buscarlo, seleccionarlo y copiarlo. Todo se hace en este equipo, sin internet.\n\n¿Reconocer el texto ahora (OCR)?"),
+                L.T("Crear PDF desde imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
         {
             Ocr_Click(this, new RoutedEventArgs());
         }
@@ -1484,20 +1484,20 @@ public partial class MainWindow : Window
         var page = doc.Pages[index];
         if (page.RedactionHits.Count > 0)
         {
-            MessageBox.Show(this, "Esta página tiene zonas marcadas para ocultar. Aplique o quite esas marcas antes de girarla.",
-                "Girar página", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("Esta página tiene zonas marcadas para ocultar. Aplique o quite esas marcas antes de girarla."),
+                L.T("Girar página"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (doc.IsSigned && !_signedRotateWarned)
         {
-            if (MessageBox.Show(this, "El documento tiene firma digital. Si guarda la página girada, la firma dejará de ser válida en el archivo guardado.\n\n¿Girar de todas formas?",
-                    "Girar página", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (MessageBox.Show(this, L.T("El documento tiene firma digital. Si guarda la página girada, la firma dejará de ser válida en el archivo guardado.\n\n¿Girar de todas formas?"),
+                    L.T("Girar página"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             _signedRotateWarned = true;
         }
         try
         {
             await doc.RotatePageAsync(page, turns);
-            StatusText.Text = $"Página {page.Number} girada. Queda pendiente: Ctrl+S la guarda junto con los comentarios.";
+            StatusText.Text = L.F($"Página {page.Number} girada. Queda pendiente: Ctrl+S la guarda junto con los comentarios.");
             if (doc.AutoFitView && doc.Mode != ViewMode.Continuous)
             {
                 await Dispatcher.InvokeAsync(() => FitWhole(doc), DispatcherPriority.Loaded);
@@ -1513,7 +1513,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo girar la página.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo girar la página."), ex);
         }
     }
 
@@ -1527,7 +1527,7 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         if (ExportImagesDialog.Ask(this, doc.PageCount, doc.CurrentPage) is not { } choice) return;
-        var folderDialog = new Microsoft.Win32.OpenFolderDialog { Title = "Carpeta donde guardar las imágenes" };
+        var folderDialog = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Carpeta donde guardar las imágenes") };
         if (doc.FilePath is { } path) folderDialog.InitialDirectory = Path.GetDirectoryName(path);
         if (folderDialog.ShowDialog(this) != true) return;
         string folder = folderDialog.FolderName;
@@ -1535,10 +1535,10 @@ public partial class MainWindow : Window
         string ext = choice.Format == ImageExportFormat.Png ? ".png" : ".jpg";
         int digits = Math.Max(3, doc.PageCount.ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
 
-        var names = choice.Pages.Select(i => Path.Combine(folder, $"{baseName} - página {(i + 1).ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}")).ToList();
+        var names = choice.Pages.Select(i => Path.Combine(folder, L.F($"{baseName} - página {(i + 1).ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}"))).ToList();
         int existing = names.Count(File.Exists);
-        if (existing > 0 && MessageBox.Show(this, $"{existing} de los archivos ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?",
-                "Exportar imágenes", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (existing > 0 && MessageBox.Show(this, L.F($"{existing} de los archivos ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?"),
+                L.T("Exportar imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
@@ -1556,7 +1556,7 @@ public partial class MainWindow : Window
             for (int n = 0; n < choice.Pages.Length; n++)
             {
                 int index = choice.Pages[n];
-                StatusText.Text = $"Exportando página {index + 1} ({n + 1} de {choice.Pages.Length})…";
+                StatusText.Text = L.F($"Exportando página {index + 1} ({n + 1} de {choice.Pages.Length})…");
                 var page = doc.Pages[index];
                 double scale = choice.Dpi / 72.0;
                 double w = page.WidthPt * scale, h = page.HeightPt * scale;
@@ -1566,9 +1566,9 @@ public partial class MainWindow : Window
                 byte[] encoded = await Task.Run(() => EncodeImage(bitmap, format, dpi)); // fuera del hilo de la ventana
                 await WriteFileAtomicAsync(names[n], encoded);
             }
-            StatusText.Text = $"{choice.Pages.Length} imagen(es) guardada(s) en {folder}";
+            StatusText.Text = L.F($"{choice.Pages.Length} imagen(es) guardada(s) en {folder}");
             if (choice.Pages.Length > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
-            if (MessageBox.Show(this, $"Se guardaron {choice.Pages.Length} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?", "Exportar imágenes",
+            if (MessageBox.Show(this, L.F($"Se guardaron {choice.Pages.Length} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?"), L.T("Exportar imágenes"),
                     MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();
@@ -1576,7 +1576,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            ErrorDialog.Show(this, "No se pudieron exportar las imágenes.", ex);
+            ErrorDialog.Show(this, L.T("No se pudieron exportar las imágenes."), ex);
         }
         finally
         {
@@ -1602,8 +1602,8 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Exportar texto",
-            Filter = "Texto (*.txt)|*.txt",
+            Title = L.T("Exportar texto"),
+            Filter = L.T("Texto (*.txt)|*.txt"),
             FileName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title)) + ".txt",
         };
         if (doc.FilePath is { } path) dialog.InitialDirectory = Path.GetDirectoryName(path);
@@ -1620,26 +1620,26 @@ public partial class MainWindow : Window
             int empty = 0;
             for (int i = 0; i < doc.PageCount; i++)
             {
-                StatusText.Text = $"Leyendo el texto de la página {i + 1} de {doc.PageCount}…";
+                StatusText.Text = L.F($"Leyendo el texto de la página {i + 1} de {doc.PageCount}…");
                 string text = await client.ExtractTextAsync(i, CancellationToken.None);
                 if (text.Trim().Length == 0) empty++;
                 if (i > 0) sb.AppendLine().AppendLine();
-                sb.Append("===== Página ").Append(i + 1).AppendLine(" =====").AppendLine();
+                sb.Append(L.T("===== Página ")).Append(i + 1).AppendLine(" =====").AppendLine();
                 sb.Append(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal));
             }
             byte[] bytes = [.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(sb.ToString())];
             await WriteFileAtomicAsync(target, bytes);
-            StatusText.Text = $"Texto guardado: {target}";
+            StatusText.Text = L.F($"Texto guardado: {target}");
             if (empty > 0)
             {
-                MessageBox.Show(this, $"{empty} de {doc.PageCount} páginas no tienen texto (probablemente son imágenes escaneadas). " +
-                    "Para obtener su texto, use primero Herramientas → Reconocer texto (OCR).",
-                    "Exportar texto", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, L.F($"{empty} de {doc.PageCount} páginas no tienen texto (probablemente son imágenes escaneadas). " +
+                    $"Para obtener su texto, use primero Herramientas → Reconocer texto (OCR)."),
+                    L.T("Exportar texto"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
-            ErrorDialog.Show(this, "No se pudo exportar el texto.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo exportar el texto."), ex);
         }
         finally
         {
@@ -1677,15 +1677,15 @@ public partial class MainWindow : Window
         string baseName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title));
         var dialog = new SaveFileDialog
         {
-            Title = "Guardar como",
-            Filter = "Documento PDF (*.pdf)|*.pdf|" +
+            Title = L.T("Guardar como"),
+            Filter = L.T("Documento PDF (*.pdf)|*.pdf|" +
                      "Documento de Word (*.docx)|*.docx|" +
                      "Libro de Excel, una hoja por página (*.xlsx)|*.xlsx|" +
                      "Presentación de PowerPoint, una diapositiva por página (*.pptx)|*.pptx|" +
                      "Texto (*.txt)|*.txt|" +
                      "Imágenes PNG, una por página (*.png)|*.png|" +
-                     "Imágenes JPEG, una por página (*.jpg)|*.jpg",
-            FileName = baseName + " - copia",
+                     "Imágenes JPEG, una por página (*.jpg)|*.jpg"),
+            FileName = baseName + L.T(" - copia"),
             InitialDirectory = Path.GetDirectoryName(doc.FilePath),
             AddExtension = true,
             OverwritePrompt = true,
@@ -1716,11 +1716,11 @@ public partial class MainWindow : Window
                 List<string> names = doc.PageCount == 1
                     ? [Path.Combine(folder, stem + ext)]
                     : Enumerable.Range(1, doc.PageCount)
-                        .Select(n => Path.Combine(folder, $"{stem} - página {n.ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}"))
+                        .Select(n => Path.Combine(folder, L.F($"{stem} - página {n.ToString(new string('0', digits), System.Globalization.CultureInfo.InvariantCulture)}{ext}")))
                         .ToList();
                 int existing = doc.PageCount == 1 ? 0 : names.Count(File.Exists); // el diálogo ya preguntó por el archivo único
-                if (existing > 0 && MessageBox.Show(this, $"{existing} de las imágenes ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?",
-                        "Guardar como imágenes", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                if (existing > 0 && MessageBox.Show(this, L.F($"{existing} de las imágenes ya existen en esa carpeta y se reemplazarán.\n\n¿Continuar?"),
+                        L.T("Guardar como imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                 {
                     return;
                 }
@@ -1742,12 +1742,12 @@ public partial class MainWindow : Window
             await WriteAtomicAsync(target, pdf);
             Mouse.OverrideCursor = null;
             doc.MarkSaved(target);
-            StatusText.Text = $"Guardado: {target}";
+            StatusText.Text = L.F($"Guardado: {target}");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
             Mouse.OverrideCursor = null;
-            ErrorDialog.Show(this, "No se pudo guardar el documento.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo guardar el documento."), ex);
         }
         finally
         {
@@ -1772,16 +1772,16 @@ public partial class MainWindow : Window
         {
             byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
             await File.WriteAllBytesAsync(temp, pdf);
-            await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(temp, target), "Convirtiendo con Microsoft Word…", target, openResult: false);
+            await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(temp, target), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false);
             if (File.Exists(target))
             {
-                MessageBox.Show(this, "Documento de Word guardado:\n" + target + "\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, " +
-                    "sobre todo con tablas, columnas o páginas escaneadas.", "Guardar como Word", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, L.T("Documento de Word guardado:\n") + target + L.T("\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, ") +
+                    L.T("sobre todo con tablas, columnas o páginas escaneadas."), L.T("Guardar como Word"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
-            ErrorDialog.Show(this, "No se pudo guardar como Word.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo guardar como Word."), ex);
         }
         finally
         {
@@ -1794,9 +1794,9 @@ public partial class MainWindow : Window
         if (OrganizableDocument() is not { } doc) return;
         int turns = ((doc.Rotation % 4) + 4) % 4;
         var picks = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, turns)).ToArray();
-        string suffix = turns == 0 ? " - copia" : " - girado";
+        string suffix = turns == 0 ? L.T(" - copia") : L.T(" - girado");
         _ = BuildAndSaveAsync(doc, picks, suffix,
-            turns == 0 ? "Copia guardada" : $"Copia guardada con el giro de la vista aplicado ({turns * 90}°)");
+            turns == 0 ? L.T("Copia guardada") : L.F($"Copia guardada con el giro de la vista aplicado ({turns * 90}°)"));
     }
 
     private void Organize_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Extract);
@@ -1813,20 +1813,20 @@ public partial class MainWindow : Window
         {
             case OrganizeOperation.Extract:
                 _ = BuildAndSaveAsync(doc, [.. choice.Indices.Select(i => new PagePick(0, i, 0))],
-                    $" - páginas {Describe(choice.Indices)}", $"{choice.Indices.Length} páginas extraídas");
+                    L.F($" - páginas {Describe(choice.Indices)}"), L.F($"{choice.Indices.Length} páginas extraídas"));
                 break;
             case OrganizeOperation.Delete:
             {
                 var removed = choice.Indices.ToHashSet();
                 var keep = Enumerable.Range(0, doc.PageCount).Where(i => !removed.Contains(i)).Select(i => new PagePick(0, i, 0)).ToArray();
-                _ = BuildAndSaveAsync(doc, keep, " - sin páginas eliminadas", $"Copia guardada sin {removed.Count} páginas");
+                _ = BuildAndSaveAsync(doc, keep, L.T(" - sin páginas eliminadas"), L.F($"Copia guardada sin {removed.Count} páginas"));
                 break;
             }
             case OrganizeOperation.Rotate:
             {
                 var rotated = choice.Indices.ToHashSet();
                 var all = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, rotated.Contains(i) ? choice.QuarterTurns : 0)).ToArray();
-                _ = BuildAndSaveAsync(doc, all, " - girado", $"Copia guardada con {rotated.Count} páginas giradas");
+                _ = BuildAndSaveAsync(doc, all, L.T(" - girado"), L.F($"Copia guardada con {rotated.Count} páginas giradas"));
                 break;
             }
             case OrganizeOperation.Split:
@@ -1837,17 +1837,17 @@ public partial class MainWindow : Window
 
     private static void ShowAssemblyRestricted(Window owner, string name) =>
         MessageBox.Show(owner,
-            $"«{name}» está protegido por su autor: permite verlo, buscar e imprimir, pero no modificarlo ni reorganizar sus páginas " +
-            "(tampoco extraerlas ni combinarlas con otros documentos).\n\n" +
-            "THOR PDF respeta esa restricción. Si necesita esas páginas en otro documento, pida al autor una versión sin restricciones.",
-            "Documento protegido", MessageBoxButton.OK, MessageBoxImage.Information);
+            L.F($"«{name}» está protegido por su autor: permite verlo, buscar e imprimir, pero no modificarlo ni reorganizar sus páginas " +
+            $"(tampoco extraerlas ni combinarlas con otros documentos).\n\n" +
+            $"THOR PDF respeta esa restricción. Si necesita esas páginas en otro documento, pida al autor una versión sin restricciones."),
+            L.T("Documento protegido"), MessageBoxButton.OK, MessageBoxImage.Information);
 
     /// <summary>Texto corto para el nombre sugerido: «1-3», «5», «2, 4».</summary>
     private static string Describe(int[] indices)
     {
         if (indices.Length == 1) return (indices[0] + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         bool ascending = indices.Zip(indices.Skip(1)).All(p => p.Second == p.First + 1);
-        return ascending ? $"{indices[0] + 1}-{indices[^1] + 1}" : "seleccionadas";
+        return ascending ? $"{indices[0] + 1}-{indices[^1] + 1}" : L.T("seleccionadas");
     }
 
     private string? AskTarget(DocumentViewModel doc, string suffix, string title, Window? owner = null)
@@ -1857,7 +1857,7 @@ public partial class MainWindow : Window
         {
             FileName = SafeFileName(baseName + suffix) + ".pdf",
             InitialDirectory = Path.GetDirectoryName(doc.FilePath),
-            Filter = "Documentos PDF (*.pdf)|*.pdf",
+            Filter = L.T("Documentos PDF (*.pdf)|*.pdf"),
             DefaultExt = ".pdf",
             AddExtension = true,
             Title = title,
@@ -1870,9 +1870,9 @@ public partial class MainWindow : Window
         {
             var answer = MessageBox.Show(owner,
                 isThisDocument
-                    ? "Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?"
-                    : "Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?",
-                "Reemplazar archivo", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+                    ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
+                    : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?"),
+                L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
             if (answer != MessageBoxResult.Yes) return null;
         }
         return target;
@@ -1887,31 +1887,31 @@ public partial class MainWindow : Window
     private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)
     {
         owner ??= this;
-        if (doc.Client is not { } client || AskTarget(doc, suffix, "Guardar el resultado como", owner) is not { } target) return false;
+        if (doc.Client is not { } client || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
         _organizing = true;
         try
         {
-            StatusText.Text = "Generando el documento en el motor aislado…";
+            StatusText.Text = L.T("Generando el documento en el motor aislado…");
             Mouse.OverrideCursor = Cursors.Wait;
             byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
             await WriteAtomicAsync(target, pdf);
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).";
+            StatusText.Text = L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).");
             OfferToOpen(target, owner);
             return true;
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
             Mouse.OverrideCursor = null;
-            StatusText.Text = "Uno de los documentos no permite reorganizar sus páginas.";
+            StatusText.Text = L.T("Uno de los documentos no permite reorganizar sus páginas.");
             ShowAssemblyRestricted(owner, doc.Title);
             return false;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Mouse.OverrideCursor = null;
-            StatusText.Text = "No se pudo guardar el resultado.";
-            ErrorDialog.Show(owner, "No se pudo generar el documento nuevo.", ex);
+            StatusText.Text = L.T("No se pudo guardar el resultado.");
+            ErrorDialog.Show(owner, L.T("No se pudo generar el documento nuevo."), ex);
             return false;
         }
         finally
@@ -1923,7 +1923,7 @@ public partial class MainWindow : Window
 
     private async Task SplitAsync(DocumentViewModel doc, int every)
     {
-        if (doc.Client is not { } client || AskTarget(doc, " - parte", "Nombre base de las partes (se añadirá 1, 2, 3…)") is not { } baseTarget) return;
+        if (doc.Client is not { } client || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
         string dir = Path.GetDirectoryName(baseTarget)!;
         string stem = Path.GetFileNameWithoutExtension(baseTarget);
         int parts = (doc.PageCount + every - 1) / every;
@@ -1931,8 +1931,8 @@ public partial class MainWindow : Window
 
         int existing = targets.Count(File.Exists);
         if (existing > 0 && MessageBox.Show(this,
-                $"Ya existen {existing} de los {parts} archivos que se van a crear ({Path.GetFileName(targets.First(File.Exists))}…). ¿Desea reemplazarlos?",
-                "Dividir documento", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                L.F($"Ya existen {existing} de los {parts} archivos que se van a crear ({Path.GetFileName(targets.First(File.Exists))}…). ¿Desea reemplazarlos?"),
+                L.T("Dividir documento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
@@ -1944,7 +1944,7 @@ public partial class MainWindow : Window
         {
             for (int n = 0; n < parts; n++)
             {
-                StatusText.Text = $"Dividiendo: parte {n + 1} de {parts}…";
+                StatusText.Text = L.F($"Dividiendo: parte {n + 1} de {parts}…");
                 int from = n * every, to = Math.Min(doc.PageCount, from + every);
                 var picks = Enumerable.Range(from, to - from).Select(i => new PagePick(0, i, 0)).ToArray();
                 byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
@@ -1952,15 +1952,15 @@ public partial class MainWindow : Window
                 done++;
             }
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"Documento dividido en {parts} archivos en {dir}.";
-            MessageBox.Show(this, $"Se crearon {parts} archivos en:\n{dir}\n\n{Path.GetFileName(targets[0])} … {Path.GetFileName(targets[^1])}",
-                "Dividir documento", MessageBoxButton.OK, MessageBoxImage.Information);
+            StatusText.Text = L.F($"Documento dividido en {parts} archivos en {dir}.");
+            MessageBox.Show(this, L.F($"Se crearon {parts} archivos en:\n{dir}\n\n{Path.GetFileName(targets[0])} … {Path.GetFileName(targets[^1])}"),
+                L.T("Dividir documento"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"La división se detuvo tras {done} de {parts} archivos.";
-            ErrorDialog.Show(this, $"No se pudo completar la división ({done} de {parts} archivos creados).", ex);
+            StatusText.Text = L.F($"La división se detuvo tras {done} de {parts} archivos.");
+            ErrorDialog.Show(this, L.F($"No se pudo completar la división ({done} de {parts} archivos creados)."), ex);
         }
         finally
         {
@@ -1974,15 +1974,15 @@ public partial class MainWindow : Window
         if (OrganizableDocument() is not { Client: { } client } doc) return;
         var dialog = new OpenFileDialog
         {
-            Filter = "Documentos PDF (*.pdf)|*.pdf",
+            Filter = L.T("Documentos PDF (*.pdf)|*.pdf"),
             Multiselect = true,
-            Title = $"Elija los PDF que se añadirán al final de «{doc.Title}» (en el orden en que aparecen)",
+            Title = L.F($"Elija los PDF que se añadirán al final de «{doc.Title}» (en el orden en que aparecen)"),
         };
         if (dialog.ShowDialog(this) != true) return;
         var files = dialog.FileNames.OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase).ToArray();
         if (files.Length > Limits.MaxSources)
         {
-            ShowError($"Se pueden combinar como máximo {Limits.MaxSources} archivos a la vez.");
+            ShowError(L.F($"Se pueden combinar como máximo {Limits.MaxSources} archivos a la vez."));
             return;
         }
 
@@ -1994,19 +1994,19 @@ public partial class MainWindow : Window
             {
                 if (await LoadSourceFileAsync(client, file, this) is not { } loaded)
                 {
-                    StatusText.Text = "Combinación cancelada.";
+                    StatusText.Text = L.T("Combinación cancelada.");
                     return;
                 }
                 picks.AddRange(Enumerable.Range(0, loaded.Info.PageCount).Select(i => new PagePick(loaded.Info.SourceId, i, 0)));
             }
 
             _organizing = false;
-            await BuildAndSaveAsync(doc, [.. picks], " - combinado", $"{files.Length + 1} documentos combinados");
+            await BuildAndSaveAsync(doc, [.. picks], L.T(" - combinado"), L.F($"{files.Length + 1} documentos combinados"));
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
         {
-            StatusText.Text = "No se pudo combinar.";
-            ErrorDialog.Show(this, "No se pudo preparar la combinación.", ex);
+            StatusText.Text = L.T("No se pudo combinar.");
+            ErrorDialog.Show(this, L.T("No se pudo preparar la combinación."), ex);
         }
         finally
         {
@@ -2020,11 +2020,11 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task<(SourceInfo Info, string Name)?> LoadSourceFileAsync(RenderClient client, string file, Window owner)
     {
-        StatusText.Text = $"Preparando «{Path.GetFileName(file)}»…";
+        StatusText.Text = L.F($"Preparando «{Path.GetFileName(file)}»…");
         var info = new FileInfo(file);
         if (info.Length > Limits.MaxDocumentBytes)
         {
-            MessageBox.Show(owner, $"«{info.Name}» supera el tamaño máximo admitido.", "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(owner, L.F($"«{info.Name}» supera el tamaño máximo admitido."), "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
         }
         byte[] data = await File.ReadAllBytesAsync(file);
@@ -2032,7 +2032,7 @@ public partial class MainWindow : Window
         {
             if (!LooksLikePdf(data))
             {
-                MessageBox.Show(owner, $"«{info.Name}» no tiene la firma de un documento PDF.", "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(owner, L.F($"«{info.Name}» no tiene la firma de un documento PDF."), "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return null;
             }
             string? password = null;
@@ -2041,7 +2041,7 @@ public partial class MainWindow : Window
                 try
                 {
                     var source = await client.LoadSourceAsync(data, password, CancellationToken.None);
-                    StatusText.Text = $"«{info.Name}» listo ({source.PageCount} páginas).";
+                    StatusText.Text = L.F($"«{info.Name}» listo ({source.PageCount} páginas).");
                     return (source, info.Name);
                 }
                 catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
@@ -2074,7 +2074,7 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
-            StatusText.Text = "Comprimiendo en el motor aislado… (puede tardar con documentos grandes)";
+            StatusText.Text = L.T("Comprimiendo en el motor aislado… (puede tardar con documentos grandes)");
             Mouse.OverrideCursor = Cursors.Wait;
             var result = await client.CompressAsync(level, CancellationToken.None);
             Mouse.OverrideCursor = null;
@@ -2082,26 +2082,26 @@ public partial class MainWindow : Window
             long before = doc.FileSize, after = result.Pdf.Length;
             string sizes = $"{FormatSize(before)} → {FormatSize(after)}";
             string notes = result.PagesReverted > 0
-                ? $"\n{result.PagesReverted} páginas se dejaron como estaban porque su aspecto cambiaba."
+                ? L.F($"\n{result.PagesReverted} páginas se dejaron como estaban porque su aspecto cambiaba.")
                 : "";
             if (after >= before * 0.97)
             {
-                StatusText.Text = $"No se logró reducir el tamaño ({sizes}).";
+                StatusText.Text = L.F($"No se logró reducir el tamaño ({sizes}).");
                 MessageBox.Show(this,
-                    $"Este documento no se puede reducir de forma útil ({sizes}). Suele pasar cuando casi todo es texto " +
-                    $"o sus imágenes ya están comprimidas.{notes}\n\nNo se guardó nada.",
-                    "Comprimir PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+                    L.F($"Este documento no se puede reducir de forma útil ({sizes}). Suele pasar cuando casi todo es texto " +
+                    $"o sus imágenes ya están comprimidas.{notes}\n\nNo se guardó nada."),
+                    L.T("Comprimir PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
             int percent = (int)Math.Round(100.0 * (before - after) / before);
             var answer = MessageBox.Show(this,
-                $"Tamaño: {sizes} (−{percent} %).\n{result.ImagesRecompressed} imágenes recomprimidas.{notes}\n\n¿Desea guardar el resultado?",
-                "Comprimir PDF", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
+                L.F($"Tamaño: {sizes} (−{percent} %).\n{result.ImagesRecompressed} imágenes recomprimidas.{notes}\n\n¿Desea guardar el resultado?"),
+                L.T("Comprimir PDF"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
             if (answer != MessageBoxResult.Yes) return;
-            if (AskTarget(doc, " - comprimido", "Guardar el PDF comprimido como") is not { } target) return;
+            if (AskTarget(doc, L.T(" - comprimido"), L.T("Guardar el PDF comprimido como")) is not { } target) return;
             await WriteAtomicAsync(target, result.Pdf);
-            StatusText.Text = $"PDF comprimido guardado: {target} ({sizes}).";
+            StatusText.Text = L.F($"PDF comprimido guardado: {target} ({sizes}).");
             OfferToOpen(target);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
@@ -2110,8 +2110,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            StatusText.Text = "No se pudo comprimir.";
-            ErrorDialog.Show(this, "No se pudo comprimir el documento.", ex);
+            StatusText.Text = L.T("No se pudo comprimir.");
+            ErrorDialog.Show(this, L.T("No se pudo comprimir el documento."), ex);
         }
         finally
         {
@@ -2158,15 +2158,15 @@ public partial class MainWindow : Window
             ? Brushes.Transparent
             : new SolidColorBrush(Color.FromRgb((byte)(_annotColor >> 16), (byte)(_annotColor >> 8), (byte)_annotColor));
         StatusText.Text = tag == "none"
-            ? "Color transparente: seleccione texto y pulse Resaltar, Subrayar o Tachar para quitar el marcado de esa zona."
-            : "Color elegido para los próximos comentarios.";
+            ? L.T("Color transparente: seleccione texto y pulse Resaltar, Subrayar o Tachar para quitar el marcado de esa zona.")
+            : L.T("Color elegido para los próximos comentarios.");
     }
 
     /// <summary>Color para herramientas que no son Resaltar (el transparente no aplica): null si hay que avisar.</summary>
     private uint? ColorForDrawing()
     {
         if (_annotColor != NoColor) return _annotColor;
-        StatusText.Text = "El color transparente solo sirve para quitar resaltados, subrayados y tachados. Elija otro color para esta herramienta.";
+        StatusText.Text = L.T("El color transparente solo sirve para quitar resaltados, subrayados y tachados. Elija otro color para esta herramienta.");
         return null;
     }
 
@@ -2202,18 +2202,18 @@ public partial class MainWindow : Window
         }
         StatusText.Text = tool switch
         {
-            AnnotTool.Note => "Haga clic en la página donde quiere poner la nota (Esc para cancelar).",
-            AnnotTool.Redact => "Arrastre sobre lo que quiere ocultar; puede marcar varias zonas. Esc para terminar. Se aplica con Herramientas → Ocultar información → Aplicar.",
-            AnnotTool.FreeText => "Haga clic donde debe empezar el texto (esquina superior izquierda). Esc para cancelar.",
-            AnnotTool.Ink => "Dibuje sobre la página con el botón izquierdo. Esc o el mismo botón para terminar.",
-            AnnotTool.Rectangle => "Arrastre sobre la página para dibujar un rectángulo (Esc para terminar).",
-            AnnotTool.Ellipse => "Arrastre sobre la página para dibujar una elipse (Esc para terminar).",
-            AnnotTool.Arrow => "Arrastre desde el inicio hasta la punta de la flecha (Esc para terminar).",
-            AnnotTool.Line => "Arrastre para dibujar una línea (Esc para terminar).",
-            AnnotTool.Stamp => "Haga clic en la página donde quiere poner el sello (Esc para cancelar).",
-            AnnotTool.Signature => "Haga clic donde quiere la firma, o arrastre un recuadro para darle el tamaño exacto (Esc para cancelar).",
-            AnnotTool.FormField => "Arrastre sobre la página un recuadro para el campo nuevo (Esc para cancelar).",
-            _ => "Listo.",
+            AnnotTool.Note => L.T("Haga clic en la página donde quiere poner la nota (Esc para cancelar)."),
+            AnnotTool.Redact => L.T("Arrastre sobre lo que quiere ocultar; puede marcar varias zonas. Esc para terminar. Se aplica con Proteger → Aplicar y guardar como."),
+            AnnotTool.FreeText => L.T("Haga clic donde debe empezar el texto (esquina superior izquierda). Esc para cancelar."),
+            AnnotTool.Ink => L.T("Dibuje sobre la página con el botón izquierdo. Esc o el mismo botón para terminar."),
+            AnnotTool.Rectangle => L.T("Arrastre sobre la página para dibujar un rectángulo (Esc para terminar)."),
+            AnnotTool.Ellipse => L.T("Arrastre sobre la página para dibujar una elipse (Esc para terminar)."),
+            AnnotTool.Arrow => L.T("Arrastre desde el inicio hasta la punta de la flecha (Esc para terminar)."),
+            AnnotTool.Line => L.T("Arrastre para dibujar una línea (Esc para terminar)."),
+            AnnotTool.Stamp => L.T("Haga clic en la página donde quiere poner el sello (Esc para cancelar)."),
+            AnnotTool.Signature => L.T("Haga clic donde quiere la firma, o arrastre un recuadro para darle el tamaño exacto (Esc para cancelar)."),
+            AnnotTool.FormField => L.T("Arrastre sobre la página un recuadro para el campo nuevo (Esc para cancelar)."),
+            _ => L.T("Listo."),
         };
     }
 
@@ -2239,7 +2239,7 @@ public partial class MainWindow : Window
                 return;
             case AnnotTool.Stamp:
                 SetTool(AnnotTool.None);
-                _ = RunAnnotationAsync(() => doc.AddStampAsync(page, _stampKind, u, v, ColorForDrawing() ?? 0xE0322D), "Sello añadido.");
+                _ = RunAnnotationAsync(() => doc.AddStampAsync(page, _stampKind, u, v, ColorForDrawing() ?? 0xE0322D), L.T("Sello añadido."));
                 return;
         }
         uint? color = _tool switch { AnnotTool.Signature => _signature?.Rgb, AnnotTool.Redact => 0xE0322D, AnnotTool.FormField => 0x2457D6, _ => ColorForDrawing() };
@@ -2337,7 +2337,7 @@ public partial class MainWindow : Window
         if (tool == AnnotTool.Redact)
         {
             doc.AddRedaction(page, u1, v1, u2, v2);
-            StatusText.Text = $"{doc.RedactionCount} zona(s) marcada(s). Siga marcando o aplique con Herramientas → Ocultar información → Aplicar.";
+            StatusText.Text = L.F($"{doc.RedactionCount} zona(s) marcada(s). Siga marcando o aplique con Proteger → Aplicar y guardar como.");
             return;
         }
         Func<Task> action = tool switch
@@ -2348,7 +2348,7 @@ public partial class MainWindow : Window
             AnnotTool.Arrow => () => doc.AddShapeAsync(page, ShapeKind.Arrow, u1, v1, u2, v2, rgb, StrokeWidth),
             _ => () => doc.AddShapeAsync(page, ShapeKind.Line, u1, v1, u2, v2, rgb, StrokeWidth),
         };
-        _ = RunAnnotationAsync(action, tool == AnnotTool.Ink ? "Trazo añadido." : "Forma añadida.");
+        _ = RunAnnotationAsync(action, tool == AnnotTool.Ink ? L.T("Trazo añadido.") : L.T("Forma añadida."));
     }
 
     // ---------------------------------------------------------------- Mover y ajustar comentarios
@@ -2388,7 +2388,7 @@ public partial class MainWindow : Window
         if (border.Child is not Panel panel) return;
         if (!doc.CanAnnotate)
         {
-            StatusText.Text = "El autor de este PDF no permite modificar comentarios.";
+            StatusText.Text = L.T("El autor de este PDF no permite modificar comentarios.");
             return;
         }
         double w = border.ActualWidth, h = border.ActualHeight;
@@ -2412,7 +2412,7 @@ public partial class MainWindow : Window
         panel.Children.Add(_movePreview);
         SetPreviewRect(_moveOriginal);
         border.CaptureMouse();
-        StatusText.Text = resize ? "Arrastre para cambiar el tamaño." : "Arrastre para mover. Suelte para dejarlo ahí.";
+        StatusText.Text = resize ? L.T("Arrastre para cambiar el tamaño.") : L.T("Arrastre para mover. Suelte para dejarlo ahí.");
     }
 
     private void SetPreviewRect(Rect r)
@@ -2460,12 +2460,12 @@ public partial class MainWindow : Window
         _moveInfo = null;
         if (!changed)
         {
-            StatusText.Text = "Arrastre el comentario para moverlo; desde la esquina inferior derecha, para cambiar su tamaño.";
+            StatusText.Text = L.T("Arrastre el comentario para moverlo; desde la esquina inferior derecha, para cambiar su tamaño.");
             return;
         }
         double bw = border.ActualWidth, bh = border.ActualHeight;
         _ = RunAnnotationAsync(() => doc.MoveAnnotationAsync(page, info, target.Left / bw, target.Top / bh, target.Right / bw, target.Bottom / bh),
-            _moveResize ? "Tamaño ajustado." : "Comentario movido.");
+            _moveResize ? L.T("Tamaño ajustado.") : L.T("Comentario movido."));
     }
 
     /// <summary>Pone la firma en el recuadro arrastrado o, si fue un clic, centrada en el punto con el ancho elegido.</summary>
@@ -2489,7 +2489,7 @@ public partial class MainWindow : Window
         if (x2 - x1 < 4 || y2 - y1 < 2) return;
         float stroke = (float)Math.Clamp((x2 - x1) * ptPerPx / 110, 0.6, 6);
         _ = RunAnnotationAsync(() => doc.AddSignatureAsync(page, x1 / bw, y1 / bh, x2 / bw, y2 / bh, choice.Signature.Strokes, choice.Rgb, stroke),
-            "Firma añadida.");
+            L.T("Firma añadida."));
     }
 
     private void CancelDrawing()
@@ -2508,7 +2508,7 @@ public partial class MainWindow : Window
         try
         {
             await action();
-            StatusText.Text = done + " Ctrl+Z para deshacer, Ctrl+S para guardar.";
+            StatusText.Text = done + L.T(" Ctrl+Z para deshacer, Ctrl+S para guardar.");
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
         {
@@ -2516,7 +2516,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo añadir el comentario.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo añadir el comentario."), ex);
         }
     }
 
@@ -2581,7 +2581,7 @@ public partial class MainWindow : Window
             GoToPage(next.Info.PageIndex + 1, next.Info.Bounds.Y);
             return;
         }
-        StatusText.Text = step > 0 ? "Último campo del formulario. Ctrl+S para guardar." : "Primer campo del formulario.";
+        StatusText.Text = step > 0 ? L.T("Último campo del formulario. Ctrl+S para guardar.") : L.T("Primer campo del formulario.");
     }
 
     private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
@@ -2626,23 +2626,23 @@ public partial class MainWindow : Window
         if (!doc.CanFillForms)
         {
             // Un aviso visible: en la barra de estado pasaba inadvertido.
-            MessageBox.Show(this, "El autor de este PDF no permite rellenar el formulario (permiso «rellenar formularios» desactivado al protegerlo).",
-                "Formulario", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("El autor de este PDF no permite rellenar el formulario (permiso «rellenar formularios» desactivado al protegerlo)."),
+                L.T("Formulario"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         try
         {
             await doc.SetFormFieldAsync(entry, action);
-            StatusText.Text = $"Campo «{entry.Label}» actualizado. Ctrl+S para guardar.";
+            StatusText.Text = L.F($"Campo «{entry.Label}» actualizado. Ctrl+S para guardar.");
         }
         catch (EngineErrorException ex) when (ex.Code is WorkerErrorCode.InvalidRequest or WorkerErrorCode.AssemblyNotAllowed)
         {
             StatusText.Text = ex.Message;
-            MessageBox.Show(this, $"«{entry.Label}»: {ex.Message}", "Formulario", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, $"«{entry.Label}»: {ex.Message}", L.T("Formulario"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo cambiar el campo.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo cambiar el campo."), ex);
         }
     }
 
@@ -2665,21 +2665,21 @@ public partial class MainWindow : Window
         if (RedactableDocument() is not { } doc) return;
         int added = doc.AddRedactionFromSelection();
         StatusText.Text = added > 0
-            ? $"Texto marcado para ocultar ({doc.RedactionCount} zona(s) en total). Aplique con Herramientas → Ocultar información → Aplicar."
-            : "Primero seleccione el texto que quiere ocultar (arrastrando sobre él).";
+            ? L.F($"Texto marcado para ocultar ({doc.RedactionCount} zona(s) en total). Aplique con Proteger → Aplicar y guardar como.")
+            : L.T("Primero seleccione el texto que quiere ocultar (arrastrando sobre él).");
     }
 
     private void RedactUndo_Click(object sender, RoutedEventArgs e)
     {
         if (RedactableDocument() is not { } doc) return;
-        StatusText.Text = doc.UndoLastRedaction() ? $"Marca quitada. Quedan {doc.RedactionCount}." : "No hay marcas para quitar.";
+        StatusText.Text = doc.UndoLastRedaction() ? L.F($"Marca quitada. Quedan {doc.RedactionCount}.") : L.T("No hay marcas para quitar.");
     }
 
     private void RedactClear_Click(object sender, RoutedEventArgs e)
     {
         if (RedactableDocument() is not { } doc) return;
         doc.ClearRedactions();
-        StatusText.Text = "Marcas de ocultación quitadas.";
+        StatusText.Text = L.T("Marcas de ocultación quitadas.");
     }
 
     private async void RedactApply_Click(object sender, RoutedEventArgs e)
@@ -2688,27 +2688,27 @@ public partial class MainWindow : Window
         if (_tool == AnnotTool.Redact) SetTool(AnnotTool.None);
         if (doc.RedactionCount == 0)
         {
-            MessageBox.Show(this, "No hay zonas marcadas. Use «Marcar zonas a ocultar» o «Marcar el texto seleccionado» primero.",
-                "Ocultar información", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("No hay zonas marcadas. Use «Marcar zonas a ocultar» o «Marcar el texto seleccionado» primero."),
+                L.T("Ocultar información"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var request = doc.BuildRedactRequest();
         int pages = request.Areas.Select(a => a.PageIndex).Distinct().Count();
         string text =
-            $"Se ocultarán {request.Areas.Length} zona(s) en {pages} página(s) y se guardará una copia nueva; el original no cambia.\n\n" +
-            "Para que no quede nada recuperable, cada página con zonas marcadas se convierte en imagen: en esas páginas el texto " +
-            "ya no se podrá seleccionar ni buscar, y sus comentarios y campos quedan fijos en la imagen. Si alguna de esas páginas " +
-            "tenía campos de formulario, el resto del formulario también queda fijo (no rellenable).\n\n" +
-            "También se quitan la información del documento (título, autor…), los metadatos XMP y la estructura de accesibilidad, " +
-            "que podrían repetir lo ocultado. Al terminar, THOR busca el texto ocultado en el resto de la copia y le avisa si aparece.\n\n" +
-            (doc.IsSigned ? "⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n" : "") +
-            "¿Continuar?";
-        if (MessageBox.Show(this, text, "Ocultar información de forma permanente", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            L.F($"Se ocultarán {request.Areas.Length} zona(s) en {pages} página(s) y se guardará una copia nueva; el original no cambia.\n\n" +
+            $"Para que no quede nada recuperable, cada página con zonas marcadas se convierte en imagen: en esas páginas el texto " +
+            $"ya no se podrá seleccionar ni buscar, y sus comentarios y campos quedan fijos en la imagen. Si alguna de esas páginas " +
+            $"tenía campos de formulario, el resto del formulario también queda fijo (no rellenable).\n\n" +
+            $"También se quitan la información del documento (título, autor…), los metadatos XMP y la estructura de accesibilidad, " +
+            $"que podrían repetir lo ocultado. Al terminar, THOR busca el texto ocultado en el resto de la copia y le avisa si aparece.\n\n") +
+            (doc.IsSigned ? L.T("⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n") : "") +
+            L.T("¿Continuar?");
+        if (MessageBox.Show(this, text, L.T("Ocultar información de forma permanente"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
-        if (AskTarget(doc, " - oculto", "Guardar la copia con la información oculta como") is not { } target) return;
-        await RunFileJobAsync(() => client.RedactAsync(request, CancellationToken.None), target, "Información ocultada", doc, unlockOwner: true);
+        if (AskTarget(doc, L.T(" - oculto"), L.T("Guardar la copia con la información oculta como")) is not { } target) return;
+        await RunFileJobAsync(() => client.RedactAsync(request, CancellationToken.None), target, L.T("Información ocultada"), doc, unlockOwner: true);
         if (File.Exists(target)) doc.ClearRedactions();
     }
 
@@ -2749,8 +2749,8 @@ public partial class MainWindow : Window
     {
         if (!doc.CanFillForms)
         {
-            MessageBox.Show(this, "El autor de este PDF no permite rellenar el formulario (permiso «rellenar formularios» desactivado al protegerlo).",
-                "Formulario", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("El autor de este PDF no permite rellenar el formulario (permiso «rellenar formularios» desactivado al protegerlo)."),
+                L.T("Formulario"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         if (entry.IsCheck)
@@ -2816,8 +2816,8 @@ public partial class MainWindow : Window
         if (editor is TextBox t) t.SelectAll();
         else if (editor is ComboBox c) c.IsDropDownOpen = true;
         StatusText.Text = entry.IsText
-            ? $"«{entry.Label}»: Enter para aplicar, Tab para el siguiente campo, Esc para cancelar."
-            : $"«{entry.Label}»: elija una opción.";
+            ? L.F($"«{entry.Label}»: Enter para aplicar, Tab para el siguiente campo, Esc para cancelar.")
+            : L.F($"«{entry.Label}»: elija una opción.");
     }
 
     private void FieldEditorBorder_SizeChanged(object sender, SizeChangedEventArgs e) => CloseFieldEditor(commit: true);
@@ -2870,7 +2870,7 @@ public partial class MainWindow : Window
             });
             return;
         }
-        StatusText.Text = step > 0 ? "Último campo del formulario. Ctrl+S para guardar." : "Primer campo del formulario.";
+        StatusText.Text = step > 0 ? L.T("Último campo del formulario. Ctrl+S para guardar.") : L.T("Primer campo del formulario.");
     }
 
     private Border? FindPageBorder(PageViewModel page)
@@ -2939,15 +2939,15 @@ public partial class MainWindow : Window
     private async void CommentDelete_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not CommentEntry entry || AnnotatableDocument() is not { } doc) return;
-        if (MessageBox.Show(this, $"¿Eliminar este comentario ({entry.Header})?\n\nNo se puede deshacer con Ctrl+Z, pero el archivo original no cambia hasta que guarde.",
-                "Eliminar comentario", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (MessageBox.Show(this, L.F($"¿Eliminar este comentario ({entry.Header})?\n\nNo se puede deshacer con Ctrl+Z, pero el archivo original no cambia hasta que guarde."),
+                L.T("Eliminar comentario"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
         try
         {
             await doc.DeleteCommentAsync(entry);
-            StatusText.Text = "Comentario eliminado. Ctrl+S para guardar.";
+            StatusText.Text = L.T("Comentario eliminado. Ctrl+S para guardar.");
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
         {
@@ -2956,7 +2956,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo eliminar el comentario.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo eliminar el comentario."), ex);
         }
     }
 
@@ -2965,8 +2965,8 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true, Client: not null } doc) return null;
         if (!doc.CanAnnotate)
         {
-            MessageBox.Show(this, $"El autor de «{doc.Title}» no permite añadir comentarios. Puede leerlo, buscar e imprimir normalmente.",
-                "Documento protegido", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.F($"El autor de «{doc.Title}» no permite añadir comentarios. Puede leerlo, buscar e imprimir normalmente."),
+                L.T("Documento protegido"), MessageBoxButton.OK, MessageBoxImage.Information);
             return null;
         }
         return doc;
@@ -2989,7 +2989,7 @@ public partial class MainWindow : Window
         if (AnnotatableDocument() is not { } doc) return;
         if (!doc.HasMarkableSelection)
         {
-            StatusText.Text = "Primero seleccione texto arrastrando sobre la página.";
+            StatusText.Text = L.T("Primero seleccione texto arrastrando sobre la página.");
             return;
         }
         uint rgb = _annotColor;
@@ -3000,18 +3000,18 @@ public partial class MainWindow : Window
         {
             // Un resaltado negro parece tapar el texto, pero el texto sigue ahí (se puede copiar y buscar).
             MessageBox.Show(this,
-                "El resaltado negro taparía el texto a la vista, pero no lo borra: cualquiera podría copiarlo o buscarlo.\n\n" +
-                "Para ocultar información de verdad se necesita la redacción permanente, que llegará en esta misma fase. " +
-                "El negro sí sirve para subrayar, tachar, dibujar, formas y sellos.",
-                "Resaltado negro", MessageBoxButton.OK, MessageBoxImage.Information);
+                L.T("El resaltado negro taparía el texto a la vista, pero no lo borra: cualquiera podría copiarlo o buscarlo.\n\n" +
+                "Para ocultar información de verdad, use Proteger → Marcar zonas a ocultar. " +
+                "El negro sí sirve para subrayar, tachar, dibujar, formas y sellos."),
+                L.T("Resaltado negro"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         await RunAnnotationAsync(() => doc.AddMarkupAsync(kind, rgb), kind switch
         {
-            MarkupKind.Underline => "Texto subrayado.",
-            MarkupKind.StrikeOut => "Texto tachado.",
-            MarkupKind.EraseHighlight => "Marcado quitado de la zona.",
-            _ => "Texto resaltado.",
+            MarkupKind.Underline => L.T("Texto subrayado."),
+            MarkupKind.StrikeOut => L.T("Texto tachado."),
+            MarkupKind.EraseHighlight => L.T("Marcado quitado de la zona."),
+            _ => L.T("Texto resaltado."),
         });
     }
 
@@ -3025,18 +3025,18 @@ public partial class MainWindow : Window
     {
         if (!doc.CanAnnotate)
         {
-            StatusText.Text = "El autor de este PDF no permite modificar comentarios.";
+            StatusText.Text = L.T("El autor de este PDF no permite modificar comentarios.");
             return;
         }
         if (FreeTextDialog.Ask(this, info.Contents, (uint)info.Rgb & 0xFFFFFF) is not { } choice) return;
         try
         {
             await doc.ReplaceFreeTextAsync(page, info, choice.Text, choice.FontSize, choice.Rgb);
-            StatusText.Text = "Texto cambiado. Ctrl+S para guardar.";
+            StatusText.Text = L.T("Texto cambiado. Ctrl+S para guardar.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo cambiar el texto.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo cambiar el texto."), ex);
         }
     }
 
@@ -3046,11 +3046,11 @@ public partial class MainWindow : Window
         try
         {
             await doc.AddFreeTextAsync(page, u, v, choice.Text, choice.FontSize, choice.Rgb);
-            StatusText.Text = "Texto añadido. Arrástrelo para moverlo, doble clic para cambiar el texto; Ctrl+Z deshace, Ctrl+S guarda.";
+            StatusText.Text = L.T("Texto añadido. Arrástrelo para moverlo, doble clic para cambiar el texto; Ctrl+Z deshace, Ctrl+S guarda.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo añadir el texto.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo añadir el texto."), ex);
         }
     }
 
@@ -3060,11 +3060,11 @@ public partial class MainWindow : Window
         try
         {
             await doc.AddNoteAsync(page, u, v, text, _annotColor == NoColor ? 0xFFE600 : _annotColor);
-            StatusText.Text = "Nota añadida. Ctrl+Z para deshacer, Ctrl+S para guardar.";
+            StatusText.Text = L.T("Nota añadida. Ctrl+Z para deshacer, Ctrl+S para guardar.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo añadir la nota.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo añadir la nota."), ex);
         }
     }
 
@@ -3082,11 +3082,11 @@ public partial class MainWindow : Window
         try
         {
             await doc.UndoAnnotationAsync();
-            StatusText.Text = "Comentario deshecho.";
+            StatusText.Text = L.T("Comentario deshecho.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
-            ErrorDialog.Show(this, "No se pudo deshacer el comentario.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo deshacer el comentario."), ex);
         }
     }
 
@@ -3098,7 +3098,7 @@ public partial class MainWindow : Window
     /// <summary>Guarda el documento con sus comentarios en el archivo que elija el usuario. Devuelve true si se guardó.</summary>
     private async Task<bool> SaveAnnotatedAsync(DocumentViewModel doc)
     {
-        if (AskTarget(doc, " - comentado", "Guardar con comentarios") is not { } target) return false;
+        if (AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is not { } target) return false;
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
@@ -3106,13 +3106,13 @@ public partial class MainWindow : Window
             await WriteAtomicAsync(target, pdf);
             Mouse.OverrideCursor = null;
             doc.MarkSaved(target);
-            StatusText.Text = $"Guardado: {target}";
+            StatusText.Text = L.F($"Guardado: {target}");
             return true;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {
             Mouse.OverrideCursor = null;
-            ErrorDialog.Show(this, "No se pudo guardar el documento.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo guardar el documento."), ex);
             return false;
         }
         finally
@@ -3127,18 +3127,18 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
-            StatusText.Text = "Buscando datos ocultos…";
+            StatusText.Text = L.T("Buscando datos ocultos…");
             var report = await client.InspectHiddenAsync(CancellationToken.None);
-            StatusText.Text = "Listo.";
+            StatusText.Text = L.T("Listo.");
             if (SanitizeDialog.Ask(this, doc.Title, report) is not { } options) return;
-            if (AskTarget(doc, " - limpio", "Guardar el documento limpio como") is not { } target) return;
+            if (AskTarget(doc, L.T(" - limpio"), L.T("Guardar el documento limpio como")) is not { } target) return;
             Mouse.OverrideCursor = Cursors.Wait;
-            StatusText.Text = "Limpiando y verificando el resultado…";
+            StatusText.Text = L.T("Limpiando y verificando el resultado…");
             var result = await client.SanitizeAsync(options, CancellationToken.None);
             await WriteAtomicAsync(target, result.Pdf);
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"Documento limpio guardado: {target}";
-            if (ReportWindow.Show(this, "Limpieza terminada", target, result.Notes)) _ = OpenFileAsync(target);
+            StatusText.Text = L.F($"Documento limpio guardado: {target}");
+            if (ReportWindow.Show(this, L.T("Limpieza terminada"), target, result.Notes)) _ = OpenFileAsync(target);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
@@ -3146,8 +3146,8 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            StatusText.Text = "No se pudo limpiar el documento.";
-            ErrorDialog.Show(this, "No se pudo limpiar el documento.", ex);
+            StatusText.Text = L.T("No se pudo limpiar el documento.");
+            ErrorDialog.Show(this, L.T("No se pudo limpiar el documento."), ex);
         }
         finally
         {
@@ -3160,14 +3160,14 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         if (doc.IsSigned &&
-            MessageBox.Show(this, "El documento tiene firma digital. Al protegerlo se crea una copia modificada y en ella la firma dejará de ser válida " +
-                "(el original no cambia).\n\n¿Continuar?", "Proteger con contraseña", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            MessageBox.Show(this, L.T("El documento tiene firma digital. Al protegerlo se crea una copia modificada y en ella la firma dejará de ser válida " +
+                "(el original no cambia).\n\n¿Continuar?"), L.T("Proteger con contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             return;
         }
         if (ProtectDialog.Ask(this, doc.Title) is not { } request) return;
-        if (AskTarget(doc, " - protegido", "Guardar el PDF protegido como") is not { } target) return;
-        await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, "PDF protegido guardado", doc, unlockOwner: true);
+        if (AskTarget(doc, L.T(" - protegido"), L.T("Guardar el PDF protegido como")) is not { } target) return;
+        await RunFileJobAsync(() => client.ProtectAsync(request, CancellationToken.None), target, L.T("PDF protegido guardado"), doc, unlockOwner: true);
     }
 
     private async void Unprotect_Click(object sender, RoutedEventArgs e)
@@ -3175,13 +3175,13 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         if (!doc.IsEncrypted)
         {
-            MessageBox.Show(this, "Este documento no está protegido con contraseña.", "Quitar contraseña", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("Este documento no está protegido con contraseña."), L.T("Quitar contraseña"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show(this, "Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?",
-                "Quitar contraseña", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
-        if (AskTarget(doc, " - sin contraseña", "Guardar la copia sin contraseña como") is not { } target) return;
-        await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, "Copia sin contraseña guardada", doc, unlockOwner: true);
+        if (MessageBox.Show(this, L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
+                L.T("Quitar contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
+        if (AskTarget(doc, L.T(" - sin contraseña"), L.T("Guardar la copia sin contraseña como")) is not { } target) return;
+        await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
     }
 
     /// <summary>Genera un PDF en el motor y lo guarda de forma atómica; muestra los errores de forma comprensible.</summary>
@@ -3243,7 +3243,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             Mouse.OverrideCursor = null;
-            ErrorDialog.Show(this, "No se pudo generar el documento.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo generar el documento."), ex);
         }
         finally
         {
@@ -3264,10 +3264,10 @@ public partial class MainWindow : Window
     {
         if (OrganizableDocument() is not { Client: { } client } doc) return;
         var window = new OrganizerWindow(doc,
-            (owner, picks) => BuildAndSaveAsync(doc, picks, " - organizado", "Documento organizado", owner),
+            (owner, picks) => BuildAndSaveAsync(doc, picks, L.T(" - organizado"), L.T("Documento organizado"), owner),
             async owner =>
             {
-                var dialog = new OpenFileDialog { Filter = "Documentos PDF (*.pdf)|*.pdf", Title = "Elija el PDF cuyas páginas se insertarán" };
+                var dialog = new OpenFileDialog { Filter = L.T("Documentos PDF (*.pdf)|*.pdf"), Title = L.T("Elija el PDF cuyas páginas se insertarán") };
                 if (dialog.ShowDialog(owner) != true) return null;
                 try
                 {
@@ -3275,7 +3275,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
                 {
-                    ErrorDialog.Show(owner, "No se pudo insertar ese PDF.", ex);
+                    ErrorDialog.Show(owner, L.T("No se pudo insertar ese PDF."), ex);
                     return null;
                 }
             })
@@ -3323,7 +3323,7 @@ public partial class MainWindow : Window
     /// <summary>Escribe en un temporal del mismo directorio y lo renombra: nunca queda un archivo a medio escribir.</summary>
     internal static async Task WriteAtomicAsync(string target, byte[] pdf)
     {
-        if (pdf.Length == 0 || !LooksLikePdf(pdf)) throw new InvalidDataException("El motor devolvió un resultado que no es un PDF.");
+        if (pdf.Length == 0 || !LooksLikePdf(pdf)) throw new InvalidDataException(L.T("El motor devolvió un resultado que no es un PDF."));
         string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");
         try
         {
@@ -3342,7 +3342,7 @@ public partial class MainWindow : Window
 
     private void OfferToOpen(string path, Window? owner = null)
     {
-        if (MessageBox.Show(owner ?? this, $"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?", "THOR PDF",
+        if (MessageBox.Show(owner ?? this, L.F($"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?"), "THOR PDF",
                 MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
         {
             _ = OpenFileAsync(path);
@@ -3359,7 +3359,7 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true } doc) return;
         int page = doc.CurrentPage;
         doc.Rotate(quarterTurns);
-        StatusText.Text = doc.Rotation == 0 ? "Vista sin girar." : $"Vista girada {doc.Rotation * 90}° (el documento no se modifica).";
+        StatusText.Text = doc.Rotation == 0 ? L.T("Vista sin girar.") : L.F($"Vista girada {doc.Rotation * 90}° (el documento no se modifica).");
         GoToPage(page);
         // En «Una página» y «Dos páginas» la página girada cambia de forma: se vuelve a encajar entera.
         if (doc.AutoFitView && doc.Mode != ViewMode.Continuous)
@@ -3406,7 +3406,7 @@ public partial class MainWindow : Window
         if (sender is ListBox { SelectedItem: OutlineEntry entry } list)
         {
             if (entry.PageIndex >= 0) GoToPage(entry.PageIndex + 1);
-            else StatusText.Text = $"La entrada «{entry.Title}» no apunta a una página de este documento.";
+            else StatusText.Text = L.F($"La entrada «{entry.Title}» no apunta a una página de este documento.");
             // Permite volver a pulsar la misma entrada.
             list.SelectedItem = null;
         }
@@ -3457,7 +3457,7 @@ public partial class MainWindow : Window
             string query = box.Text.Trim();
             if (query.Length > 0 && (query != doc.SearchQuery || doc.MatchCase != doc.SearchMatchCase))
             {
-                StatusText.Text = $"Buscando «{query}»…";
+                StatusText.Text = L.F($"Buscando «{query}»…");
                 _ = doc.SearchAsync(query, doc.MatchCase, () => GoToMatch(doc.CurrentMatchLocation()));
             }
             else
@@ -3514,16 +3514,16 @@ public partial class MainWindow : Window
 
         var paper = new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
         var paginator = new Printing.PdfPaginator(client, doc.Pages, indices, paper,
-            (n, total) => StatusText.Text = $"Preparando página {n} de {total} para imprimir…");
+            (n, total) => StatusText.Text = L.F($"Preparando página {n} de {total} para imprimir…"));
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
             dialog.PrintDocument(paginator, $"THOR PDF — {doc.Title}");
-            StatusText.Text = $"Enviadas {indices.Count} páginas a la impresora.";
+            StatusText.Text = L.F($"Enviadas {indices.Count} páginas a la impresora.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or System.Printing.PrintSystemException or InvalidOperationException)
         {
-            ErrorDialog.Show(this, "No se pudo imprimir el documento.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo imprimir el documento."), ex);
         }
         finally
         {
@@ -3541,7 +3541,7 @@ public partial class MainWindow : Window
         ViewModeBox.SelectedIndex = (int)(doc?.Mode ?? ViewMode.Continuous);
         _syncingMode = false;
         ZoomText.Text = doc?.ZoomText ?? "";
-        PageCountText.Text = doc is { IsLoaded: true } ? $"de {doc.PageCount}" : "";
+        PageCountText.Text = doc is { IsLoaded: true } ? L.F($"de {doc.PageCount}") : "";
         Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";
         UpdatePageBox();
         CommandManager.InvalidateRequerySuggested();

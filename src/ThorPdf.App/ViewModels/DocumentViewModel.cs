@@ -32,7 +32,7 @@ public sealed class PageRow(IReadOnlyList<PageViewModel> pages)
 
 public sealed record AttachmentEntry(int Index, string Name, long Size)
 {
-    public string SizeText => Size < 0 ? "tamaño desconocido" : Size < 1024 ? $"{Size} bytes" :
+    public string SizeText => Size < 0 ? L.T("tamaño desconocido") : Size < 1024 ? $"{Size} bytes" :
         Size < 1024 * 1024 ? $"{Size / 1024.0:0.#} KB" : $"{Size / (1024.0 * 1024.0):0.##} MB";
 }
 
@@ -52,7 +52,7 @@ public sealed class FormFieldEntry : ObservableObject
         _checked = first.IsChecked;
         if (first.Type == FormFieldType.RadioButton)
         {
-            Options = [.. widgets.Select((w, i) => w.ExportValue.Length > 0 ? w.ExportValue : $"Opción {i + 1}")];
+            Options = [.. widgets.Select((w, i) => w.ExportValue.Length > 0 ? w.ExportValue : L.F($"Opción {i + 1}"))];
             _selectedIndex = widgets.FindIndex(w => w.IsChecked);
         }
         else
@@ -77,7 +77,7 @@ public sealed class FormFieldEntry : ObservableObject
             if (dot >= 0) name = name[(dot + 1)..];
             int bracket = name.IndexOf('[', StringComparison.Ordinal);
             if (bracket > 0) name = name[..bracket];
-            return name.Length > 0 ? name : "(campo sin nombre)";
+            return name.Length > 0 ? name : L.T("(campo sin nombre)");
         }
     }
 
@@ -89,7 +89,7 @@ public sealed class FormFieldEntry : ObservableObject
     public bool IsMultiline => (Info.Flags & 4096) != 0;
     public bool IsEditable => !IsReadOnly && Info.Type != FormFieldType.Signature;
 
-    public string Header => $"{Label}{(IsRequired ? " *" : "")} · pág. {Info.PageIndex + 1}{((Info.Flags & 1) != 0 ? " · solo lectura" : "")}";
+    public string Header => L.F($"{Label}{(IsRequired ? " *" : "")} · pág. {Info.PageIndex + 1}{((Info.Flags & 1) != 0 ? L.T(" · solo lectura") : "")}");
 
     public bool IsText => Info.Type == FormFieldType.Text;
     public bool ShowsMultilineHint => IsText && IsMultiline && !IsReadOnly;
@@ -101,7 +101,7 @@ public sealed class FormFieldEntry : ObservableObject
     public bool Checked { get => _checked; set => Set(ref _checked, value); }
     public int SelectedIndex { get => _selectedIndex; set => Set(ref _selectedIndex, value); }
 
-    public string AccessibleName => $"{Label}{(IsRequired ? ", obligatorio" : "")}";
+    public string AccessibleName => $"{Label}{(IsRequired ? L.T(", obligatorio") : "")}";
 }
 
 /// <summary>Un comentario en el panel lateral.</summary>
@@ -109,30 +109,30 @@ public sealed record CommentEntry(AnnotationInfo Info)
 {
     public string Kind => Info.Subtype switch
     {
-        1 => "Nota",
-        3 => "Cuadro de texto",
-        4 => "Línea",
-        5 => "Rectángulo",
-        6 => "Elipse",
-        7 => "Polígono",
-        8 => "Polilínea",
-        9 => "Resaltado",
-        10 => "Subrayado",
-        11 => "Subrayado ondulado",
-        12 => "Tachado",
-        13 => Info.Contents == "Firma" ? "Firma" : "Sello",
-        14 => "Marca de inserción",
-        15 => "Dibujo",
-        17 => "Archivo adjunto",
-        18 => "Sonido",
-        19 => "Película",
-        22 => "Marca de impresora",
-        25 => "Marca de agua",
-        28 => "Redacción",
-        _ => "Comentario",
+        1 => L.T("Nota"),
+        3 => L.T("Cuadro de texto"),
+        4 => L.T("Línea"),
+        5 => L.T("Rectángulo"),
+        6 => L.T("Elipse"),
+        7 => L.T("Polígono"),
+        8 => L.T("Polilínea"),
+        9 => L.T("Resaltado"),
+        10 => L.T("Subrayado"),
+        11 => L.T("Subrayado ondulado"),
+        12 => L.T("Tachado"),
+        13 => Info.Contents == "Firma" ? L.T("Firma") : L.T("Sello"),
+        14 => L.T("Marca de inserción"),
+        15 => L.T("Dibujo"),
+        17 => L.T("Archivo adjunto"),
+        18 => L.T("Sonido"),
+        19 => L.T("Película"),
+        22 => L.T("Marca de impresora"),
+        25 => L.T("Marca de agua"),
+        28 => L.T("Redacción"),
+        _ => L.T("Comentario"),
     };
 
-    public string Header => $"{Kind} · pág. {Info.PageIndex + 1}";
+    public string Header => L.F($"{Kind} · pág. {Info.PageIndex + 1}");
 
     public string Text => Info.Contents.Length > 160 ? Info.Contents[..160] + "…" : Info.Contents;
 
@@ -148,7 +148,7 @@ public sealed record CommentEntry(AnnotationInfo Info)
 public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 {
     public Thickness Indent => new(Level * 14, 2, 4, 2);
-    public string ToolTipText => PageIndex >= 0 ? $"{Title} — página {PageIndex + 1}" : Title;
+    public string ToolTipText => PageIndex >= 0 ? L.F($"{Title} — página {PageIndex + 1}") : Title;
 }
 
 /// <summary>Un documento abierto en una pestaña, con su propio motor aislado.</summary>
@@ -175,7 +175,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private int _rotation;
     private int _currentPage = 1;
     private int _currentMatch = -1;
-    private string _status = "Abriendo…";
+    private string _status = L.T("Abriendo…");
     private string? _error;
     private bool _isLoaded;
     private bool _isSidePanelOpen = true;
@@ -230,7 +230,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     // Panel «Traducir» (el estado es por documento; el traductor es uno solo para toda la aplicación).
     private int _translateDirection;
     private string _translationText = "";
-    private string _translationStatus = "Seleccione texto o use «Traducir página». Todo ocurre en este equipo, sin conexión.";
+    private string _translationStatus = L.T("Seleccione texto o use «Traducir página». Todo ocurre en este equipo, sin conexión.");
     private bool _isTranslating;
 
     /// <summary>0 = inglés → español, 1 = español → inglés.</summary>
@@ -362,8 +362,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (EngineStopped) return;
         EngineStopped = true;
         Error = reason + (HasUnsavedChanges
-            ? " Los comentarios sin guardar de esta pestaña se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo."
-            : " Pulse «Reabrir documento» para seguir con un motor nuevo.");
+            ? L.T(" Los comentarios sin guardar de esta pestaña se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo.")
+            : L.T(" Pulse «Reabrir documento» para seguir con un motor nuevo."));
     }
 
     public RenderClient? Client => _client;
@@ -403,7 +403,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         AttachClient(client);
         ApplyInfo(info);
-        Status = $"{info.PageCount} páginas";
+        Status = L.F($"{info.PageCount} páginas");
         IsLoaded = true;
         _sinceLoad.Restart();
     }
@@ -413,8 +413,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _client = client;
         client.Faulted += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
         {
-            if (_client == client) MarkEngineStopped("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
-                                                     "El resto de THOR sigue funcionando.");
+            if (_client == client) MarkEngineStopped(L.T("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
+                                                     "El resto de THOR sigue funcionando."));
         });
     }
 
@@ -495,7 +495,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         {
             client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
             var info = await client.OpenFileAsync(file.SafeFileHandle, file.Length, null, _lifetime.Token);
-            if (info.PageCount != Pages.Count) throw new InvalidDataException("El archivo cambió mientras la pestaña estaba en reposo.");
+            if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió mientras la pestaña estaba en reposo."));
             AttachClient(client);
             client = null;
             IsHibernated = false;
@@ -537,7 +537,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// </summary>
     public async Task ReplaceContentAsync(byte[] pdf)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
         _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);
@@ -558,7 +558,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         ApplyInfo(info);
         _undoDepth = 0; // el historial de deshacer era del contenido anterior
         OnPropertyChanged(nameof(CanUndoAnnotation));
-        Status = $"{info.PageCount} páginas";
+        Status = L.F($"{info.PageCount} páginas");
         _ = LoadOutlineAsync();
         _ = LoadAttachmentsAsync();
         _ = LoadFormFieldsAsync();
@@ -572,7 +572,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         {
             var outline = await _client.GetOutlineAsync(PageCount, _lifetime.Token);
             Outline.Clear();
-            foreach (var item in outline.Items) Outline.Add(new OutlineEntry(item.Title, item.PageIndex, item.Level));
+            foreach (var item in outline.Items) Outline.Add(new OutlineEntry(item.Title == "(sin título)" ? L.T(item.Title) : item.Title, item.PageIndex, item.Level));
             HasOutline = Outline.Count > 0;
         }
         catch (Exception ex) when (ex is EngineErrorException or OperationCanceledException)
@@ -677,7 +677,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (_client is not { IsFaulted: false } client) return;
         if (FormKind == FormKind.None)
         {
-            FormStatus = "Este documento no tiene formulario.";
+            FormStatus = L.T("Este documento no tiene formulario.");
             return;
         }
         try
@@ -693,14 +693,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             FormFieldsLoaded = true;
             FormStatus = FormFields.Count == 0
                 ? FormKind == FormKind.Xfa
-                    ? "Este es un formulario dinámico (XFA). THOR PDF no puede rellenarlo: su motor se compila sin XFA por seguridad."
-                    : "No se encontraron campos para rellenar."
-                : (CanFillForms ? "" : "El autor de este PDF no permite rellenar el formulario. ") +
-                  $"{FormFields.Count} campos. Los cambios se guardan con Ctrl+S." + (list.Truncated ? " (Se muestran los primeros.)" : "");
+                    ? L.T("Este es un formulario dinámico (XFA). THOR PDF no puede rellenarlo: su motor se compila sin XFA por seguridad.")
+                    : L.T("No se encontraron campos para rellenar.")
+                : (CanFillForms ? "" : L.T("El autor de este PDF no permite rellenar el formulario. ")) +
+                  L.F($"{FormFields.Count} campos. Los cambios se guardan con Ctrl+S.") + (list.Truncated ? L.T(" (Se muestran los primeros.)") : "");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
         {
-            FormStatus = "No se pudo leer el formulario.";
+            FormStatus = L.T("No se pudo leer el formulario.");
         }
     }
 
@@ -875,13 +875,13 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             var list = await client.ListAnnotationsAsync(_lifetime.Token);
             Comments.Clear();
             foreach (var item in list.Items) Comments.Add(new CommentEntry(item));
-            CommentsStatus = list.Items.Length == 0 ? "Este documento no tiene comentarios."
-                : list.Truncated ? $"Se muestran los primeros {list.Items.Length} comentarios."
-                : $"{list.Items.Length} comentarios.";
+            CommentsStatus = list.Items.Length == 0 ? L.T("Este documento no tiene comentarios.")
+                : list.Truncated ? L.F($"Se muestran los primeros {list.Items.Length} comentarios.")
+                : L.F($"{list.Items.Length} comentarios.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
         {
-            CommentsStatus = "No se pudo leer la lista de comentarios.";
+            CommentsStatus = L.T("No se pudo leer la lista de comentarios.");
         }
     }
 
@@ -1001,7 +1001,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public async Task<byte[]> SaveWithChangesAsync()
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         return await client.SaveWithChangesAsync(_lifetime.Token);
     }
 
@@ -1084,7 +1084,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public async Task<TextEditResult> ReplaceTextAsync(PageViewModel page, TextBlockInfo block, string newText, bool pushBelow = true)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         // Fuente de Windows por si la del PDF no tiene alguna letra nueva (el motor aislado no puede leer archivos).
         bool needsFallback = block.MixedStyles || newText.Any(c => !char.IsWhiteSpace(c) && !block.Text.Contains(c, StringComparison.Ordinal));
         var (fallbackName, fallback) = needsFallback ? await LoadFallbackFontAsync(block.FontName, block.Bold, block.Italic) : ("", null);
@@ -1122,7 +1122,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Mueve un párrafo a (x, y) (relativos); lo de abajo se corre si quedaría encimado.</summary>
     public async Task<PlaceResult> MoveTextAsync(PageViewModel page, TextBlockInfo block, float x, float y, bool pushBelow)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var result = await client.MoveTextBlockAsync(new MoveTextRequest(page.Index, block.Id, block.Text, x, y, pushBelow), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1131,7 +1131,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Escribe texto nuevo con el estilo del párrafo <paramref name="style"/> (o Arial 11 negro si no hay).</summary>
     public async Task<PlaceResult> AddTextAsync(PageViewModel page, float x, float y, float w, string text, TextBlockInfo? style, bool pushBelow)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         bool needsFallback = style is null || style.MixedStyles || text.Any(c => !char.IsWhiteSpace(c) && !style.Text.Contains(c, StringComparison.Ordinal));
         var (fallbackName, fallback) = needsFallback
             ? await LoadFallbackFontAsync(style?.FontName ?? "Arial", style?.Bold ?? false, style?.Italic ?? false)
@@ -1144,7 +1144,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public async Task<PlaceResult> AddImageAsync(PageViewModel page, float x, float y, float maxW, byte[] data, bool pushBelow)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var result = await client.AddImageAsync(new AddImageRequest(page.Index, x, y, maxW, data, pushBelow), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1161,7 +1161,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Mueve una imagen (cambio pendiente; se deshace con Ctrl+Z como las ediciones de texto).</summary>
     public async Task<PlaceResult> MoveImageAsync(PageViewModel page, PageImageInfo image, float x, float y, float w, float h, bool pushBelow)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var result = await client.MoveImageAsync(new MoveImageRequest(page.Index, image.Id, image, x, y, w, h, pushBelow), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1169,7 +1169,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public async Task<bool> DeleteImageAsync(PageViewModel page, PageImageInfo image)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         int depth = await client.DeleteImageAsync(page.Index, image, _lifetime.Token);
         AfterPageEdit(page, depth);
         return depth > 0;
@@ -1177,7 +1177,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public async Task<bool> ReplaceImageAsync(PageViewModel page, PageImageInfo image, byte[] data)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         int depth = await client.ReplaceImageAsync(new ReplaceImageRequest(page.Index, image.Id, image, data), _lifetime.Token);
         AfterPageEdit(page, depth);
         return depth > 0;
@@ -1211,7 +1211,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public async Task RotatePageAsync(PageViewModel page, int quarterTurns)
     {
-        if (_client is not { } client) throw new InvalidOperationException("Documento cerrado.");
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var size = await client.RotatePageAsync(new RotatePageRequest(page.Index, quarterTurns), _lifetime.Token);
         _textUndoDepth = 0; // el motor olvida el historial de Editar al girar
         OnPropertyChanged(nameof(CanUndoTextEdit));
@@ -1506,7 +1506,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             for (int i = 0; i < Pages.Count; i++)
             {
                 if (cts.IsCancellationRequested) return;
-                SearchStatus = $"Buscando… página {i + 1} de {Pages.Count} · {_matches.Count} coincidencias";
+                SearchStatus = L.F($"Buscando… página {i + 1} de {Pages.Count} · {_matches.Count} coincidencias");
                 if (_client is not { IsFaulted: false } client) return;
                 var hits = await client.SearchPageAsync(new SearchPageRequest(i, query, matchCase, false), _lifetime.Token);
                 if (cts.IsCancellationRequested) return;
@@ -1522,14 +1522,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     firstHit();
                 }
             }
-            SearchStatus = _matches.Count == 0 ? "Sin coincidencias" : $"{_currentMatch + 1} de {_matches.Count}";
+            SearchStatus = _matches.Count == 0 ? L.T("Sin coincidencias") : L.F($"{_currentMatch + 1} de {_matches.Count}");
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
         }
         catch (EngineErrorException ex)
         {
-            SearchStatus = "Error en la búsqueda: " + ex.Message;
+            SearchStatus = L.T("Error en la búsqueda: ") + ex.Message;
         }
         catch (EngineFaultedException ex)
         {
@@ -1546,9 +1546,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_matches.Count == 0) return null;
         SetCurrentMatch(((_currentMatch + delta) % _matches.Count + _matches.Count) % _matches.Count);
-        if (_searchCts is null || _searchCts.IsCancellationRequested || !SearchStatus.StartsWith("Buscando", StringComparison.Ordinal))
+        if (_searchCts is null || _searchCts.IsCancellationRequested || !SearchStatus.StartsWith(L.T("Buscando"), StringComparison.Ordinal))
         {
-            SearchStatus = $"{_currentMatch + 1} de {_matches.Count}";
+            SearchStatus = L.F($"{_currentMatch + 1} de {_matches.Count}");
         }
         return CurrentMatchLocation();
     }

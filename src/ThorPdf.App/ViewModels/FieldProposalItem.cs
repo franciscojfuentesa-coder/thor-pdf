@@ -14,7 +14,7 @@ public sealed class FieldProposalItem : ObservableObject
         PageIndex = pageIndex;
         X = p.X; Y = p.Y; W = p.W; H = p.H;
         _kind = p.Kind;
-        _name = p.Name;
+        _name = L.M(p.Name); // «Campo 3» o «Casilla 2» cuando el motor no encontró un texto al lado
         Group = p.Group;
         Option = p.Option;
         _required = p.Required;
@@ -58,18 +58,18 @@ public sealed class FieldProposalItem : ObservableObject
 
     public string KindLabel => _kind switch
     {
-        FormFieldKind.CheckBox => "Casilla",
-        FormFieldKind.Radio => "Opción",
-        _ => "Texto",
+        FormFieldKind.CheckBox => L.T("Casilla"),
+        FormFieldKind.Radio => L.T("Opción"),
+        _ => L.T("Texto"),
     };
 
     /// <summary>Segunda línea de la lista: tipo y página.</summary>
-    public string Detail => $"{KindLabel} · pág. {PageIndex + 1}";
+    public string Detail => L.F($"{KindLabel} · pág. {PageIndex + 1}");
 
     /// <summary>Mismo nombre que un campo de otra página: se agrega la página («Nombre (pág. 2)»).</summary>
     public void DistinguishByPage()
     {
-        string suffix = $" (pág. {PageIndex + 1})";
+        string suffix = L.F($" (pág. {PageIndex + 1})");
         if (_kind == FormFieldKind.Radio)
         {
             Group = (Group.Length > 0 ? Group : _name) + suffix;
@@ -117,7 +117,7 @@ public sealed class FieldProposalItem : ObservableObject
     public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
 
     /// <summary>Etiqueta sobre el recuadro: «Texto · Nombre».</summary>
-    public string Chip => _kind == FormFieldKind.Radio ? $"Opción · {(Option.Length > 0 ? Option : Name)}" : $"{KindLabel} · {Name}";
+    public string Chip => _kind == FormFieldKind.Radio ? L.F($"Opción · {(Option.Length > 0 ? Option : Name)}") : $"{KindLabel} · {Name}";
 
     // Posición en la página mostrada (DIP), recalculada con el zoom.
     private double _left, _top, _width, _height;

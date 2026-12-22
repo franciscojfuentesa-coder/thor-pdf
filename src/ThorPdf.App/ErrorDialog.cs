@@ -26,8 +26,8 @@ public static class ErrorDialog
             MinHeight = 60,
             Margin = new Thickness(0, 12, 0, 0),
         };
-        var copy = new Button { Content = "Copiar detalle", MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
-        var close = new Button { Content = "Cerrar", MinWidth = 88, IsCancel = true, IsDefault = true };
+        var copy = new Button { Content = L.T("Copiar detalle"), MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
+        var close = new Button { Content = L.T("Cerrar"), MinWidth = 88, IsCancel = true, IsDefault = true };
 
         var window = new Window
         {
@@ -46,8 +46,8 @@ public static class ErrorDialog
 
         copy.Click += (_, _) =>
         {
-            try { Clipboard.SetText(details); copy.Content = "Copiado"; }
-            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "No se pudo copiar"; }
+            try { Clipboard.SetText(details); copy.Content = L.T("Copiado"); }
+            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = L.T("No se pudo copiar"); }
         };
         close.Click += (_, _) => window.Close();
 
@@ -63,8 +63,8 @@ public static class ErrorDialog
         {
             Children =
             {
-                new TextBlock { Text = summary + " El documento original no se ha modificado.", TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
-                new TextBlock { Text = ex.GetType().Name + ": " + ex.Message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
+                new TextBlock { Text = summary + L.T(" El documento original no se ha modificado."), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = ex.GetType().Name + ": " + L.M(ex.Message), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
             },
         };
         var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };

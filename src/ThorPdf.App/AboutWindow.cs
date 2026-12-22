@@ -17,7 +17,7 @@ public sealed class AboutWindow : Window
         string author = asm.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company ?? "";
         string copyright = asm.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright ?? "";
 
-        Title = "Acerca de THOR PDF";
+        Title = L.T("Acerca de THOR PDF");
         Width = 520;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -34,9 +34,9 @@ public sealed class AboutWindow : Window
             Opacity = opacity,
         };
 
-        var licenses = new Button { Content = "Ver avisos de terceros", MinWidth = 160, Margin = new Thickness(0, 0, 8, 0) };
+        var licenses = new Button { Content = L.T("Ver avisos de terceros"), MinWidth = 160, Margin = new Thickness(0, 0, 8, 0) };
         licenses.Click += (_, _) => OpenLocalFile("THIRD-PARTY-NOTICES.md");
-        var close = new Button { Content = "Cerrar", MinWidth = 88, IsCancel = true, IsDefault = true };
+        var close = new Button { Content = L.T("Cerrar"), MinWidth = 88, IsCancel = true, IsDefault = true };
         close.Click += (_, _) => Close();
 
         Content = new StackPanel
@@ -45,12 +45,12 @@ public sealed class AboutWindow : Window
             Children =
             {
                 Line("THOR PDF", 26, FontWeights.SemiBold, 0),
-                Line($"Versión {version}", 14, null, 2, 0.75),
-                Line($"Creado por {author}", 15, FontWeights.SemiBold, 18),
+                Line(L.F($"Versión {version}"), 14, null, 2, 0.75),
+                Line(L.F($"Creado por {author}"), 15, FontWeights.SemiBold, 18),
                 Line(copyright, 13, null, 4, 0.85),
-                Line("Lector y editor de PDF de código abierto. Procesa los documentos solo en este equipo, dentro de un motor aislado, sin publicidad, telemetría ni cuentas.", 13, null, 14),
-                Line("Componentes de terceros: PDFium (BSD-3-Clause / Apache-2.0) y .NET (MIT).", 12, null, 14, 0.8),
-                Line("Código fuente y versiones: github.com/franciscojfuentesa-coder/thor-pdf", 12, null, 4, 0.8),
+                Line(L.T("Lector y editor de PDF de código abierto. Procesa los documentos solo en este equipo, dentro de un motor aislado, sin publicidad, telemetría ni cuentas."), 13, null, 14),
+                Line(L.T("Componentes de terceros: PDFium (BSD-3-Clause / Apache-2.0) y .NET (MIT)."), 12, null, 14, 0.8),
+                Line(L.T("Código fuente y versiones: github.com/franciscojfuentesa-coder/thor-pdf"), 12, null, 4, 0.8),
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -68,7 +68,7 @@ public sealed class AboutWindow : Window
         string path = Path.Combine(AppContext.BaseDirectory, name);
         if (!File.Exists(path))
         {
-            MessageBox.Show(this, $"No se encontró {name} junto a la aplicación.", "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.F($"No se encontró {name} junto a la aplicación."), "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose();

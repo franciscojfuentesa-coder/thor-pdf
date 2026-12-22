@@ -25,27 +25,27 @@ public partial class MainWindow
     {
         if (InTextEdit) { EndTextEdit(); return; }
         if (Current is not { IsLoaded: true } doc || _organizing) return;
-        if (InFormReview) { StatusText.Text = "Termine primero la revisión de campos (Crear campos o Cancelar)."; return; }
+        if (InFormReview) { StatusText.Text = L.T("Termine primero la revisión de campos (Crear campos o Cancelar)."); return; }
         if (InImageEdit) EndImageEdit();
         if (doc.IsEncrypted)
         {
-            ShowError("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para editar su texto.");
+            ShowError(L.T("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para editar su texto."));
             return;
         }
         if (!doc.CanAnnotate)
         {
-            ShowError("El autor de este PDF no permite modificarlo.");
+            ShowError(L.T("El autor de este PDF no permite modificarlo."));
             return;
         }
         if (doc.Rotation % 4 != 0)
         {
-            ShowError("Para editar texto, vuelva la vista a su posición normal (Inicio → Girar → vista de todas las páginas).");
+            ShowError(L.T("Para editar texto, vuelva la vista a su posición normal (Inicio → Girar → vista de todas las páginas)."));
             return;
         }
         if (doc.IsSigned && !_signedTextWarned)
         {
-            if (MessageBox.Show(this, "Este documento tiene firma digital. Si edita su texto y guarda, la firma dejará de ser válida.\n\n¿Continuar?",
-                    "Editar texto", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (MessageBox.Show(this, L.T("Este documento tiene firma digital. Si edita su texto y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
+                    L.T("Editar texto"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             {
                 return;
             }
@@ -55,12 +55,12 @@ public partial class MainWindow
         TextEditBar.Visibility = Visibility.Visible;
         ShowTextEditIdle();
         foreach (var page in doc.Pages.Where(p => p.IsRealized)) _ = LoadTextBlocksAsync(doc, page);
-        StatusText.Text = "Editar texto: haga clic en un párrafo marcado con línea punteada. Esc para terminar.";
+        StatusText.Text = L.T("Editar texto: haga clic en un párrafo marcado con línea punteada. Esc para terminar.");
     }
 
     private void ShowTextEditIdle()
     {
-        TextEditInfo.Text = "Editar texto: haga clic en un párrafo para escribir en él. El texto se acomoda solo en el mismo ancho.";
+        TextEditInfo.Text = L.T("Editar texto: haga clic en un párrafo para escribir en él. El texto se acomoda solo en el mismo ancho.");
         TextFontChip.Visibility = Visibility.Collapsed;
         TextApplyButton.Visibility = Visibility.Collapsed;
         TextCancelButton.Visibility = Visibility.Collapsed;
@@ -102,8 +102,8 @@ public partial class MainWindow
             if (blocks.Length == 0 && page.Index + 1 == doc.CurrentPage)
             {
                 // También en la barra de Editar texto, que no se sobrescribe con otros mensajes.
-                string message = $"La página {page.Index + 1} no tiene texto editable: el texto que se ve es parte de una imagen " +
-                                 "(escaneo, o una copia procesada que convirtió la página en imagen). Puede escribir encima con «Agregar texto».";
+                string message = L.F($"La página {page.Index + 1} no tiene texto editable: el texto que se ve es parte de una imagen " +
+                                 $"(escaneo, o una copia procesada que convirtió la página en imagen). Puede escribir encima con «Agregar texto».");
                 StatusText.Text = message;
                 if (_editingBlock is null) TextEditInfo.Text = message;
             }
@@ -111,9 +111,9 @@ public partial class MainWindow
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException)
         {
             // También en la barra de Editar texto, que no se sobrescribe con otros mensajes.
-            string message = $"No se pudieron leer los párrafos de la página {page.Index + 1}: {ex.Message}";
+            string message = L.F($"No se pudieron leer los párrafos de la página {page.Index + 1}: {ex.Message}");
             StatusText.Text = message;
-            if (_textDoc == doc && _editingBlock is null) TextEditInfo.Text = message + " Haga clic en la página para reintentar.";
+            if (_textDoc == doc && _editingBlock is null) TextEditInfo.Text = message + L.T(" Haga clic en la página para reintentar.");
         }
     }
 
@@ -133,9 +133,9 @@ public partial class MainWindow
         _editingPage = page;
         block.EditText = block.Info.Text;
         block.IsEditing = true;
-        TextEditInfo.Text = $"Párrafo · {(block.Info.FontName.Length > 0 ? block.Info.FontName : "fuente del documento")} · " +
-                            $"{block.Info.FontSize:0.#} pt" + (block.Info.MixedStyles ? " · tenía varios estilos: quedará con uno" : "");
-        TextFontChipText.Text = "Escriba libremente: el texto se acomoda en el ancho del párrafo";
+        TextEditInfo.Text = L.F($"Párrafo · {(block.Info.FontName.Length > 0 ? block.Info.FontName : L.T("fuente del documento"))} · " +
+                            $"{block.Info.FontSize:0.#} pt") + (block.Info.MixedStyles ? L.T(" · tenía varios estilos: quedará con uno") : "");
+        TextFontChipText.Text = L.T("Escriba libremente: el texto se acomoda en el ancho del párrafo");
         TextFontChip.Visibility = Visibility.Visible;
         TextApplyButton.Visibility = Visibility.Visible;
         TextCancelButton.Visibility = Visibility.Visible;
@@ -180,7 +180,7 @@ public partial class MainWindow
         try
         {
             await doc.UndoTextEditAsync();
-            StatusText.Text = "Cambio deshecho.";
+            StatusText.Text = L.T("Cambio deshecho.");
             if (_textDoc == doc || _imageDoc == doc)
             {
                 await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
@@ -193,7 +193,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo deshacer la edición de texto.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo deshacer la edición de texto."), ex);
         }
     }
 
@@ -208,7 +208,7 @@ public partial class MainWindow
         _editingBlock = null;
         _editingPage = null;
         if (InTextEdit) ShowTextEditIdle();
-        StatusText.Text = "Edición del párrafo cancelada: el documento no cambió.";
+        StatusText.Text = L.T("Edición del párrafo cancelada: el documento no cambió.");
     }
 
     private async Task ApplyTextEditAsync()
@@ -223,12 +223,12 @@ public partial class MainWindow
         if (newText == block.Info.Text)
         {
             CancelTextEdit();
-            StatusText.Text = "Sin cambios en el párrafo.";
+            StatusText.Text = L.T("Sin cambios en el párrafo.");
             return;
         }
         _applyingText = true;
         TextApplyButton.IsEnabled = false;
-        StatusText.Text = "Aplicando el texto…";
+        StatusText.Text = L.T("Aplicando el texto…");
         try
         {
             var result = await doc.ReplaceTextAsync(page, block.Info, newText, PushBelowCheck.IsChecked == true);
@@ -243,32 +243,32 @@ public partial class MainWindow
             var notes = new List<string>
             {
                 result.Undoable
-                    ? "Párrafo actualizado; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace."
-                    : "Párrafo actualizado; queda pendiente (•) hasta Guardar. El documento es tan grande que no " +
-                      "quedó memoria para la copia de deshacer: si se equivoca, edítelo de nuevo o cierre sin guardar.",
+                    ? L.T("Párrafo actualizado; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace.")
+                    : L.T("Párrafo actualizado; queda pendiente (•) hasta Guardar. El documento es tan grande que no " +
+                      "quedó memoria para la copia de deshacer: si se equivoca, edítelo de nuevo o cierre sin guardar."),
             };
             if (result.SubstituteFont.Length > 0)
             {
-                notes.Add($"La fuente original no tenía todas las letras: se usó {result.SubstituteFont}.");
+                notes.Add(L.F($"La fuente original no tenía todas las letras: se usó {result.SubstituteFont}."));
             }
             if (result.NoRoom)
             {
-                notes.Add($"Ahora ocupa {result.NewLines} líneas (antes {result.OriginalLines}) y lo de abajo no cabe más abajo en esta " +
-                          "página: no se movió. Revise si quedó encimado (Ctrl+Z para deshacer) o acorte el texto.");
+                notes.Add(L.F($"Ahora ocupa {result.NewLines} líneas (antes {result.OriginalLines}) y lo de abajo no cabe más abajo en esta " +
+                          $"página: no se movió. Revise si quedó encimado (Ctrl+Z para deshacer) o acorte el texto."));
             }
             else if (result.MovedBelow > 0)
             {
-                notes.Add("Lo que estaba debajo se corrió para que no se encime.");
+                notes.Add(L.T("Lo que estaba debajo se corrió para que no se encime."));
             }
             else if (result.NewLines > result.OriginalLines)
             {
-                notes.Add($"Ahora ocupa {result.NewLines} líneas (antes {result.OriginalLines}): revise que no quede encima de lo que está debajo.");
+                notes.Add(L.F($"Ahora ocupa {result.NewLines} líneas (antes {result.OriginalLines}): revise que no quede encima de lo que está debajo."));
             }
             StatusText.Text = string.Join(" ", notes);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo cambiar el texto del párrafo.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo cambiar el texto del párrafo."), ex);
         }
         finally
         {
@@ -282,7 +282,7 @@ public partial class MainWindow
         if (_editingBlock is not null)
         {
             if (askToApply && _editingBlock.EditText.TrimEnd() != _editingBlock.Info.Text &&
-                MessageBox.Show(this, "¿Aplicar los cambios del párrafo que está editando?", "Editar texto",
+                MessageBox.Show(this, L.T("¿Aplicar los cambios del párrafo que está editando?"), L.T("Editar texto"),
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
             {
                 var doc = _textDoc;
@@ -299,7 +299,7 @@ public partial class MainWindow
         _textDoc = null;
         SetAddTextArmed(false);
         TextEditBar.Visibility = Visibility.Collapsed;
-        StatusText.Text = "Edición de texto terminada.";
+        StatusText.Text = L.T("Edición de texto terminada.");
     }
 
     /// <summary>Clic en la página fuera del cuadro mientras se edita: se aplica el párrafo.</summary>
@@ -342,7 +342,7 @@ public partial class MainWindow
         _dragTextOrigin = new Point(block.Left, block.Top);
         block.IsDragging = true;
         grip.CaptureMouse();
-        StatusText.Text = "Moviendo el párrafo: se alinea solo con los demás párrafos (mantenga Alt para moverlo libre).";
+        StatusText.Text = L.T("Moviendo el párrafo: se alinea solo con los demás párrafos (mantenga Alt para moverlo libre).");
     }
 
     private void TextGrip_MouseMove(object sender, MouseEventArgs e)
@@ -378,21 +378,21 @@ public partial class MainWindow
         if (!moved || page.DisplayWidth <= 0 || page.DisplayHeight <= 0)
         {
             block.MoveTo(_dragTextOrigin.X, _dragTextOrigin.Y);
-            StatusText.Text = "Editar texto: arrastre el asa azul para mover un párrafo, o haga clic en él para escribir.";
+            StatusText.Text = L.T("Editar texto: arrastre el asa azul para mover un párrafo, o haga clic en él para escribir.");
             return;
         }
         float x = (float)((block.Left + TextBlockOverlay.Pad) / page.DisplayWidth);
         float y = (float)((block.Top + TextBlockOverlay.Pad) / page.DisplayHeight);
         _applyingText = true;
-        StatusText.Text = "Moviendo el párrafo…";
+        StatusText.Text = L.T("Moviendo el párrafo…");
         try
         {
             var result = await doc.MoveTextAsync(page, block.Info, x, y, PushBelowCheck.IsChecked == true);
-            StatusText.Text = PlaceNotes("Párrafo movido", result);
+            StatusText.Text = PlaceNotes(L.T("Párrafo movido"), result);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo mover el párrafo.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo mover el párrafo."), ex);
         }
         finally
         {
@@ -407,13 +407,13 @@ public partial class MainWindow
         var notes = new List<string>
         {
             result.Undoable
-                ? $"{what}; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace."
-                : $"{what}; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.",
+                ? L.F($"{what}; queda pendiente (•) hasta Guardar. Ctrl+Z lo deshace.")
+                : L.F($"{what}; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer."),
         };
-        if (result.SubstituteFont.Length > 0) notes.Add($"La fuente del texto cercano no tenía todas las letras: se usó {result.SubstituteFont}.");
-        if (result.Shrunk) notes.Add("La imagen se achicó para que cupiera en la página.");
-        if (result.NoRoom) notes.Add("Lo de abajo no cabía más abajo en esta página y no se movió: revise si quedó encimado (Ctrl+Z para deshacer).");
-        else if (result.MovedBelow > 0) notes.Add("Lo que estaba debajo se corrió para que no se encime.");
+        if (result.SubstituteFont.Length > 0) notes.Add(L.F($"La fuente del texto cercano no tenía todas las letras: se usó {result.SubstituteFont}."));
+        if (result.Shrunk) notes.Add(L.T("La imagen se achicó para que cupiera en la página."));
+        if (result.NoRoom) notes.Add(L.T("Lo de abajo no cabía más abajo en esta página y no se movió: revise si quedó encimado (Ctrl+Z para deshacer)."));
+        else if (result.MovedBelow > 0) notes.Add(L.T("Lo que estaba debajo se corrió para que no se encime."));
         return string.Join(" ", notes);
     }
 
@@ -436,10 +436,10 @@ public partial class MainWindow
     private void SetAddTextArmed(bool armed)
     {
         _addTextArmed = armed;
-        AddTextButton.Content = armed ? "Haga clic en la página…" : "Agregar texto";
+        AddTextButton.Content = armed ? L.T("Haga clic en la página…") : L.T("Agregar texto");
         if (armed)
         {
-            StatusText.Text = "Agregar texto: haga clic donde quiere escribir (se alinea con los párrafos). Esc para cancelar.";
+            StatusText.Text = L.T("Agregar texto: haga clic donde quiere escribir (se alinea con los párrafos). Esc para cancelar.");
         }
     }
 
@@ -470,12 +470,12 @@ public partial class MainWindow
         _editingPage = page;
         overlay.IsEditing = true;
         SetAddTextArmed(false);
-        TextEditInfo.Text = $"Texto nuevo · {(info.FontName.Length > 0 ? info.FontName : "Arial")} · {info.FontSize:0.#} pt";
-        TextFontChipText.Text = "Escriba: Enter empieza un párrafo nuevo";
+        TextEditInfo.Text = L.F($"Texto nuevo · {(info.FontName.Length > 0 ? info.FontName : "Arial")} · {info.FontSize:0.#} pt");
+        TextFontChipText.Text = L.T("Escriba: Enter empieza un párrafo nuevo");
         TextFontChip.Visibility = Visibility.Visible;
         TextApplyButton.Visibility = Visibility.Visible;
         TextCancelButton.Visibility = Visibility.Visible;
-        StatusText.Text = "Escriba el texto nuevo. Ctrl+Enter para aplicar, Esc para cancelar.";
+        StatusText.Text = L.T("Escriba el texto nuevo. Ctrl+Enter para aplicar, Esc para cancelar.");
         return true;
     }
 
@@ -485,12 +485,12 @@ public partial class MainWindow
         if (text.Trim().Length == 0)
         {
             CancelTextEdit();
-            StatusText.Text = "No se escribió nada: el documento no cambió.";
+            StatusText.Text = L.T("No se escribió nada: el documento no cambió.");
             return;
         }
         _applyingText = true;
         TextApplyButton.IsEnabled = false;
-        StatusText.Text = "Agregando el texto…";
+        StatusText.Text = L.T("Agregando el texto…");
         try
         {
             var info = block.Info;
@@ -504,11 +504,11 @@ public partial class MainWindow
                 ShowTextEditIdle();
                 await LoadTextBlocksAsync(doc, page);
             }
-            StatusText.Text = PlaceNotes("Texto agregado", result);
+            StatusText.Text = PlaceNotes(L.T("Texto agregado"), result);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo agregar el texto.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo agregar el texto."), ex);
         }
         finally
         {

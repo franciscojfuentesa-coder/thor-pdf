@@ -173,10 +173,10 @@ internal sealed class RecentEntry(string path, DateTime opened) : System.Compone
     {
         get
         {
-            if (!Exists) return "No disponible";
+            if (!Exists) return L.T("No disponible");
             var today = DateTime.Today;
-            if (opened.Date == today) return "Hoy, " + opened.ToString("HH:mm", CultureInfo.InvariantCulture);
-            if (opened.Date == today.AddDays(-1)) return "Ayer, " + opened.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (opened.Date == today) return L.T("Hoy, ") + opened.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (opened.Date == today.AddDays(-1)) return L.T("Ayer, ") + opened.ToString("HH:mm", CultureInfo.InvariantCulture);
             return opened.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
         }
     }
@@ -207,10 +207,10 @@ internal sealed class RecentEntry(string path, DateTime opened) : System.Compone
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var known = new (string Path, string Name)[]
         {
-            (Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documentos"),
-            (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Escritorio"),
-            (System.IO.Path.Combine(profile, "Downloads"), "Descargas"),
-            (Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Imágenes"),
+            (Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("Documentos")),
+            (Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), L.T("Escritorio")),
+            (System.IO.Path.Combine(profile, "Downloads"), L.T("Descargas")),
+            (Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), L.T("Imágenes")),
         };
         foreach (var (path, name) in known)
         {

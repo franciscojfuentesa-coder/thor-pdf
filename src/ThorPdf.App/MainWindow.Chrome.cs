@@ -36,7 +36,7 @@ public partial class MainWindow
         // se compensa para que nada quede cortado.
         RootGrid.Margin = maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
         Ui.SetGlyph(MaximizeButton, maximized ? "\uE923" : "\uE922");
-        string label = maximized ? "Restaurar" : "Maximizar";
+        string label = maximized ? L.T("Restaurar") : L.T("Maximizar");
         MaximizeButton.ToolTip = label;
         System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, label);
     }
@@ -57,7 +57,7 @@ public partial class MainWindow
     {
         if (Current is not { } doc)
         {
-            StatusText.Text = "Abra un documento para traducir su texto.";
+            StatusText.Text = L.T("Abra un documento para traducir su texto.");
             return;
         }
         doc.IsSidePanelOpen = true;
@@ -65,7 +65,7 @@ public partial class MainWindow
         {
             foreach (var item in Descendants<TabItem>(Tabs))
             {
-                if (Equals(item.ToolTip, "Traducir"))
+                if (Equals(item.ToolTip, L.T("Traducir")))
                 {
                     item.IsSelected = true;
                     item.Focus();

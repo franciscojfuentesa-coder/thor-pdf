@@ -13,7 +13,7 @@ public sealed class FreeTextDialog : Window
 {
     private static readonly (string Name, uint Rgb)[] Colors =
     [
-        ("Negro", 0x000000), ("Azul", 0x1F4FD8), ("Rojo", 0xD42020), ("Verde", 0x1E8C3A), ("Gris", 0x606060),
+        (L.T("Negro"), 0x000000), (L.T("Azul"), 0x1F4FD8), (L.T("Rojo"), 0xD42020), (L.T("Verde"), 0x1E8C3A), (L.T("Gris"), 0x606060),
     ];
 
     private static readonly float[] Sizes = [8, 10, 12, 14, 18, 24, 36];
@@ -38,14 +38,14 @@ public sealed class FreeTextDialog : Window
 
     private FreeTextDialog()
     {
-        Title = "Cuadro de texto";
+        Title = L.T("Cuadro de texto");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        System.Windows.Automation.AutomationProperties.SetName(_text, "Texto del cuadro");
-        System.Windows.Automation.AutomationProperties.SetName(_size, "Tamaño de letra");
-        System.Windows.Automation.AutomationProperties.SetName(_color, "Color del texto");
+        System.Windows.Automation.AutomationProperties.SetName(_text, L.T("Texto del cuadro"));
+        System.Windows.Automation.AutomationProperties.SetName(_size, L.T("Tamaño de letra"));
+        System.Windows.Automation.AutomationProperties.SetName(_color, L.T("Color del texto"));
 
         foreach (float s in Sizes) _size.Items.Add($"{s} pt");
         _size.SelectedIndex = s_sizeIndex;
@@ -60,17 +60,17 @@ public sealed class FreeTextDialog : Window
         }
         _color.SelectedIndex = s_colorIndex;
 
-        var ok = new Button { Content = "Añadir texto", MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
+        var ok = new Button { Content = L.T("Añadir texto"), MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
         _ok = ok;
         ok.Click += (_, _) => Accept();
-        var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+        var cancel = new Button { Content = L.T("Cancelar"), IsCancel = true, MinWidth = 88 };
 
         Content = new StackPanel
         {
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = "Texto (Enter: nueva línea · Ctrl+Enter: añadir):", Margin = new Thickness(0, 0, 0, 6) },
+                new TextBlock { Text = L.T("Texto (Enter: nueva línea · Ctrl+Enter: añadir):"), Margin = new Thickness(0, 0, 0, 6) },
                 _text,
                 new StackPanel
                 {
@@ -78,7 +78,7 @@ public sealed class FreeTextDialog : Window
                     Margin = new Thickness(0, 10, 0, 0),
                     Children =
                     {
-                        new TextBlock { Text = "Tamaño:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) },
+                        new TextBlock { Text = L.T("Tamaño:"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) },
                         _size,
                         new TextBlock { Text = "Color:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 6, 0) },
                         _color,
@@ -86,7 +86,7 @@ public sealed class FreeTextDialog : Window
                 },
                 new TextBlock
                 {
-                    Text = "Las líneas largas se reparten solas. Después puede moverlo o cambiarle el tamaño arrastrándolo.",
+                    Text = L.T("Las líneas largas se reparten solas. Después puede moverlo o cambiarle el tamaño arrastrándolo."),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 400, Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 8, 0, 0),
                 },
                 new StackPanel
@@ -123,12 +123,12 @@ public sealed class FreeTextDialog : Window
         var dialog = new FreeTextDialog { Owner = owner };
         if (initialText is not null)
         {
-            dialog.Title = "Editar cuadro de texto";
+            dialog.Title = L.T("Editar cuadro de texto");
             dialog._text.Text = initialText.Length > Limits.MaxFreeTextChars ? initialText[..Limits.MaxFreeTextChars] : initialText;
             dialog._text.CaretIndex = dialog._text.Text.Length;
             int color = Array.FindIndex(Colors, c => c.Rgb == initialRgb);
             if (color >= 0) dialog._color.SelectedIndex = color;
-            if (dialog._ok is { } ok) ok.Content = "Guardar cambios";
+            if (dialog._ok is { } ok) ok.Content = L.T("Guardar cambios");
         }
         if (dialog.ShowDialog() != true) return null;
         return new FreeTextChoice(dialog._text.Text.TrimEnd(), Sizes[s_sizeIndex], Colors[s_colorIndex].Rgb);

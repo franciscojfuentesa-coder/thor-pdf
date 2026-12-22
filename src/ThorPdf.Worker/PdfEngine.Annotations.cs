@@ -364,8 +364,17 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private static string StampText(StampKind kind) => kind switch
+    /// <summary>Texto de los sellos en inglés (interfaz en inglés); lo indica la ventana al iniciar el motor.</summary>
+    internal static bool EnglishStamps { get; set; }
+
+    internal static string StampText(StampKind kind) => kind switch
     {
+        StampKind.Approved when EnglishStamps => "APPROVED",
+        StampKind.Reviewed when EnglishStamps => "REVIEWED",
+        StampKind.Confidential when EnglishStamps => "CONFIDENTIAL",
+        StampKind.Draft when EnglishStamps => "DRAFT",
+        StampKind.Rejected when EnglishStamps => "REJECTED",
+        StampKind.Urgent when EnglishStamps => "URGENT",
         StampKind.Approved => "APROBADO",
         StampKind.Reviewed => "REVISADO",
         StampKind.Confidential => "CONFIDENCIAL",

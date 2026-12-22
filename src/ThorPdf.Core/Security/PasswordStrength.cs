@@ -42,28 +42,28 @@ public static class PasswordStrength
 
         if (length < 8)
         {
-            return new(PasswordLevel.Weak, $"Débil: tiene {length} caracteres. Use al menos {RecommendedLength}, por ejemplo una frase de 4 o 5 palabras.");
+            return new(PasswordLevel.Weak, L.F($"Débil: tiene {length} caracteres. Use al menos {RecommendedLength}, por ejemplo una frase de 4 o 5 palabras."));
         }
         // Palabra común con números o símbolos al principio o al final («contraseña2024», «!admin1»).
         string core = lower.Trim("0123456789!@#$%&*._-+=?¡¿ ".ToCharArray());
         if (Common.Any(c => (lower.Contains(c, StringComparison.Ordinal) && c.Length >= length - 3) ||
                             (core.Length > 0 && core.Contains(c, StringComparison.Ordinal) && core.Length - c.Length <= 2)))
         {
-            return new(PasswordLevel.Weak, "Débil: es una contraseña muy común o casi igual a una. Elija otra.");
+            return new(PasswordLevel.Weak, L.T("Débil: es una contraseña muy común o casi igual a una. Elija otra."));
         }
         if (distinct <= 3 || IsSequence(lower))
         {
-            return new(PasswordLevel.Weak, "Débil: repite caracteres o sigue una secuencia (como 1234 o abcd).");
+            return new(PasswordLevel.Weak, L.T("Débil: repite caracteres o sigue una secuencia (como 1234 o abcd)."));
         }
         if (length < 12 || (classes == 1 && length < RecommendedLength))
         {
-            return new(PasswordLevel.Weak, $"Débil: es corta o poco variada. Use {RecommendedLength} caracteres o más, o una frase de varias palabras.");
+            return new(PasswordLevel.Weak, L.F($"Débil: es corta o poco variada. Use {RecommendedLength} caracteres o más, o una frase de varias palabras."));
         }
         if (length >= 20 || (length >= RecommendedLength && classes >= 2) || (length >= 14 && classes >= 3))
         {
-            return new(PasswordLevel.Strong, "Fuerte.");
+            return new(PasswordLevel.Strong, L.T("Fuerte."));
         }
-        return new(PasswordLevel.Acceptable, $"Aceptable. Para mayor seguridad use {RecommendedLength} caracteres o más.");
+        return new(PasswordLevel.Acceptable, L.F($"Aceptable. Para mayor seguridad use {RecommendedLength} caracteres o más."));
     }
 
     /// <summary>Casi toda la contraseña es una secuencia ascendente o descendente de letras o cifras.</summary>

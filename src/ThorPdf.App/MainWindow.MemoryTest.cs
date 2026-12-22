@@ -65,12 +65,12 @@ public partial class MainWindow
                 // Solo en la prueba automática y en el archivo que se indicó al iniciarla (no es un registro de uso).
                 try { File.WriteAllText(reportPath + ".avance", log.ToString()); } catch (IOException) { }
             }));
-            await File.WriteAllTextAsync(reportPath, report + Environment.NewLine + "Detalle:" + Environment.NewLine + log);
+            await File.WriteAllTextAsync(reportPath, report + Environment.NewLine + L.T("Detalle:") + Environment.NewLine + log);
             return 0;
         }
         catch (Exception ex)
         {
-            await File.WriteAllTextAsync(reportPath, "La prueba falló: " + ex + Environment.NewLine + log);
+            await File.WriteAllTextAsync(reportPath, L.T("La prueba falló: ") + ex + Environment.NewLine + log);
             return 1;
         }
         finally
@@ -87,10 +87,10 @@ public partial class MainWindow
         int withThumb = _documents.Sum(d => d.Pages.Count(p => p.Thumb is not null));
         int realized = _documents.Sum(d => d.Pages.Count(p => p.IsRealized));
         long imageBytes = _documents.Sum(d => d.Pages.Sum(p => p.Image is System.Windows.Media.Imaging.BitmapSource b ? (long)b.PixelWidth * b.PixelHeight * 4 : 0));
-        return $"      .NET: montón {gc.HeapSizeBytes >> 20} MB, comprometido {gc.TotalCommittedBytes >> 20} MB, fragmentado {gc.FragmentedBytes >> 20} MB, " +
+        return L.F($"      .NET: montón {gc.HeapSizeBytes >> 20} MB, comprometido {gc.TotalCommittedBytes >> 20} MB, fragmentado {gc.FragmentedBytes >> 20} MB, " +
                $"recolecciones gen2 {GC.CollectionCount(2)} · páginas con imagen {withImage} ({imageBytes >> 20} MB), realizadas {realized}, " +
                $"miniaturas {withThumb} · caché {RenderCache.PageBytes >> 20}+{RenderCache.ThumbBytes >> 20} MB · búferes {ThorPdf.Core.Ipc.PayloadPool.PooledBytes >> 20} MB · " +
-               $"elementos {_pageElements.Count}";
+               $"elementos {_pageElements.Count}");
     }
 
     private async Task<string> RunMemoryTestAsync(string path, IProgress<string> shown)
@@ -104,9 +104,9 @@ public partial class MainWindow
         });
         var report = new StringBuilder();
         var fileInfo = new FileInfo(path);
-        report.AppendLine($"Prueba de memoria — {DateTime.Now:yyyy-MM-dd HH:mm}  ·  THOR PDF {SecurityWindow.AppVersion}");
+        report.AppendLine(L.F($"Prueba de memoria — {DateTime.Now:yyyy-MM-dd HH:mm}  ·  THOR PDF {SecurityWindow.AppVersion}"));
         report.AppendLine($"Windows {Environment.OSVersion.Version}  ·  RAM total {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024 * 1024.0):0.0} GB");
-        report.AppendLine($"Archivo: «{fileInfo.Name}» ({fileInfo.Length / (1024.0 * 1024.0):0} MB)");
+        report.AppendLine(L.F($"Archivo: «{fileInfo.Name}» ({fileInfo.Length / (1024.0 * 1024.0):0} MB)"));
         report.AppendLine();
 
         var userDocs = _documents.ToList();
@@ -124,10 +124,10 @@ public partial class MainWindow
 
         var rows = new List<string>();
         static string Mb(long b) => $"{b / (1024.0 * 1024.0),6:0}";
-        rows.Add("PDF  | Interfaz priv/resid | Motores priv/resid | Total priv/resid | Pico priv/resid | Apertura | Página: mediana/p95/máx | Cambio pestaña");
-        rows.Add("(MB y ms)");
-        progress.Report("Prueba de memoria en curso (no use THOR mientras tanto)…");
-        progress.Report($"Antes: interfaz {Mb(baseline.UiPrivate).Trim()} MB privados, motores {Mb(baseline.EnginesPrivate).Trim()} MB ({baseline.Engines}).");
+        rows.Add(L.T("PDF  | Interfaz priv/resid | Motores priv/resid | Total priv/resid | Pico priv/resid | Apertura | Página: mediana/p95/máx | Cambio pestaña"));
+        rows.Add(L.T("(MB y ms)"));
+        progress.Report(L.T("Prueba de memoria en curso (no use THOR mientras tanto)…"));
+        progress.Report(L.F($"Antes: interfaz {Mb(baseline.UiPrivate).Trim()} MB privados, motores {Mb(baseline.EnginesPrivate).Trim()} MB ({baseline.Engines})."));
 
         try
         {
@@ -150,13 +150,13 @@ public partial class MainWindow
                     }
                     if (Current is not { IsLoaded: true } doc || userDocs.Contains(doc) || testDocs.Contains(doc))
                     {
-                        throw new InvalidOperationException("No se pudo abrir el PDF de la prueba.");
+                        throw new InvalidOperationException(L.T("No se pudo abrir el PDF de la prueba."));
                     }
                     testDocs.Add(doc);
                     await WaitForCurrentPageAsync(doc);
                     openTimes.Add(timer.Elapsed.TotalMilliseconds);
                     pageTimes.AddRange(await BrowseAsync(doc));
-                    progress.Report($"  {testDocs.Count} de 10 abiertos…");
+                    progress.Report(L.F($"  {testDocs.Count} de 10 abiertos…"));
                     progress.Report(MemoryDetail());
                 }
 
@@ -181,13 +181,13 @@ public partial class MainWindow
                 if (testDocs.Count > 1)
                 {
                     var wait = IdleBeforeRest + _memoryTimer.Interval + TimeSpan.FromSeconds(2);
-                    progress.Report($"  esperando {wait.TotalSeconds:0} s para medir con las pestañas en reposo…");
+                    progress.Report(L.F($"  esperando {wait.TotalSeconds:0} s para medir con las pestañas en reposo…"));
                     var restTimer = Stopwatch.StartNew();
                     await Task.Delay(wait);
                     restSeconds = restTimer.Elapsed.TotalSeconds;
                     rest = SampleMemory();
                     int sleeping = testDocs.Count(d => d.IsHibernated);
-                    progress.Report($"  en reposo: {sleeping} de {testDocs.Count - 1} pestañas inactivas.");
+                    progress.Report(L.F($"  en reposo: {sleeping} de {testDocs.Count - 1} pestañas inactivas."));
                     progress.Report(MemoryDetail());
                 }
                 peakPrivate = Math.Max(peakPrivate, s.TotalPrivate);
@@ -199,8 +199,8 @@ public partial class MainWindow
                 progress.Report(rows[^1]);
                 if (rest is not null)
                 {
-                    rows.Add($"  en reposo ({restSeconds:0} s): {Mb(rest.UiPrivate)} / {Mb(rest.UiResident)}   | {Mb(rest.EnginesPrivate)} / {Mb(rest.EnginesResident)}  | " +
-                             $"{Mb(rest.TotalPrivate)} / {Mb(rest.TotalResident)} | motores abiertos {rest.Engines}");
+                    rows.Add(L.F($"  en reposo ({restSeconds:0} s): {Mb(rest.UiPrivate)} / {Mb(rest.UiResident)}   | {Mb(rest.EnginesPrivate)} / {Mb(rest.EnginesResident)}  | " +
+                             $"{Mb(rest.TotalPrivate)} / {Mb(rest.TotalResident)} | motores abiertos {rest.Engines}"));
                     progress.Report(rows[^1]);
                 }
             }
@@ -217,7 +217,7 @@ public partial class MainWindow
 
         await Task.Delay(3000);
         var after = SampleMemory();
-        progress.Report("Después de cerrar:");
+        progress.Report(L.T("Después de cerrar:"));
         progress.Report(MemoryDetail());
 
         // Ciclos repetidos: abrir 10 pestañas, recorrer un poco y cerrarlas, 3 veces. Tras el último cierre se mide a los
@@ -262,8 +262,8 @@ public partial class MainWindow
             }
             await Task.Delay(3000);
             var c = SampleMemory();
-            cycles.Add($"  ciclo {cycle}: {opened.Count} pestañas abiertas y cerradas → total {Mb(c.TotalPrivate).Trim()} MB privados " +
-                       $"(interfaz {Mb(c.UiPrivate).Trim()}, {c.Engines} motor(es) {Mb(c.EnginesPrivate).Trim()})");
+            cycles.Add(L.F($"  ciclo {cycle}: {opened.Count} pestañas abiertas y cerradas → total {Mb(c.TotalPrivate).Trim()} MB privados " +
+                       $"(interfaz {Mb(c.UiPrivate).Trim()}, {c.Engines} motor(es) {Mb(c.EnginesPrivate).Trim()})"));
             progress.Report(cycles[^1]);
             progress.Report(MemoryDetail());
             if (cycle < 3) continue;
@@ -276,35 +276,35 @@ public partial class MainWindow
                 var left = TimeSpan.FromSeconds(second - 3) - sinceClose.Elapsed;
                 if (left > TimeSpan.Zero) await Task.Delay(left);
                 settled.Add((second, SampleMemory()));
-                progress.Report($"  {second} s después del cierre final: total {Mb(settled[^1].Sample.TotalPrivate).Trim()} MB privados");
+                progress.Report(L.F($"  {second} s después del cierre final: total {Mb(settled[^1].Sample.TotalPrivate).Trim()} MB privados"));
                 progress.Report(MemoryDetail());
             }
         }
-        report.AppendLine($"Antes de la prueba: total {Mb(baseline.TotalPrivate).Trim()} MB privados / {Mb(baseline.TotalResident).Trim()} MB residentes " +
-                          $"(interfaz {Mb(baseline.UiPrivate).Trim()}, {baseline.Engines} motor(es) {Mb(baseline.EnginesPrivate).Trim()}).");
+        report.AppendLine(L.F($"Antes de la prueba: total {Mb(baseline.TotalPrivate).Trim()} MB privados / {Mb(baseline.TotalResident).Trim()} MB residentes " +
+                          $"(interfaz {Mb(baseline.UiPrivate).Trim()}, {baseline.Engines} motor(es) {Mb(baseline.EnginesPrivate).Trim()})."));
         report.AppendLine();
         foreach (var r in rows) report.AppendLine(r);
         report.AppendLine();
-        report.AppendLine($"3 s después de cerrar las pestañas de la prueba: total {Mb(after.TotalPrivate).Trim()} MB privados / " +
+        report.AppendLine(L.F($"3 s después de cerrar las pestañas de la prueba: total {Mb(after.TotalPrivate).Trim()} MB privados / " +
                           $"{Mb(after.TotalResident).Trim()} MB residentes (interfaz {Mb(after.UiPrivate).Trim()}, {after.Engines} motor(es) " +
-                          $"{Mb(after.EnginesPrivate).Trim()}).");
-        report.AppendLine("Ciclos repetidos (10 pestañas abiertas, recorridas y cerradas; medido 3 s después de cerrar):");
+                          $"{Mb(after.EnginesPrivate).Trim()})."));
+        report.AppendLine(L.T("Ciclos repetidos (10 pestañas abiertas, recorridas y cerradas; medido 3 s después de cerrar):"));
         foreach (var c in cycles) report.AppendLine(c);
-        report.AppendLine("Después del cierre final:");
+        report.AppendLine(L.T("Después del cierre final:"));
         foreach (var (seconds, c) in settled)
         {
-            report.AppendLine($"  a los {seconds,2} s: total {Mb(c.TotalPrivate).Trim()} MB privados / {Mb(c.TotalResident).Trim()} MB residentes " +
-                              $"(interfaz {Mb(c.UiPrivate).Trim()}, {c.Engines} motor(es) {Mb(c.EnginesPrivate).Trim()})");
+            report.AppendLine(L.F($"  a los {seconds,2} s: total {Mb(c.TotalPrivate).Trim()} MB privados / {Mb(c.TotalResident).Trim()} MB residentes " +
+                              $"(interfaz {Mb(c.UiPrivate).Trim()}, {c.Engines} motor(es) {Mb(c.EnginesPrivate).Trim()})"));
         }
-        report.AppendLine("Un aumento a los 3 s no indica por sí solo una fuga: .NET y Windows devuelven la memoria de a poco y puede seguir " +
-                          "bajando después de los 30 s. Para sospechar de una fuga, el valor ya estabilizado tendría que crecer al repetir la prueba.");
+        report.AppendLine(L.T("Un aumento a los 3 s no indica por sí solo una fuga: .NET y Windows devuelven la memoria de a poco y puede seguir " +
+                          "bajando después de los 30 s. Para sospechar de una fuga, el valor ya estabilizado tendría que crecer al repetir la prueba."));
         report.AppendLine();
-        report.AppendLine("Privada = memoria propia de cada proceso; residente = la que ocupa en la RAM física en ese momento.");
-        report.AppendLine("Página = tiempo desde que se pide una página hasta que se ve dibujada (30 saltos por pestaña).");
-        report.AppendLine("Estas mediciones no salen del equipo. Copie el informe para compararlo entre versiones.");
+        report.AppendLine(L.T("Privada = memoria propia de cada proceso; residente = la que ocupa en la RAM física en ese momento."));
+        report.AppendLine(L.T("Página = tiempo desde que se pide una página hasta que se ve dibujada (30 saltos por pestaña)."));
+        report.AppendLine(L.T("Estas mediciones no salen del equipo. Copie el informe para compararlo entre versiones."));
         await Task.Delay(100); // que lleguen los últimos avisos de avance
         report.AppendLine();
-        report.AppendLine("Detalle:");
+        report.AppendLine(L.T("Detalle:"));
         report.Append(detail);
         return report.ToString();
     }

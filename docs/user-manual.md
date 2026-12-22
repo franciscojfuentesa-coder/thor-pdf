@@ -1,0 +1,53 @@
+# THOR PDF basic manual
+
+[Versión en español](manual-usuario.md)
+
+## Install
+
+- **Microsoft Store** (recommended): search for “THOR PDF” and install it. It updates itself and is signed by Microsoft.
+- **Portable (GitHub):** download the ZIP of the latest version, right-click › Properties › *Unblock*, extract it to a
+  folder of yours and open `ThorPdf.exe`. It is not signed: Windows may warn you or block it.
+
+## Everyday use
+
+| I want to… | Where |
+|---|---|
+| Open a PDF | Home › Open (Ctrl+O), or drag the file into the window |
+| Search for text | Ctrl+F |
+| Highlight, comment, draw, add text boxes | Comment |
+| Change the document's text or images | Edit › Edit text / Images |
+| Sign with my handwritten signature | Comment › Sign |
+| Fill in a form | Click the field, or use the Form tab of the side panel |
+| Reorder, rotate, delete or insert pages | Organize › Organize with thumbnails |
+| Save with comments | Ctrl+S · Save as (Ctrl+Shift+S) for PDF, Word, Excel, PowerPoint, text or images |
+| Protect with a password | Protect › Protect with password |
+| Remove hidden data before sharing | Protect › Clean hidden data |
+| Permanently redact information | Protect › Mark areas to redact, then Apply and save as |
+| Recognize text in a scan | Tools › Recognize text (OCR) |
+| Translate English ↔ Spanish | Translate tab of the side panel |
+| Create a PDF from images or Office files | Convert › Images to PDF / Office to PDF |
+
+## Preferences (Ctrl+,)
+
+Open them with the gear in the title bar or from Tools › Preferences.
+
+- **Language:** same as Windows, Spanish or English. It takes effect after you close and reopen THOR.
+- **Theme:** same as Windows, light or dark. It changes immediately.
+- **Accent color:** seven tones, all with verified contrast in light and dark.
+- **Recent files:** remember them or not, how many to show (5, 10, 15 or 20) and clear the list.
+
+They are stored only on your computer.
+
+## Security and privacy
+
+- Everything happens on your computer; THOR PDF does not use the internet. Protect › Security and self-test shows the
+  isolation and lets you check it.
+- **Apply and save as** (redaction) turns the marked pages into images and verifies that the text does not remain elsewhere.
+- **Clean** reports what it found, what it removed and what it does not check (for example, visible text).
+- Saving, cleaning, redacting or protecting creates a modified copy: digital signatures are no longer valid in it.
+
+## If something goes wrong
+
+- If a document stops responding, “Reopen document” appears: the rest of THOR keeps working.
+- Tools › Measure performance and Protect › Security and self-test › Copy report help you report problems (they do not
+  include the content of your documents). Reports: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

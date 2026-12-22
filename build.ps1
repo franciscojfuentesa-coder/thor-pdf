@@ -66,6 +66,11 @@ if (-not $SkipTests) {
     $results = Join-Path $root 'artifacts\test-results'
     Run dotnet @('test', 'ThorPdf.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $results)
     # Mediciones de memoria y tiempos del motor que dejan las pruebas: se muestran en el registro de la compilación.
+    # TEMPORAL: vistas de la interfaz en el registro
+    Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones/vistas') -Filter *.png -ErrorAction SilentlyContinue | ForEach-Object {
+        $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+        for ($k = 0; $k -lt $b64.Length; $k += 4000) { Write-Host "[VISTA] $($_.Name) $($b64.Substring($k, [Math]::Min(4000, $b64.Length - $k)))" }
+    }
     Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones') -Filter *.txt -ErrorAction SilentlyContinue |
         ForEach-Object { Get-Content $_.FullName | ForEach-Object { Write-Host "[MEDICION] $_" } }
 }

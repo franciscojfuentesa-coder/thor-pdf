@@ -10,26 +10,26 @@ public sealed class PasswordDialog : Window
 
     private PasswordDialog(string documentTitle, bool wrongPassword, bool permissions, string? purpose)
     {
-        Title = permissions ? "Contraseña de permisos" : "Documento protegido";
+        Title = permissions ? L.T("Contraseña de permisos") : L.T("Documento protegido");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
 
-        var ok = new Button { Content = permissions ? "Aceptar" : "Abrir", IsDefault = true, MinWidth = 88, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+        var ok = new Button { Content = permissions ? L.T("Aceptar") : L.T("Abrir"), IsDefault = true, MinWidth = 88, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = L.T("Cancelar"), IsCancel = true, MinWidth = 88 };
         ok.Click += (_, _) => DialogResult = true;
 
         var message = (wrongPassword, permissions) switch
         {
-            (true, true) => $"Esa no es la contraseña de permisos de «{documentTitle}». Inténtelo de nuevo " +
-                            "(la contraseña para abrir no sirve para esto):",
-            (true, false) => $"La contraseña no es correcta. Inténtelo de nuevo para «{documentTitle}»:",
-            (false, true) => purpose ?? $"«{documentTitle}» tiene restricciones. Para cambiar o quitar su protección, introduzca la contraseña de permisos:",
-            _ => $"«{documentTitle}» está protegido. Introduzca la contraseña:",
+            (true, true) => L.F($"Esa no es la contraseña de permisos de «{documentTitle}». Inténtelo de nuevo " +
+                            $"(la contraseña para abrir no sirve para esto):"),
+            (true, false) => L.F($"La contraseña no es correcta. Inténtelo de nuevo para «{documentTitle}»:"),
+            (false, true) => purpose ?? L.F($"«{documentTitle}» tiene restricciones. Para cambiar o quitar su protección, introduzca la contraseña de permisos:"),
+            _ => L.F($"«{documentTitle}» está protegido. Introduzca la contraseña:"),
         };
 
-        System.Windows.Automation.AutomationProperties.SetName(_box, "Contraseña del documento");
+        System.Windows.Automation.AutomationProperties.SetName(_box, L.T("Contraseña del documento"));
 
         Content = new StackPanel
         {

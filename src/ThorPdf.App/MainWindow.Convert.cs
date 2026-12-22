@@ -36,9 +36,9 @@ public partial class MainWindow
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         var (title, filter, ext) = format switch
         {
-            BuiltInFormat.Excel => ("Exportar a Excel", "Libro de Excel (*.xlsx)|*.xlsx", ".xlsx"),
-            BuiltInFormat.PowerPoint => ("Exportar a PowerPoint", "Presentación de PowerPoint (*.pptx)|*.pptx", ".pptx"),
-            _ => ("Exportar a Word", "Documento de Word (*.docx)|*.docx", ".docx"),
+            BuiltInFormat.Excel => (L.T("Exportar a Excel"), L.T("Libro de Excel (*.xlsx)|*.xlsx"), ".xlsx"),
+            BuiltInFormat.PowerPoint => (L.T("Exportar a PowerPoint"), L.T("Presentación de PowerPoint (*.pptx)|*.pptx"), ".pptx"),
+            _ => (L.T("Exportar a Word"), L.T("Documento de Word (*.docx)|*.docx"), ".docx"),
         };
         var save = new SaveFileDialog
         {
@@ -65,14 +65,14 @@ public partial class MainWindow
             var slides = new List<SlideData>();
             for (int i = 0; i < total; i++)
             {
-                StatusText.Text = $"Convirtiendo a {what}: página {i + 1} de {total}…";
+                StatusText.Text = L.F($"Convirtiendo a {what}: página {i + 1} de {total}…");
                 var layout = await client.GetPageLayoutAsync(i, CancellationToken.None);
                 if (layout.Words.Length == 0) withoutText++;
                 switch (format)
                 {
                     case BuiltInFormat.Excel:
                         int sheetNumber = i + 1;
-                        sheets.Add(await Task.Run(() => new SheetData($"Página {sheetNumber}", [.. TextLayout.Grid(layout).Select(r => (string?[])r)])));
+                        sheets.Add(await Task.Run(() => new SheetData(L.F($"Página {sheetNumber}"), [.. TextLayout.Grid(layout).Select(r => (string?[])r)])));
                         break;
                     case BuiltInFormat.Word:
                         wordPages.Add(await Task.Run(() => new WordPage(TextLayout.Blocks(layout), layout.WidthPt, layout.HeightPt)));
@@ -100,15 +100,15 @@ public partial class MainWindow
             if (format != BuiltInFormat.PowerPoint && withoutText == total)
             {
                 Mouse.OverrideCursor = null;
-                StatusText.Text = "No se convirtió: el documento no tiene texto.";
+                StatusText.Text = L.T("No se convirtió: el documento no tiene texto.");
                 MessageBox.Show(this,
-                    "El documento no tiene texto reconocible (parece escaneado). Use primero Herramientas → Reconocer texto (OCR) " +
-                    $"y luego vuelva a exportar a {what}.\n\nPara conservar la apariencia exacta, también puede exportar a PowerPoint o a imágenes.",
-                    $"Exportar a {what}", MessageBoxButton.OK, MessageBoxImage.Information);
+                    L.F($"El documento no tiene texto reconocible (parece escaneado). Use primero Herramientas → Reconocer texto (OCR) " +
+                    $"y luego vuelva a exportar a {what}.\n\nPara conservar la apariencia exacta, también puede exportar a PowerPoint o a imágenes."),
+                    L.F($"Exportar a {what}"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
             }
 
-            StatusText.Text = $"Guardando {Path.GetFileName(target)}…";
+            StatusText.Text = L.F($"Guardando {Path.GetFileName(target)}…");
             byte[] bytes = await Task.Run(() => format switch
             {
                 BuiltInFormat.Excel => OoxmlWriter.Xlsx(sheets),
@@ -117,22 +117,22 @@ public partial class MainWindow
             });
             await WriteFileAtomicAsync(target, bytes);
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"Guardado: {target}";
+            StatusText.Text = L.F($"Guardado: {target}");
 
             string note = format switch
             {
-                BuiltInFormat.Excel => "Cada página quedó en una hoja. Las columnas se reconstruyen por la posición del texto: revise tablas con celdas " +
-                                       "combinadas. Los números claros quedan como números; códigos, fechas y montos con símbolo, como texto.",
-                BuiltInFormat.Word => "Se conservan el texto, los párrafos, los tamaños de letra y las tablas. No se incluyen imágenes, colores ni " +
-                                      "fuentes del original.",
-                _ => "Cada página es una diapositiva con la imagen exacta de la página y su texto en las notas del orador. " +
-                     "El texto de la diapositiva no es editable.",
+                BuiltInFormat.Excel => L.T("Cada página quedó en una hoja. Las columnas se reconstruyen por la posición del texto: revise tablas con celdas " +
+                                       "combinadas. Los números claros quedan como números; códigos, fechas y montos con símbolo, como texto."),
+                BuiltInFormat.Word => L.T("Se conservan el texto, los párrafos, los tamaños de letra y las tablas. No se incluyen imágenes, colores ni " +
+                                      "fuentes del original."),
+                _ => L.T("Cada página es una diapositiva con la imagen exacta de la página y su texto en las notas del orador. " +
+                     "El texto de la diapositiva no es editable."),
             };
             if (format != BuiltInFormat.PowerPoint && withoutText > 0)
             {
-                note += $"\n\n{withoutText} página(s) no tienen texto (¿escaneadas?): aplique OCR para incluirlas.";
+                note += L.F($"\n\n{withoutText} página(s) no tienen texto (¿escaneadas?): aplique OCR para incluirlas.");
             }
-            if (MessageBox.Show(this, $"Archivo guardado:\n{target}\n\n{note}\n\n¿Abrir la carpeta?", $"Exportar a {what}",
+            if (MessageBox.Show(this, L.F($"Archivo guardado:\n{target}\n\n{note}\n\n¿Abrir la carpeta?"), L.F($"Exportar a {what}"),
                     MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{target}\"") { UseShellExecute = false })?.Dispose();
@@ -142,8 +142,8 @@ public partial class MainWindow
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             Mouse.OverrideCursor = null;
-            StatusText.Text = "No se pudo convertir.";
-            ErrorDialog.Show(this, $"No se pudo convertir a {what}.", ex);
+            StatusText.Text = L.T("No se pudo convertir.");
+            ErrorDialog.Show(this, L.F($"No se pudo convertir a {what}."), ex);
             return false;
         }
         finally

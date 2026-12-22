@@ -12,6 +12,9 @@ var (applied, failed) = args.Contains("--no-self-mitigations")
     ? (Array.Empty<string>(), new[] { "Automitigaciones omitidas (modo diagnóstico)" })
     : Mitigations.Apply();
 
+// --en: interfaz en inglés (solo cambia el texto de los sellos).
+PdfEngine.EnglishStamps = args.Contains("--en");
+
 string? inHandle = null, outHandle = null, probe = null;
 for (int i = 0; i + 1 < args.Length; i++)
 {

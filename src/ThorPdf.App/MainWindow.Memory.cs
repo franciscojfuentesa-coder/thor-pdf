@@ -115,21 +115,21 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or System.IO.IOException or System.IO.InvalidDataException or OperationCanceledException or System.ComponentModel.Win32Exception)
         {
-            ErrorDialog.Show(this, $"No se pudo reanudar «{doc.Title}». Ciérrelo y vuelva a abrirlo.", ex);
+            ErrorDialog.Show(this, L.F($"No se pudo reanudar «{doc.Title}». Ciérrelo y vuelva a abrirlo."), ex);
         }
     }
 
     private async Task WakeAsync(DocumentViewModel doc)
     {
-        StatusText.Text = $"Reanudando «{doc.Title}»…";
+        StatusText.Text = L.F($"Reanudando «{doc.Title}»…");
         try
         {
             await doc.WakeAsync();
-            if (Current == doc) StatusText.Text = $"{doc.Title}: {doc.PageCount} páginas";
+            if (Current == doc) StatusText.Text = L.F($"{doc.Title}: {doc.PageCount} páginas");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or System.IO.IOException or System.IO.InvalidDataException or OperationCanceledException or System.ComponentModel.Win32Exception)
         {
-            ErrorDialog.Show(this, $"No se pudo reanudar «{doc.Title}». Ciérrelo y vuelva a abrirlo.", ex);
+            ErrorDialog.Show(this, L.F($"No se pudo reanudar «{doc.Title}». Ciérrelo y vuelva a abrirlo."), ex);
         }
     }
 }
