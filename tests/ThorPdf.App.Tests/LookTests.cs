@@ -139,6 +139,12 @@ public sealed class LookTests
         Wait(doc.AddStampAsync(doc.Pages[0], ThorPdf.Core.Ipc.StampKind.Approved, 0.5, 0.2, 0xE0322D));
         Assert.True(doc.HasUnsavedChanges);
         Save(host, "documento-es-claro");
+        foreach (var tab in Visuals(host).OfType<System.Windows.Controls.TabItem>())
+        {
+            var icon = Visuals(tab).OfType<TextBlock>().First();
+            Console.WriteLine($"[RIEL] glifo={Ui.GetGlyph(tab).Length} texto={icon.Text.Length} ancho={icon.ActualWidth} color={icon.Foreground} fuente={icon.FontFamily} visible={icon.IsVisible} plantilla={tab.Template?.TargetType}");
+            File.AppendAllText(Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? dir, "artifacts", "mediciones", "riel.txt"), $"glifo={Ui.GetGlyph(tab).Length} texto={icon.Text.Length} ancho={icon.ActualWidth} color={icon.Foreground} visible={icon.IsVisible}" + Environment.NewLine);
+        }
         var before = (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId);
 
         Preferences.Language = AppLanguage.English;
@@ -176,6 +182,16 @@ public sealed class LookTests
         Preferences.Reading = ThorPdf.Core.Ipc.ReadingMode.Original;
         window.ApplyReading();
         Wait(doc.DisposeAsync().AsTask());
+    }
+
+    private static IEnumerable<DependencyObject> Visuals(DependencyObject root)
+    {
+        for (int i = 0, n = VisualTreeHelper.GetChildrenCount(root); i < n; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var nested in Visuals(child)) yield return nested;
+        }
     }
 
     private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

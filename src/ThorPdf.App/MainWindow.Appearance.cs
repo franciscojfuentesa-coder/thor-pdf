@@ -25,7 +25,7 @@ public partial class MainWindow
             if (field.GetValue(null) is RoutedUICommand command) command.Text = convert(command.Text);
         }
         foreach (var doc in _documents) doc.RefreshLanguage(convert);
-        Translate(this, convert, []);
+        Translate(RootGrid, convert, []);
         UpdateToolbar();
         RefreshRecent();
     }

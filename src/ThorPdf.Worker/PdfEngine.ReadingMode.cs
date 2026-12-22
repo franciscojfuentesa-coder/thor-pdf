@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using ThorPdf.Core.Ipc;
 using static ThorPdf.Worker.PdfiumNative;
 
@@ -23,6 +24,7 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>El blanco toma el color del papel y el negro sigue negro, como al imprimir sobre papel de color.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static unsafe void Tint(uint* pixels, int count, int r, int g, int b)
     {
         Span<byte> lr = stackalloc byte[256], lg = stackalloc byte[256], lb = stackalloc byte[256];
@@ -69,18 +71,33 @@ internal sealed partial class PdfEngine
         }
     }
 
-    /// <summary>Invierte la claridad (no los colores): un título rojo queda rojo claro, y un resaltado amarillo, amarillo oscuro.</summary>
+    /// <summary>Nivel de salida para cada claridad de entrada, de -255 a 510 (lo que puede dar el desplazamiento).</summary>
+    private static readonly byte[] s_levels = [.. Enumerable.Range(-255, 766).Select(v => (byte)(DarkPaper + Math.Clamp(v, 0, 255) * (DarkInk - DarkPaper) / 255))];
+
+    /// <summary>
+    /// Invierte la claridad (no los colores): un título rojo queda rojo claro, y un resaltado amarillo, amarillo oscuro.
+    /// Los tramos de un mismo color (casi toda la página) se calculan una sola vez.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)] // rápido desde la primera página, sin esperar a que .NET lo optimice
     private static unsafe void Darken(uint* pixels, int count)
     {
-        for (int i = 0; i < count; i++)
+        fixed (byte* table = s_levels)
         {
-            uint p = pixels[i];
-            int r = (int)(p >> 16) & 0xFF, g = (int)(p >> 8) & 0xFF, b = (int)p & 0xFF;
-            int shift = 255 - 2 * ((54 * r + 183 * g + 19 * b) >> 8);
-            pixels[i] = 0xFF000000 | (Level(r + shift) << 16) | (Level(g + shift) << 8) | Level(b + shift);
+            byte* level = table + 255;
+            uint last = 0xFFFFFFFF, output = 0;
+            for (int i = 0; i < count; i++)
+            {
+                uint p = pixels[i] & 0xFFFFFF;
+                if (p != last)
+                {
+                    int r = (int)(p >> 16), g = (int)(p >> 8) & 0xFF, b = (int)p & 0xFF;
+                    int shift = 255 - 2 * ((54 * r + 183 * g + 19 * b) >> 8);
+                    last = p;
+                    output = 0xFF000000 | ((uint)level[r + shift] << 16) | ((uint)level[g + shift] << 8) | level[b + shift];
+                }
+                pixels[i] = output;
+            }
         }
-
-        static uint Level(int v) => (uint)(DarkPaper + Math.Clamp(v, 0, 255) * (DarkInk - DarkPaper) / 255);
     }
 
     private readonly record struct Area(int Left, int Top, int Right, int Bottom);

@@ -223,40 +223,27 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
             Report($"Documentos: ilustrado {new FileInfo(heavy).Length >> 20} MB y 500 páginas; texto de 2.000 páginas. Pico = privada / residente de los motores; página = mediana / p95.");
             await ReadAsync("(calentamiento)", heavy, 1, 20, 1, 3, Beta7);
 
-            Report("— Búfer del motor (500 páginas seguidas, sin reiniciar) —");
-            foreach (string[] args in new string[][] { ["--sin-reuso"], [], ["--sin-reuso"], [] })
+            async Task Compare(string label, string path, int tabs, int pagesPerVisit, int visits, params int[] rams)
             {
-                RenderClient.ExperimentArgs = args;
-                await ReadAsync(args.Length > 0 ? "Sin reutilizar (beta 7)" : "Reutilizando", heavy, 1, 500, 1, 3, (_, _) => []);
+                RenderClient.ExperimentArgs = ["--sin-reuso"];
+                await ReadAsync($"{label}, beta 7", path, tabs, pagesPerVisit, visits, 2, Beta7);
+                RenderClient.ExperimentArgs = [];
+                foreach (int ram in rams) await ReadAsync($"{label}, beta 8 con {ram} GB", path, tabs, pagesPerVisit, visits, 2, Beta8(ram));
             }
-            foreach (string[] args in new string[][] { ["--sin-reuso"], [] })
-            {
-                RenderClient.ExperimentArgs = args;
-                await ReadAsync(args.Length > 0 ? "Texto, sin reutilizar" : "Texto, reutilizando", text, 1, 600, 1, 3, (_, _) => []);
-            }
-
+            Report("— Solo el presupuesto global (mismo umbral de 300 MB y mismo búfer en ambos) —");
             RenderClient.ExperimentArgs = ["--sin-reuso"];
-            Report("— Umbral por motor (un documento ilustrado, 500 páginas) —");
-            await ReadAsync("Beta 7 (300, cada revisión)", heavy, 1, 500, 1, 3, Beta7);
-            foreach (long limit in new long[] { 150, 200, 250, 300 }) await ReadAsync($"Umbral {limit} MB", heavy, 1, 500, 1, 6, Beta8(32, limit));
-            Report("— Umbral por motor (cinco documentos, alternando) —");
-            foreach (long limit in new long[] { 150, 200, 250, 300 }) await ReadAsync($"5 PDF, umbral {limit} MB", heavy, 5, 20, 3, 2, Beta8(32, limit));
-
-            Report("— Presupuesto global (documentos ilustrados, 3 vueltas de 20 páginas por pestaña) —");
-            foreach (int tabs in new[] { 1, 2, 5, 10 })
+            foreach (int tabs in new[] { 3, 4 })
             {
-                await ReadAsync($"{tabs} PDF, beta 7", heavy, tabs, 20, 3, 2, Beta7);
-                foreach (int ram in new[] { 4, 8, 16, 32 }) await ReadAsync($"{tabs} PDF, presupuesto {ram} GB", heavy, tabs, 20, 3, 2, Beta8(ram, 300));
+                await ReadAsync($"{tabs} PDF × 60 pág., sin presupuesto", heavy, tabs, 60, 2, 1, Beta7);
+                foreach (int ram in new[] { 8, 16, 32 }) await ReadAsync($"{tabs} PDF × 60 pág., presupuesto {ram} GB", heavy, tabs, 60, 2, 1, Beta8(ram, 300));
             }
-            Report("— Alternar rápido entre pestañas (3 páginas cada vez) —");
-            foreach (int tabs in new[] { 2, 5 })
-            {
-                await ReadAsync($"{tabs} PDF alternando, beta 7", heavy, tabs, 3, 12, 2, Beta7);
-                await ReadAsync($"{tabs} PDF alternando, 8 GB", heavy, tabs, 3, 12, 2, Beta8(8, 300));
-            }
-            Report("— Documentos de texto de 2.000 páginas —");
-            await ReadAsync("10 PDF de texto, beta 7", text, 10, 20, 2, 2, Beta7);
-            await ReadAsync("10 PDF de texto, 8 GB", text, 10, 20, 2, 2, Beta8(8, 300));
+            Report("— Beta 7 completa contra beta 8 completa —");
+            await Compare("1 PDF ilustrado × 500", heavy, 1, 500, 1, 4, 8, 16, 32);
+            await Compare("2 PDF ilustrados", heavy, 2, 60, 2, 8, 32);
+            await Compare("5 PDF ilustrados", heavy, 5, 20, 3, 8, 32);
+            await Compare("10 PDF ilustrados", heavy, 10, 20, 2, 8, 32);
+            await Compare("1 PDF de texto × 1.000", text, 1, 1000, 1, 8);
+            await Compare("10 PDF de texto", text, 10, 20, 2, 8);
         }
         finally
         {

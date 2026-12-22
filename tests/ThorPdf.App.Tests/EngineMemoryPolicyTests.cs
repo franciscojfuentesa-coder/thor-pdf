@@ -26,7 +26,19 @@ public class EngineMemoryPolicyTests
         // 8 GB: 512 MB en total. Suman 800: descansan las más antiguas hasta bajar de 384.
         Assert.Equal("d,c,b", Plan(8 * GB, 50, Tab("a", 200, 0, active: true), Tab("b", 200, 30), Tab("c", 200, 60), Tab("d", 200, 90)));
         // Entre el 75 % y el 100 % no pasa nada: esa holgura evita dormir y despertar sin parar.
-        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 240, 0, active: true), Tab("b", 240, 30)));
+        Assert.Equal("", Plan(16 * GB, 50, Tab("a", 240, 0, active: true), Tab("b", 240, 30), Tab("c", 240, 40), Tab("d", 240, 50)));
+    }
+
+    [Theory]
+    [InlineData(4, 150)]
+    [InlineData(8, 200)]
+    [InlineData(16, 250)]
+    [InlineData(32, 300)]
+    [InlineData(64, 300)]
+    public void EngineLimit_DependsOnTheRam(int gb, int mb)
+    {
+        Assert.Equal(mb * MB, EngineMemoryPolicy.EngineLimit(gb * GB));
+        Assert.Equal(mb * MB, EngineMemoryPolicy.EngineLimit(gb * GB - 300 * MB)); // la parte que se reserva el equipo
     }
 
     [Fact]
@@ -42,15 +54,16 @@ public class EngineMemoryPolicyTests
     [Fact]
     public void JustUsed_OrJustWoken_IsNotPutToSleepForTheBudget()
     {
-        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 290, 0, active: true), Tab("b", 290, 5)));
-        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 290, 0, active: true), Tab("b", 290, 15, sinceWake: 20)));
-        Assert.Equal("b", Plan(8 * GB, 50, Tab("a", 290, 0, active: true), Tab("b", 290, 15, sinceWake: 40)));
+        EngineState c = Tab("c", 190, 5);
+        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 190, 0, active: true), Tab("b", 190, 5), c));
+        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 190, 0, active: true), Tab("b", 190, 15, sinceWake: 20), c));
+        Assert.Equal("b", Plan(8 * GB, 50, Tab("a", 190, 0, active: true), Tab("b", 190, 15, sinceWake: 40), c));
     }
 
     [Fact]
     public void ActiveDocument_IsRestartedRarely_AndNeverForTheBudget()
     {
-        Assert.Equal("", Plan(4 * GB, 95, Tab("a", 290, 0, active: true)));             // aunque falte memoria
+        Assert.Equal("", Plan(4 * GB, 95, Tab("a", 140, 0, active: true)));             // aunque falte memoria
         Assert.Equal("a", Plan(8 * GB, 50, Tab("a", 500, 0, active: true)));            // creció demasiado y está quieto
         Assert.Equal("", Plan(8 * GB, 50, Tab("a", 500, 0, active: true, quiet: 2)));    // se están pasando páginas
         Assert.Equal("", Plan(8 * GB, 50, Tab("a", 500, 0, active: true, sinceWake: 120))); // se reinició hace poco

@@ -34,8 +34,18 @@ internal static class EngineMemoryPolicy
     private const long MB = 1L << 20;
     private const long GB = 1L << 30;
 
-    /// <summary>Desde qué tamaño conviene reiniciar un motor.</summary>
-    public static long EngineLimit(long totalRam) => 300 * MB;
+    /// <summary>
+    /// Desde qué tamaño conviene reiniciar un motor, según la RAM del equipo. Medido con 500 páginas ilustradas seguidas:
+    /// con 150 MB el pico baja de 303 a 153 MB a cambio de 5 reinicios de unos 120 ms, sin cambiar lo que tarda una página.
+    /// Con RAM de sobra no vale la pena. Los cortes dejan margen porque Windows informa algo menos que la RAM instalada.
+    /// </summary>
+    public static long EngineLimit(long totalRam) => totalRam switch
+    {
+        < 6 * GB => 150 * MB,
+        < 12 * GB => 200 * MB,
+        < 24 * GB => 250 * MB,
+        _ => 300 * MB,
+    };
 
     /// <summary>Lo que pueden ocupar todos los motores juntos: 1/16 de la RAM, entre 256 MB y 1,5 GB; menos si a Windows le falta memoria.</summary>
     public static long Budget(long totalRam, int memoryLoad)

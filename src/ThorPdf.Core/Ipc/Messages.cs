@@ -1567,7 +1567,7 @@ public static class MessageCodec
     public static SourceRenderRequest DecodeSourceRender(byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        Require(payload.Length == 4 + 16, "Solicitud de miniatura con tamaño incorrecto.");
+        Require(payload.Length == 4 + 20, "Solicitud de miniatura con tamaño incorrecto.");
         int source = BinaryPrimitives.ReadInt32LittleEndian(payload);
         Require(source >= 1 && source <= Limits.MaxSources, "Documento de origen fuera de rango.");
         return new SourceRenderRequest(source, DecodeRenderPage(payload[4..]));
