@@ -149,23 +149,32 @@ public class ReadingModeTests(ITestOutputHelper helper)
         }
     }
 
-    /// <summary>Lo que se guarda después de leer en oscuro es, byte a byte, lo mismo que sin haberlo hecho; y el modo original no cambia.</summary>
+    /// <summary>Lo que se guarda después de leer en oscuro tiene exactamente las mismas páginas que sin haberlo hecho; y el modo original no cambia.</summary>
     [Fact]
     public void ReadingModes_NeverChangeTheDocument()
     {
+        // Un motor a la vez, como en la aplicación: PDFium es único por proceso.
         byte[] pdf = Document();
-        using var plain = Open(pdf);
-        using var used = Open(pdf);
-        byte[] expected = plain.RenderToPayload(new RenderPageRequest(0, W, H, 0));
-        foreach (var mode in Enum.GetValues<ReadingMode>()) _ = used.RenderToPayload(new RenderPageRequest(0, W, H, 0, mode));
-        Assert.Equal(expected, used.RenderToPayload(new RenderPageRequest(0, W, H, 0)));
-        var request = new RotatePageRequest(1, 1);
-        plain.RotatePage(request);
-        used.RotatePage(request);
-        // La fecha de modificación y el identificador del archivo cambian en cada guardado: se comparan las páginas.
-        using var a = Open(plain.SaveWithChanges());
-        using var b = Open(used.SaveWithChanges());
-        for (int i = 0; i < 2; i++) Assert.Equal(a.RenderToPayload(new RenderPageRequest(i, W, H, 0)), b.RenderToPayload(new RenderPageRequest(i, W, H, 0)));
+        List<byte[]> ReadAndSave(bool useModes)
+        {
+            byte[] saved;
+            var pages = new List<byte[]>();
+            using (var engine = Open(pdf))
+            {
+                if (useModes)
+                {
+                    foreach (var mode in Enum.GetValues<ReadingMode>()) _ = engine.RenderToPayload(new RenderPageRequest(0, W, H, 0, mode));
+                }
+                pages.Add(engine.RenderToPayload(new RenderPageRequest(0, W, H, 0)));
+                engine.RotatePage(new RotatePageRequest(1, 1));
+                saved = engine.SaveWithChanges();
+            }
+            // La fecha y el identificador del archivo cambian en cada guardado: se comparan sus páginas.
+            using var reopened = Open(saved);
+            for (int i = 0; i < 2; i++) pages.Add(reopened.RenderToPayload(new RenderPageRequest(i, W, H, 0)));
+            return pages;
+        }
+        Assert.Equal(ReadAndSave(useModes: false), ReadAndSave(useModes: true));
     }
 
     [Fact]

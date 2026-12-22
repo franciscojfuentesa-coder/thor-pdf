@@ -32,7 +32,7 @@ internal static class EngineMemoryPolicy
     /// …y solo si lleva este tiempo sin dibujar, para no interrumpir a quien pasa páginas rápido. Si ya va en una vez y media
     /// el umbral no se espera más: leyendo sin pausa crecería sin fin.
     /// </summary>
-    public static readonly TimeSpan ActiveQuiet = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan ActiveQuiet = TimeSpan.FromSeconds(1);
 
     private const long MB = 1L << 20;
     private const long GB = 1L << 30;
