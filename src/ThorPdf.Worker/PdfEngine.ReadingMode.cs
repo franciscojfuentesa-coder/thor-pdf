@@ -7,7 +7,7 @@ namespace ThorPdf.Worker;
 /// Modos de lectura (sepia, gris suave, oscuro): cambian los píxeles ya dibujados de una página que se va a mostrar, en su
 /// mismo búfer. El documento no se toca, y todo lo demás (imprimir, exportar, OCR, comprimir…) pide el modo original.
 /// </summary>
-public sealed partial class PdfEngine
+internal sealed partial class PdfEngine
 {
     // Papel y tinta del modo oscuro: ni negro ni blanco puros, que cansan más la vista.
     private const int DarkPaper = 0x1E, DarkInk = 0xE4;
