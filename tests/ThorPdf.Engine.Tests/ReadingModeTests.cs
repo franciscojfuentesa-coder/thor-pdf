@@ -128,6 +128,15 @@ public class ReadingModeTests(ITestOutputHelper helper)
         Assert.True(Luma(At(dark, W, 300, 2)) > 180 || Luma(At(dark, W, 300, 22)) > 180, "La tinta del escaneo debe quedar clara.");
     }
 
+    /// <summary>Una portada de fondo oscuro ya se lee bien de noche: no se vuelve clara.</summary>
+    [Fact]
+    public void Dark_LeavesPagesThatAreAlreadyDark()
+    {
+        string pdf = Encoding.Latin1.GetString(Document()).Replace("1 0 0 rg 50 780 200 30 re f 0 g", "0 .2 .2 rg 0 0 595 842 re f 1 g", StringComparison.Ordinal);
+        using var engine = Open(Encoding.Latin1.GetBytes(pdf));
+        Assert.Equal(engine.RenderToPayload(new RenderPageRequest(0, W, H, 0)), engine.RenderToPayload(new RenderPageRequest(0, W, H, 0, ReadingMode.Dark)));
+    }
+
     [Fact]
     public void SepiaAndGray_ColorThePaper_AndKeepTextReadable()
     {

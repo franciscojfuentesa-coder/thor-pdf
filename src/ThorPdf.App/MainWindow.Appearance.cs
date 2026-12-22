@@ -28,6 +28,7 @@ public partial class MainWindow
         Translate(RootGrid, convert, []);
         UpdateToolbar();
         RefreshRecent();
+        StatusText.Text = L.T("Idioma cambiado. Sus documentos y cambios pendientes siguen igual.");
     }
 
     private static readonly DependencyProperty[] TextProperties =

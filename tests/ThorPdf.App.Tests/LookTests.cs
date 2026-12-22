@@ -136,15 +136,13 @@ public sealed class LookTests
         var doc = Assert.Single(documents);
         Assert.True(doc.IsLoaded, doc.Error);
         PumpUntil(() => doc.Pages[0].Image is not null);
+        PumpUntil(() => doc.Pages.Any(p => p.IsThumbRealized) && doc.Pages.Where(p => p.IsThumbRealized).All(p => p.Thumb is not null));
         Wait(doc.AddStampAsync(doc.Pages[0], ThorPdf.Core.Ipc.StampKind.Approved, 0.5, 0.2, 0xE0322D));
         Assert.True(doc.HasUnsavedChanges);
         Save(host, "documento-es-claro");
-        foreach (var tab in Visuals(host).OfType<System.Windows.Controls.TabItem>())
-        {
-            var icon = Visuals(tab).OfType<TextBlock>().First();
-            Console.WriteLine($"[RIEL] glifo={Ui.GetGlyph(tab).Length} texto={icon.Text.Length} ancho={icon.ActualWidth} color={icon.Foreground} fuente={icon.FontFamily} visible={icon.IsVisible} plantilla={tab.Template?.TargetType}");
-            File.AppendAllText(Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") ?? dir, "artifacts", "mediciones", "riel.txt"), $"glifo={Ui.GetGlyph(tab).Length} texto={icon.Text.Length} ancho={icon.ActualWidth} color={icon.Foreground} visible={icon.IsVisible}" + Environment.NewLine);
-        }
+        var rail = Visuals(host).OfType<TabItem>().Where(t => Ui.GetGlyph(t).Length > 0).ToList();
+        Assert.Equal(6, rail.Count);
+        Assert.All(rail, t => Assert.Equal(Ui.GetGlyph(t), Visuals(t).OfType<TextBlock>().First().Text)); // cada panel, con su ícono
         var before = (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId);
 
         Preferences.Language = AppLanguage.English;
@@ -166,6 +164,7 @@ public sealed class LookTests
             Preferences.Reading = mode;
             window.ApplyReading();
             PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && p.RenderedMode == mode && !p.IsRendering));
+            PumpUntil(() => doc.Pages.Where(p => p.IsThumbRealized).All(p => p.Thumb is not null && !p.IsThumbRendering));
             Save(host, "documento-en-oscuro-" + mode.ToString().ToLowerInvariant());
         }
         Assert.Equal(before, (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId));

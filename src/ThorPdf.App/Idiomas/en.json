@@ -1539,5 +1539,6 @@
  "  reactivar una pestaña en reposo: {0} ms hasta ver su página ({1} medidas); motor nuevo listo en {2} ms (mediana)": "  waking a tab at rest: {0} ms until its page is visible ({1} measured); new engine ready in {2} ms (median)",
  "Motores reiniciados durante la prueba: {0}. Tiempo en tener el motor nuevo: mediana {1} ms, máximo {2} ms.": "Engines restarted during the test: {0}. Time until the new engine was ready: median {1} ms, maximum {2} ms.",
  "Pausas de la ventana: la más larga {0} ms; {1} de más de 100 ms, {2} de más de 250 ms.": "Window pauses: the longest {0} ms; {1} over 100 ms, {2} over 250 ms.",
- "Presupuesto de memoria para los motores: {0} MB en total; reinicio de un motor desde {1} MB.": "Engine memory budget: {0} MB in total; an engine restarts from {1} MB."
+ "Presupuesto de memoria para los motores: {0} MB en total; reinicio de un motor desde {1} MB.": "Engine memory budget: {0} MB in total; an engine restarts from {1} MB.",
+ "Idioma cambiado. Sus documentos y cambios pendientes siguen igual.": "Language changed. Your documents and pending changes stay the same."
 }

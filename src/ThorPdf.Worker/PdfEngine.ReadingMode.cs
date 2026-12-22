@@ -45,6 +45,7 @@ internal sealed partial class PdfEngine
     private static unsafe void Darken(IntPtr page, uint* pixels, int width, int height, int rotation)
     {
         var keep = PhotoAreas(page, pixels, width, height, rotation);
+        if (IsAlreadyDark(pixels, width, height, keep)) return;
         if (keep.Count == 0)
         {
             Darken(pixels, width * height);
@@ -69,6 +70,29 @@ internal sealed partial class PdfEngine
                 x = next;
             }
         }
+    }
+
+    /// <summary>
+    /// La página ya tiene fondo oscuro (una portada, una lámina, una presentación): invertirla la volvería clara. Se mira
+    /// lo que no es fotografía; si casi todo lo es, no hay nada que oscurecer.
+    /// </summary>
+    private static unsafe bool IsAlreadyDark(uint* pixels, int width, int height, List<Area> photos)
+    {
+        int stepX = Math.Max(1, width / 100), stepY = Math.Max(1, height / 140), total = 0, dark = 0, all = 0;
+        for (int y = stepY / 2; y < height; y += stepY)
+        {
+            for (int x = stepX / 2; x < width; x += stepX)
+            {
+                all++;
+                bool photo = false;
+                foreach (var a in photos) photo |= x >= a.Left && x < a.Right && y >= a.Top && y < a.Bottom;
+                if (photo) continue;
+                uint p = pixels[(long)y * width + x];
+                total++;
+                if (54 * ((p >> 16) & 0xFF) + 183 * ((p >> 8) & 0xFF) + 19 * (p & 0xFF) < 100 << 8) dark++;
+            }
+        }
+        return total > all / 50 && dark > total * 0.6;
     }
 
     /// <summary>Nivel de salida para cada claridad de entrada, de -255 a 510 (lo que puede dar el desplazamiento).</summary>

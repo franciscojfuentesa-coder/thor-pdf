@@ -65,8 +65,9 @@ public class EngineMemoryPolicyTests
     {
         Assert.Equal("", Plan(4 * GB, 95, Tab("a", 140, 0, active: true)));             // aunque falte memoria
         Assert.Equal("a", Plan(8 * GB, 50, Tab("a", 500, 0, active: true)));            // creció demasiado y está quieto
-        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 500, 0, active: true, quiet: 2)));    // se están pasando páginas
-        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 500, 0, active: true, sinceWake: 120))); // se reinició hace poco
+        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 250, 0, active: true, quiet: 2)));    // se están pasando páginas
+        Assert.Equal("a", Plan(8 * GB, 50, Tab("a", 310, 0, active: true, quiet: 2)));   // sin pausa, pero ya creció de más
+        Assert.Equal("", Plan(8 * GB, 50, Tab("a", 500, 0, active: true, sinceWake: 90))); // se reinició hace poco
     }
 
     [Fact]

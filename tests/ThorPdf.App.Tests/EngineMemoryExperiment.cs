@@ -232,18 +232,12 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
             }
             Report("— Solo el presupuesto global (mismo umbral de 300 MB y mismo búfer en ambos) —");
             RenderClient.ExperimentArgs = ["--sin-reuso"];
-            foreach (int tabs in new[] { 3, 4 })
-            {
-                await ReadAsync($"{tabs} PDF × 60 pág., sin presupuesto", heavy, tabs, 60, 2, 1, Beta7);
-                foreach (int ram in new[] { 8, 16, 32 }) await ReadAsync($"{tabs} PDF × 60 pág., presupuesto {ram} GB", heavy, tabs, 60, 2, 1, Beta8(ram, 300));
-            }
+            await ReadAsync("4 PDF × 150 pág., sin presupuesto", heavy, 4, 150, 1, 1, Beta7);
+            foreach (int ram in new[] { 4, 8, 16, 32 }) await ReadAsync($"4 PDF × 150 pág., presupuesto {ram} GB", heavy, 4, 150, 1, 1, Beta8(ram, 300));
             Report("— Beta 7 completa contra beta 8 completa —");
             await Compare("1 PDF ilustrado × 500", heavy, 1, 500, 1, 4, 8, 16, 32);
             await Compare("2 PDF ilustrados", heavy, 2, 60, 2, 8, 32);
-            await Compare("5 PDF ilustrados", heavy, 5, 20, 3, 8, 32);
-            await Compare("10 PDF ilustrados", heavy, 10, 20, 2, 8, 32);
-            await Compare("1 PDF de texto × 1.000", text, 1, 1000, 1, 8);
-            await Compare("10 PDF de texto", text, 10, 20, 2, 8);
+            await Compare("4 PDF ilustrados × 150", heavy, 4, 150, 1, 4, 8, 16, 32);
         }
         finally
         {

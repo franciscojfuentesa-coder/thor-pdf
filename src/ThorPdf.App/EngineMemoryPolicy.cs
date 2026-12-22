@@ -26,9 +26,12 @@ internal static class EngineMemoryPolicy
     public static readonly TimeSpan MinAwake = TimeSpan.FromSeconds(30);
 
     /// <summary>La pestaña que se mira se reinicia como mucho una vez en este tiempo.</summary>
-    public static readonly TimeSpan ActiveCooldown = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan ActiveCooldown = TimeSpan.FromMinutes(2);
 
-    /// <summary>…y solo si lleva este tiempo sin dibujar (no se interrumpe a quien está pasando páginas).</summary>
+    /// <summary>
+    /// …y solo si lleva este tiempo sin dibujar, para no interrumpir a quien pasa páginas rápido. Si ya va en una vez y media
+    /// el umbral no se espera más: leyendo sin pausa crecería sin fin.
+    /// </summary>
     public static readonly TimeSpan ActiveQuiet = TimeSpan.FromSeconds(5);
 
     private const long MB = 1L << 20;
@@ -69,7 +72,7 @@ internal static class EngineMemoryPolicy
         {
             if (!e.CanRest) continue;
             bool rest = e.IsActive
-                ? e.PrivateBytes > limit && e.Quiet >= ActiveQuiet && e.SinceWake >= ActiveCooldown
+                ? e.PrivateBytes > limit && (e.Quiet >= ActiveQuiet || e.PrivateBytes > limit * 3 / 2) && e.SinceWake >= ActiveCooldown
                 : e.Unused >= idle || (e.PrivateBytes > limit && e.Unused >= MinUnused);
             if (!rest) continue;
             plan.Add(e.Document);
