@@ -6,7 +6,7 @@
 | Categoría | Productividad |
 | Precio | Gratis |
 | Mercados | Todos |
-| Idioma de la ficha | Español (es-CL); opcional: inglés |
+| Idiomas de la ficha | Español (es-CL) e inglés (en-US), los dos que declara el paquete desde la 1.3 |
 | Política de privacidad (URL) | https://github.com/franciscojfuentesa-coder/thor-pdf/blob/main/PRIVACY.md |
 | Sitio web | https://github.com/franciscojfuentesa-coder/thor-pdf |
 | Soporte (URL) | https://github.com/franciscojfuentesa-coder/thor-pdf/issues |
@@ -35,16 +35,63 @@ ni cuentas.
 • Reconocer texto de documentos escaneados (OCR en español e inglés, sin internet)
 • Traducir inglés ↔ español sin internet
 • Guardar como Word, Excel, PowerPoint, texto o imágenes, sin necesidad de Microsoft Office
+• Editar texto e imágenes, e identificar formularios
+• Español e inglés, tema claro u oscuro y modos de lectura sepia, oscuro y gris suave
 
 Código fuente, licencias de terceros y lista de componentes (SBOM): github.com/franciscojfuentesa-coder/thor-pdf
 
-## Novedades de la versión (1.0)
+## Novedades de la versión (1.3.0)
 
-Primera versión estable en la Microsoft Store.
+• Preferencias: idioma, tema claro u oscuro, color de acento y archivos recientes
+• THOR PDF ahora también en inglés, con cambio de idioma sin reiniciar
+• Modos de lectura: sepia, oscuro y gris suave, sin modificar el PDF ni la impresión
+• Usa menos memoria con varios PDF abiertos
+• Correcciones al editar texto y al volver a pestañas en reposo
 
 ## Palabras clave (hasta 7)
 
 PDF, editor PDF, privacidad, OCR, traductor, firmar PDF, proteger PDF
+
+# English listing (en-US)
+
+Screenshots: THOR in English (Preferences › Language › English) with `docs/store/sample-screenshots.pdf`.
+
+## Short description
+
+Secure, private, offline PDF reader and editor: comment, sign, protect, clean and translate.
+
+## Description
+
+THOR PDF is an open-source PDF reader and editor that works only on your computer. Documents are processed in an isolated
+Windows engine with no access to the internet or to your files, and the app has no telemetry, ads or accounts.
+
+• Read, search, organize, rotate, merge and compress pages
+• Edit text and images, and turn blank forms into fillable ones
+• Highlight, comment, draw, add text and sign with your handwritten signature
+• Fill in forms
+• Protect with a password (AES-256) and control permissions
+• Clean hidden data before sharing: metadata, attachments, scripts, forms and hidden layers, with a report
+• Permanently redact information, checking that the text is not left elsewhere
+• Recognize text in scanned documents (OCR in Spanish and English, offline)
+• Translate English ↔ Spanish offline
+• Save as Word, Excel, PowerPoint, text or images, without Microsoft Office
+• English and Spanish interface, light or dark theme, and sepia, dark and soft gray reading modes
+
+Source code, third-party licenses and component list (SBOM): github.com/franciscojfuentesa-coder/thor-pdf
+
+## What's new in this version (1.3.0)
+
+• THOR PDF is now available in English, and you can switch languages without restarting
+• Preferences: language, light or dark theme, accent color and recent files
+• Reading modes: sepia, dark and soft gray, without changing the PDF or how it prints
+• Uses less memory with several PDFs open
+• Fixes when editing text and when returning to idle tabs
+
+## Keywords (up to 7)
+
+PDF, PDF editor, privacy, OCR, translator, sign PDF, protect PDF
+
+---
 
 ## Notas para la certificación (campo «Notes for certification»)
 

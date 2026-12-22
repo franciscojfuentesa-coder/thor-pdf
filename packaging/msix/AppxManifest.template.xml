@@ -3,6 +3,7 @@
   Manifiesto MSIX de THOR PDF. tools/New-Msix.ps1 reemplaza los marcadores {{...}}.
   Identidad y editor: los entrega Partner Center al reservar el nombre «THOR PDF» (variables del repositorio
   MSIX_IDENTITY_NAME, MSIX_PUBLISHER y MSIX_PUBLISHER_DISPLAY_NAME). Sin ellas se usa una identidad de prueba.
+  Idiomas: español (predeterminado) e inglés; los textos «ms-resource:» están en Strings\<idioma>\Resources.resw.
   Capacidades: solo runFullTrust (necesaria para crear el motor aislado). No se declara internetClient.
 -->
 <Package
@@ -17,7 +18,7 @@
     <DisplayName>THOR PDF</DisplayName>
     <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <Description>Lector y editor de PDF seguro, privado y local.</Description>
+    <Description>ms-resource:AppDescription</Description>
   </Properties>
 
   <Dependencies>
@@ -26,13 +27,14 @@
 
   <Resources>
     <Resource Language="es-cl" />
+    <Resource Language="en-us" />
   </Resources>
 
   <Applications>
     <Application Id="ThorPdf" Executable="ThorPdf.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="THOR PDF"
-        Description="Lector y editor de PDF seguro, privado y local."
+        Description="ms-resource:AppDescription"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
@@ -42,7 +44,7 @@
         <!-- «Abrir con THOR PDF» para archivos .pdf (THOR ya abre el archivo que recibe al iniciar). -->
         <uap:Extension Category="windows.fileTypeAssociation">
           <uap:FileTypeAssociation Name="pdf">
-            <uap:DisplayName>Documento PDF</uap:DisplayName>
+            <uap:DisplayName>ms-resource:PdfDocument</uap:DisplayName>
             <uap:Logo>Assets\PdfFileLogo.png</uap:Logo>
             <uap:SupportedFileTypes>
               <uap:FileType ContentType="application/pdf">.pdf</uap:FileType>

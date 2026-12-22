@@ -1,8 +1,9 @@
-"""Genera docs/store/ejemplo-capturas.pdf: documento ficticio, sin datos personales ni marcas de terceros,
+"""Genera docs/store/ejemplo-capturas.pdf y, en inglés, sample-screenshots.pdf: documento ficticio, sin datos personales ni marcas de terceros,
 para las capturas de pantalla de la ficha de la Microsoft Store.
 
 Uso: python3 tools/ejemplo_capturas.py
 """
+import re
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -10,15 +11,85 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
 from reportlab.pdfgen import canvas
 
-OUT = Path(__file__).resolve().parent.parent / "docs" / "store" / "ejemplo-capturas.pdf"
+DIR = Path(__file__).resolve().parent.parent / "docs" / "store"
 W, H = A4
 AZUL = colors.HexColor("#1F4E79")
 GRIS = colors.HexColor("#5A5A5A")
 CLARO = colors.HexColor("#EAF1F8")
 
 
+EN = {
+    "Cooperativa Huerto Andino (ejemplo ficticio)": "Andean Garden Cooperative (fictional example)",
+    "Informe anual 2026": "Annual report 2026",
+    "Cooperativa Huerto Andino": "Andean Garden Cooperative",
+    "Producción, ventas y proyectos de la temporada": "Production, sales and projects of the season",
+    "Documento ficticio de demostración. Nombres y cifras inventados.": "Fictional demo document. Names and figures are made up.",
+    "1. Resumen de la temporada": "1. Season summary",
+    "La temporada 2026 cerró con una cosecha un 12 % mayor que la del año anterior, gracias al nuevo sistema de "
+    "riego por goteo instalado en los invernaderos del sector norte y a un invierno con lluvias regulares.":
+        "The 2026 season closed with a harvest 12% larger than the previous year, thanks to the new drip irrigation "
+        "system installed in the northern greenhouses and a winter with steady rainfall.",
+    "Las ventas a almacenes de barrio crecieron de forma sostenida y la feria de los sábados se consolidó como el "
+    "principal punto de encuentro con los vecinos. El huerto escolar recibió a 340 estudiantes en visitas guiadas.":
+        "Sales to neighborhood stores grew steadily, and the Saturday market became the main meeting point with the "
+        "community. The school garden welcomed 340 students on guided visits.",
+    "Para 2027 la cooperativa propone ampliar la compostera comunitaria, sumar dos variedades de tomate de "
+    "temporada larga y ofrecer talleres abiertos de conservación de semillas.":
+        "For 2027 the cooperative plans to expand the community compost site, add two long-season tomato varieties "
+        "and offer open workshops on seed saving.",
+    "Producción por cultivo (kg)": "Production by crop (kg)",
+    "Tomate": "Tomato", "Lechuga": "Lettuce", "Zapallo": "Squash", "Acelga": "Chard", "Poroto verde": "Green beans",
+    "2. Ventas por trimestre": "2. Sales by quarter",
+    "Montos en pesos chilenos, sin impuestos. Las cifras son de ejemplo.": "Amounts in Chilean pesos, before tax. Sample figures.",
+    "Trimestre": "Quarter", "Feria": "Market", "Almacenes": "Stores", "Canastas": "Baskets",
+    "Enero–marzo": "January–March", "Abril–junio": "April–June", "Julio–septiembre": "July–September",
+    "Octubre–diciembre": "October–December",
+    "3. Proyectos para 2027": "3. Projects for 2027",
+    "•  Ampliar la compostera comunitaria a 12 metros cúbicos y sumar un punto de reciclaje de envases.":
+        "•  Expand the community compost site to 12 cubic meters and add a container recycling point.",
+    "•  Probar dos variedades de tomate de temporada larga en el invernadero del sector sur.":
+        "•  Try two long-season tomato varieties in the southern greenhouse.",
+    "•  Talleres abiertos de conservación de semillas, un sábado al mes.": "•  Open seed-saving workshops, one Saturday a month.",
+    "•  Nueva ruta de reparto en bicicleta de carga para las canastas semanales.":
+        "•  New cargo-bike delivery route for the weekly baskets.",
+    "4. Inscripción a talleres": "4. Workshop registration",
+    "Complete el formulario y entréguelo en la feria de los sábados. Este formulario es de ejemplo.":
+        "Fill in the form and hand it in at the Saturday market. This is a sample form.",
+    "Nombre": "Name", "Correo": "Email", "Taller de interés": "Workshop of interest", "Horario preferido": "Preferred time",
+    "Mañana": "Morning", "Tarde": "Afternoon", "Quiero recibir avisos de nuevos talleres": "Notify me about new workshops",
+    "nombre": "name", "correo": "email", "taller": "workshop", "horario": "time", "avisos": "news",
+    "Informe anual 2026 (ejemplo)": "Annual report 2026 (sample)",
+    "THOR PDF (documento de demostración)": "THOR PDF (demo document)",
+    "Documento ficticio para capturas de pantalla": "Fictional document for screenshots",
+}
+english = False
+
+
+def t(text):
+    """El texto en el idioma del documento que se está generando. Un texto sin traducir detiene la generación."""
+    if not english or text in ("Total",) or text in EN.values():
+        return text
+    if re.fullmatch(r"[\d.]+", text):
+        return text.replace(".", ",")
+    if m := re.fullmatch(r"Página (\d) · .*", text):
+        return f"Page {m[1]} · Demo document generated for THOR PDF"
+    return EN[text]
+
+
+class Lienzo(canvas.Canvas):
+    def drawString(self, x, y, text, *a, **k):
+        super().drawString(x, y, text if getattr(self, "listo", False) else t(text), *a, **k)
+
+    def drawRightString(self, x, y, text, *a, **k):
+        super().drawRightString(x, y, t(text), *a, **k)
+
+    def drawCentredString(self, x, y, text, *a, **k):
+        super().drawCentredString(x, y, t(text), *a, **k)
+
+
 def wrap(c, text, x, y, width, font="Helvetica", size=10.5, leading=15):
-    words, line = text.split(), ""
+    words, line = t(text).replace("•  ", "•\u00a0 ").split(" "), ""
+    c.listo = True  # las líneas ya van traducidas
     c.setFont(font, size)
     for w in words:
         test = (line + " " + w).strip()
@@ -31,6 +102,7 @@ def wrap(c, text, x, y, width, font="Helvetica", size=10.5, leading=15):
     if line:
         c.drawString(x, y, line)
         y -= leading
+    c.listo = False
     return y - 6
 
 
@@ -159,30 +231,38 @@ def formulario(c):
     for etiqueta, nombre in [("Nombre", "nombre"), ("Correo", "correo"), ("Taller de interés", "taller")]:
         c.setFont("Helvetica", 10.5)
         c.drawString(2 * cm, y, etiqueta)
-        form.textfield(name=nombre, x=6 * cm, y=y - 0.2 * cm, width=W - 8 * cm, height=0.75 * cm,
+        form.textfield(name=t(nombre), x=6 * cm, y=y - 0.2 * cm, width=W - 8 * cm, height=0.75 * cm,
                        borderColor=GRIS, fillColor=colors.white, textColor=colors.black, forceBorder=True)
         y -= 1.3 * cm
     c.drawString(2 * cm, y, "Horario preferido")
     for i, op in enumerate(["Mañana", "Tarde"]):
-        form.radio(name="horario", value=op, x=6 * cm + i * 3.5 * cm, y=y - 0.1 * cm, size=12,
+        form.radio(name=t("horario"), value=t(op), x=6 * cm + i * 3.5 * cm, y=y - 0.1 * cm, size=12,
                    borderColor=GRIS, fillColor=colors.white, selected=(i == 0))
         c.drawString(6.7 * cm + i * 3.5 * cm, y, op)
     y -= 1.2 * cm
-    form.checkbox(name="avisos", x=2 * cm, y=y - 0.1 * cm, size=12, borderColor=GRIS, fillColor=colors.white)
+    form.checkbox(name=t("avisos"), x=2 * cm, y=y - 0.1 * cm, size=12, borderColor=GRIS, fillColor=colors.white)
     c.drawString(2.7 * cm, y, "Quiero recibir avisos de nuevos talleres")
 
 
-def main():
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    c = canvas.Canvas(str(OUT), pagesize=A4, invariant=1)
-    c.setTitle("Informe anual 2026 (ejemplo)")
-    c.setAuthor("THOR PDF (documento de demostración)")
-    c.setSubject("Documento ficticio para capturas de pantalla")
+def generar(nombre, en):
+    global english
+    english = en
+    out = DIR / nombre
+    c = Lienzo(str(out), pagesize=A4, invariant=1)
+    c.setTitle(t("Informe anual 2026 (ejemplo)"))
+    c.setAuthor(t("THOR PDF (documento de demostración)"))
+    c.setSubject(t("Documento ficticio para capturas de pantalla"))
     for page in (portada, resumen, tabla, formulario):
         page(c)
         c.showPage()
     c.save()
-    print(OUT)
+    print(out)
+
+
+def main():
+    DIR.mkdir(parents=True, exist_ok=True)
+    generar("ejemplo-capturas.pdf", False)
+    generar("sample-screenshots.pdf", True)
 
 
 if __name__ == "__main__":

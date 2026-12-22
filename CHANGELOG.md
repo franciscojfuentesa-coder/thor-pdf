@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0] — 2026-12-22
+
+Resumen de la versión (el detalle de cada beta está más abajo):
+
+- **Preferencias** (Ctrl+,): idioma, tema, color de acento, modo de lectura y archivos recientes, con restablecer.
+- **Interfaz en inglés** completa, con cambio de idioma sin reiniciar; manual, política de privacidad y ficha de la Store en
+  inglés. El paquete de la Store declara español e inglés.
+- **Modos de lectura:** original, sepia, oscuro y gris suave. Solo cambian lo que se ve en pantalla.
+- **Menos memoria** con varios PDF abiertos: caché común, pestañas en reposo y motores que se renuevan solos.
+- **Correcciones** en Preferencias, en correr lo de abajo al editar y en la recuperación de pestañas en reposo.
+
 ## [1.3.0-beta.10] — 2026-12-22
 
 ### Corregido

@@ -53,22 +53,27 @@ function New-Layout([string]$version) {
 
 # Índice de recursos (resources.pri). Sin él Windows no encuentra las variantes por tamaño de los íconos
 # (Assets\*.targetsize-NN*.png) y estira siempre la imagen base: el ícono de los PDF se veía pequeño en el
-# Explorador. Se indexa solo la carpeta Assets, no los binarios del programa.
+# Explorador. Se indexan solo la carpeta Assets y los textos del paquete (Strings, español e inglés), no los binarios.
 function New-ResourceIndex([string]$layout) {
     $work = Join-Path $OutputDir "pri-$([guid]::NewGuid().ToString('N'))"
     New-Item -ItemType Directory -Force $work | Out-Null
     try {
         Copy-Item (Join-Path $layout 'Assets') (Join-Path $work 'Assets') -Recurse
+        Copy-Item (Join-Path $root 'packaging\msix\Strings') (Join-Path $work 'Strings') -Recurse
         Copy-Item (Join-Path $layout 'AppxManifest.xml') $work
         $config = Join-Path $work 'priconfig.xml'
         & $makepri createconfig /cf $config /dq es-CL /pv 10.0.0 /o | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "makepri createconfig falló ($LASTEXITCODE)." }
+        # Un solo resources.pri con los dos idiomas: sin esto makepri aparta el inglés para un paquete de recursos separado.
+        [xml]$xml = Get-Content $config -Raw
+        if ($xml.resources['packaging']) { [void]$xml.resources.RemoveChild($xml.resources['packaging']); $xml.Save($config) }
         & $makepri new /pr $work /cf $config /mn (Join-Path $work 'AppxManifest.xml') /of (Join-Path $layout 'resources.pri') /o | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "makepri new falló ($LASTEXITCODE)." }
         $dump = Join-Path $work 'resources.pri.xml'
         & $makepri dump /if (Join-Path $layout 'resources.pri') /of $dump /dt Detailed /o | Out-Null
         $text = Get-Content $dump -Raw
-        foreach ($needed in @('Square44x44Logo.targetsize-256_altform-unplated.png', 'PdfFileLogo.targetsize-256_altform-unplated.png')) {
+        foreach ($needed in @('Square44x44Logo.targetsize-256_altform-unplated.png', 'PdfFileLogo.targetsize-256_altform-unplated.png',
+                'Lector y editor de PDF seguro', 'Secure, private, local PDF reader', 'Documento PDF', 'PDF document')) {
             if ($text -notmatch [regex]::Escape($needed)) { throw "resources.pri no incluye $needed." }
         }
     }

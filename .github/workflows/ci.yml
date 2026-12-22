@@ -191,6 +191,8 @@ jobs:
             --title "THOR PDF $version" \
             --notes "THOR PDF: lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado: visor, organizar páginas, comprimir, comentar, firmar, rellenar formularios, proteger, limpiar y ocultar información.
 
-          El **ZIP portable no tiene firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearlo (la versión de la Microsoft Store, cuando esté disponible, la firma Microsoft). Descomprima el ZIP y abra ThorPdf.exe. Incluye SBOM, SHA-256 y licencias. Cambios: ver CHANGELOG.md.
+          El **ZIP portable no tiene firma digital**: el Control de aplicaciones inteligentes de Windows 11 puede bloquearlo (la versión de la Microsoft Store la firma Microsoft). Descomprima el ZIP y abra ThorPdf.exe. Incluye SBOM, SHA-256 y licencias. Cambios: ver CHANGELOG.md.
+
+          *English: secure, private, local PDF reader and editor for Windows 11, in English and Spanish. The portable ZIP is not digitally signed; the Microsoft Store version is signed by Microsoft.*
 
           Para evitar el aviso de SmartScreen al probar: clic derecho en el ZIP › Propiedades › Desbloquear, antes de descomprimir. [Política de firma](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/politica-de-firma.md)."
