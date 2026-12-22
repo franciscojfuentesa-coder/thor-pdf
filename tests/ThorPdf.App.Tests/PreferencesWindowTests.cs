@@ -67,10 +67,20 @@ public sealed class PreferencesWindowTests : IDisposable
         }
     }
 
-    private static T ById<T>(DependencyObject root, string id) where T : FrameworkElement => All<T>(root).Single(e => AutomationProperties.GetAutomationId(e) == id);
+    // Por el árbol lógico: con el tema recién cambiado, las plantillas (árbol visual) se rehacen en el siguiente dibujo.
+    private static IEnumerable<T> Logical<T>(DependencyObject root) where T : DependencyObject
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (child is T found) yield return found;
+            foreach (var nested in Logical<T>(child)) yield return nested;
+        }
+    }
+
+    private static T ById<T>(DependencyObject root, string id) where T : FrameworkElement => Logical<T>(root).Single(e => AutomationProperties.GetAutomationId(e) == id);
 
     private static List<Control> Controls(Window w) =>
-        [.. All<Control>(w).Where(c => c.TemplatedParent is null && c is ComboBox or ButtonBase)];
+        [.. Logical<Control>(w).Where(c => c is ComboBox or ButtonBase)];
 
     private static void ChooseLanguage(Window w, AppLanguage value) => ById<ComboBox>(w, "idioma").SelectedIndex = (int)value;
 
@@ -78,7 +88,7 @@ public sealed class PreferencesWindowTests : IDisposable
 
     private static void ChooseReading(Window w, ReadingMode value) => ById<RadioButton>(w, "lectura-" + value).IsChecked = true;
 
-    private static void ChooseAccent(Window w, int index) => All<RadioButton>(w).Where(r => r.GroupName == "accent").ElementAt(index).IsChecked = true;
+    private static void ChooseAccent(Window w, int index) => Logical<RadioButton>(w).Where(r => r.GroupName == "accent").ElementAt(index).IsChecked = true;
 
     private static void ChooseRecent(Window w, int count) => ById<ComboBox>(w, "recientes").SelectedItem = count;
 
