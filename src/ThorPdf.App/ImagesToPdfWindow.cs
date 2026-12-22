@@ -26,7 +26,7 @@ public sealed class ImagesToPdfWindow : Window
     private readonly Button _create = new() { Content = L.T("Crear PDF…"), IsDefault = true, MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
     private readonly Action<string> _open;
 
-    private static readonly string Filter =
+    private static string Filter =>
         L.T("Imágenes|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic|Todos los archivos|*.*");
 
     public ImagesToPdfWindow(IEnumerable<string> initial, Action<string> openResult)

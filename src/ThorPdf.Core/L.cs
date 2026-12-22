@@ -13,21 +13,30 @@ namespace ThorPdf.Core;
 /// </summary>
 public static class L
 {
-    private static IReadOnlyDictionary<string, string>? s_map;
-    private static List<(Regex Pattern, string Key, string Text)>? s_templates;
+    private static Translator? s_current;
 
     /// <summary>La interfaz va traducida (no en español).</summary>
-    public static bool IsTranslated => s_map is not null;
+    public static bool IsTranslated => s_current is not null;
 
-    /// <summary>Usa este diccionario español → otro idioma; null vuelve al español.</summary>
-    public static void Use(IReadOnlyDictionary<string, string>? map)
+    /// <summary>
+    /// Usa este diccionario español → otro idioma; null vuelve al español. Devuelve cómo pasar al idioma nuevo un texto que ya
+    /// estaba escrito en la ventana con el anterior (lo que no reconoce lo deja igual).
+    /// </summary>
+    public static Func<string, string> Use(IReadOnlyDictionary<string, string>? map)
     {
-        s_templates = null;
-        s_map = map;
+        var previous = s_current;
+        s_current = map is null ? null : new Translator(map);
+        var back = previous?.Inverse();
+        var next = s_current;
+        return text =>
+        {
+            string spanish = back?.Message(text) ?? text;
+            return next?.Message(spanish) ?? spanish;
+        };
     }
 
     /// <summary>Texto fijo.</summary>
-    public static string T(string text) => s_map is { } map && map.TryGetValue(text, out string? translated) ? translated : text;
+    public static string T(string text) => s_current?.Text(text) ?? text;
 
     /// <summary>Texto con datos: <c>L.F($"{n} páginas")</c> busca «{0} páginas» y pone los datos en la traducción.</summary>
     public static string F(LocalizedText text) => text.Build();
@@ -36,65 +45,7 @@ public static class L
     /// Mensaje ya armado (del motor aislado): coincide entero o con una plantilla con datos, como «No se pudo cargar la
     /// página 12.».
     /// </summary>
-    public static string M(string text) => M(text, nested: false);
-
-    private static string M(string text, bool nested)
-    {
-        if (s_map is not { } map || string.IsNullOrEmpty(text) || text.Length > 4096) return text;
-        if (map.TryGetValue(text, out string? translated)) return translated;
-        if (nested) return text;
-        var templates = s_templates ??= BuildTemplates(map);
-        long start = Environment.TickCount64;
-        foreach (var (pattern, key, template) in templates)
-        {
-            if (Environment.TickCount64 - start > 200) break; // mensaje raro: sin traducir antes que esperar
-            try
-            {
-                var match = pattern.Match(text);
-                if (!match.Success) continue;
-                return Fill(template, i =>
-                {
-                    if (i + 1 >= match.Groups.Count) return "";
-                    string value = match.Groups[i + 1].Value;
-                    // Un dato entre comillas es texto del documento o un nombre de archivo: nunca se traduce.
-                    return key.Contains($"«{{{i}}}»", StringComparison.Ordinal) ? value : Inner(value, templates);
-                });
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                // El texto viene del motor (no confiable): sin traducir antes que esperar.
-            }
-        }
-        return text;
-    }
-
-    /// <summary>Un dato que a su vez es un mensaje del motor («en el texto de la página 3»).</summary>
-    private static string Inner(string value, List<(Regex Pattern, string Key, string Text)> templates)
-    {
-        if (value.Length < 3) return value;
-        string whole = M(value, nested: true);
-        if (!ReferenceEquals(whole, value)) return whole;
-        foreach (var (pattern, _, template) in templates)
-        {
-            var match = pattern.Match(value);
-            if (match.Success) return Fill(template, i => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : "");
-        }
-        return value;
-    }
-
-    private static List<(Regex, string, string)> BuildTemplates(IReadOnlyDictionary<string, string> map)
-    {
-        var list = new List<(int Fixed, Regex Pattern, string Key, string Text)>();
-        foreach (var (key, value) in map)
-        {
-            string[] parts = Regex.Split(key, @"\{\d+\}");
-            int fixedLength = parts.Sum(p => p.Length);
-            if (parts.Length < 2 || fixedLength < 8) continue; // casi todo datos: coincidiría con cualquier cosa
-            string pattern = "^" + string.Join("(.*?)", parts.Select(Regex.Escape)) + "$";
-            list.Add((fixedLength, new Regex(pattern, RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), key, value));
-        }
-        return list.OrderByDescending(t => t.Fixed).Select(t => (t.Pattern, t.Key, t.Text)).ToList(); // la más específica primero
-    }
+    public static string M(string text) => string.IsNullOrEmpty(text) ? text : s_current?.Message(text) ?? text;
 
     internal static string Fill(string template, Func<int, string> value)
     {
@@ -114,6 +65,89 @@ public static class L
             }
         }
         return sb.ToString();
+    }
+}
+
+/// <summary>Un diccionario de textos y sus plantillas con datos.</summary>
+internal sealed class Translator(IReadOnlyDictionary<string, string> map)
+{
+    private List<(Regex Pattern, string Key, string Text)>? _templates;
+
+    public string Text(string text) => map.TryGetValue(text, out string? translated) ? translated : text;
+
+    /// <summary>El camino de vuelta. Si dos textos se traducen igual, vale el primero.</summary>
+    public Translator Inverse()
+    {
+        var inverse = new Dictionary<string, string>(map.Count);
+        foreach (var (key, value) in map) inverse.TryAdd(value, key);
+        return new Translator(inverse);
+    }
+
+    public string Message(string text)
+    {
+        if (text.Length > 4096) return text;
+        if (map.TryGetValue(text, out string? translated)) return translated;
+        var templates = _templates ??= BuildTemplates();
+        long start = Environment.TickCount64;
+        foreach (var (pattern, key, template) in templates)
+        {
+            if (Environment.TickCount64 - start > 200) break; // mensaje raro: sin traducir antes que esperar
+            try
+            {
+                var match = pattern.Match(text);
+                if (!match.Success) continue;
+                return L.Fill(template, i =>
+                {
+                    if (i + 1 >= match.Groups.Count) return "";
+                    string value = match.Groups[i + 1].Value;
+                    // Un dato entre comillas es texto del documento o un nombre de archivo: nunca se traduce.
+                    return key.Contains($"«{{{i}}}»", StringComparison.Ordinal) || key.Contains($"“{{{i}}}”", StringComparison.Ordinal) ? value : Inner(value, templates);
+                });
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // El texto viene del motor (no confiable): sin traducir antes que esperar.
+            }
+        }
+        return text;
+    }
+
+    /// <summary>Un dato que a su vez es un mensaje («en el texto de la página 3»).</summary>
+    private string Inner(string value, List<(Regex Pattern, string Key, string Text)> templates)
+    {
+        if (value.Length < 3) return value;
+        if (map.TryGetValue(value, out string? whole)) return whole;
+        foreach (var (pattern, _, template) in templates)
+        {
+            var match = pattern.Match(value);
+            if (match.Success) return L.Fill(template, i => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : "");
+        }
+        return value;
+    }
+
+    private List<(Regex, string, string)> BuildTemplates()
+    {
+        var list = new List<(int Fixed, Regex Pattern, string Key, string Text)>();
+        foreach (var (key, value) in map)
+        {
+            var holes = Regex.Matches(key, @"\{(\d+)\}");
+            string[] parts = Regex.Split(key, @"\{\d+\}");
+            int fixedLength = parts.Sum(p => p.Length);
+            if (holes.Count == 0 || fixedLength < 6) continue; // casi todo datos: coincidiría con cualquier cosa
+            // Cada hueco captura en el grupo de su número: en la traducción pueden ir en otro orden.
+            var pattern = new StringBuilder("^");
+            var seen = new HashSet<string>();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                pattern.Append(Regex.Escape(parts[i]));
+                if (i >= holes.Count) continue;
+                string number = holes[i].Groups[1].Value, group = (int.Parse(number, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
+                pattern.Append(seen.Add(number) ? $"(?<{group}>.*?)" : $"\\k<{group}>");
+            }
+            pattern.Append('$');
+            list.Add((fixedLength, new Regex(pattern.ToString(), RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), key, value));
+        }
+        return list.OrderByDescending(t => t.Fixed).Select(t => (t.Pattern, t.Key, t.Text)).ToList(); // la más específica primero
     }
 }
 

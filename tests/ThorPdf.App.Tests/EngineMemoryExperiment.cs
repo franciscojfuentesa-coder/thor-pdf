@@ -45,7 +45,7 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
         EngineMemoryPolicy.Plan(engines, (long)ramGb << 30, 50, documents, limitMb << 20);
 
     /// <summary>PDF ilustrado: una foto JPEG distinta de ~1 MB por página, como un libro escaneado o un catálogo.</summary>
-    internal static void WriteIllustrated(string path, int pages)
+    internal static void WriteIllustrated(string path, int pages, bool withText = false)
     {
         const int w = 1600, h = 2260;
         var rng = new Random(7);
@@ -75,8 +75,12 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
         for (int i = 0; i < pages; i++)
         {
             int n = 3 + i * 3;
-            Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 {n + 2} 0 R >> >> /Contents {n + 1} 0 R >>");
-            const string content = "q 595 0 0 842 0 0 cm /Im0 Do Q";
+            Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 {n + 2} 0 R >> /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents {n + 1} 0 R >>");
+            // Con texto: título, dos párrafos de relleno y la foto en la parte de abajo.
+            string content = !withText ? "q 595 0 0 842 0 0 cm /Im0 Do Q" :
+                $"BT 0.8 0.1 0.1 rg /F1 26 Tf 60 770 Td (Catalogo de ejemplo {i + 1}) Tj ET BT 0 g /F1 12 Tf 60 735 Td 16 TL " +
+                string.Concat(Enumerable.Repeat("(Texto de relleno para ver como se lee una pagina en cada modo de lectura.) Tj T* ", 12)) +
+                "ET q 475 0 0 300 60 200 cm /Im0 Do Q";
             Obj($"<< /Length {content.Length} >>\nstream\n{content}\nendstream");
             offsets.Add(file.Position);
             byte[] jpeg = photos[i % photos.Length];

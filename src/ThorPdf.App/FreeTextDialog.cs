@@ -11,7 +11,7 @@ public sealed record FreeTextChoice(string Text, float FontSize, uint Rgb);
 
 public sealed class FreeTextDialog : Window
 {
-    private static readonly (string Name, uint Rgb)[] Colors =
+    private static (string Name, uint Rgb)[] Colors =>
     [
         (L.T("Negro"), 0x000000), (L.T("Azul"), 0x1F4FD8), (L.T("Rojo"), 0xD42020), (L.T("Verde"), 0x1E8C3A), (L.T("Gris"), 0x606060),
     ];

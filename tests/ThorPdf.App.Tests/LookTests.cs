@@ -59,7 +59,7 @@ public sealed class LookTests
             Localization.Install();
             ThorTheme.Install(app);
             Assert.Equal(ThorTheme.ToColor(0x2457D6), Accent(app));
-            Shot(new PreferencesWindow(), 560, 560, "preferencias-es-claro");
+            Shot(new PreferencesWindow(), 640, 780, "preferencias-es-claro");
             Shot(new MainWindow(), 1200, 720, "inicio-es-claro");
 
             // El tema y el color cambian al elegirlos.
@@ -76,7 +76,7 @@ public sealed class LookTests
             var spanish = new List<string>();
             foreach (var (window, width, height, name) in new (Window, double, double, string)[]
             {
-                (new PreferencesWindow(), 560, 560, "preferencias-en-oscuro"), (new MainWindow(), 1200, 720, "inicio-en-oscuro"),
+                (new PreferencesWindow(), 640, 780, "preferencias-en-oscuro"), (new MainWindow(), 1200, 720, "inicio-en-oscuro"),
                 (new AboutWindow(), 520, 420, "acerca-en-oscuro"), (new SecurityWindow(), 760, 560, "seguridad-en-oscuro"),
                 (new BatchWindow([]), 760, 700, "lote-en-oscuro"),
             })
@@ -91,6 +91,8 @@ public sealed class LookTests
                 }
             }
             Assert.True(spanish.Count == 0, string.Join(Environment.NewLine, spanish));
+
+            LiveChanges(app, dir, english);
         }
         finally
         {
@@ -101,6 +103,107 @@ public sealed class LookTests
             RecentFiles.Reset();
             Directory.Delete(dir, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Con un documento abierto y un cambio sin guardar: idioma, tema, color y modo de lectura cambian sin reiniciar el
+    /// motor ni tocar la página, el zoom, el cambio pendiente o el deshacer.
+    /// </summary>
+    private static void LiveChanges(App app, string dir, Dictionary<string, string> english)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        string path = Path.Combine(dir, "Ejemplo.pdf");
+        EngineMemoryExperiment.WriteIllustrated(path, 6, withText: true);
+        Preferences.Language = AppLanguage.Spanish;
+        Preferences.Theme = AppTheme.Light;
+        Preferences.Accent = "azul";
+        Localization.Install();
+        ThorTheme.Refresh(app);
+
+        var window = new MainWindow();
+        var content = (FrameworkElement)window.Content;
+        window.Content = null;
+        var host = new Border { Width = 1200, Height = 800, Child = content, Resources = window.Resources };
+        host.SetResourceReference(Border.BackgroundProperty, "Thor.Base");
+        host.SetResourceReference(TextElement.ForegroundProperty, "Thor.Text");
+        host.CommandBindings.AddRange(window.CommandBindings);
+        if (NameScope.GetNameScope(window) is { } scope) NameScope.SetNameScope(host, scope);
+        // Una ventana de Windows que nunca se muestra: basta para que las páginas se carguen y se dibujen.
+        using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("vista", 1200, 800) { WindowStyle = unchecked((int)0x80000000) }) { RootVisual = host };
+        Wait(window.OpenFileAsync(path));
+        var documents = (System.Collections.ObjectModel.ObservableCollection<ThorPdf.App.ViewModels.DocumentViewModel>)
+            typeof(MainWindow).GetField("_documents", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window)!;
+        var doc = Assert.Single(documents);
+        Assert.True(doc.IsLoaded, doc.Error);
+        PumpUntil(() => doc.Pages[0].Image is not null);
+        Wait(doc.AddStampAsync(doc.Pages[0], ThorPdf.Core.Ipc.StampKind.Approved, 0.5, 0.2, 0xE0322D));
+        Assert.True(doc.HasUnsavedChanges);
+        Save(host, "documento-es-claro");
+        var before = (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId);
+
+        Preferences.Language = AppLanguage.English;
+        window.ApplyLanguage();
+        Pump();
+        var texts = new List<string>();
+        Collect(host, texts);
+        CollectVisual(host, texts);
+        var left = texts.Where(t => english.TryGetValue(t, out string? translated) && translated != t).Distinct().ToList();
+        Assert.True(left.Count == 0, "Quedó en español: " + string.Join(" | ", left));
+        Assert.Contains("6 pages", doc.Status, StringComparison.Ordinal);
+        Assert.Equal("Page 1 of 6", doc.Pages[0].AccessibleName);
+
+        Preferences.Theme = AppTheme.Dark;
+        Preferences.Accent = "turquesa";
+        ThorTheme.Refresh(app);
+        foreach (var mode in new[] { ThorPdf.Core.Ipc.ReadingMode.Dark, ThorPdf.Core.Ipc.ReadingMode.Sepia, ThorPdf.Core.Ipc.ReadingMode.Gray })
+        {
+            Preferences.Reading = mode;
+            window.ApplyReading();
+            PumpUntil(() => doc.Pages.Where(p => p.IsRealized).All(p => p.Image is not null && p.RenderedMode == mode && !p.IsRendering));
+            Save(host, "documento-en-oscuro-" + mode.ToString().ToLowerInvariant());
+        }
+        Assert.Equal(before, (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId));
+
+        // De vuelta al español, y el deshacer sigue funcionando.
+        Preferences.Language = AppLanguage.Spanish;
+        window.ApplyLanguage();
+        Pump();
+        texts.Clear();
+        CollectVisual(host, texts);
+        Assert.Contains("Guardar", texts);
+        Wait(doc.UndoAnnotationAsync());
+        Assert.False(doc.CanUndoAnnotation);
+        Preferences.Reading = ThorPdf.Core.Ipc.ReadingMode.Original;
+        window.ApplyReading();
+        Wait(doc.DisposeAsync().AsTask());
+    }
+
+    private static void Pump() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static void PumpUntil(Func<bool> done)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!done())
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), "La ventana no terminó de dibujar.");
+            Pump();
+            Thread.Sleep(10);
+        }
+        Pump();
+    }
+
+    private static void Wait(Task task)
+    {
+        PumpUntil(() => task.IsCompleted);
+        task.GetAwaiter().GetResult();
+    }
+
+    private static void CollectVisual(DependencyObject element, List<string> texts)
+    {
+        if (element is TextBlock { Text.Length: > 0 } block) texts.Add(block.Text);
+        if (element is FrameworkElement { ToolTip: string tip }) texts.Add(tip);
+        if (System.Windows.Automation.AutomationProperties.GetName(element) is { Length: > 0 } name) texts.Add(name);
+        for (int i = 0, n = VisualTreeHelper.GetChildrenCount(element); i < n; i++) CollectVisual(VisualTreeHelper.GetChild(element, i), texts);
     }
 
     private static Color Accent(Application app) => ((SolidColorBrush)app.Resources["Thor.Accent"]).Color;
@@ -121,7 +224,15 @@ public sealed class LookTests
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         host.UpdateLayout();
 
-        var bitmap = new RenderTargetBitmap((int)width, (int)height, 96, 96, PixelFormats.Pbgra32);
+        Save(host, name);
+        var texts = new List<string>();
+        Collect(host, texts);
+        return texts;
+    }
+
+    private static void Save(FrameworkElement host, string name)
+    {
+        var bitmap = new RenderTargetBitmap((int)host.Width, (int)host.Height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(host);
         if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is { Length: > 0 } workspace)
         {
@@ -131,9 +242,6 @@ public sealed class LookTests
             using var file = File.Create(Path.Combine(dir, name + ".png"));
             encoder.Save(file);
         }
-        var texts = new List<string>();
-        Collect(host, texts);
-        return texts;
     }
 
     private static void Collect(object element, List<string> texts)

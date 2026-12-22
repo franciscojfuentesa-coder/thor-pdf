@@ -1,5 +1,6 @@
 using System.IO;
 using ThorPdf.App;
+using ThorPdf.Core.Ipc;
 using Xunit;
 
 namespace ThorPdf.App.Tests;
@@ -51,7 +52,74 @@ public sealed class PreferencesTests : IDisposable
         Assert.Equal(5, RecentFiles.Shown);
     }
 
+    /// <summary>Al actualizar, el archivo de la beta 7 (sin modo de lectura) se sigue leyendo entero.</summary>
+    [Fact]
+    public void FileFromBeta7_IsKept_AfterUpdating()
+    {
+        File.WriteAllText(_path, "{\n  \"language\": \"English\",\n  \"theme\": \"Light\",\n  \"accent\": \"verde\",\n  \"recentCount\": 15\n}");
+        Preferences.Reset();
+        Assert.Equal(AppLanguage.English, Preferences.Language);
+        Assert.Equal(AppTheme.Light, Preferences.Theme);
+        Assert.Equal("verde", Preferences.Accent);
+        Assert.Equal(15, Preferences.RecentCount);
+        Assert.Equal(ReadingMode.Original, Preferences.Reading);
+        Preferences.Reading = ReadingMode.Sepia; // guardar el campo nuevo no pierde los demás
+        Preferences.Reset();
+        Assert.Equal(ReadingMode.Sepia, Preferences.Reading);
+        Assert.Equal("verde", Preferences.Accent);
+    }
+
+    [Fact]
+    public void RestoreDefaults_ResetsEverything_ExceptTheRecentFilesChoice()
+    {
+        string previous = RecentFiles.FilePath, recent = _path + ".recientes";
+        try
+        {
+            RecentFiles.FilePath = recent;
+            RecentFiles.Reset();
+            RecentFiles.SetEnabled(false);
+            Preferences.Language = AppLanguage.Spanish;
+            Preferences.Theme = AppTheme.Dark;
+            Preferences.Accent = "grafito";
+            Preferences.Reading = ReadingMode.Dark;
+            Preferences.RecentCount = 20;
+            Assert.False(Preferences.AreDefaults);
+            Preferences.RestoreDefaults();
+            Preferences.Reset();
+            Assert.True(Preferences.AreDefaults);
+            Assert.Equal(AppLanguage.System, Preferences.Language);
+            Assert.Equal(ReadingMode.Original, Preferences.Reading);
+            Assert.False(RecentFiles.Enabled); // quien pidió no recordar sigue sin que se recuerde
+        }
+        finally
+        {
+            RecentFiles.FilePath = previous;
+            RecentFiles.Reset();
+            File.Delete(recent);
+        }
+    }
+
+    /// <summary>Idioma, tema y modo de lectura se eligen por separado, sin mirar lo que use Windows.</summary>
+    [Fact]
+    public void LanguageThemeAndReading_AreIndependent()
+    {
+        foreach (var language in Enum.GetValues<AppLanguage>())
+        {
+            foreach (var theme in Enum.GetValues<AppTheme>())
+            {
+                foreach (var reading in Enum.GetValues<ReadingMode>())
+                {
+                    (Preferences.Language, Preferences.Theme, Preferences.Reading) = (language, theme, reading);
+                    Assert.Equal((language, theme, reading), (Preferences.Language, Preferences.Theme, Preferences.Reading));
+                    if (theme != AppTheme.System) Assert.Equal(theme == AppTheme.Dark, ThemeBrushes.IsDark);
+                    if (language != AppLanguage.System) Assert.Equal(language == AppLanguage.English, Preferences.UseEnglish);
+                }
+            }
+        }
+    }
+
     [Theory]
+    [InlineData("{\"reading\":77}")]
     [InlineData("esto no es JSON")]
     [InlineData("{\"theme\":\"Rosado\"}")]
     [InlineData("{\"theme\":99,\"language\":-4,\"accent\":\"../otro\",\"recentCount\":100000}")]

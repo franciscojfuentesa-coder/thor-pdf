@@ -69,7 +69,7 @@
     <Window.Resources>
         <!-- Plantilla de una página: imagen, resaltados, selección y enlaces -->
         <DataTemplate x:Key="PageTemplate">
-            <Border Margin="16,6" HorizontalAlignment="Center" Background="White"
+            <Border Margin="16,6" HorizontalAlignment="Center" Background="{DynamicResource Thor.Page}"
                     Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}"
                     BorderBrush="#33000000" BorderThickness="1"
                     AutomationProperties.Name="{Binding AccessibleName}"
@@ -445,6 +445,20 @@
                                       ToolTip="{local:T 'Solo para leer: el archivo no cambia'}" />
                             <MenuItem Header="{local:T 'Vista de todas las páginas a la de_recha'}" Command="local:AppCommands.RotateRight" InputGestureText="Ctrl+R" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                       ToolTip="{local:T 'Solo para leer: el archivo no cambia'}" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE736;" Click="DropDown_Click" ToolTip="{local:T 'Aspecto de las páginas en pantalla. El PDF, la impresión y lo que exporte no cambian.'}" AutomationProperties.Name="{local:T 'Lectura'}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{local:T 'Lectura'}" />
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.ContextMenu>
+                        <ContextMenu Opened="ReadingMenu_Opened">
+                            <MenuItem Header="{local:T '_Original'}" Click="Reading_Click" Tag="Original" />
+                            <MenuItem Header="{local:T '_Sepia'}" Click="Reading_Click" Tag="Sepia" />
+                            <MenuItem Header="{local:T 'Os_curo'}" Click="Reading_Click" Tag="Dark" />
+                            <MenuItem Header="{local:T '_Gris suave'}" Click="Reading_Click" Tag="Gray" />
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -850,7 +864,7 @@
                                                 <DataTemplate>
                                                     <StackPanel Margin="4,6" HorizontalAlignment="Center" Loaded="Thumb_Loaded" Unloaded="Thumb_Unloaded"
                                                                 AutomationProperties.Name="{Binding AccessibleName}">
-                                                        <Border Background="White" BorderBrush="#33000000" BorderThickness="1"
+                                                        <Border Background="{DynamicResource Thor.Page}" BorderBrush="#33000000" BorderThickness="1"
                                                                 Width="{Binding ThumbWidth}" Height="{Binding ThumbHeight}">
                                                             <Image Source="{Binding Thumb}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
                                                         </Border>

@@ -337,6 +337,13 @@ internal static class PdfiumNative
 
     public const int FPDF_PAGEOBJ_IMAGE = 3;
     public const int FPDF_PAGEOBJ_TEXT = 1;
+    public const int FPDF_PAGEOBJ_FORM = 5;
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFFormObj_CountObjects(IntPtr formObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFFormObj_GetObject(IntPtr formObject, uint index);
 
     // ---- Edición de texto (fpdf_edit.h) ----
 

@@ -106,6 +106,26 @@ public sealed partial class LocalizationTests : IDisposable
         Assert.Equal("algo que nadie tradujo", L.M("algo que nadie tradujo"));
     }
 
+    /// <summary>Al cambiar de idioma con la ventana abierta, lo ya escrito pasa al idioma nuevo y vuelve igual.</summary>
+    [Fact]
+    public void SwitchingLanguage_ConvertsTextsAlreadyShown_BothWays()
+    {
+        L.Use(null);
+        var toEnglish = L.Use(_english);
+        string[] spanish =
+        [
+            "Guardar", "20 páginas", "Página 3 de 20", "Buscando… página 4 de 20 · 2 coincidencias", "Informe.pdf: 20 páginas",
+            "«Título».", "Vista girada 90° (el documento no se modifica).", "«Guardar» ya no está en esa ubicación.",
+        ];
+        Assert.Equal("Save", toEnglish("Guardar"));
+        Assert.Equal("Page 3 of 20", toEnglish("Página 3 de 20"));
+        Assert.Equal("“Guardar” is no longer in that location.", toEnglish("«Guardar» ya no está en esa ubicación."));
+        Assert.Equal("mi archivo.pdf", toEnglish("mi archivo.pdf"));
+        var english = spanish.Select(toEnglish).ToList();
+        var toSpanish = L.Use(null);
+        Assert.Equal(spanish, english.Select(toSpanish));
+    }
+
     /// <summary>Un mensaje hostil del motor no puede bloquear la ventana buscando su traducción.</summary>
     [Fact]
     public void HostileEngineMessage_IsQuick()

@@ -1087,7 +1087,7 @@ public partial class MainWindow : Window
         return n.Length == 0 ? L.T("adjunto") : n;
     }
 
-    private void Preferences_Executed(object sender, ExecutedRoutedEventArgs e) => new PreferencesWindow { Owner = this }.ShowDialog();
+    private void Preferences_Executed(object sender, ExecutedRoutedEventArgs e) => new PreferencesWindow(ApplyLanguage, ApplyReading) { Owner = this }.ShowDialog();
 
     private void About_Executed(object sender, ExecutedRoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 

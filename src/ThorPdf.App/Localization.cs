@@ -1,15 +1,31 @@
+using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Windows.Markup;
-using ThorPdf.Core;
+using System.Windows.Data;
 
 namespace ThorPdf.App;
 
-/// <summary>Carga la interfaz en inglés (Idiomas/en.json, dentro del programa) si corresponde. Se llama una vez, al iniciar.</summary>
+/// <summary>Carga la interfaz en inglés (Idiomas/en.json, dentro del programa) si corresponde.</summary>
 internal static class Localization
 {
-    public static void Install() => L.Use(Preferences.UseEnglish ? LoadEnglish() : null);
+    /// <summary>
+    /// Pone el idioma elegido en Preferencias, al iniciar o con la ventana abierta. Devuelve cómo pasar al idioma nuevo un
+    /// texto ya escrito con el anterior.
+    /// </summary>
+    public static Func<string, string> Install()
+    {
+        bool english = Preferences.UseEnglish;
+        // Los mensajes propios de .NET (errores de disco, menús de los cuadros de texto) siguen al mismo idioma.
+        var culture = Preferences.Language == AppLanguage.System ? Preferences.WindowsCulture : CultureInfo.GetCultureInfo(english ? "en" : "es");
+        CultureInfo.CurrentUICulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        if (english == L.IsTranslated) return text => text;
+        var convert = L.Use(english ? LoadEnglish() : null);
+        LiveText.Instance.Refresh();
+        return convert;
+    }
 
     internal static Dictionary<string, string> LoadEnglish()
     {
@@ -22,12 +38,34 @@ internal static class Localization
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class LocalizationJson : JsonSerializerContext;
 
-/// <summary>Texto traducible en XAML: <c>Content="{local:T 'Guardar'}"</c>.</summary>
-[MarkupExtensionReturnType(typeof(string))]
-public sealed class TExtension(string text) : MarkupExtension
+/// <summary>Avisa a los textos del XAML que cambió el idioma.</summary>
+internal sealed class LiveText : INotifyPropertyChanged, IValueConverter
 {
-    [ConstructorArgument("text")]
-    public string Text { get; set; } = text;
+    public static LiveText Instance { get; } = new();
 
-    public override object ProvideValue(IServiceProvider serviceProvider) => L.T(Text);
+    public int Version { get; private set; }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void Refresh()
+    {
+        Version++;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Version)));
+    }
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => L.T((string)parameter);
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>Texto traducible en XAML, que cambia solo con el idioma: <c>Content="{local:T 'Guardar'}"</c>.</summary>
+public sealed class TExtension : Binding
+{
+    public TExtension(string text) : base(nameof(LiveText.Version))
+    {
+        Source = LiveText.Instance;
+        Converter = LiveText.Instance;
+        ConverterParameter = text;
+        Mode = BindingMode.OneWay;
+    }
 }

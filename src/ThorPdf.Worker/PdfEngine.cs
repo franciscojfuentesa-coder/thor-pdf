@@ -155,6 +155,10 @@ internal sealed partial class PdfEngine : IDisposable
                 }
                 FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
                 bitmap = IntPtr.Zero;
+                if (request.Mode != ReadingMode.Original)
+                {
+                    ApplyReadingMode(page, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation, request.Mode);
+                }
             }
             return payload;
         }

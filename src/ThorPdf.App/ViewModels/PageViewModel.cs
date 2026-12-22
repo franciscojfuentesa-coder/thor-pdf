@@ -84,7 +84,17 @@ public sealed class PageViewModel : ObservableObject
         Thumb = null;
         RenderedZoom = 0;
     }
-    public string AccessibleName { get; }
+    public string AccessibleName { get; private set; }
+
+    /// <summary>Cambió el idioma de la interfaz.</summary>
+    public void RefreshLanguage(int rotation, Func<string, string> convert)
+    {
+        AccessibleName = convert(AccessibleName);
+        OnPropertyChanged(nameof(AccessibleName));
+        if (Error is { } error) Error = convert(error);
+        if (Links.Count > 0) RefreshLinks(rotation); // la ayuda de cada enlace
+        foreach (var f in FieldProposals) f.RefreshLanguage();
+    }
 
     public double DisplayWidth { get => _displayWidth; private set => Set(ref _displayWidth, value); }
     public double DisplayHeight { get => _displayHeight; private set => Set(ref _displayHeight, value); }
@@ -112,6 +122,7 @@ public sealed class PageViewModel : ObservableObject
     /// <summary>Zoom y rotación con los que se generó la imagen actual.</summary>
     public double RenderedZoom { get; set; }
     public int RenderedRotation { get; set; }
+    public ReadingMode RenderedMode { get; set; }
 
     public bool IsRendering { get; set; }
     public bool IsThumbRendering { get; set; }

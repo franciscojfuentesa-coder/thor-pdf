@@ -282,7 +282,16 @@ public sealed record RedactRequest(RedactArea[] Areas);
 public sealed record AddFreeTextRequest(int PageIndex, float X, float Y, float Width, float FontSize, uint Rgb, string Text);
 
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
-public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation);
+public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation, ReadingMode Mode = ReadingMode.Original);
+
+/// <summary>Aspecto de las páginas en pantalla. Solo lo pide el visor: nunca al imprimir, exportar, reconocer texto ni guardar.</summary>
+public enum ReadingMode
+{
+    Original = 0,
+    Sepia = 1,
+    Dark = 2,
+    Gray = 3,
+}
 
 /// <summary>
 /// Mapa de bits BGRx de 32 bits, con stride = ancho * 4. Los píxeles empiezan en <see cref="Offset"/>
@@ -425,6 +434,7 @@ public static class MessageCodec
             w.Write(m.PixelWidth);
             w.Write(m.PixelHeight);
             w.Write(m.Rotation);
+            w.Write((int)m.Mode);
         });
     }
 
@@ -1663,10 +1673,11 @@ public static class MessageCodec
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>
     {
-        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (ReadingMode)r.ReadInt32());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
         Require(IsValidBitmapSize(m.PixelWidth, m.PixelHeight), "Tamaño de mapa de bits fuera de rango.");
         Require(m.Rotation is >= 0 and <= 3, "Rotación inválida.");
+        Require(Enum.IsDefined(m.Mode), "Modo de lectura desconocido.");
         return m;
     });
 

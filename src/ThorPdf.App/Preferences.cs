@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App;
 
@@ -10,7 +11,7 @@ public enum AppLanguage { System, Spanish, English }
 public enum AppTheme { System, Light, Dark }
 
 /// <summary>
-/// Preferencias de THOR (idioma, tema, color de acento y cuántos recientes se muestran). Se guardan solo en este equipo
+/// Preferencias de THOR (idioma, tema, color de acento, modo de lectura y cuántos recientes se muestran). Se guardan solo en este equipo
 /// (%LOCALAPPDATA%\ThorPdf\preferencias.json). Un archivo dañado o con valores desconocidos no impide abrir THOR: se
 /// usan los valores normales.
 /// </summary>
@@ -31,6 +32,9 @@ internal static class Preferences
     /// <summary>Identificador de uno de los tonos de <see cref="ThorTheme.Accents"/>.</summary>
     public static string Accent { get => Read(d => d.Accent); set => Write(d => d.Accent = value); }
 
+    /// <summary>Aspecto de las páginas en pantalla, aparte del tema de la aplicación.</summary>
+    public static ReadingMode Reading { get => Read(d => d.Reading); set => Write(d => d.Reading = value); }
+
     public static int RecentCount { get => Read(d => d.RecentCount); set => Write(d => d.RecentCount = value); }
 
     /// <summary>La interfaz va en inglés: elegido así, o según Windows cuando su idioma no es el español.</summary>
@@ -39,8 +43,28 @@ internal static class Preferences
         AppLanguage.English => true,
         AppLanguage.Spanish => false,
         _ => !string.Equals(CultureInfo.InstalledUICulture.TwoLetterISOLanguageName, "es", StringComparison.Ordinal) &&
-             !string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "es", StringComparison.Ordinal),
+             !string.Equals(WindowsCulture.TwoLetterISOLanguageName, "es", StringComparison.Ordinal),
     };
+
+    /// <summary>Idioma de pantalla de Windows, tal como estaba al iniciar THOR.</summary>
+    public static CultureInfo WindowsCulture { get; } = CultureInfo.CurrentUICulture;
+
+    /// <summary>
+    /// Vuelve a los valores normales: idioma y tema de Windows, Azul Thor, páginas originales y 10 recientes. No borra la lista
+    /// de recientes ni cambia si se recuerdan: eso es una decisión de privacidad aparte.
+    /// </summary>
+    public static void RestoreDefaults() => Write(d =>
+    {
+        var normal = new Data();
+        d.Language = normal.Language;
+        d.Theme = normal.Theme;
+        d.Accent = normal.Accent;
+        d.Reading = normal.Reading;
+        d.RecentCount = normal.RecentCount;
+    });
+
+    public static bool AreDefaults => Read(d => new Data() is var n && d.Language == n.Language && d.Theme == n.Theme && d.Accent == n.Accent &&
+        d.Reading == n.Reading && d.RecentCount == n.RecentCount);
 
     /// <summary>Vuelve a leer el archivo (pruebas).</summary>
     internal static void Reset()
@@ -86,6 +110,7 @@ internal static class Preferences
         if (!Enum.IsDefined(data.Language)) data.Language = AppLanguage.System;
         if (!Enum.IsDefined(data.Theme)) data.Theme = AppTheme.System;
         if (!ThorTheme.Accents.Any(a => a.Id == data.Accent)) data.Accent = ThorTheme.Accents[0].Id;
+        if (!Enum.IsDefined(data.Reading)) data.Reading = ReadingMode.Original;
         if (!RecentChoices.Contains(data.RecentCount)) data.RecentCount = 10;
         return data;
     }
@@ -110,6 +135,7 @@ internal static class Preferences
         public AppLanguage Language { get; set; } = AppLanguage.System;
         public AppTheme Theme { get; set; } = AppTheme.System;
         public string Accent { get; set; } = ThorTheme.Accents[0].Id;
+        public ReadingMode Reading { get; set; } = ReadingMode.Original;
         public int RecentCount { get; set; } = 10;
     }
 }

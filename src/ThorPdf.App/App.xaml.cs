@@ -29,6 +29,7 @@ public partial class App : Application
         ResponsiveWindows.Register();
         // Tema y colores de THOR (los de Windows o los elegidos en Preferencias) antes de crear la ventana.
         ThorTheme.Install(this);
+        ViewModels.DocumentViewModel.Reading = Preferences.Reading;
 
         MainWindow window;
         try

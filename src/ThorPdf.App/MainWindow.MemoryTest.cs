@@ -95,6 +95,46 @@ public partial class MainWindow
 
     private async Task<string> RunMemoryTestAsync(string path, IProgress<string> shown)
     {
+        _memoryTestRunning = true; // las pestañas descansan aunque la ventana de Rendimiento esté abierta
+        try
+        {
+            return await RunMemoryTestCoreAsync(path, shown);
+        }
+        finally
+        {
+            _memoryTestRunning = false;
+        }
+    }
+
+    /// <summary>Mide cuánto tarda la ventana en atender: cada 50 ms pide un turno y anota la espera.</summary>
+    private sealed class PauseMeter : IDisposable
+    {
+        private readonly CancellationTokenSource _stop = new();
+        public double Longest { get; private set; }
+        public int Over100 { get; private set; }
+        public int Over250 { get; private set; }
+
+        public PauseMeter(Dispatcher dispatcher) => _ = Task.Run(async () =>
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                var clock = Stopwatch.StartNew();
+                await dispatcher.InvokeAsync(() =>
+                {
+                    double ms = clock.Elapsed.TotalMilliseconds;
+                    Longest = Math.Max(Longest, ms);
+                    if (ms > 100) Over100++;
+                    if (ms > 250) Over250++;
+                }, DispatcherPriority.Send);
+                await Task.Delay(50);
+            }
+        });
+
+        public void Dispose() => _stop.Cancel();
+    }
+
+    private async Task<string> RunMemoryTestCoreAsync(string path, IProgress<string> shown)
+    {
         // Todo lo que se va mostrando queda también al final del informe («Detalle»), para encontrar lo que no se libera.
         var detail = new StringBuilder();
         IProgress<string> progress = new Progress<string>(line =>
@@ -109,6 +149,8 @@ public partial class MainWindow
         report.AppendLine(L.F($"Archivo: «{fileInfo.Name}» ({fileInfo.Length / (1024.0 * 1024.0):0} MB)"));
         report.AppendLine();
 
+        int wakesBefore = DocumentViewModel.WakeTimes.Count;
+        using var pauses = new PauseMeter(Dispatcher);
         var userDocs = _documents.ToList();
         var testDocs = new List<DocumentViewModel>();
         var baseline = SampleMemory();
@@ -199,9 +241,25 @@ public partial class MainWindow
                 progress.Report(rows[^1]);
                 if (rest is not null)
                 {
+                    // Reactivar: lo que tarda en verse una pestaña cuyo motor se había cerrado.
+                    var wakeTimes = new List<double>();
+                    int engineBefore = DocumentViewModel.WakeTimes.Count;
+                    foreach (var doc in testDocs.Where(d => d.IsHibernated).Take(3).ToList())
+                    {
+                        var timer = Stopwatch.StartNew();
+                        Tabs.SelectedItem = doc;
+                        await WaitForCurrentPageAsync(doc);
+                        wakeTimes.Add(timer.Elapsed.TotalMilliseconds);
+                    }
                     rows.Add(L.F($"  en reposo ({restSeconds:0} s): {Mb(rest.UiPrivate)} / {Mb(rest.UiResident)}   | {Mb(rest.EnginesPrivate)} / {Mb(rest.EnginesResident)}  | " +
                              $"{Mb(rest.TotalPrivate)} / {Mb(rest.TotalResident)} | motores abiertos {rest.Engines}"));
                     progress.Report(rows[^1]);
+                    if (wakeTimes.Count > 0)
+                    {
+                        var engine = DocumentViewModel.WakeTimes.Skip(engineBefore).Order().ToList();
+                        rows.Add(L.F($"  reactivar una pestaña en reposo: {wakeTimes.Average():0} ms hasta ver su página ({wakeTimes.Count} medidas); motor nuevo listo en {Percentile(engine, 0.5):0} ms (mediana)"));
+                        progress.Report(rows[^1]);
+                    }
                 }
             }
         }
@@ -299,6 +357,10 @@ public partial class MainWindow
         report.AppendLine(L.T("Un aumento a los 3 s no indica por sí solo una fuga: .NET y Windows devuelven la memoria de a poco y puede seguir " +
                           "bajando después de los 30 s. Para sospechar de una fuga, el valor ya estabilizado tendría que crecer al repetir la prueba."));
         report.AppendLine();
+        var restarts = DocumentViewModel.WakeTimes.Skip(wakesBefore).Order().ToList();
+        report.AppendLine(L.F($"Motores reiniciados durante la prueba: {restarts.Count}. Tiempo en tener el motor nuevo: mediana {Percentile(restarts, 0.5):0} ms, máximo {(restarts.Count > 0 ? restarts[^1] : 0):0} ms."));
+        report.AppendLine(L.F($"Pausas de la ventana: la más larga {pauses.Longest:0} ms; {pauses.Over100} de más de 100 ms, {pauses.Over250} de más de 250 ms."));
+        report.AppendLine(L.F($"Presupuesto de memoria para los motores: {EngineMemoryPolicy.Budget(RenderCache.TotalRam, RenderCache.MemoryLoadPercent()) >> 20} MB en total; reinicio de un motor desde {EngineMemoryPolicy.EngineLimit(RenderCache.TotalRam) >> 20} MB."));
         report.AppendLine(L.T("Privada = memoria propia de cada proceso; residente = la que ocupa en la RAM física en ese momento."));
         report.AppendLine(L.T("Página = tiempo desde que se pide una página hasta que se ve dibujada (30 saltos por pestaña)."));
         report.AppendLine(L.T("Estas mediciones no salen del equipo. Copie el informe para compararlo entre versiones."));

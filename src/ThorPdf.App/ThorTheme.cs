@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
+using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App;
 
@@ -44,6 +45,15 @@ internal static class ThorTheme
         new("grafito", "Grafito", 0x4A5264, 0xB4BCCB, 0xE9EBF0, 0x333945, 0x3C4352, 0xDDE1E9),
     ];
 
+    /// <summary>Color del papel en cada modo de lectura (el mismo que usa el motor al dibujar).</summary>
+    internal static uint PageColor(ReadingMode mode) => mode switch
+    {
+        ReadingMode.Sepia => 0xF6ECD9,
+        ReadingMode.Gray => 0xE3E5E8,
+        ReadingMode.Dark => 0x1E1E1E,
+        _ => 0xFFFFFF,
+    };
+
     internal static uint Rgb(string key, bool dark) => Palette.First(p => p.Key == key) is var p && dark ? p.Dark : p.Light;
 
     internal static Color ToColor(uint rgb, byte alpha = 0xFF) => Color.FromArgb(alpha, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
@@ -81,6 +91,7 @@ internal static class ThorTheme
 
         var tone = Accents.FirstOrDefault(a => a.Id == Preferences.Accent) ?? Accents[0];
         uint accent = dark ? tone.Dark : tone.Light, text = dark ? tone.TextDark : tone.TextLight, on = Rgb("Thor.OnAccent", dark);
+        resources["Thor.Page"] = Frozen(PageColor(Preferences.Reading)); // la hoja antes de que llegue su dibujo
         resources["Thor.Accent"] = Frozen(accent);
         resources["Thor.AccentSoft"] = Frozen(dark ? tone.SoftDark : tone.SoftLight);
         resources["Thor.AccentText"] = Frozen(text);

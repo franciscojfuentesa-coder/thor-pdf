@@ -29,7 +29,7 @@ public enum BatchOperation
 /// </summary>
 public sealed class BatchWindow : Window
 {
-    private static readonly (BatchOperation Op, string Label, string Suffix)[] Operations =
+    private static (BatchOperation Op, string Label, string Suffix)[] Operations =>
     [
         (BatchOperation.Rotate, L.T("Girar todas las páginas"), L.T(" - girado")),
         (BatchOperation.Extract, L.T("Extraer páginas"), L.T(" - extracto")),

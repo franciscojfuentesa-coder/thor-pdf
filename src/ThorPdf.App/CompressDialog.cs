@@ -7,7 +7,7 @@ namespace ThorPdf.App;
 /// <summary>Niveles de compresión: resolución máxima de las imágenes y calidad JPEG.</summary>
 public static class CompressLevels
 {
-    public static readonly (string Label, string Detail, CompressRequest Request)[] All =
+    public static (string Label, string Detail, CompressRequest Request)[] All =>
     [
         (L.T("Alta calidad"), L.T("Imágenes hasta 200 ppp, JPEG calidad 85. Para imprimir."), new CompressRequest(200, 85)),
         (L.T("Equilibrada (recomendada)"), L.T("Imágenes hasta 150 ppp, JPEG calidad 75. Para leer en pantalla y compartir."), new CompressRequest(150, 75)),

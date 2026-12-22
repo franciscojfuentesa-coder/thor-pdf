@@ -102,6 +102,13 @@ public sealed class FormFieldEntry : ObservableObject
     public int SelectedIndex { get => _selectedIndex; set => Set(ref _selectedIndex, value); }
 
     public string AccessibleName => $"{Label}{(IsRequired ? L.T(", obligatorio") : "")}";
+
+    public void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(Header));
+        OnPropertyChanged(nameof(AccessibleName));
+    }
 }
 
 /// <summary>Un comentario en el panel lateral.</summary>
@@ -147,6 +154,9 @@ public sealed record CommentEntry(AnnotationInfo Info)
 
 public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 {
+    /// <summary>El PDF no le puso nombre: el texto es de la interfaz.</summary>
+    public bool Untitled { get; init; }
+
     public Thickness Indent => new(Level * 14, 2, 4, 2);
     public string ToolTipText => PageIndex >= 0 ? L.F($"{Title} — página {PageIndex + 1}") : Title;
 }
@@ -649,6 +659,25 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(TabTitle));
     }
 
+    /// <summary>
+    /// Cambió el idioma con el documento abierto: se traducen los textos de la interfaz que ya estaban escritos. No toca el
+    /// documento, la posición, los cambios pendientes, el deshacer ni lo escrito por el usuario.
+    /// </summary>
+    public void RefreshLanguage(Func<string, string> convert)
+    {
+        Status = convert(Status);
+        FormStatus = convert(FormStatus);
+        CommentsStatus = convert(CommentsStatus);
+        SearchStatus = convert(SearchStatus);
+        TranslationStatus = convert(TranslationStatus);
+        if (Error is { } error) Error = convert(error);
+        foreach (var p in Pages) p.RefreshLanguage(_rotation, convert);
+        foreach (var f in FormFields) f.RefreshLanguage();
+        for (int i = 0; i < Comments.Count; i++) Comments[i] = Comments[i] with { };
+        for (int i = 0; i < Attachments.Count; i++) Attachments[i] = Attachments[i] with { };
+        for (int i = 0; i < Outline.Count; i++) Outline[i] = Outline[i] with { Title = Outline[i].Untitled ? L.T("(sin título)") : Outline[i].Title };
+    }
+
     /// <summary>El motor cargó otro contenido (OCR, campos nuevos, deshacer texto): páginas, caché y paneles de nuevo.</summary>
     private void ReloadFrom(DocumentInfo info)
     {
@@ -674,7 +703,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         {
             var outline = await _client.GetOutlineAsync(PageCount, _lifetime.Token);
             Outline.Clear();
-            foreach (var item in outline.Items) Outline.Add(new OutlineEntry(item.Title == "(sin título)" ? L.T(item.Title) : item.Title, item.PageIndex, item.Level));
+            foreach (var item in outline.Items) Outline.Add(new OutlineEntry(item.Title == "(sin título)" ? L.T("(sin título)") : item.Title, item.PageIndex, item.Level) { Untitled = item.Title == "(sin título)" });
             HasOutline = Outline.Count > 0;
         }
         catch (Exception ex) when (ex is EngineErrorException or OperationCanceledException)
@@ -1360,6 +1389,23 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     // ---------------------------------------------------------------- Render de páginas y miniaturas
 
+    /// <summary>Aspecto de las páginas en pantalla, igual para todos los documentos (Preferencias). No cambia el PDF.</summary>
+    public static ReadingMode Reading { get; set; }
+
+    /// <summary>Cambió el modo de lectura: las páginas y miniaturas visibles se dibujan de nuevo; lo guardado ya no sirve.</summary>
+    public void RefreshReading()
+    {
+        ClearImageCache();
+        foreach (var p in Pages)
+        {
+            if (p.IsRealized) RequestRender(p); // la imagen anterior sigue a la vista hasta que llega la nueva
+            else p.Image = null;
+            if (p.Thumb is null) continue;
+            if (!p.IsThumbRealized || _client is null) p.Thumb = null;
+            else if (!p.IsThumbRendering) _ = ThumbnailAsync(p);
+        }
+    }
+
     /// <summary>Pide la imagen de una página si falta o si cambió el zoom o la rotación. No bloquea la interfaz.</summary>
     public void RequestRender(PageViewModel page)
     {
@@ -1394,13 +1440,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         page.Image = image;
         page.RenderedZoom = _zoom;
         page.RenderedRotation = _rotation;
+        page.RenderedMode = Reading;
         return true;
     }
 
     private void ClearImageCache() => RenderCache.Invalidate(this);
 
     private bool IsCurrentImage(PageViewModel page) =>
-        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation;
+        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading;
 
     private async Task RenderLoopAsync(PageViewModel page)
     {
@@ -1417,21 +1464,23 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     if (!page.IsRealized || _client is not { IsFaulted: false } client) break;
                     double zoom = _zoom;
                     int rotation = _rotation;
+                    var mode = Reading;
                     var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
                     var timer = Stopwatch.StartNew();
                     LastRender = DateTime.UtcNow;
-                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation), _lifetime.Token);
+                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode), _lifetime.Token);
                     var image = ToBitmapSource(bitmap);
                     if (!page.IsRealized)
                     {
                         // La página salió de pantalla mientras se dibujaba (por ejemplo, al saltar lejos): la imagen
                         // va a la caché limitada. Antes quedaba colgada de la página y nunca se soltaba.
-                        RenderCache.Put(this, false, page.Index, zoom, rotation, image);
+                        if (mode == Reading) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
                         break;
                     }
                     page.Image = image;
                     page.RenderedZoom = zoom;
                     page.RenderedRotation = rotation;
+                    page.RenderedMode = mode;
                     page.Error = null;
                     RenderCount++;
                     _totalRenderMs += timer.Elapsed.TotalMilliseconds;
@@ -1481,6 +1530,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private async Task ThumbnailAsync(PageViewModel page)
     {
         page.IsThumbRendering = true;
+        bool again = false;
         try
         {
             // Ceder el paso a las páginas visibles: las miniaturas esperan a que no haya páginas pendientes.
@@ -1495,8 +1545,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 if (!page.IsThumbRealized || _client is not { IsFaulted: false } client) return;
                 double s = PageViewModel.ThumbBox * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
                 var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
-                var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation), _lifetime.Token);
+                var mode = Reading;
+                var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation, mode), _lifetime.Token);
                 var thumb = ToBitmapSource(bitmap);
+                if (mode != Reading)
+                {
+                    again = true; // cambió el modo de lectura mientras se dibujaba
+                    return;
+                }
                 if (!page.IsThumbRealized)
                 {
                     RenderCache.Put(this, true, page.Index, 0, _rotation, thumb); // ya no se ve: a la caché, no colgada de la página
@@ -1517,6 +1573,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         finally
         {
             page.IsThumbRendering = false;
+            if (again) _ = ThumbnailAsync(page);
         }
     }
 

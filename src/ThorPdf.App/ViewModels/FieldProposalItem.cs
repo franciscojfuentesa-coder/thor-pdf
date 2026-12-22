@@ -119,6 +119,13 @@ public sealed class FieldProposalItem : ObservableObject
     /// <summary>Etiqueta sobre el recuadro: «Texto · Nombre».</summary>
     public string Chip => _kind == FormFieldKind.Radio ? L.F($"Opción · {(Option.Length > 0 ? Option : Name)}") : $"{KindLabel} · {Name}";
 
+    public void RefreshLanguage()
+    {
+        OnPropertyChanged(nameof(KindLabel));
+        OnPropertyChanged(nameof(Detail));
+        OnPropertyChanged(nameof(Chip));
+    }
+
     // Posición en la página mostrada (DIP), recalculada con el zoom.
     private double _left, _top, _width, _height;
     public double Left { get => _left; private set => Set(ref _left, value); }
