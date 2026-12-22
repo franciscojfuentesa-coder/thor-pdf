@@ -27,9 +27,9 @@ public sealed record LinkOverlay(double X, double Y, double W, double H, PageLin
 {
     public string ToolTip => Link.Kind switch
     {
-        LinkKind.Internal => $"Ir a la página {Link.TargetPage + 1}",
-        LinkKind.Uri => $"Enlace externo: {Link.Target}\n(se pedirá confirmación antes de abrirlo)",
-        _ => $"Acción bloqueada: intenta {Link.Target}",
+        LinkKind.Internal => L.F($"Ir a la página {Link.TargetPage + 1}"),
+        LinkKind.Uri => L.F($"Enlace externo: {Link.Target}\n(se pedirá confirmación antes de abrirlo)"),
+        _ => L.F($"Acción bloqueada: intenta {Link.Target}"),
     };
 }
 
@@ -54,7 +54,7 @@ public sealed class PageViewModel : ObservableObject
         Index = index;
         WidthPt = widthPt;
         HeightPt = heightPt;
-        AccessibleName = $"Página {index + 1} de {pageCount}";
+        AccessibleName = L.F($"Página {index + 1} de {pageCount}");
     }
 
     /// <summary>Documento al que pertenece la página (para no depender de la pestaña seleccionada).</summary>
@@ -84,7 +84,17 @@ public sealed class PageViewModel : ObservableObject
         Thumb = null;
         RenderedZoom = 0;
     }
-    public string AccessibleName { get; }
+    public string AccessibleName { get; private set; }
+
+    /// <summary>Cambió el idioma de la interfaz.</summary>
+    public void RefreshLanguage(int rotation, Func<string, string> convert)
+    {
+        AccessibleName = convert(AccessibleName);
+        OnPropertyChanged(nameof(AccessibleName));
+        if (Error is { } error) Error = convert(error);
+        if (Links.Count > 0) RefreshLinks(rotation); // la ayuda de cada enlace
+        foreach (var f in FieldProposals) f.RefreshLanguage();
+    }
 
     public double DisplayWidth { get => _displayWidth; private set => Set(ref _displayWidth, value); }
     public double DisplayHeight { get => _displayHeight; private set => Set(ref _displayHeight, value); }
@@ -93,6 +103,9 @@ public sealed class PageViewModel : ObservableObject
 
     public ImageSource? Image { get => _image; set => Set(ref _image, value); }
     public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }
+
+    /// <summary>Giro con el que se dibujó la miniatura actual.</summary>
+    public int ThumbRotation { get; set; }
 
     public string? Error
     {
@@ -109,6 +122,7 @@ public sealed class PageViewModel : ObservableObject
     /// <summary>Zoom y rotación con los que se generó la imagen actual.</summary>
     public double RenderedZoom { get; set; }
     public int RenderedRotation { get; set; }
+    public ReadingMode RenderedMode { get; set; }
 
     public bool IsRendering { get; set; }
     public bool IsThumbRendering { get; set; }

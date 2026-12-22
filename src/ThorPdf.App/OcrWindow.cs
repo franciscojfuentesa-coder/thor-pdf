@@ -10,12 +10,12 @@ namespace ThorPdf.App;
 public sealed class OcrWindow : Window
 {
     private readonly ComboBox _language = new() { Width = 220 };
-    private readonly RadioButton _onlyScanned = new() { Content = "Solo las páginas sin texto (escaneadas o fotos)", IsChecked = true, GroupName = "pages" };
-    private readonly RadioButton _all = new() { Content = "Todas las páginas", GroupName = "pages" };
+    private readonly RadioButton _onlyScanned = new() { Content = L.T("Solo las páginas sin texto (escaneadas o fotos)"), IsChecked = true, GroupName = "pages" };
+    private readonly RadioButton _all = new() { Content = L.T("Todas las páginas"), GroupName = "pages" };
     private readonly ProgressBar _progress = new() { Height = 16, Width = 420, Margin = new Thickness(0, 12, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly Button _start = new() { Content = "Reconocer texto", IsDefault = true, MinWidth = 130, Margin = new Thickness(0, 0, 8, 0) };
-    private readonly Button _cancel = new() { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+    private readonly Button _start = new() { Content = L.T("Reconocer texto"), IsDefault = true, MinWidth = 130, Margin = new Thickness(0, 0, 8, 0) };
+    private readonly Button _cancel = new() { Content = L.T("Cancelar"), IsCancel = true, MinWidth = 88 };
     private readonly Func<Task<byte[]?>> _getDocument;
     private readonly Func<byte[], Task> _save;
     private readonly int _pageCount;
@@ -26,20 +26,20 @@ public sealed class OcrWindow : Window
         _pageCount = pageCount;
         _getDocument = getDocument;
         _save = save;
-        Title = "Reconocer texto (OCR)";
+        Title = L.T("Reconocer texto (OCR)");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        _language.Items.Add("Español e inglés");
-        _language.Items.Add("Español");
-        _language.Items.Add("Inglés");
+        _language.Items.Add(L.T("Español e inglés"));
+        _language.Items.Add(L.T("Español"));
+        _language.Items.Add(L.T("Inglés"));
         _language.SelectedIndex = 0;
-        System.Windows.Automation.AutomationProperties.SetName(_language, "Idioma del documento");
+        System.Windows.Automation.AutomationProperties.SetName(_language, L.T("Idioma del documento"));
         _start.Click += async (_, _) => await RunAsync();
         _cancel.Click += (_, _) =>
         {
-            if (_cts is { } cts) { cts.Cancel(); _status.Text = "Cancelando al terminar la página actual…"; }
+            if (_cts is { } cts) { cts.Cancel(); _status.Text = L.T("Cancelando al terminar la página actual…"); }
             else Close();
         };
 
@@ -48,20 +48,20 @@ public sealed class OcrWindow : Window
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = $"«{title}» · {pageCount} páginas", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) },
+                new TextBlock { Text = L.F($"«{title}» · {pageCount} páginas"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) },
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
-                    Children = { new TextBlock { Text = "Idioma:", Width = 70, VerticalAlignment = VerticalAlignment.Center }, _language },
+                    Children = { new TextBlock { Text = L.T("Idioma:"), Width = 70, VerticalAlignment = VerticalAlignment.Center }, _language },
                 },
-                new TextBlock { Text = "Páginas:", Margin = new Thickness(0, 12, 0, 4) },
+                new TextBlock { Text = L.T("Páginas:"), Margin = new Thickness(0, 12, 0, 4) },
                 _onlyScanned,
                 _all,
                 new TextBlock
                 {
-                    Text = "El aspecto de las páginas no cambia: se agrega el texto reconocido, invisible, sobre cada palabra, para poder " +
+                    Text = L.T("El aspecto de las páginas no cambia: se agrega el texto reconocido, invisible, sobre cada palabra, para poder " +
                            "buscar, seleccionar y copiar. Se agrega al documento abierto y se guarda al pulsar Guardar (un PDF con contraseña, como copia nueva). Tarda unos segundos por página y todo ocurre en el " +
-                           "motor aislado, sin conexión. Revise el texto: el OCR puede equivocarse con escaneos de mala calidad.",
+                           "motor aislado, sin conexión. Revise el texto: el OCR puede equivocarse con escaneos de mala calidad."),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.75, FontSize = 12, Margin = new Thickness(0, 12, 0, 0),
                 },
                 _progress,
@@ -92,7 +92,7 @@ public sealed class OcrWindow : Window
         bool finished = false;
         try
         {
-            _status.Text = "Preparando el documento…";
+            _status.Text = L.T("Preparando el documento…");
             byte[]? pdf = await _getDocument();
             if (pdf is null) return;
             await using var client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
@@ -101,7 +101,7 @@ public sealed class OcrWindow : Window
             for (int i = 0; i < _pageCount; i++)
             {
                 if (_cts.IsCancellationRequested) break;
-                _status.Text = $"Reconociendo la página {i + 1} de {_pageCount}…";
+                _status.Text = L.F($"Reconociendo la página {i + 1} de {_pageCount}…");
                 var result = await client.OcrPageAsync(new OcrPageRequest(i, Languages, _onlyScanned.IsChecked == true), CancellationToken.None);
                 if (result.Skipped) skipped++;
                 else { recognized++; words += result.Words; }
@@ -109,18 +109,18 @@ public sealed class OcrWindow : Window
             }
             if (_cts.IsCancellationRequested)
             {
-                _status.Text = "OCR cancelado; no se guardó nada.";
+                _status.Text = L.T("OCR cancelado; no se guardó nada.");
                 return;
             }
             if (recognized == 0 || words == 0)
             {
                 _status.Text = skipped == _pageCount
-                    ? "Todas las páginas ya tienen texto; no hizo falta reconocer nada. Use «Todas las páginas» para forzarlo."
-                    : "No se reconoció texto en las páginas procesadas.";
+                    ? L.T("Todas las páginas ya tienen texto; no hizo falta reconocer nada. Use «Todas las páginas» para forzarlo.")
+                    : L.T("No se reconoció texto en las páginas procesadas.");
                 MessageBox.Show(this, _status.Text, Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            _status.Text = $"Texto reconocido: {words} palabras en {recognized} página(s)" + (skipped > 0 ? $" ({skipped} ya tenían texto)." : ".");
+            _status.Text = L.F($"Texto reconocido: {words} palabras en {recognized} página(s)") + (skipped > 0 ? L.F($" ({skipped} ya tenían texto).") : ".");
             byte[] result2 = await client.SaveWithChangesAsync(CancellationToken.None);
             finished = true;
             _cts = null;
@@ -129,8 +129,8 @@ public sealed class OcrWindow : Window
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
-            _status.Text = "No se pudo completar el OCR.";
-            ErrorDialog.Show(this, "No se pudo completar el OCR.", ex);
+            _status.Text = L.T("No se pudo completar el OCR.");
+            ErrorDialog.Show(this, L.T("No se pudo completar el OCR."), ex);
         }
         finally
         {

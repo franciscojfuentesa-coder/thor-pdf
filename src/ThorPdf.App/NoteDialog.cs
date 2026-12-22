@@ -19,25 +19,25 @@ public sealed class NoteDialog : Window
 
     private NoteDialog()
     {
-        Title = "Nota adhesiva";
+        Title = L.T("Nota adhesiva");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        System.Windows.Automation.AutomationProperties.SetName(_text, "Texto de la nota");
+        System.Windows.Automation.AutomationProperties.SetName(_text, L.T("Texto de la nota"));
 
-        var ok = new Button { Content = "Añadir nota", IsDefault = false, MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
+        var ok = new Button { Content = L.T("Añadir nota"), IsDefault = false, MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
         ok.Click += (_, _) =>
         {
             if (_text.Text.Trim().Length > 0) DialogResult = true;
         };
-        var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+        var cancel = new Button { Content = L.T("Cancelar"), IsCancel = true, MinWidth = 88 };
         Content = new StackPanel
         {
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = "Texto de la nota (Ctrl+Enter para añadir):", Margin = new Thickness(0, 0, 0, 6) },
+                new TextBlock { Text = L.T("Texto de la nota (Ctrl+Enter para añadir):"), Margin = new Thickness(0, 0, 0, 6) },
                 _text,
                 new StackPanel
                 {

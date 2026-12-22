@@ -2,6 +2,199 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0] — 2026-12-22
+
+Resumen de la versión (el detalle de cada beta está más abajo):
+
+- **Preferencias** (Ctrl+,): idioma, tema, color de acento, modo de lectura y archivos recientes, con restablecer.
+- **Interfaz en inglés** completa, con cambio de idioma sin reiniciar; manual, política de privacidad y ficha de la Store en
+  inglés. El paquete de la Store declara español e inglés.
+- **Modos de lectura:** original, sepia, oscuro y gris suave. Solo cambian lo que se ve en pantalla.
+- **Menos memoria** con varios PDF abiertos: caché común, pestañas en reposo y motores que se renuevan solos.
+- **Correcciones** en Preferencias, en correr lo de abajo al editar y en la recuperación de pestañas en reposo.
+
+## [1.3.0-beta.10] — 2026-12-22
+
+### Corregido
+
+- **Correr lo de abajo:** en páginas con un adorno o logotipo en el pie que sobresale unos puntos del límite del pie de página,
+  THOR creía que nada cabía y no corría el texto, aunque hubiera espacio. Ahora el adorno se queda en su lugar y lo demás se
+  corre. Vale para editar, mover y agregar texto, y para mover, agregar y cambiar el tamaño de imágenes.
+- Cuando de verdad no cabe, el aviso aparece también arriba, en la barra de Editar texto, y no solo en la barra de estado.
+
+## [1.3.0-beta.9] — 2026-12-22
+
+### Corregido
+
+- **Preferencias:** cambiar el idioma, el tema, el modo de lectura o cuántos recientes se muestran aplicaba el cambio y
+  después daba el error «Specified element is already the logical child of another element». La ventana se rearmaba entera
+  tras cada cambio y volvía a usar la vista previa del color, que todavía pertenecía al contenido anterior. Restablecer
+  valores predeterminados tenía el mismo problema. Ahora la ventana se arma una sola vez y cada control se actualiza en su
+  sitio, sin reconstrucciones pendientes ni pérdida del foco.
+- **Color de acento:** las casillas, los campos con foco y las listas conservaban el color anterior hasta cambiar de tema o
+  reiniciar. Ahora cambian junto con el resto.
+- Elegir lo que ya estaba elegido no vuelve a aplicar ni a guardar nada, y pasar de «Según Windows» al mismo idioma no
+  recorre la ventana principal.
+- Si otro programa (antivirus, indexador) tiene tomado un instante el archivo de preferencias, se reintenta guardar.
+
+### Pruebas
+
+- La ventana real de Preferencias, abierta con Ctrl+, sobre un documento con un cambio sin guardar: todas las opciones, varias
+  vueltas con la misma ventana, 150 cambios seguidos sin esperar y restablecer. Cualquier excepción pendiente hace fallar la
+  prueba; contra el código de la beta 8 reproduce el error.
+
+Las optimizaciones de memoria de la beta 8 no cambian.
+
+## [1.3.0-beta.8] — 2026-12-22
+
+### Añadido
+
+- **Modos de lectura:** original, sepia, oscuro y gris suave, aparte del tema de la aplicación (Inicio › Lectura o
+  Preferencias). Solo cambian lo que se ve: el PDF, la impresión, lo que se exporta y lo que se guarda no cambian. En
+  oscuro, las fotografías quedan intactas, los escaneos sí se oscurecen y las páginas que ya son oscuras no se tocan. Los
+  píxeles se cambian en el mismo búfer del dibujo (sin copias): entre 3 y 4 ms más por página.
+- **Idioma sin reiniciar:** cambia con los documentos abiertos y conserva página, zoom, cambios pendientes y deshacer.
+- **Restablecer valores predeterminados** y **vista previa del color de acento** (al pasar el mouse, en claro y en oscuro).
+- Los mensajes de error internos del motor que faltaban también están en inglés.
+- **Prueba de memoria:** agrega el tiempo en reactivar una pestaña, los motores reiniciados y las pausas de la ventana.
+
+### Memoria (comparado con la beta 7 en la compilación; detalle en docs/pruebas/memoria-1.3-beta8.md)
+
+- **Búfer de página reutilizado en el motor:** es el cambio que más baja la memoria. Con 5 PDF ilustrados, el pico de los
+  motores pasa de 369 a 224 MB; con 10 PDF de texto de 2.000 páginas, de 273 a 121 MB.
+- **Umbral de reinicio según la RAM** (150, 200, 250 o 300 MB). Con un PDF ilustrado de 500 páginas en un equipo de 8 GB, el
+  pico pasa de 311 a 202 MB, con un reinicio más (unos 130 ms) y el mismo tiempo por página.
+- **Presupuesto global para todos los motores** (1/16 de la RAM, entre 256 MB y 1,5 GB; menos si a Windows le falta memoria):
+  descansan primero las pestañas usadas hace más tiempo. Con 4 GB baja el pico de 454 a 273 MB; con 8 GB o más no cambió
+  nada en las pruebas y queda como tope.
+- El documento que se mira se reinicia como mucho cada 2 minutos y nunca mientras se imprime, edita, convierte o hay un
+  cuadro de diálogo abierto. En la beta 7 podía reiniciarse en cada revisión de 15 segundos.
+- Al cerrar varias pestañas seguidas se hace una sola recolección, y ya no se hace una bloqueante al abrir un PDF grande.
+
+### Corregido
+
+- Si una pestaña en reposo no podía reactivarse (archivo cambiado, disco retirado, fallo de Windows), podía quedar inservible
+  o causar un error sin controlar. Ahora lo intenta de nuevo, lo explica en la propia pestaña y ofrece «Reabrir documento».
+- Cerrar una pestaña mientras se reactivaba podía dejar un motor suelto.
+
+## [1.3.0-beta.7] — 2026-12-22
+
+### Añadido
+
+- **Preferencias** (engranaje de la barra de título, Herramientas › Preferencias o Ctrl+,). Se guardan solo en el equipo:
+  - **Idioma:** según Windows, español o inglés; se aplica al volver a abrir THOR.
+  - **Tema:** según Windows, claro u oscuro, sin reiniciar.
+  - **Color de acento:** siete tonos con contraste de 4,5:1 o más en claro y en oscuro (comprobado en las pruebas). Los
+    controles de todas las ventanas usan el mismo color.
+  - **Archivos recientes:** recordarlos o no, mostrar 5, 10, 15 o 20, y borrar la lista.
+- **Interfaz en inglés:** unos 1.400 textos, los mensajes del motor aislado, los sellos y el manual
+  ([docs/user-manual.md](docs/user-manual.md)). El diccionario solo se carga en inglés; el motor sigue respondiendo en
+  español y la ventana traduce sus mensajes, sin traducir nunca el texto del documento.
+- Pruebas que fallan si se agrega un texto a la interfaz sin su traducción, y que arman las ventanas en ambos idiomas y temas.
+
+### Cambiado
+
+- **Prueba de memoria:** después del cierre final registra el consumo a los 3, 15 y 30 segundos, y ya no sugiere una fuga
+  por un aumento a los 3 segundos. Las optimizaciones de la beta 6 no cambian. Medición externa de 20 minutos con la
+  beta 6: 217 MB privados tras el tercer ciclo, después 171 MB, y estable cerca de 172 MB por más de 12 minutos.
+
+### Corregido
+
+- Mensajes que hablaban de menús que ya no existen (ocultar información está en Proteger) o de funciones «en una fase
+  próxima» que ya están disponibles, y el manual con la ubicación actual de cada herramienta.
+
+## [1.3.0-beta.6] — 2026-12-21
+
+### Cambiado
+
+- **La reserva de búferes de página se suelta cuando no se usa:** al cerrar el último documento y tras 2 minutos sin
+  dibujar páginas (hasta 160 MB que antes quedaban guardados). Si se vuelven a necesitar, se piden de nuevo. En ese
+  momento la recolección es la «agresiva», la única que devuelve a Windows las regiones vacías del montón: medido con
+  156 MB guardados, la recolección normal no bajó la memoria privada (293 → 293 MB) y la agresiva sí (293 → 183 MB).
+- **Prueba de memoria:** al final abre, recorre y cierra 10 pestañas 3 veces seguidas y anota lo que queda después de
+  cada ciclo, para distinguir memoria que .NET reutiliza (se mantiene) de una fuga (crece en cada ciclo).
+
+### Evaluado y descartado (sin mejora medible)
+
+- **FPDF_RENDER_LIMITEDIMAGECACHE** (documento de 30 páginas con imágenes JPEG grandes, recorrido dos veces): dibujo
+  41 ms sin la opción y 40 ms con ella; memoria final del motor 258 MB en ambos casos; las 30 páginas idénticas píxel a
+  píxel. El motor ya cierra cada página después de dibujarla, así que la opción no tiene nada que liberar.
+- **Menos recolecciones completas** (600 páginas de 1600×2260 con 12 vivas): sin informar la memoria de las imágenes,
+  106 recolecciones y 418 MB de pico; como ahora, 126–199 y 363–425 MB; por presupuesto, 220–229 y 321–335 MB. La mayoría
+  las provoca WPF, que informa su propia memoria de imágenes; las pausas suman 0,15–0,3 ms por página. Se conserva lo actual.
+
+## [1.3.0-beta.5] — 2026-12-21
+
+### Corregido (causa principal del consumo de la ventana, encontrada con el «Detalle» de la prueba)
+
+- **Las páginas nunca soltaban su imagen al salir de pantalla.** Al virtualizar la lista, WPF le quita el dato a cada
+  elemento antes de avisar que salió de pantalla, y THOR buscaba la página en ese dato: no la encontraba y la imagen
+  (unos 10 MB por página en ALERA) quedaba retenida. Con 30 páginas recorridas quedaban 65 páginas «en pantalla» por
+  pestaña (637 MB), y no se soltaban ni al cerrar. Ahora cada elemento recuerda su página. Igual con las miniaturas.
+- **Las pestañas nunca se ponían en reposo** (detectado en una revisión independiente del código): la comprobación de
+  que no hubiera un dibujo en curso se repetía después de tomar el propio turno de dibujo y siempre fallaba. Ahora las
+  condiciones (cambios sin guardar, deshacer, contraseña, búsqueda, archivo conservado) se comprueban aparte del turno.
+- La prueba de memoria mide también **después del tiempo real de reposo** (3 min con hasta 4 pestañas, 20 s con más,
+  más un turno de revisión de 15 s) e informa cuántas pestañas se durmieron.
+
+### Añadido
+
+- Pruebas automáticas de la ventana con el motor real en su proceso aislado: al poner una pestaña en reposo, el
+  proceso del motor termina; al volver, hay uno nuevo con el mismo archivo y se conservan la página y el zoom.
+
+## [1.3.0-beta.4] — 2026-12-21
+
+### Corregido
+
+- **Imágenes de página que quedaban colgadas:** al saltar lejos en el documento, las páginas que pasaban por la
+  pantalla mientras se dibujaban se quedaban con su imagen (decenas de MB cada una) aunque ya no se vieran, y nada la
+  soltaba. Ahora esa imagen va a la caché limitada. Lo mismo con las miniaturas.
+- La prueba de memoria cierra sus pestañas por el mismo camino que el usuario y agrega al informe un «Detalle» con lo
+  que ocupa la ventana en cada paso (páginas con imagen, caché, búferes, montón de .NET).
+
+## [1.3.0-beta.3] — 2026-12-21
+
+### Corregido (medido con la prueba de memoria de la beta 1)
+
+- **La ventana acumulaba gigabytes** con PDF de páginas grandes (1,3 GB por cada pestaña de ALERA, 12,8 GB con 10, y
+  no se devolvían al cerrarlas): las imágenes de WPF viven fuera del montón de .NET y el recolector no sabía cuánto
+  ocupaban, así que las páginas ya descartadas no se recogían a tiempo. Ahora cada imagen informa su tamaño real al
+  recolector (y lo descuenta al liberarse), los búferes de las páginas recibidas del motor se reutilizan en vez de
+  dejar basura de decenas de MB por dibujo, y al cerrar una pestaña se recoge enseguida lo que usaba.
+- **Motores que crecían al recorrer páginas** (unos 300 MB por pestaña de ALERA tras 30 páginas, porque PDFium conserva
+  lo que va leyendo): si un motor pasa de 300 MB y su documento no tiene cambios pendientes, se reinicia con el mismo
+  archivo (en la pestaña que se mira, en la misma página y sin parpadeo).
+
+## [1.3.0-beta.2] — 2026-12-21
+
+### Cambiado (memoria con varias pestañas)
+
+- **Caché única para todas las pestañas** de páginas y miniaturas ya dibujadas: un solo tope que depende de la RAM del
+  equipo (1/80, entre 48 y 160 MB; 100 MB con 8 GB) y que baja a la mitad si Windows tiene la memoria ocupada sobre el
+  80 % (y al mínimo sobre el 90 %). Se descartan primero las imágenes de pestañas que no se miran. Antes eran hasta
+  96 MB por pestaña. Las miniaturas que salen de pantalla también se guardan (16 MB en total) en vez de dibujarse de
+  nuevo.
+- **Pestañas en reposo:** una pestaña que no se mira, sin cambios pendientes, cierra su motor tras 3 minutos (20
+  segundos si hay más de 4 pestañas o falta memoria). Al volver a ella se abre otro motor con el mismo archivo, en la
+  misma página y con el mismo zoom. Las pestañas con cambios sin guardar, deshacer pendiente, búsquedas en curso o
+  contraseña no se duermen.
+- **Después de trabajos grandes** (guardar, organizar, comprimir, proteger o exportar un PDF de más de 64 MB, o más de
+  20 imágenes), la ventana devuelve la memoria de esos búferes y, si el documento no tiene cambios, su motor se
+  reinicia con el mismo archivo: PDFium guardaba en memoria lo que había leído para el trabajo.
+
+## [1.3.0-beta.1] — 2026-12-21
+
+Prioridad de la 1.3: consumo de memoria con varios documentos abiertos. Esta beta solo agrega la medición, para tener
+la referencia antes de optimizar.
+
+### Añadido
+
+- Rendimiento → **Prueba de memoria…**: abre 1, 2, 5 y 10 copias de un PDF (o uno de prueba de 2.000 páginas que THOR
+  genera y borra), recorre 30 páginas por pestaña, vuelve a cada pestaña y mide memoria privada y residente de la
+  ventana y de los motores, el pico durante la prueba, la apertura y los tiempos de respuesta (mediana, p95 y máximo).
+  Al final cierra las pestañas de la prueba y mide lo que queda. No se anotan en los recientes ni se envía nada.
+- Prueba automática del motor con 2.000 páginas leídas del disco: memoria al abrir, al recorrer y al cerrar.
+
 ## [1.2.1] — 2026-12-20
 
 ### Añadido

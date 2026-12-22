@@ -73,6 +73,7 @@ while (true)
             {
                 var bitmap = engine.RenderToPayload(MessageCodec.DecodeRenderPage(payload));
                 await FrameIO.WriteAsync(output, MessageType.PageBitmap, bitmap, ct);
+                PdfEngine.Recycle(bitmap);
                 break;
             }
             case MessageType.ExtractText:

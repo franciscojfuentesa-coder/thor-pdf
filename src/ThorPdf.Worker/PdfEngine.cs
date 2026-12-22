@@ -88,6 +88,17 @@ internal sealed partial class PdfEngine : IDisposable
         return Render(_document, request, _form);
     }
 
+    private static byte[]? s_spare;
+
+    /// <summary>
+    /// La página ya se envió: su búfer se guarda para la próxima del mismo tamaño (al leer, casi todas lo son), en vez de
+    /// dejar decenas de MB por recoger en cada dibujo. Se guarda uno solo.
+    /// </summary>
+    public static void Recycle(byte[] payload)
+    {
+        if (payload.Length >= 1 << 20) s_spare = payload;
+    }
+
     /// <summary>Miniatura de una página de un documento cargado para combinar.</summary>
     public byte[] RenderSourcePage(SourceRenderRequest request)
     {
@@ -125,7 +136,7 @@ internal sealed partial class PdfEngine : IDisposable
         if (form != IntPtr.Zero) FORM_OnAfterLoadPage(page, form);
         try
         {
-            byte[] payload = MessageCodec.AllocatePageBitmap(width, height);
+            byte[] payload = MessageCodec.AllocatePageBitmap(width, height, Interlocked.Exchange(ref s_spare, null));
             fixed (byte* p = payload)
             {
                 bitmap = FPDFBitmap_CreateEx(width, height, FPDFBitmap_BGRx, (IntPtr)(p + MessageCodec.PageBitmapHeaderSize), width * 4);
@@ -144,6 +155,10 @@ internal sealed partial class PdfEngine : IDisposable
                 }
                 FPDFBitmap_Destroy(bitmap); // no libera el búfer externo
                 bitmap = IntPtr.Zero;
+                if (request.Mode != ReadingMode.Original)
+                {
+                    ApplyReadingMode(page, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation, request.Mode);
+                }
             }
             return payload;
         }

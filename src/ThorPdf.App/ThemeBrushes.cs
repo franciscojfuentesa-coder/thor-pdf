@@ -4,13 +4,20 @@ using Microsoft.Win32;
 namespace ThorPdf.App;
 
 /// <summary>
-/// Colores de estado que se leen bien en el tema claro y en el oscuro (la app sigue el tema de Windows). El texto
+/// Colores de estado que se leen bien en el tema claro y en el oscuro (el de Windows o el elegido en Preferencias). El texto
 /// normal no lleva color fijo: lo pone el tema.
 /// </summary>
 internal static class ThemeBrushes
 {
-    /// <summary>Windows usa el tema oscuro para las aplicaciones.</summary>
-    public static bool IsDark
+    /// <summary>THOR se ve en oscuro: elegido en Preferencias o, si sigue a Windows, porque Windows está en oscuro.</summary>
+    public static bool IsDark => Preferences.Theme switch
+    {
+        AppTheme.Light => false,
+        AppTheme.Dark => true,
+        _ => WindowsIsDark,
+    };
+
+    private static bool WindowsIsDark
     {
         get
         {

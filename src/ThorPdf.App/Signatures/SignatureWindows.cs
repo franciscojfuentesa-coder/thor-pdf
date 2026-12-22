@@ -44,21 +44,21 @@ public sealed class SignaturePadWindow : Window
     private readonly List<List<Point>> _strokes = [];
     private Polyline? _current;
     private static readonly Brush InkBrush = new SolidColorBrush(Color.FromRgb(0x1F, 0x3A, 0x93));
-    private readonly TextBox _name = new() { Width = 260, Text = "Mi firma" };
+    private readonly TextBox _name = new() { Width = 260, Text = L.T("Mi firma") };
 
     public SavedSignature? Result { get; private set; }
 
     public SignaturePadWindow()
     {
-        Title = "Nueva firma";
+        Title = L.T("Nueva firma");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        System.Windows.Automation.AutomationProperties.SetName(_ink, "Área para dibujar la firma");
-        System.Windows.Automation.AutomationProperties.SetName(_name, "Nombre de la firma");
+        System.Windows.Automation.AutomationProperties.SetName(_ink, L.T("Área para dibujar la firma"));
+        System.Windows.Automation.AutomationProperties.SetName(_name, L.T("Nombre de la firma"));
 
-        var clear = new Button { Content = "Borrar y empezar de nuevo", Padding = new Thickness(10, 3, 10, 3) };
+        var clear = new Button { Content = L.T("Borrar y empezar de nuevo"), Padding = new Thickness(10, 3, 10, 3) };
         clear.Click += (_, _) =>
         {
             _ink.Children.Clear();
@@ -95,26 +95,26 @@ public sealed class SignaturePadWindow : Window
             _current = null;
             _ink.ReleaseMouseCapture();
         };
-        var save = new Button { Content = "Guardar firma", IsDefault = true, MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
+        var save = new Button { Content = L.T("Guardar firma"), IsDefault = true, MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
         save.Click += (_, _) => Accept();
-        var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+        var cancel = new Button { Content = L.T("Cancelar"), IsCancel = true, MinWidth = 88 };
 
         Content = new StackPanel
         {
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = "Firme dentro del recuadro con el ratón, un lápiz o el dedo:", Margin = new Thickness(0, 0, 0, 8) },
+                new TextBlock { Text = L.T("Firme dentro del recuadro con el ratón, un lápiz o el dedo:"), Margin = new Thickness(0, 0, 0, 8) },
                 new Border { BorderBrush = Brushes.Gray, BorderThickness = new Thickness(1), Child = _ink },
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
                     Margin = new Thickness(0, 10, 0, 0),
-                    Children = { new TextBlock { Text = "Nombre:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }, _name, new Border { Width = 16 }, clear },
+                    Children = { new TextBlock { Text = L.T("Nombre:"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) }, _name, new Border { Width = 16 }, clear },
                 },
                 new TextBlock
                 {
-                    Text = "La firma se guarda solo en este equipo, cifrada para su usuario de Windows. Es una imagen de su firma, no una firma digital con certificado.",
+                    Text = L.T("La firma se guarda solo en este equipo, cifrada para su usuario de Windows. Es una imagen de su firma, no una firma digital con certificado."),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 560, Opacity = 0.7, Margin = new Thickness(0, 10, 0, 0),
                 },
                 new StackPanel
@@ -133,7 +133,7 @@ public sealed class SignaturePadWindow : Window
         var strokes = _strokes.Where(s => s.Count > 0).ToList();
         if (strokes.Count == 0)
         {
-            MessageBox.Show(this, "Primero dibuje su firma en el recuadro.", "Nueva firma", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, L.T("Primero dibuje su firma en el recuadro."), L.T("Nueva firma"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var all = strokes.SelectMany(s => s).ToList();
@@ -151,7 +151,7 @@ public sealed class SignaturePadWindow : Window
             return list;
         }).ToList();
         string name = _name.Text.Trim();
-        Result = new SavedSignature(Guid.NewGuid(), name.Length > 0 ? name[..Math.Min(name.Length, 60)] : "Firma", w / h, normalized, DateTime.Now);
+        Result = new SavedSignature(Guid.NewGuid(), name.Length > 0 ? name[..Math.Min(name.Length, 60)] : L.T("Firma"), w / h, normalized, DateTime.Now);
         DialogResult = true;
     }
 }
@@ -163,8 +163,8 @@ public sealed record SignatureChoice(SavedSignature Signature, uint Rgb, double 
 public sealed class SignaturesWindow : Window
 {
     private readonly ListBox _list = new() { Height = 260, Width = 420 };
-    private readonly RadioButton _blue = new() { Content = "Azul", IsChecked = true, Margin = new Thickness(0, 0, 12, 0) };
-    private readonly RadioButton _black = new() { Content = "Negro" };
+    private readonly RadioButton _blue = new() { Content = L.T("Azul"), IsChecked = true, Margin = new Thickness(0, 0, 12, 0) };
+    private readonly RadioButton _black = new() { Content = L.T("Negro") };
     private readonly Slider _size = new() { Minimum = 2, Maximum = 12, Value = 5, Width = 200, TickFrequency = 0.5, IsSnapToTickEnabled = true };
     private readonly TextBlock _sizeText = new() { Width = 60, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
     private List<SavedSignature> _signatures = [];
@@ -173,25 +173,25 @@ public sealed class SignaturesWindow : Window
 
     public SignaturesWindow()
     {
-        Title = "Firmar";
+        Title = L.T("Firmar");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
-        System.Windows.Automation.AutomationProperties.SetName(_list, "Firmas guardadas");
-        System.Windows.Automation.AutomationProperties.SetName(_size, "Ancho de la firma en centímetros");
+        System.Windows.Automation.AutomationProperties.SetName(_list, L.T("Firmas guardadas"));
+        System.Windows.Automation.AutomationProperties.SetName(_size, L.T("Ancho de la firma en centímetros"));
         _size.ValueChanged += (_, _) => _sizeText.Text = $"{_size.Value:0.#} cm";
         _sizeText.Text = $"{_size.Value:0.#} cm";
         _blue.Checked += (_, _) => Reload();
         _black.Checked += (_, _) => Reload();
 
-        var add = new Button { Content = "Nueva firma…", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0) };
+        var add = new Button { Content = L.T("Nueva firma…"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 0) };
         add.Click += (_, _) => AddNew();
-        var delete = new Button { Content = "Eliminar", Padding = new Thickness(10, 3, 10, 3) };
+        var delete = new Button { Content = L.T("Eliminar"), Padding = new Thickness(10, 3, 10, 3) };
         delete.Click += (_, _) => DeleteSelected();
-        var use = new Button { Content = "Firmar el documento", IsDefault = true, MinWidth = 150, Margin = new Thickness(0, 0, 8, 0) };
+        var use = new Button { Content = L.T("Firmar el documento"), IsDefault = true, MinWidth = 150, Margin = new Thickness(0, 0, 8, 0) };
         use.Click += (_, _) => Accept();
-        var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+        var cancel = new Button { Content = L.T("Cancelar"), IsCancel = true, MinWidth = 88 };
         _list.MouseDoubleClick += (_, _) => Accept();
 
         Content = new StackPanel
@@ -199,7 +199,7 @@ public sealed class SignaturesWindow : Window
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = "Sus firmas guardadas:", Margin = new Thickness(0, 0, 0, 6) },
+                new TextBlock { Text = L.T("Sus firmas guardadas:"), Margin = new Thickness(0, 0, 0, 6) },
                 _list,
                 new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0), Children = { add, delete } },
                 new StackPanel
@@ -210,11 +210,11 @@ public sealed class SignaturesWindow : Window
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0),
-                    Children = { new TextBlock { Text = "Ancho:", Width = 70, VerticalAlignment = VerticalAlignment.Center }, _size, _sizeText },
+                    Children = { new TextBlock { Text = L.T("Ancho:"), Width = 70, VerticalAlignment = VerticalAlignment.Center }, _size, _sizeText },
                 },
                 new TextBlock
                 {
-                    Text = "Después haga clic en la página para poner la firma con ese ancho, o arrastre un recuadro para darle el tamaño exacto.",
+                    Text = L.T("Después haga clic en la página para poner la firma con ese ancho, o arrastre un recuadro para darle el tamaño exacto."),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 420, Opacity = 0.75, Margin = new Thickness(0, 10, 0, 0),
                 },
                 new StackPanel
@@ -253,7 +253,7 @@ public sealed class SignaturesWindow : Window
     {
         if (_signatures.Count >= SignatureStore.MaxSignatures)
         {
-            MessageBox.Show(this, $"Puede guardar hasta {SignatureStore.MaxSignatures} firmas. Elimine alguna para agregar otra.", "Firmar");
+            MessageBox.Show(this, L.F($"Puede guardar hasta {SignatureStore.MaxSignatures} firmas. Elimine alguna para agregar otra."), L.T("Firmar"));
             return;
         }
         var pad = new SignaturePadWindow { Owner = this };
@@ -264,7 +264,7 @@ public sealed class SignaturesWindow : Window
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or CryptographicFailure)
         {
-            MessageBox.Show(this, "No se pudo guardar la firma: " + ex.Message, "Firmar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, L.T("No se pudo guardar la firma: ") + ex.Message, L.T("Firmar"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         Reload();
@@ -274,7 +274,7 @@ public sealed class SignaturesWindow : Window
     private void DeleteSelected()
     {
         if ((_list.SelectedItem as FrameworkElement)?.Tag is not SavedSignature s) return;
-        if (MessageBox.Show(this, $"¿Eliminar la firma «{s.Name}» de este equipo?", "Eliminar firma",
+        if (MessageBox.Show(this, L.F($"¿Eliminar la firma «{s.Name}» de este equipo?"), L.T("Eliminar firma"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         try
         {
@@ -282,7 +282,7 @@ public sealed class SignaturesWindow : Window
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, "No se pudo eliminar: " + ex.Message, "Eliminar firma");
+            MessageBox.Show(this, L.T("No se pudo eliminar: ") + ex.Message, L.T("Eliminar firma"));
         }
         Reload();
     }
@@ -291,7 +291,7 @@ public sealed class SignaturesWindow : Window
     {
         if ((_list.SelectedItem as FrameworkElement)?.Tag is not SavedSignature s)
         {
-            MessageBox.Show(this, "Elija una firma, o cree una con «Nueva firma…».", "Firmar");
+            MessageBox.Show(this, L.T("Elija una firma, o cree una con «Nueva firma…»."), L.T("Firmar"));
             return;
         }
         Choice = new SignatureChoice(s, Rgb, _size.Value);

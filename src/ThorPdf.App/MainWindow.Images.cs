@@ -31,28 +31,28 @@ public partial class MainWindow
     {
         if (InImageEdit) { EndImageEdit(); return; }
         if (Current is not { IsLoaded: true } doc || _organizing) return;
-        if (InFormReview) { StatusText.Text = "Termine primero la revisión de campos (Crear campos o Cancelar)."; return; }
+        if (InFormReview) { StatusText.Text = L.T("Termine primero la revisión de campos (Crear campos o Cancelar)."); return; }
         if (InTextEdit) EndTextEdit();
         if (InTextEdit) return; // quedó esperando aplicar un párrafo
         if (doc.IsEncrypted)
         {
-            ShowError("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para modificarlo.");
+            ShowError(L.T("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para modificarlo."));
             return;
         }
         if (!doc.CanAnnotate)
         {
-            ShowError("El autor de este PDF no permite modificarlo.");
+            ShowError(L.T("El autor de este PDF no permite modificarlo."));
             return;
         }
         if (doc.Rotation % 4 != 0)
         {
-            ShowError("Para mover imágenes, vuelva la vista a su posición normal (Inicio → Girar → vista de todas las páginas).");
+            ShowError(L.T("Para mover imágenes, vuelva la vista a su posición normal (Inicio → Girar → vista de todas las páginas)."));
             return;
         }
         if (doc.IsSigned && !_signedTextWarned)
         {
-            if (MessageBox.Show(this, "Este documento tiene firma digital. Si lo modifica y guarda, la firma dejará de ser válida.\n\n¿Continuar?",
-                    "Imágenes", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (MessageBox.Show(this, L.T("Este documento tiene firma digital. Si lo modifica y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
+                    L.T("Imágenes"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             {
                 return;
             }
@@ -61,7 +61,7 @@ public partial class MainWindow
         _imageDoc = doc;
         ImageEditBar.Visibility = Visibility.Visible;
         foreach (var page in doc.Pages.Where(p => p.IsRealized)) _ = LoadImagesAsync(doc, page);
-        StatusText.Text = "Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño. Esc para terminar.";
+        StatusText.Text = L.T("Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño. Esc para terminar.");
     }
 
     private async Task LoadImagesAsync(DocumentViewModel doc, PageViewModel page)
@@ -79,13 +79,13 @@ public partial class MainWindow
             }
             if (images.Length == 0 && page.Index + 1 == doc.CurrentPage)
             {
-                StatusText.Text = $"La página {page.Index + 1} no tiene imágenes que se puedan mover " +
-                                  "(una página escaneada es una sola imagen de fondo y no se separa).";
+                StatusText.Text = L.F($"La página {page.Index + 1} no tiene imágenes que se puedan mover " +
+                                  $"(una página escaneada es una sola imagen de fondo y no se separa).");
             }
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException)
         {
-            StatusText.Text = $"No se pudieron leer las imágenes de la página {page.Index + 1}: {ex.Message}";
+            StatusText.Text = L.F($"No se pudieron leer las imágenes de la página {page.Index + 1}: {ex.Message}");
         }
     }
 
@@ -154,16 +154,16 @@ public partial class MainWindow
         float x = (float)(image.Left / page.DisplayWidth), y = (float)(image.Top / page.DisplayHeight);
         float w = (float)(image.Width / page.DisplayWidth), h = (float)(image.Height / page.DisplayHeight);
         _movingImage = true;
-        StatusText.Text = "Moviendo la imagen…";
+        StatusText.Text = L.T("Moviendo la imagen…");
         try
         {
             var result = await doc.MoveImageAsync(page, image.Info, x, y, w, h, ImagePushBelowCheck.IsChecked == true);
-            StatusText.Text = PlaceNotes("Imagen actualizada", result);
-            if (result.NoRoom) WarnNoRoom("La imagen creció, pero lo que está debajo ya no cabe más abajo en esta página, así que no se movió.");
+            StatusText.Text = PlaceNotes(L.T("Imagen actualizada"), result);
+            if (result.NoRoom) WarnNoRoom(L.T("La imagen creció, pero lo que está debajo ya no cabe más abajo en esta página, así que no se movió."));
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo mover la imagen.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo mover la imagen."), ex);
         }
         finally
         {
@@ -185,12 +185,12 @@ public partial class MainWindow
         {
             bool undoable = await doc.DeleteImageAsync(page, image.Info);
             StatusText.Text = undoable
-                ? "Imagen eliminada; queda pendiente (•) hasta Guardar. Ctrl+Z la recupera."
-                : "Imagen eliminada; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.";
+                ? L.T("Imagen eliminada; queda pendiente (•) hasta Guardar. Ctrl+Z la recupera.")
+                : L.T("Imagen eliminada; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo eliminar la imagen.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo eliminar la imagen."), ex);
         }
         finally
         {
@@ -205,8 +205,8 @@ public partial class MainWindow
         if (_selectedImage is not { } image || _selectedImagePage is not { } page || _imageDoc is not { } doc || _movingImage) return;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Imagen para reemplazar",
-            Filter = "Imágenes|*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.bmp;*.gif;*.webp|Todos los archivos|*.*",
+            Title = L.T("Imagen para reemplazar"),
+            Filter = L.T("Imágenes|*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.bmp;*.gif;*.webp|Todos los archivos|*.*"),
         };
         if (dialog.ShowDialog(this) != true) return;
         byte[] data;
@@ -215,28 +215,28 @@ public partial class MainWindow
             var info = new System.IO.FileInfo(dialog.FileName);
             if (info.Length == 0 || info.Length > ThorPdf.Core.Limits.MaxImageBytes)
             {
-                ShowError("La imagen está vacía o es demasiado grande (máximo 100 MB).");
+                ShowError(L.T("La imagen está vacía o es demasiado grande (máximo 100 MB)."));
                 return;
             }
             data = await System.IO.File.ReadAllBytesAsync(dialog.FileName);
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
-            ShowError("No se pudo leer la imagen: " + ex.Message);
+            ShowError(L.T("No se pudo leer la imagen: ") + ex.Message);
             return;
         }
         _movingImage = true;
-        StatusText.Text = "Reemplazando la imagen…";
+        StatusText.Text = L.T("Reemplazando la imagen…");
         try
         {
             bool undoable = await doc.ReplaceImageAsync(page, image.Info, data);
             StatusText.Text = undoable
-                ? "Imagen reemplazada (ajustada sin deformar); queda pendiente (•) hasta Guardar. Ctrl+Z la deshace."
-                : "Imagen reemplazada; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.";
+                ? L.T("Imagen reemplazada (ajustada sin deformar); queda pendiente (•) hasta Guardar. Ctrl+Z la deshace.")
+                : L.T("Imagen reemplazada; queda pendiente (•) hasta Guardar. El documento es tan grande que no quedó memoria para la copia de deshacer.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo reemplazar la imagen.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo reemplazar la imagen."), ex);
         }
         finally
         {
@@ -255,8 +255,8 @@ public partial class MainWindow
         if (_imageDoc is null || _movingImage) return;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Imagen para agregar",
-            Filter = "Imágenes|*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.bmp;*.gif;*.webp|Todos los archivos|*.*",
+            Title = L.T("Imagen para agregar"),
+            Filter = L.T("Imágenes|*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.bmp;*.gif;*.webp|Todos los archivos|*.*"),
         };
         if (dialog.ShowDialog(this) != true) return;
         try
@@ -264,29 +264,29 @@ public partial class MainWindow
             var info = new System.IO.FileInfo(dialog.FileName);
             if (info.Length == 0 || info.Length > ThorPdf.Core.Limits.MaxImageBytes)
             {
-                ShowError("La imagen está vacía o es demasiado grande (máximo 100 MB).");
+                ShowError(L.T("La imagen está vacía o es demasiado grande (máximo 100 MB)."));
                 return;
             }
             _pendingImage = await System.IO.File.ReadAllBytesAsync(dialog.FileName);
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         {
-            ShowError("No se pudo leer la imagen: " + ex.Message);
+            ShowError(L.T("No se pudo leer la imagen: ") + ex.Message);
             return;
         }
-        AddImageButton.Content = "Haga clic en la página…";
-        StatusText.Text = "Agregar imagen: haga clic donde va su esquina superior izquierda; se acomoda entre los párrafos. Esc para cancelar.";
+        AddImageButton.Content = L.T("Haga clic en la página…");
+        StatusText.Text = L.T("Agregar imagen: haga clic donde va su esquina superior izquierda; se acomoda entre los párrafos. Esc para cancelar.");
     }
 
     /// <summary>Aviso (no error): el cambio se hizo, pero puede haber quedado algo encimado.</summary>
     private void WarnNoRoom(string what) =>
-        MessageBox.Show(this, what + "\n\nRevise si quedó algo encimado. Puede achicar la imagen arrastrando una esquina, moverla, " +
-                              "o deshacer con Ctrl+Z.", "Imágenes", MessageBoxButton.OK, MessageBoxImage.Warning);
+        MessageBox.Show(this, what + L.T("\n\nRevise si quedó algo encimado. Puede achicar la imagen arrastrando una esquina, moverla, ") +
+                              L.T("o deshacer con Ctrl+Z."), L.T("Imágenes"), MessageBoxButton.OK, MessageBoxImage.Warning);
 
     private void CancelPendingImage()
     {
         _pendingImage = null;
-        AddImageButton.Content = "Agregar imagen…";
+        AddImageButton.Content = L.T("Agregar imagen…");
     }
 
     /// <summary>Clic en la página con una imagen elegida: se pone ahí, alineada con los párrafos.</summary>
@@ -303,7 +303,7 @@ public partial class MainWindow
         if (_movingImage) return;
         _movingImage = true;
         CancelPendingImage();
-        StatusText.Text = "Agregando la imagen…";
+        StatusText.Text = L.T("Agregando la imagen…");
         try
         {
             double dw = page.DisplayWidth, dh = page.DisplayHeight;
@@ -313,13 +313,13 @@ public partial class MainWindow
             y = Math.Clamp(y, 0, 0.9);
             double maxW = ParagraphSnap.ColumnWidth(infos, x);
             var result = await doc.AddImageAsync(page, (float)x, (float)y, (float)Math.Clamp(maxW, 0.05, 1 - x), data, ImagePushBelowCheck.IsChecked == true);
-            StatusText.Text = PlaceNotes("Imagen agregada", result);
-            if (result.NoRoom) WarnNoRoom("La imagen se agregó, pero lo que está debajo ya no cabía más abajo en esta página, así que no se movió" +
-                                          (result.Shrunk ? " y la imagen se achicó para no pasar al pie de página." : "."));
+            StatusText.Text = PlaceNotes(L.T("Imagen agregada"), result);
+            if (result.NoRoom) WarnNoRoom(L.T("La imagen se agregó, pero lo que está debajo ya no cabía más abajo en esta página, así que no se movió") +
+                                          (result.Shrunk ? L.T(" y la imagen se achicó para no pasar al pie de página.") : "."));
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo agregar la imagen.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo agregar la imagen."), ex);
         }
         finally
         {
@@ -346,6 +346,6 @@ public partial class MainWindow
         ClearImageSelection();
         CancelPendingImage();
         ImageEditBar.Visibility = Visibility.Collapsed;
-        StatusText.Text = "Edición de imágenes terminada.";
+        StatusText.Text = L.T("Edición de imágenes terminada.");
     }
 }

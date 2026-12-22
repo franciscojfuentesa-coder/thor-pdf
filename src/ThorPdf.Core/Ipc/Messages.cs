@@ -169,7 +169,7 @@ public sealed record AddShapeRequest(int PageIndex, ShapeKind Kind, uint Rgb, fl
 public sealed record AddSignatureRequest(int PageIndex, uint Rgb, float Width, float X1, float Y1, float X2, float Y2, RelPoint[][] Strokes);
 
 /// <summary>Sello centrado en el punto relativo (X, Y).</summary>
-public sealed record AddStampRequest(int PageIndex, StampKind Kind, uint Rgb, float X, float Y);
+public sealed record AddStampRequest(int PageIndex, StampKind Kind, uint Rgb, float X, float Y, bool English = false);
 
 /// <summary>Un comentario del documento. Rgb = -1 si no tiene color propio. Bounds relativos a la página sin girar.</summary>
 public sealed record AnnotationInfo(int PageIndex, int Index, int Subtype, int Rgb, string Contents, HitRect Bounds);
@@ -282,7 +282,16 @@ public sealed record RedactRequest(RedactArea[] Areas);
 public sealed record AddFreeTextRequest(int PageIndex, float X, float Y, float Width, float FontSize, uint Rgb, string Text);
 
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
-public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation);
+public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation, ReadingMode Mode = ReadingMode.Original);
+
+/// <summary>Aspecto de las páginas en pantalla. Solo lo pide el visor: nunca al imprimir, exportar, reconocer texto ni guardar.</summary>
+public enum ReadingMode
+{
+    Original = 0,
+    Sepia = 1,
+    Dark = 2,
+    Gray = 3,
+}
 
 /// <summary>
 /// Mapa de bits BGRx de 32 bits, con stride = ancho * 4. Los píxeles empiezan en <see cref="Offset"/>
@@ -425,6 +434,7 @@ public static class MessageCodec
             w.Write(m.PixelWidth);
             w.Write(m.PixelHeight);
             w.Write(m.Rotation);
+            w.Write((int)m.Mode);
         });
     }
 
@@ -435,9 +445,10 @@ public static class MessageCodec
     /// Reserva la carga completa de un mapa de bits y escribe su cabecera. El trabajador dibuja
     /// los píxeles directamente a partir de <see cref="PageBitmapHeaderSize"/>, sin copias intermedias.
     /// </summary>
-    public static byte[] AllocatePageBitmap(int width, int height)
+    public static byte[] AllocatePageBitmap(int width, int height, byte[]? reuse = null)
     {
-        var payload = GC.AllocateUninitializedArray<byte>(PageBitmapHeaderSize + checked(width * height * 4));
+        int length = PageBitmapHeaderSize + checked(width * height * 4);
+        var payload = reuse?.Length == length ? reuse : GC.AllocateUninitializedArray<byte>(length);
         BinaryPrimitives.WriteInt32LittleEndian(payload, width);
         BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), height);
         return payload;
@@ -1235,11 +1246,12 @@ public static class MessageCodec
         w.Write(m.Rgb);
         w.Write(m.X);
         w.Write(m.Y);
+        w.Write(m.English);
     });
 
     public static AddStampRequest DecodeAddStamp(byte[] payload) => Read(payload, r =>
     {
-        var m = new AddStampRequest(r.ReadInt32(), (StampKind)r.ReadInt32(), r.ReadUInt32(), r.ReadSingle(), r.ReadSingle());
+        var m = new AddStampRequest(r.ReadInt32(), (StampKind)r.ReadInt32(), r.ReadUInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(Enum.IsDefined(m.Kind), "Sello desconocido.");
         Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
@@ -1555,7 +1567,7 @@ public static class MessageCodec
     public static SourceRenderRequest DecodeSourceRender(byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        Require(payload.Length == 4 + 16, "Solicitud de miniatura con tamaño incorrecto.");
+        Require(payload.Length == 4 + 20, "Solicitud de miniatura con tamaño incorrecto.");
         int source = BinaryPrimitives.ReadInt32LittleEndian(payload);
         Require(source >= 1 && source <= Limits.MaxSources, "Documento de origen fuera de rango.");
         return new SourceRenderRequest(source, DecodeRenderPage(payload[4..]));
@@ -1661,10 +1673,11 @@ public static class MessageCodec
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>
     {
-        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (ReadingMode)r.ReadInt32());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
         Require(IsValidBitmapSize(m.PixelWidth, m.PixelHeight), "Tamaño de mapa de bits fuera de rango.");
         Require(m.Rotation is >= 0 and <= 3, "Rotación inválida.");
+        Require(Enum.IsDefined(m.Mode), "Modo de lectura desconocido.");
         return m;
     });
 

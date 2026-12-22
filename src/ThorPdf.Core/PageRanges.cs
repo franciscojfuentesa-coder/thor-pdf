@@ -12,17 +12,17 @@ public static class PageRanges
         error = "";
         if (pageCount <= 0)
         {
-            error = "El documento no tiene páginas.";
+            error = L.T("El documento no tiene páginas.");
             return false;
         }
 
         string t = (text ?? "").Trim();
         if (t.Length == 0)
         {
-            error = "Escriba qué páginas, por ejemplo: 1-3, 5, 8-10.";
+            error = L.T("Escriba qué páginas, por ejemplo: 1-3, 5, 8-10.");
             return false;
         }
-        if (t.Equals("todas", StringComparison.OrdinalIgnoreCase) || t == "*")
+        if (t.Equals("todas", StringComparison.OrdinalIgnoreCase) || t.Equals("all", StringComparison.OrdinalIgnoreCase) || t == "*")
         {
             indices = Enumerable.Range(0, pageCount).ToArray();
             return true;
@@ -49,7 +49,7 @@ public static class PageRanges
                 if (b.Length > 0 && !TryPage(b, pageCount, out to, out error)) return false;
                 if (a.Length == 0 && b.Length == 0)
                 {
-                    error = $"«{raw}» no es un intervalo válido.";
+                    error = L.F($"«{raw}» no es un intervalo válido.");
                     return false;
                 }
             }
@@ -64,7 +64,7 @@ public static class PageRanges
 
         if (result.Count == 0)
         {
-            error = "No se indicó ninguna página.";
+            error = L.T("No se indicó ninguna página.");
             return false;
         }
         indices = [.. result];
@@ -76,12 +76,12 @@ public static class PageRanges
         error = "";
         if (!int.TryParse(s, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out page))
         {
-            error = $"«{s}» no es un número de página.";
+            error = L.F($"«{s}» no es un número de página.");
             return false;
         }
         if (page < 1 || page > pageCount)
         {
-            error = $"La página {page} no existe (el documento tiene {pageCount}).";
+            error = L.F($"La página {page} no existe (el documento tiene {pageCount}).");
             return false;
         }
         return true;

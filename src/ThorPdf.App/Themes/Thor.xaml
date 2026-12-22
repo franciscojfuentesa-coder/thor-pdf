@@ -84,6 +84,63 @@
         </Setter>
     </Style>
 
+    <!-- Muestra de color de Preferencias: círculo con el color (Tag) y un anillo al elegirla -->
+    <Style x:Key="Thor.Swatch" TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Width="40" Height="40" Background="Transparent">
+                        <Ellipse x:Name="Ring" StrokeThickness="2" Stroke="Transparent" />
+                        <Ellipse Margin="5" Fill="{TemplateBinding Tag}" />
+                        <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource Thor.IconFont}" FontSize="14" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Thor.Border}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Thor.Text}" />
+                            <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Opción con vista previa (modos de lectura): recuadro con borde del color de acento al elegirla -->
+    <Style x:Key="Thor.Tile" TargetType="RadioButton">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd" CornerRadius="8" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" Padding="8">
+                        <ContentPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Text}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Separador vertical entre grupos de herramientas -->
     <Style x:Key="Thor.Separator" TargetType="Border">
         <Setter Property="Width" Value="1" />
@@ -327,7 +384,7 @@
                     <Border x:Name="Bd" Width="40" Height="40" Margin="0,0,0,4" CornerRadius="8" Background="Transparent"
                             BorderThickness="2" BorderBrush="Transparent">
                         <TextBlock FontFamily="{StaticResource Thor.IconFont}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
+                                   Text="{TemplateBinding local:Ui.Glyph}" />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">

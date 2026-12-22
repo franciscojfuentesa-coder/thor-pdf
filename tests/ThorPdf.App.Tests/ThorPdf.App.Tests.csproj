@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Pruebas de la ventana con el motor real en su proceso aislado (como en la aplicación): pestañas en reposo
+    (el proceso del motor se cierra y se abre otro al volver, conservando página y zoom).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\ThorPdf.App\ThorPdf.App.csproj" />
+    <ProjectReference Include="..\..\src\ThorPdf.Worker\ThorPdf.Worker.csproj" />
+    <ProjectReference Include="..\..\src\ThorPdf.Core\ThorPdf.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -26,33 +26,33 @@ public partial class MainWindow
     private async void IdentifyForms_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
-        if (InFormReview) { StatusText.Text = "Ya está revisando campos: créelos o cancele primero."; return; }
-        if (InTextEdit) { StatusText.Text = "Termine primero la edición de texto (Terminar edición)."; return; }
+        if (InFormReview) { StatusText.Text = L.T("Ya está revisando campos: créelos o cancele primero."); return; }
+        if (InTextEdit) { StatusText.Text = L.T("Termine primero la edición de texto (Terminar edición)."); return; }
         if (InImageEdit) EndImageEdit();
         if (doc.FormKind == FormKind.Xfa)
         {
-            ShowError("Este documento tiene un formulario dinámico (XFA): THOR no puede agregarle campos.");
+            ShowError(L.T("Este documento tiene un formulario dinámico (XFA): THOR no puede agregarle campos."));
             return;
         }
         if (doc.IsEncrypted)
         {
-            ShowError("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para crear campos.");
+            ShowError(L.T("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para crear campos."));
             return;
         }
         if (!doc.CanAnnotate)
         {
-            ShowError("El autor de este PDF no permite modificar sus formularios ni comentarios.");
+            ShowError(L.T("El autor de este PDF no permite modificar sus formularios ni comentarios."));
             return;
         }
         if (doc.Rotation % 4 != 0)
         {
-            ShowError("Para identificar campos, vuelva la vista a su posición normal (Inicio → Girar → vista de todas las páginas).");
+            ShowError(L.T("Para identificar campos, vuelva la vista a su posición normal (Inicio → Girar → vista de todas las páginas)."));
             return;
         }
         if (doc.IsSigned && !_signedFormWarned)
         {
-            if (MessageBox.Show(this, "Este documento tiene firma digital. Si crea campos y guarda, la firma dejará de ser válida.\n\n¿Continuar?",
-                    "Identificar formularios", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            if (MessageBox.Show(this, L.T("Este documento tiene firma digital. Si crea campos y guarda, la firma dejará de ser válida.\n\n¿Continuar?"),
+                    L.T("Identificar formularios"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             {
                 return;
             }
@@ -60,7 +60,7 @@ public partial class MainWindow
         }
 
         int pageIndex = Math.Clamp(doc.CurrentPage, 1, doc.PageCount) - 1;
-        StatusText.Text = $"Buscando recuadros, casillas y círculos en la página {pageIndex + 1}…";
+        StatusText.Text = L.F($"Buscando recuadros, casillas y círculos en la página {pageIndex + 1}…");
         FormFieldProposal[] found;
         try
         {
@@ -68,7 +68,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudieron identificar los campos.", ex);
+            ErrorDialog.Show(this, L.T("No se pudieron identificar los campos."), ex);
             return;
         }
         if (Current != doc || !doc.IsLoaded) return;
@@ -87,8 +87,8 @@ public partial class MainWindow
         UpdateReviewTexts();
         if (_proposals.Count > 0) ProposalList.SelectedIndex = 0;
         StatusText.Text = _proposals.Count > 0
-            ? "Revise los campos: nada cambia en el documento hasta pulsar «Crear campos». Esc para cancelar."
-            : "No se identificaron campos en esta página. Pruebe «Buscar en todas las páginas» o «Dibujar campo».";
+            ? L.T("Revise los campos: nada cambia en el documento hasta pulsar «Crear campos». Esc para cancelar.")
+            : L.T("No se identificaron campos en esta página. Pruebe «Buscar en todas las páginas» o «Dibujar campo».");
     }
 
     /// <summary>Agrega los campos de una página; si un nombre ya está en otra página, le suma la página.</summary>
@@ -119,21 +119,21 @@ public partial class MainWindow
             {
                 if (_reviewedPages.Contains(i)) continue;
                 if (session != _reviewSession || _reviewDoc != doc) return; // se canceló o se cerró
-                FormReviewText.Text = $"Buscando en la página {i + 1} de {doc.PageCount}… (Cancelar para detener)";
+                FormReviewText.Text = L.F($"Buscando en la página {i + 1} de {doc.PageCount}… (Cancelar para detener)");
                 var found = await client.DetectFormFieldsAsync(i, CancellationToken.None);
                 if (session != _reviewSession || _reviewDoc != doc) return;
                 AddPageResults(i, found);
-                FormReviewCount.Text = $"{_proposals.Count(p => p.Included)} de {_proposals.Count}";
+                FormReviewCount.Text = L.F($"{_proposals.Count(p => p.Included)} de {_proposals.Count}");
             }
             int added = _proposals.Count - before;
             StatusText.Text = added > 0
-                ? $"Se agregaron {added} campo(s) de otras páginas. Doble clic en la lista para ir a cada uno."
-                : "No se encontraron más campos en las otras páginas.";
+                ? L.F($"Se agregaron {added} campo(s) de otras páginas. Doble clic en la lista para ir a cada uno.")
+                : L.T("No se encontraron más campos en las otras páginas.");
             if (ProposalList.SelectedItem is null && _proposals.Count > 0) ProposalList.SelectedIndex = 0;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
-            ErrorDialog.Show(this, "No se pudo terminar la búsqueda en todas las páginas.", ex);
+            ErrorDialog.Show(this, L.T("No se pudo terminar la búsqueda en todas las páginas."), ex);
         }
         finally
         {
@@ -168,13 +168,13 @@ public partial class MainWindow
         if (_searching) return;
         int included = _proposals.Count(p => p.Included);
         int pages = _proposals.Select(p => p.PageIndex).Distinct().Count();
-        string where = _reviewedPages.Count == 1 ? $"la página {_reviewedPages.Min + 1}" : $"{_reviewedPages.Count} páginas";
+        string where = _reviewedPages.Count == 1 ? L.F($"la página {_reviewedPages.Min + 1}") : L.F($"{_reviewedPages.Count} páginas");
         FormReviewText.Text = _proposals.Count == 0
-            ? $"No se identificaron campos en {where}. Puede dibujarlos con «Dibujar campo»."
-            : $"THOR identificó {_proposals.Count} campo(s){(pages > 1 ? $" en {pages} páginas" : $" en la página {_proposals[0].PageIndex + 1}")}. " +
-              "Revíselos: puede cambiar el nombre y el tipo, quitar los que sobren o dibujar uno que falte.";
-        FormReviewCount.Text = $"{included} de {_proposals.Count}";
-        CreateFieldsButton.Content = included == 1 ? "Crear 1 campo" : $"Crear {included} campos";
+            ? L.F($"No se identificaron campos en {where}. Puede dibujarlos con «Dibujar campo».")
+            : L.F($"THOR identificó {_proposals.Count} campo(s){(pages > 1 ? L.F($" en {pages} páginas") : L.F($" en la página {_proposals[0].PageIndex + 1}"))}. " +
+              $"Revíselos: puede cambiar el nombre y el tipo, quitar los que sobren o dibujar uno que falte.");
+        FormReviewCount.Text = L.F($"{included} de {_proposals.Count}");
+        CreateFieldsButton.Content = included == 1 ? L.T("Crear 1 campo") : L.F($"Crear {included} campos");
         CreateFieldsButton.IsEnabled = included > 0;
         FieldEditor.Visibility = ProposalList.SelectedItem is null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -193,7 +193,7 @@ public partial class MainWindow
         if (e.OriginalSource is System.Windows.Controls.Primitives.ToggleButton) return; // doble clic en la casilla «incluir»
         GoToPage(item.PageIndex + 1, Math.Max(0, item.Y - 0.08));
         item.IsSelected = true;
-        StatusText.Text = $"Campo «{item.Name}» (página {item.PageIndex + 1}).";
+        StatusText.Text = L.F($"Campo «{item.Name}» (página {item.PageIndex + 1}).");
     }
 
     private void FieldProposal_MouseDown(object sender, MouseButtonEventArgs e)
@@ -234,26 +234,26 @@ public partial class MainWindow
         double wPt = w * page.WidthPt, hPt = h * page.HeightPt;
         if (wPt < 4 || hPt < 4)
         {
-            StatusText.Text = "El recuadro es muy pequeño: arrástrelo un poco más grande.";
+            StatusText.Text = L.T("El recuadro es muy pequeño: arrástrelo un poco más grande.");
             return;
         }
         // Un cuadrado pequeño es una casilla; lo demás, un campo de texto.
         var kind = wPt <= 30 && hPt <= 30 && wPt / hPt is > 0.7 and < 1.4 ? FormFieldKind.CheckBox : FormFieldKind.Text;
         int number = _proposals.Count + 1;
-        var item = new FieldProposalItem(new FormFieldProposal(kind, x, y, w, h, kind == FormFieldKind.CheckBox ? $"Casilla {number}" : $"Campo {number}"), page.Index);
+        var item = new FieldProposalItem(new FormFieldProposal(kind, x, y, w, h, kind == FormFieldKind.CheckBox ? L.F($"Casilla {number}") : L.F($"Campo {number}")), page.Index);
         AddProposal(item);
         ProposalList.SelectedItem = item;
         ProposalList.ScrollIntoView(item);
         UpdateReviewTexts();
         FieldNameBox.Focus();
         FieldNameBox.SelectAll();
-        StatusText.Text = "Campo agregado: escriba su nombre. Puede dibujar otro o pulsar «Crear campos».";
+        StatusText.Text = L.T("Campo agregado: escriba su nombre. Puede dibujar otro o pulsar «Crear campos».");
     }
 
     private void CancelFormReview_Click(object sender, RoutedEventArgs e)
     {
         ExitFormReview();
-        StatusText.Text = "Identificar formularios cancelado: el documento no cambió.";
+        StatusText.Text = L.T("Identificar formularios cancelado: el documento no cambió.");
     }
 
     private void ExitFormReview()
@@ -276,7 +276,7 @@ public partial class MainWindow
         if (fields.Length == 0) return;
         int pageNumber = fields.Min(f => f.Page) + 1;
         CreateFieldsButton.IsEnabled = false;
-        StatusText.Text = $"Creando {fields.Length} campo(s)…";
+        StatusText.Text = L.F($"Creando {fields.Length} campo(s)…");
         try
         {
             byte[] pdf = await client.AddFormFieldsAsync(new AddFormFieldsRequest(fields), CancellationToken.None);
@@ -292,13 +292,13 @@ public partial class MainWindow
                 }, System.Windows.Threading.DispatcherPriority.Loaded);
                 UpdateToolbar();
             }
-            StatusText.Text = $"Se crearon {fields.Length} campo(s). Ya puede rellenarlos en la página o en el panel «Formulario»; " +
-                              "quedan pendientes (•) hasta Guardar (Ctrl+S).";
+            StatusText.Text = L.F($"Se crearon {fields.Length} campo(s). Ya puede rellenarlos en la página o en el panel «Formulario»; " +
+                              $"quedan pendientes (•) hasta Guardar (Ctrl+S).");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
             CreateFieldsButton.IsEnabled = true;
-            ErrorDialog.Show(this, "No se pudieron crear los campos.", ex);
+            ErrorDialog.Show(this, L.T("No se pudieron crear los campos."), ex);
         }
     }
 }

@@ -364,8 +364,15 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private static string StampText(StampKind kind) => kind switch
+    /// <summary>Texto del sello, en el idioma de la interfaz.</summary>
+    internal static string StampText(StampKind kind, bool english) => kind switch
     {
+        StampKind.Approved when english => "APPROVED",
+        StampKind.Reviewed when english => "REVIEWED",
+        StampKind.Confidential when english => "CONFIDENTIAL",
+        StampKind.Draft when english => "DRAFT",
+        StampKind.Rejected when english => "REJECTED",
+        StampKind.Urgent when english => "URGENT",
         StampKind.Approved => "APROBADO",
         StampKind.Reviewed => "REVISADO",
         StampKind.Confidential => "CONFIDENCIAL",
@@ -396,7 +403,7 @@ internal sealed partial class PdfEngine
                 FPDFFont_Close(font);
             }
             if (textObj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear el sello.");
-            FPDFText_SetText(textObj, StampText(request.Kind));
+            FPDFText_SetText(textObj, StampText(request.Kind, request.English));
             FPDFPageObj_SetFillColor(textObj, r, g, b, 255);
             FPDFPageObj_GetBounds(textObj, out float tl, out float tb, out float tr, out float tt);
             float w = tr - tl, h = tt - tb;
@@ -424,7 +431,7 @@ internal sealed partial class PdfEngine
                 FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
                 if (FPDFAnnot_AppendObject(annot, frame) == 0) FPDFPageObj_Destroy(frame);
                 if (FPDFAnnot_AppendObject(annot, textObj) == 0) FPDFPageObj_Destroy(textObj);
-                FPDFAnnot_SetStringValue(annot, "Contents", StampText(request.Kind));
+                FPDFAnnot_SetStringValue(annot, "Contents", StampText(request.Kind, request.English));
             }
             finally
             {

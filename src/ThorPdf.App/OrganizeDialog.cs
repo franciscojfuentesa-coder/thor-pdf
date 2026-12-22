@@ -22,10 +22,10 @@ public sealed record OrganizeChoice(OrganizeOperation Operation, int[] Indices, 
 public sealed class OrganizeDialog : Window
 {
     private readonly int _pageCount;
-    private readonly RadioButton _extract = new() { Content = "_Extraer páginas a un archivo nuevo (también sirve para reordenar: 3, 1, 2, 4-)" };
-    private readonly RadioButton _delete = new() { Content = "E_liminar páginas (se guarda una copia sin ellas)" };
-    private readonly RadioButton _rotate = new() { Content = "_Girar páginas de forma permanente" };
-    private readonly RadioButton _split = new() { Content = "_Dividir el documento en varios archivos" };
+    private readonly RadioButton _extract = new() { Content = L.T("_Extraer páginas a un archivo nuevo (también sirve para reordenar: 3, 1, 2, 4-)") };
+    private readonly RadioButton _delete = new() { Content = L.T("E_liminar páginas (se guarda una copia sin ellas)") };
+    private readonly RadioButton _rotate = new() { Content = L.T("_Girar páginas de forma permanente") };
+    private readonly RadioButton _split = new() { Content = L.T("_Dividir el documento en varios archivos") };
     private readonly TextBox _range = new() { MinWidth = 220 };
     private readonly ComboBox _turns = new() { MinWidth = 220 };
     private readonly TextBox _every = new() { MinWidth = 60, Text = "1" };
@@ -39,24 +39,24 @@ public sealed class OrganizeDialog : Window
     private OrganizeDialog(string title, int pageCount, int currentPage, OrganizeOperation initial)
     {
         _pageCount = pageCount;
-        Title = "Organizar páginas";
+        Title = L.T("Organizar páginas");
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
 
         _range.Text = currentPage.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        _turns.Items.Add("90° a la derecha");
-        _turns.Items.Add("90° a la izquierda");
+        _turns.Items.Add(L.T("90° a la derecha"));
+        _turns.Items.Add(L.T("90° a la izquierda"));
         _turns.Items.Add("180°");
         _turns.SelectedIndex = 0;
-        System.Windows.Automation.AutomationProperties.SetName(_range, "Páginas");
-        System.Windows.Automation.AutomationProperties.SetName(_turns, "Giro");
-        System.Windows.Automation.AutomationProperties.SetName(_every, "Páginas por archivo");
+        System.Windows.Automation.AutomationProperties.SetName(_range, L.T("Páginas"));
+        System.Windows.Automation.AutomationProperties.SetName(_turns, L.T("Giro"));
+        System.Windows.Automation.AutomationProperties.SetName(_every, L.T("Páginas por archivo"));
 
-        _rangeRow = Row("Páginas:", _range, $"Ejemplos: 1-3, 5, 8-  ·  «todas»  ·  el documento tiene {pageCount}.");
-        _turnsRow = Row("Giro:", _turns, null);
-        _everyRow = Row("Páginas por archivo:", _every, null);
+        _rangeRow = Row(L.T("Páginas:"), _range, L.F($"Ejemplos: 1-3, 5, 8-  ·  «todas»  ·  el documento tiene {pageCount}."));
+        _turnsRow = Row(L.T("Giro:"), _turns, null);
+        _everyRow = Row(L.T("Páginas por archivo:"), _every, null);
 
         foreach (var rb in new[] { _extract, _delete, _rotate, _split })
         {
@@ -72,8 +72,8 @@ public sealed class OrganizeDialog : Window
             _ => _extract,
         }).IsChecked = true;
 
-        var ok = new Button { Content = "Continuar…", IsDefault = true, MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
-        var cancel = new Button { Content = "Cancelar", IsCancel = true, MinWidth = 88 };
+        var ok = new Button { Content = L.T("Continuar…"), IsDefault = true, MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = L.T("Cancelar"), IsCancel = true, MinWidth = 88 };
         ok.Click += (_, _) => Accept();
 
         Content = new StackPanel
@@ -81,13 +81,13 @@ public sealed class OrganizeDialog : Window
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = $"«{title}» · {pageCount} páginas", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) },
+                new TextBlock { Text = L.F($"«{title}» · {pageCount} páginas"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) },
                 _extract, _delete, _rotate, _split,
                 _rangeRow, _turnsRow, _everyRow,
                 new TextBlock
                 {
-                    Text = "El original no se modifica: el resultado se guarda como un archivo nuevo. " +
-                           "El índice y los datos del documento se conservan; la contraseña y los formularios rellenables, no.",
+                    Text = L.T("El original no se modifica: el resultado se guarda como un archivo nuevo. " +
+                           "El índice y los datos del documento se conservan; la contraseña y los formularios rellenables, no."),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 460, Opacity = 0.75, Margin = new Thickness(0, 14, 0, 0),
                 },
                 _error,
@@ -131,7 +131,7 @@ public sealed class OrganizeDialog : Window
         {
             if (!int.TryParse(_every.Text.Trim(), out int every) || every < 1 || every >= _pageCount)
             {
-                _error.Text = $"Escriba un número entre 1 y {_pageCount - 1}.";
+                _error.Text = L.F($"Escriba un número entre 1 y {_pageCount - 1}.");
                 return;
             }
             Choice = new OrganizeChoice(OrganizeOperation.Split, [], 0, every);
@@ -149,7 +149,7 @@ public sealed class OrganizeDialog : Window
         {
             if (indices.Length >= _pageCount)
             {
-                _error.Text = "No se pueden eliminar todas las páginas.";
+                _error.Text = L.T("No se pueden eliminar todas las páginas.");
                 return;
             }
             Choice = new OrganizeChoice(OrganizeOperation.Delete, indices, 0, 0);

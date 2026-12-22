@@ -154,6 +154,51 @@ public class TextEditTests
         Assert.Equal(before, kept, 3);
     }
 
+    /// <summary>Un libro con un adorno en el pie (imagen con borde) que sobresale del límite: no debe impedir correr el texto.</summary>
+    [Theory]
+    [InlineData(0, 0)]    // sin adorno
+    [InlineData(8, 28)]   // entero dentro del pie
+    [InlineData(8, 40)]   // sobresale unos puntos
+    public void ReplaceTextBlock_PushesWhatFollows_WithAFooterOrnament(int ornamentBottom, int ornamentHeight)
+    {
+        var content = new List<string> { "q 0.96 0.93 0.86 rg 0 0 432 648 re f Q" };
+        for (int p = 0, y = 560; p < 5; p++, y -= 8)
+        {
+            for (int l = 0; l < 4; l++, y -= 14) content.Add($"BT /F1 11 Tf 45 {y} Td (Parrafo {p} linea {l} con texto del libro que ocupa todo el ancho) Tj ET");
+        }
+        content.Add("BT /F1 10 Tf 380 20 Td (01) Tj ET");
+        if (ornamentHeight > 0) content.Add($"q 40 0 0 {ornamentHeight} 196 {ornamentBottom} cm /I1 Do Q");
+        byte[] pdf = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 432 648] /Resources << /Font << /F1 5 0 R >> /XObject << /I1 6 0 R >> >> /Contents 4 0 R >>"),
+            MiniPdf.Stream("", string.Join('\n', content)),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+            MiniPdf.Stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8", new byte[] { 200, 80, 20 }),
+        ]);
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(pdf, null));
+        var before = engine.GetTextBlocks(0);
+        var block = before.Single(b => b.Text.StartsWith("Parrafo 1", StringComparison.Ordinal));
+        var ornament = ornamentHeight > 0 ? Assert.Single(engine.GetImages(0)) : null;
+
+        var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, block.Id, block.Text, block.Text + " y una linea mas de texto agregada"));
+        Assert.False(result.NoRoom);
+        Assert.Equal(12, result.MovedBelow); // los tres párrafos siguientes, sin el pie
+        var after = engine.GetTextBlocks(0);
+        float Y(TextBlockInfo[] blocks, string start) => blocks.Single(b => b.Text.StartsWith(start, StringComparison.Ordinal)).Y;
+        Assert.Equal(Y(before, "Parrafo 4") + (result.NewLines - result.OriginalLines) * 14f / 648, Y(after, "Parrafo 4"), 3);
+        Assert.Equal(Y(before, "01"), Y(after, "01"), 4);
+        if (ornament is not null) Assert.Equal(ornament.Y, Assert.Single(engine.GetImages(0)).Y, 4);
+
+        // Cuando de verdad no cabe, no se mueve nada y se avisa.
+        var grown = after.Single(b => b.Text.StartsWith("Parrafo 1", StringComparison.Ordinal));
+        var full = engine.ReplaceTextBlock(new ReplaceTextRequest(0, grown.Id, grown.Text, string.Join(' ', Enumerable.Repeat(block.Text, 5))));
+        Assert.True(full.NoRoom);
+        Assert.Equal(0, full.MovedBelow);
+    }
+
     private static float BottomOf(TextBlockInfo[] blocks, string text) => blocks.Where(b => b.Text.Contains(text, StringComparison.Ordinal)).Max(b => b.Y + b.H);
 
     [Fact]

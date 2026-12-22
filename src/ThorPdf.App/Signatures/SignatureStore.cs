@@ -114,7 +114,7 @@ internal static class Dpapi
             bool ok = protect
                 ? CryptProtectData(ref inBlob, "THOR PDF", ref saltBlob, IntPtr.Zero, IntPtr.Zero, UiForbidden, out outBlob)
                 : CryptUnprotectData(ref inBlob, IntPtr.Zero, ref saltBlob, IntPtr.Zero, IntPtr.Zero, UiForbidden, out outBlob);
-            if (!ok) throw new CryptographicFailure($"DPAPI falló (error {Marshal.GetLastWin32Error()}).");
+            if (!ok) throw new CryptographicFailure(L.F($"DPAPI falló (error {Marshal.GetLastWin32Error()})."));
             try
             {
                 var result = new byte[outBlob.Size];

@@ -1,11 +1,14 @@
 # THOR PDF
 
+*Secure, private, local PDF reader and editor for Windows 11. No account, no telemetry, no ads, no network connections.
+Available in English and Spanish — [user manual](docs/user-manual.md) · [privacy policy](PRIVACY.md#english).*
+
 Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 1.2.1 (versión estable: editar texto e imágenes, identificar formularios, vista Libro, menos memoria).** Disponible
-> en la Microsoft Store (ID 9PCGN08WX336) y como ZIP portable en GitHub. Próxima: 1.3 (preferencias e interfaz en inglés). Requisitos: [docs/requisitos.md](docs/requisitos.md) · Manual: [docs/manual-usuario.md](docs/manual-usuario.md).
+> **Estado: 1.3.0 (versión estable: preferencias, interfaz en inglés, modos de lectura, menos memoria).** Disponible
+> en la Microsoft Store (ID 9PCGN08WX336) y como ZIP portable en GitHub. Próxima: 1.4 (comparar dos PDF). Requisitos: [docs/requisitos.md](docs/requisitos.md) · Manual: [español](docs/manual-usuario.md) · [English](docs/user-manual.md).
 
 ## Qué hace esta versión
 
@@ -38,6 +41,10 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 - Mover, cambiar de tamaño, agregar, reemplazar y eliminar imágenes. Deshacer hasta 30 pasos.
 - Identificar formularios: convertir recuadros, líneas, casillas y círculos en campos rellenables.
 - Pantalla de inicio con archivos recientes; una sola ventana con pestañas.
+
+**Preferencias e inglés (1.3)**
+- Idioma español o inglés, tema claro u oscuro, color de acento y archivos recientes, sin reiniciar.
+- Modos de lectura: original, sepia, oscuro y gris suave (el PDF y la impresión no cambian).
 
 Todavía no: firma digital con certificado, instalador.
 Ver la [hoja de ruta](docs/hoja-de-ruta.md).

@@ -24,7 +24,7 @@ public sealed class ReportWindow : Window
             bool alert = note.StartsWith("ATENCIÓN", StringComparison.Ordinal) || note.StartsWith("Aviso", StringComparison.Ordinal);
             var line = new TextBlock
             {
-                Text = "• " + note,
+                Text = "• " + L.M(note),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0),
                 FontWeight = alert ? FontWeights.SemiBold : FontWeights.Normal,
@@ -33,18 +33,18 @@ public sealed class ReportWindow : Window
             list.Children.Add(line);
         }
 
-        var open = new Button { Content = "Abrir la copia", IsDefault = true, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
+        var open = new Button { Content = L.T("Abrir la copia"), IsDefault = true, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
         open.Click += (_, _) => DialogResult = true;
-        var close = new Button { Content = "Cerrar", IsCancel = true, MinWidth = 88 };
+        var close = new Button { Content = L.T("Cerrar"), IsCancel = true, MinWidth = 88 };
 
         Content = new StackPanel
         {
             Margin = new Thickness(20),
             Children =
             {
-                new TextBlock { Text = "Archivo guardado:", FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = L.T("Archivo guardado:"), FontWeight = FontWeights.SemiBold },
                 new TextBlock { Text = path, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 10) },
-                new TextBlock { Text = "Informe:", FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = L.T("Informe:"), FontWeight = FontWeights.SemiBold },
                 list,
                 new StackPanel
                 {

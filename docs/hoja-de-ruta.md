@@ -15,7 +15,7 @@ aunque las fases más difíciles tarden).
 | 1.0.0 | Fases 0–4 estables, firmado, instalador y Microsoft Store (MSIX) |
 | 1.1.0 | Actualización visual: barra de título con pestañas, 6 pestañas de herramientas, temas claro/oscuro, girar solo la página actual, OCR en el mismo documento |
 | 1.2.0 | Identificar formularios, editar texto e imágenes, deshacer por pasos, archivos recientes, una sola ventana, menos memoria — **publicada el 2026-12-20** |
-| 1.3.0 | Preferencias (idioma, tema, color) e interfaz en inglés |
+| 1.3.0 | Preferencias (idioma, tema, color, modos de lectura), interfaz en inglés y menos memoria |
 | 1.4.0 | Comparar dos PDF |
 | 1.5.0 | Leer EPUB, MOBI y cómics |
 | Después | Fase 6 (firma digital), fase 7 (ARM64) |
@@ -37,8 +37,8 @@ Se usa versionado semántico.
 ### Fase 1 — Visor
 - [x] Abrir, pestañas, zoom, ajustes, navegación, modos de vista, miniaturas, índice
 - [x] Búsqueda, selección y copia de texto, enlaces y adjuntos seguros, contraseñas, propiedades, impresión
-- [ ] Interfaz en inglés y selector de idioma
-- [ ] Tema claro/oscuro manual (hoy sigue al sistema)
+- [x] Interfaz en inglés y selector de idioma (1.3)
+- [x] Tema claro/oscuro manual y color de acento (1.3)
 - [ ] Revisión de accesibilidad (Accessibility Insights) y atajos para todas las acciones
 - [ ] Impresión avanzada (escala, dúplex)
 - [ ] Rendimiento con documentos de 2.000 páginas

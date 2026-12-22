@@ -23,27 +23,37 @@ public sealed class PerformanceWindow : Window
     };
 
     private readonly IReadOnlyList<DocumentViewModel> _documents;
+    private readonly Func<string, IProgress<string>, Task<string>>? _memoryTest;
 
-    public PerformanceWindow(IReadOnlyList<DocumentViewModel> documents)
+    public PerformanceWindow(IReadOnlyList<DocumentViewModel> documents, Func<string, IProgress<string>, Task<string>>? memoryTest = null)
     {
         _documents = documents;
-        Title = "Rendimiento — THOR PDF";
+        _memoryTest = memoryTest;
+        Title = L.T("Rendimiento — THOR PDF");
         Width = 760;
         Height = 620;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ShowInTaskbar = false;
 
-        var measure = new Button { Content = "Medir de nuevo", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        var measure = new Button { Content = L.T("Medir de nuevo"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         measure.Click += async (_, _) => await MeasureAsync();
-        var copy = new Button { Content = "Copiar informe", Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
+        var copy = new Button { Content = L.T("Copiar informe"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) };
         copy.Click += (_, _) =>
         {
-            try { Clipboard.SetText(_report.Text); copy.Content = "Copiado"; }
-            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = "No se pudo copiar"; }
+            try { Clipboard.SetText(_report.Text); copy.Content = L.T("Copiado"); }
+            catch (System.Runtime.InteropServices.ExternalException) { copy.Content = L.T("No se pudo copiar"); }
         };
-        var close = new Button { Content = "Cerrar", IsCancel = true, MinWidth = 88 };
+        var close = new Button { Content = L.T("Cerrar"), IsCancel = true, MinWidth = 88 };
+        var test = new Button
+        {
+            Content = L.T("Prueba de memoria…"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0),
+            ToolTip = L.T("Abre 1, 2, 5 y 10 copias de un PDF, recorre sus páginas y mide memoria y tiempos. Las copias se cierran al terminar."),
+        };
+        test.Click += async (_, _) => await MemoryTestAsync(test, measure, close);
+        test.Visibility = _memoryTest is null ? Visibility.Collapsed : Visibility.Visible;
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(test);
         buttons.Children.Add(measure);
         buttons.Children.Add(copy);
         buttons.Children.Add(close);
@@ -57,34 +67,34 @@ public sealed class PerformanceWindow : Window
 
     private async Task MeasureAsync()
     {
-        _report.Text = "Midiendo (1 segundo para la CPU)…";
+        _report.Text = L.T("Midiendo (1 segundo para la CPU)…");
         var sb = new StringBuilder();
-        sb.AppendLine($"Rendimiento — {DateTime.Now:yyyy-MM-dd HH:mm:ss}  ·  THOR PDF {SecurityWindow.AppVersion}");
-        sb.AppendLine($"Windows {Environment.OSVersion.Version}  ·  {Environment.ProcessorCount} núcleos lógicos  ·  " +
-                      $"RAM total {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024 * 1024.0):0.0} GB");
+        sb.AppendLine(L.F($"Rendimiento — {DateTime.Now:yyyy-MM-dd HH:mm:ss}  ·  THOR PDF {SecurityWindow.AppVersion}"));
+        sb.AppendLine(L.F($"Windows {Environment.OSVersion.Version}  ·  {Environment.ProcessorCount} núcleos lógicos  ·  " +
+                      $"RAM total {GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024 * 1024.0):0.0} GB"));
         sb.AppendLine();
 
-        sb.AppendLine("Tiempos:");
-        sb.AppendLine(StartupMilliseconds >= 0 ? $"  • Inicio de THOR hasta ver la ventana: {StartupMilliseconds} ms" : "  • Inicio de THOR: no medido");
-        if (_documents.Count == 0) sb.AppendLine("  • No hay documentos abiertos (abra uno y vuelva a medir).");
+        sb.AppendLine(L.T("Tiempos:"));
+        sb.AppendLine(StartupMilliseconds >= 0 ? L.F($"  • Inicio de THOR hasta ver la ventana: {StartupMilliseconds} ms") : L.T("  • Inicio de THOR: no medido"));
+        if (_documents.Count == 0) sb.AppendLine(L.T("  • No hay documentos abiertos (abra uno y vuelva a medir)."));
         foreach (var d in _documents)
         {
-            sb.Append($"  • «{d.Title}»: {d.PageCount} pág.");
-            if (d.OpenMilliseconds >= 0) sb.Append($" · apertura {d.OpenMilliseconds} ms");
-            if (d.FirstPageMilliseconds >= 0) sb.Append($" · primera página visible {d.FirstPageMilliseconds} ms");
-            if (d.RenderCount > 0) sb.Append($" · dibujo medio {d.AverageRenderMs:0} ms/página ({d.RenderCount} dibujos)");
+            sb.Append(L.F($"  • «{d.Title}»: {d.PageCount} pág."));
+            if (d.OpenMilliseconds >= 0) sb.Append(L.F($" · apertura {d.OpenMilliseconds} ms"));
+            if (d.FirstPageMilliseconds >= 0) sb.Append(L.F($" · primera página visible {d.FirstPageMilliseconds} ms"));
+            if (d.RenderCount > 0) sb.Append(L.F($" · dibujo medio {d.AverageRenderMs:0} ms/página ({d.RenderCount} dibujos)"));
             sb.AppendLine();
         }
         sb.AppendLine();
 
         // Memoria y CPU: THOR y sus motores. La CPU se calcula sobre 1 segundo de muestra.
-        var processes = new List<(string Name, Process P)> { ("THOR (interfaz)", Process.GetCurrentProcess()) };
-        foreach (var w in Process.GetProcessesByName("ThorPdf.Worker")) processes.Add(($"Motor aislado (PID {w.Id})", w));
+        var processes = new List<(string Name, Process P)> { (L.T("THOR (interfaz)"), Process.GetCurrentProcess()) };
+        foreach (var w in Process.GetProcessesByName("ThorPdf.Worker")) processes.Add((L.F($"Motor aislado (PID {w.Id})"), w));
         var before = processes.Select(p => SafeCpu(p.P)).ToArray();
         var clock = Stopwatch.StartNew();
         await Task.Delay(1000);
         double elapsed = clock.Elapsed.TotalMilliseconds;
-        sb.AppendLine("Memoria y CPU (CPU = uso medio durante 1 s, 100 % = un núcleo completo):");
+        sb.AppendLine(L.T("Memoria y CPU (CPU = uso medio durante 1 s, 100 % = un núcleo completo):"));
         long totalWs = 0, totalPrivate = 0;
         for (int i = 0; i < processes.Count; i++)
         {
@@ -96,32 +106,86 @@ public sealed class PerformanceWindow : Window
                 totalWs += ws;
                 totalPrivate += priv;
                 double cpu = (SafeCpu(p) - before[i]) / elapsed * 100;
-                sb.AppendLine($"  • {name}: {Mb(ws)} en uso, {Mb(priv)} privados, CPU {Math.Max(0, cpu):0} %, " +
-                              $"CPU total desde que empezó {SafeCpu(p) / 1000:0.0} s");
+                sb.AppendLine(L.F($"  • {name}: {Mb(ws)} en uso, {Mb(priv)} privados, CPU {Math.Max(0, cpu):0} %, " +
+                              $"CPU total desde que empezó {SafeCpu(p) / 1000:0.0} s"));
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                sb.AppendLine($"  • {name}: ya terminó o no se puede consultar.");
+                sb.AppendLine(L.F($"  • {name}: ya terminó o no se puede consultar."));
             }
         }
-        sb.AppendLine($"  • Total: {Mb(totalWs)} en uso, {Mb(totalPrivate)} privados ({processes.Count - 1} motor(es) abiertos).");
-        sb.AppendLine("    Hay un motor por documento abierto; el OCR usa uno propio mientras trabaja y el traductor uno que se");
-        sb.AppendLine("    cierra tras 5 minutos sin uso.");
+        sb.AppendLine(L.F($"  • Total: {Mb(totalWs)} en uso, {Mb(totalPrivate)} privados ({processes.Count - 1} motor(es) abiertos)."));
+        sb.AppendLine(L.T("    Hay un motor por documento abierto; el OCR usa uno propio mientras trabaja y el traductor uno que se"));
+        sb.AppendLine(L.T("    cierra tras 5 minutos sin uso."));
         foreach (var (_, p) in processes.Skip(1)) p.Dispose();
         sb.AppendLine();
 
-        sb.AppendLine("Almacenamiento (carpeta de THOR):");
+        sb.AppendLine(L.T("Almacenamiento (carpeta de THOR):"));
         string dir = AppContext.BaseDirectory;
         long ocr = await Task.Run(() => FolderSize(Path.Combine(dir, "ocr")));
         long translator = await Task.Run(() => FolderSize(Path.Combine(dir, "traductor")));
         long all = await Task.Run(() => FolderSize(dir));
         sb.AppendLine($"  • Total: {Mb(all)}");
-        sb.AppendLine($"  • Programa, .NET y motores PDFium/qpdf: {Mb(all - ocr - translator)}");
-        sb.AppendLine($"  • OCR (Tesseract + idiomas): {Mb(ocr)}");
-        sb.AppendLine($"  • Traductor (Bergamot + modelos): {Mb(translator)}");
+        sb.AppendLine(L.F($"  • Programa, .NET y motores PDFium/qpdf: {Mb(all - ocr - translator)}"));
+        sb.AppendLine(L.F($"  • OCR (Tesseract + idiomas): {Mb(ocr)}"));
+        sb.AppendLine(L.F($"  • Traductor (Bergamot + modelos): {Mb(translator)}"));
         sb.AppendLine();
-        sb.AppendLine("Estas mediciones no salen del equipo. Copie el informe para registrarlo en docs/pruebas/registro-pruebas.md.");
+        sb.AppendLine(L.T("Estas mediciones no salen del equipo. Copie el informe para registrarlo en docs/pruebas/registro-pruebas.md."));
         _report.Text = sb.ToString();
+    }
+
+    private async Task MemoryTestAsync(Button test, Button measure, Button close)
+    {
+        if (_memoryTest is null) return;
+        var choice = MessageBox.Show(this,
+            L.T("La prueba abre el mismo PDF 1, 2, 5 y 10 veces en pestañas, recorre sus páginas y mide la memoria y los tiempos. " +
+            "Al terminar cierra esas pestañas (sus documentos abiertos no se tocan). Puede tardar unos minutos.\n\n" +
+            "«Sí»: elegir un PDF (por ejemplo, uno muy grande).\n«No»: usar un PDF de prueba de 2.000 páginas que THOR genera y borra al terminar."),
+            L.T("Prueba de memoria"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+        if (choice == MessageBoxResult.Cancel) return;
+        string? path = null;
+        string? generated = null;
+        if (choice == MessageBoxResult.Yes)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = L.T("Documentos PDF|*.pdf"), Title = L.T("PDF para la prueba de memoria") };
+            if (dialog.ShowDialog(this) != true) return;
+            path = dialog.FileName;
+        }
+        else
+        {
+            try
+            {
+                generated = Path.Combine(Path.GetTempPath(), $"THOR-prueba-2000-paginas-{Guid.NewGuid():N}.pdf");
+                byte[] pdf = await Task.Run(() => ThorPdf.Core.Pdf.TestDocument.Build(2000));
+                await File.WriteAllBytesAsync(generated, pdf);
+                path = generated;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _report.Text = L.T("No se pudo crear el PDF de prueba: ") + ex.Message;
+                return;
+            }
+        }
+
+        test.IsEnabled = measure.IsEnabled = close.IsEnabled = false;
+        var progress = new Progress<string>(line => { _report.AppendText(line + Environment.NewLine); _report.ScrollToEnd(); });
+        _report.Text = "";
+        try
+        {
+            _report.Text = await _memoryTest(path, progress);
+        }
+        catch (Exception ex)
+        {
+            _report.AppendText(Environment.NewLine + L.T("La prueba se detuvo: ") + ex.Message);
+        }
+        finally
+        {
+            test.IsEnabled = measure.IsEnabled = close.IsEnabled = true;
+            if (generated is not null)
+            {
+                try { File.Delete(generated); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
     }
 
     private static double SafeCpu(Process p)

@@ -90,7 +90,7 @@ internal sealed partial class PdfEngine
                     var below = ColumnBelow(page, Math.Min(l, L), Math.Max(r, R), b, exclude);
                     if (below.Count > 0 && Math.Abs(delta) > 0.5)
                     {
-                        if (delta > 0 && below.Min(o => o.Bottom) - delta < PageBottomLimit(page)) noRoom = true;
+                        if (delta > 0 && below.Min(o => o.Bottom) - delta < ColumnBottomLimit(page, Math.Min(l, L), Math.Max(r, R), exclude)) noRoom = true;
                         else
                         {
                             foreach (var o in below) TransformRecorded(o.Object, 1, 0, 0, 1, 0, -delta);

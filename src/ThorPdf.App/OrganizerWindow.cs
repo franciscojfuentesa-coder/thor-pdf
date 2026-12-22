@@ -38,7 +38,7 @@ public sealed class OrganizerItem : ObservableObject
     public double ThumbHeight { get; }
     public bool IsInserted => Source != 0;
     public Visibility PlaceholderVisibility => Source != 0 && _thumb is null ? Visibility.Visible : Visibility.Collapsed;
-    public string Placeholder => $"{SourceName}\npágina {PageIndex + 1}";
+    public string Placeholder => L.F($"{SourceName}\npágina {PageIndex + 1}");
 
     public int Turns
     {
@@ -78,12 +78,12 @@ public sealed class OrganizerItem : ObservableObject
     }
 
     public string Caption => Source == 0
-        ? (Position == PageIndex + 1 ? $"{Position}" : $"{Position}  (era {PageIndex + 1})")
-        : $"{Position}  (insertada)";
+        ? (Position == PageIndex + 1 ? $"{Position}" : L.F($"{Position}  (era {PageIndex + 1})"))
+        : L.F($"{Position}  (insertada)");
 
     public string AccessibleName => Source == 0
-        ? $"Posición {Position}: página {PageIndex + 1} del original{(Turns != 0 ? $", girada {Turns * 90}°" : "")}"
-        : $"Posición {Position}: página {PageIndex + 1} de {SourceName}";
+        ? L.F($"Posición {Position}: página {PageIndex + 1} del original{(Turns != 0 ? L.F($", girada {Turns * 90}°") : "")}")
+        : L.F($"Posición {Position}: página {PageIndex + 1} de {SourceName}");
 }
 
 /// <summary>
@@ -117,7 +117,7 @@ public sealed class OrganizerWindow : Window
         _doc = doc;
         _save = save;
         _loadSource = loadSource;
-        Title = $"Organizar páginas — {doc.Title}";
+        Title = L.F($"Organizar páginas — {doc.Title}");
         Width = 980;
         Height = 700;
         MinWidth = 600;
@@ -142,7 +142,7 @@ public sealed class OrganizerWindow : Window
             ItemsPanel = (ItemsPanelTemplate)XamlReader.Parse(PanelXaml),
         };
         ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
-        System.Windows.Automation.AutomationProperties.SetName(_list, "Páginas del documento nuevo");
+        System.Windows.Automation.AutomationProperties.SetName(_list, L.T("Páginas del documento nuevo"));
         // Se basa en el estilo vigente (tema Fluent) y solo añade el nombre accesible y los márgenes.
         var containerStyle = new Style(typeof(ListBoxItem), _list.TryFindResource(typeof(ListBoxItem)) as Style);
         containerStyle.Setters.Add(new Setter(System.Windows.Automation.AutomationProperties.NameProperty, new System.Windows.Data.Binding(nameof(OrganizerItem.AccessibleName))));
@@ -159,27 +159,27 @@ public sealed class OrganizerWindow : Window
         _overlay.Children.Add(_marker);
 
         var toolbar = new ToolBar();
-        toolbar.Items.Add(ToolButton("\uE7AD", "Girar a la izquierda (Ctrl+L)", (_, _) => RotateSelected(-1), mirror: true));
-        toolbar.Items.Add(ToolButton("\uE7AD", "Girar a la derecha (Ctrl+R)", (_, _) => RotateSelected(1)));
-        toolbar.Items.Add(ToolButton("\uE74D", "Eliminar las páginas elegidas (Supr)", (_, _) => DeleteSelected()));
+        toolbar.Items.Add(ToolButton("\uE7AD", L.T("Girar a la izquierda (Ctrl+L)"), (_, _) => RotateSelected(-1), mirror: true));
+        toolbar.Items.Add(ToolButton("\uE7AD", L.T("Girar a la derecha (Ctrl+R)"), (_, _) => RotateSelected(1)));
+        toolbar.Items.Add(ToolButton("\uE74D", L.T("Eliminar las páginas elegidas (Supr)"), (_, _) => DeleteSelected()));
         toolbar.Items.Add(new Separator());
-        toolbar.Items.Add(ToolButton("\uE76B", "Mover a la izquierda (Ctrl+←)", (_, _) => MoveSelectedBy(-1)));
-        toolbar.Items.Add(ToolButton("\uE76C", "Mover a la derecha (Ctrl+→)", (_, _) => MoveSelectedBy(1)));
+        toolbar.Items.Add(ToolButton("\uE76B", L.T("Mover a la izquierda (Ctrl+←)"), (_, _) => MoveSelectedBy(-1)));
+        toolbar.Items.Add(ToolButton("\uE76C", L.T("Mover a la derecha (Ctrl+→)"), (_, _) => MoveSelectedBy(1)));
         toolbar.Items.Add(new Separator());
-        toolbar.Items.Add(TextButton("Insertar PDF…", "Inserta todas las páginas de otro PDF después de las elegidas (o al final)", async (_, _) => await InsertAsync()));
-        toolbar.Items.Add(ToolButton("\uE7A7", "Deshacer (Ctrl+Z)", (_, _) => Undo()));
+        toolbar.Items.Add(TextButton(L.T("Insertar PDF…"), L.T("Inserta todas las páginas de otro PDF después de las elegidas (o al final)"), async (_, _) => await InsertAsync()));
+        toolbar.Items.Add(ToolButton("\uE7A7", L.T("Deshacer (Ctrl+Z)"), (_, _) => Undo()));
         toolbar.Items.Add(new Separator());
-        toolbar.Items.Add(ToolButton("\uE8B3", "Elegir todas (Ctrl+A)", (_, _) => _list.SelectAll()));
+        toolbar.Items.Add(ToolButton("\uE8B3", L.T("Elegir todas (Ctrl+A)"), (_, _) => _list.SelectAll()));
 
-        var saveButton = new Button { Content = "Guardar como…", IsDefault = false, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
+        var saveButton = new Button { Content = L.T("Guardar como…"), IsDefault = false, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
         saveButton.Click += async (_, _) => await SaveAsync();
-        var close = new Button { Content = "Cerrar", IsCancel = true, MinWidth = 90 };
+        var close = new Button { Content = L.T("Cerrar"), IsCancel = true, MinWidth = 90 };
         close.Click += (_, _) => Close();
 
         var hint = new TextBlock
         {
-            Text = "Arrastre las miniaturas para cambiar el orden. Ctrl o Mayús + clic para elegir varias. " +
-                   "El documento abierto no cambia: al guardar se crea un archivo nuevo.",
+            Text = L.T("Arrastre las miniaturas para cambiar el orden. Ctrl o Mayús + clic para elegir varias. " +
+                   "El documento abierto no cambia: al guardar se crea un archivo nuevo."),
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.75,
             Margin = new Thickness(12, 6, 12, 6),
@@ -270,10 +270,10 @@ public sealed class OrganizerWindow : Window
         int selected = _list?.SelectedItems.Count ?? 0;
         int inserted = _items.Count(i => i.IsInserted);
         int removed = _doc.PageCount - _items.Count(i => !i.IsInserted);
-        string text = $"{_items.Count} páginas";
-        if (selected > 0) text += $" · {selected} elegidas";
-        if (removed > 0) text += $" · {removed} eliminadas";
-        if (inserted > 0) text += $" · {inserted} insertadas";
+        string text = L.F($"{_items.Count} páginas");
+        if (selected > 0) text += L.F($" · {selected} elegidas");
+        if (removed > 0) text += L.F($" · {removed} eliminadas");
+        if (inserted > 0) text += L.F($" · {inserted} insertadas");
         _status.Text = text;
     }
 
@@ -292,7 +292,7 @@ public sealed class OrganizerWindow : Window
     {
         if (_undo.Count == 0)
         {
-            _status.Text = "No hay nada que deshacer.";
+            _status.Text = L.T("No hay nada que deshacer.");
             return;
         }
         var state = _undo.Pop();
@@ -323,7 +323,7 @@ public sealed class OrganizerWindow : Window
         var sel = SelectedInOrder();
         if (sel.Count == 0)
         {
-            _status.Text = "Elija primero las páginas que quiere girar.";
+            _status.Text = L.T("Elija primero las páginas que quiere girar.");
             return;
         }
         Snapshot();
@@ -336,12 +336,12 @@ public sealed class OrganizerWindow : Window
         var sel = SelectedInOrder();
         if (sel.Count == 0)
         {
-            _status.Text = "Elija primero las páginas que quiere eliminar.";
+            _status.Text = L.T("Elija primero las páginas que quiere eliminar.");
             return;
         }
         if (sel.Count == _items.Count)
         {
-            _status.Text = "No se pueden eliminar todas las páginas.";
+            _status.Text = L.T("No se pueden eliminar todas las páginas.");
             return;
         }
         Snapshot();
@@ -429,7 +429,7 @@ public sealed class OrganizerWindow : Window
         if (_busy) return;
         if (_items.Count == 0)
         {
-            _status.Text = "No hay páginas que guardar.";
+            _status.Text = L.T("No hay páginas que guardar.");
             return;
         }
         _busy = true;

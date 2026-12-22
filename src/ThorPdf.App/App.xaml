@@ -4,7 +4,7 @@
              xmlns:local="clr-namespace:ThorPdf.App"
              ThemeMode="System"
              ShutdownMode="OnMainWindowClose">
-    <!-- ThemeMode="System": tema Fluent claro u oscuro según la configuración de Windows. -->
+    <!-- ThemeMode="System": tema Fluent claro u oscuro según Windows; ThorTheme lo cambia si se eligió otro en Preferencias. -->
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>

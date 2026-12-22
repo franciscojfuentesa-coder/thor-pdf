@@ -9,7 +9,7 @@ namespace ThorPdf.App.Engine;
 public sealed class EngineFaultedException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Error que el motor informó de forma controlada.</summary>
-public sealed class EngineErrorException(WorkerErrorCode code, string message) : Exception(message)
+public sealed class EngineErrorException(WorkerErrorCode code, string message) : Exception(L.M(message))
 {
     public WorkerErrorCode Code { get; } = code;
 }
@@ -23,6 +23,12 @@ public sealed class RenderClient : IAsyncDisposable
 {
     private readonly SandboxedProcess _process;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>Proceso del motor (para medir su memoria).</summary>
+    public int ProcessId => _process.ProcessId;
+
+    /// <summary>No hay ninguna solicitud en curso con el motor.</summary>
+    public bool IsIdle => _gate.CurrentCount > 0;
     private bool _faulted;
 
     public WorkerHello Hello { get; }
@@ -62,21 +68,21 @@ public sealed class RenderClient : IAsyncDisposable
             var received = await FrameIO.ReadAsync(process.FromWorker, Limits.MaxResponsePayloadBytes, timeout.Token).ConfigureAwait(false);
             if (received is not { } frame)
             {
-                string code = process.TryGetExitCode(2000) is { } c ? SandboxedProcess.DescribeExitCode(c) : "desconocido";
+                string code = process.TryGetExitCode(2000) is { } c ? L.M(SandboxedProcess.DescribeExitCode(c)) : L.T("desconocido");
                 throw new EngineFaultedException(
-                    $"El motor de render terminó al iniciar (código de salida {code}). Use Seguridad → Diagnóstico para identificar la causa.");
+                    L.F($"El motor de render terminó al iniciar (código de salida {code}). Use Seguridad → Diagnóstico para identificar la causa."));
             }
             if (frame.Type != MessageType.Hello)
             {
-                throw new EngineFaultedException("El motor de render envió un saludo inesperado.");
+                throw new EngineFaultedException(L.T("El motor de render envió un saludo inesperado."));
             }
             return new RenderClient(process, MessageCodec.DecodeHello(frame.Payload));
         }
         catch (Exception ex) when (ex is OperationCanceledException or ProtocolException or IOException)
         {
-            string code = process.TryGetExitCode(2000) is { } c ? SandboxedProcess.DescribeExitCode(c) : "sigue en ejecución";
+            string code = process.TryGetExitCode(2000) is { } c ? L.M(SandboxedProcess.DescribeExitCode(c)) : L.T("sigue en ejecución");
             process.Dispose();
-            throw new EngineFaultedException($"El motor de render no respondió al iniciar (código de salida {code}).", ex);
+            throw new EngineFaultedException(L.F($"El motor de render no respondió al iniciar (código de salida {code})."), ex);
         }
         catch
         {
@@ -435,7 +441,7 @@ public sealed class RenderClient : IAsyncDisposable
     {
         var (type, payload) = await RequestAsync(MessageType.GetAttachment, MessageCodec.EncodeIndex(index), Limits.OpenTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.AttachmentData);
-        if (payload.Length > Limits.MaxAttachmentBytes) throw new EngineFaultedException("El motor devolvió un adjunto demasiado grande.");
+        if (payload.Length > Limits.MaxAttachmentBytes) throw new EngineFaultedException(L.T("El motor devolvió un adjunto demasiado grande."));
         return payload;
     }
 
@@ -470,7 +476,7 @@ public sealed class RenderClient : IAsyncDisposable
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (_faulted) throw new EngineFaultedException("El motor de este documento se detuvo. Reabra el documento.");
+            if (_faulted) throw new EngineFaultedException(L.T("El motor de este documento se detuvo. Reabra el documento."));
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(timeout);
@@ -481,7 +487,7 @@ public sealed class RenderClient : IAsyncDisposable
                 if (received is not { } frame)
                 {
                     Fault();
-                    throw new EngineFaultedException("El motor de render se cerró inesperadamente.");
+                    throw new EngineFaultedException(L.T("El motor de render se cerró inesperadamente."));
                 }
                 if (frame.Type == MessageType.Error)
                 {
@@ -493,7 +499,7 @@ public sealed class RenderClient : IAsyncDisposable
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 Fault();
-                throw new EngineFaultedException("El motor de render superó el tiempo máximo y fue detenido.");
+                throw new EngineFaultedException(L.T("El motor de render superó el tiempo máximo y fue detenido."));
             }
             catch (OperationCanceledException)
             {
@@ -504,7 +510,7 @@ public sealed class RenderClient : IAsyncDisposable
             catch (Exception ex) when (ex is IOException or ProtocolException)
             {
                 Fault();
-                throw new EngineFaultedException("Comunicación inválida con el motor de render; se detuvo por seguridad.", ex);
+                throw new EngineFaultedException(L.T("Comunicación inválida con el motor de render; se detuvo por seguridad."), ex);
             }
         }
         finally
@@ -518,7 +524,7 @@ public sealed class RenderClient : IAsyncDisposable
         if (actual != expected)
         {
             Fault();
-            throw new EngineFaultedException($"Respuesta inesperada del motor: {actual}.");
+            throw new EngineFaultedException(L.F($"Respuesta inesperada del motor: {actual}."));
         }
     }
 
