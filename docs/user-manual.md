@@ -31,12 +31,14 @@
 
 Open them with the gear in the title bar or from Tools › Preferences.
 
-- **Language:** same as Windows, Spanish or English. It takes effect after you close and reopen THOR.
+- **Language:** same as Windows, Spanish or English. It changes immediately, with your documents open.
 - **Theme:** same as Windows, light or dark. It changes immediately.
+- **Document reading:** original, sepia, dark or soft gray (also in Home › Reading). Only the screen changes: the PDF,
+  printing and exports do not. In dark mode, photographs are not inverted.
 - **Accent color:** seven tones, all with verified contrast in light and dark.
 - **Recent files:** remember them or not, how many to show (5, 10, 15 or 20) and clear the list.
 
-They are stored only on your computer.
+They are stored only on your computer. “Restore defaults” goes back to the initial settings.
 
 ## Security and privacy
 

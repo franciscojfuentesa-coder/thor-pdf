@@ -2,6 +2,38 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.0-beta.8] — 2026-12-22
+
+### Añadido
+
+- **Modos de lectura:** original, sepia, oscuro y gris suave, aparte del tema de la aplicación (Inicio › Lectura o
+  Preferencias). Solo cambian lo que se ve: el PDF, la impresión, lo que se exporta y lo que se guarda no cambian. En
+  oscuro, las fotografías quedan intactas, los escaneos sí se oscurecen y las páginas que ya son oscuras no se tocan. Los
+  píxeles se cambian en el mismo búfer del dibujo (sin copias): entre 3 y 4 ms más por página.
+- **Idioma sin reiniciar:** cambia con los documentos abiertos y conserva página, zoom, cambios pendientes y deshacer.
+- **Restablecer valores predeterminados** y **vista previa del color de acento** (al pasar el mouse, en claro y en oscuro).
+- Los mensajes de error internos del motor que faltaban también están en inglés.
+- **Prueba de memoria:** agrega el tiempo en reactivar una pestaña, los motores reiniciados y las pausas de la ventana.
+
+### Memoria (comparado con la beta 7 en la compilación; detalle en docs/pruebas/memoria-1.3-beta8.md)
+
+- **Búfer de página reutilizado en el motor:** es el cambio que más baja la memoria. Con 5 PDF ilustrados, el pico de los
+  motores pasa de 369 a 224 MB; con 10 PDF de texto de 2.000 páginas, de 273 a 121 MB.
+- **Umbral de reinicio según la RAM** (150, 200, 250 o 300 MB). Con un PDF ilustrado de 500 páginas en un equipo de 8 GB, el
+  pico pasa de 311 a 202 MB, con un reinicio más (unos 130 ms) y el mismo tiempo por página.
+- **Presupuesto global para todos los motores** (1/16 de la RAM, entre 256 MB y 1,5 GB; menos si a Windows le falta memoria):
+  descansan primero las pestañas usadas hace más tiempo. Con 4 GB baja el pico de 454 a 273 MB; con 8 GB o más no cambió
+  nada en las pruebas y queda como tope.
+- El documento que se mira se reinicia como mucho cada 2 minutos y nunca mientras se imprime, edita, convierte o hay un
+  cuadro de diálogo abierto. En la beta 7 podía reiniciarse en cada revisión de 15 segundos.
+- Al cerrar varias pestañas seguidas se hace una sola recolección, y ya no se hace una bloqueante al abrir un PDF grande.
+
+### Corregido
+
+- Si una pestaña en reposo no podía reactivarse (archivo cambiado, disco retirado, fallo de Windows), podía quedar inservible
+  o causar un error sin controlar. Ahora lo intenta de nuevo, lo explica en la propia pestaña y ofrece «Reabrir documento».
+- Cerrar una pestaña mientras se reactivaba podía dejar un motor suelto.
+
 ## [1.3.0-beta.7] — 2026-12-22
 
 ### Añadido

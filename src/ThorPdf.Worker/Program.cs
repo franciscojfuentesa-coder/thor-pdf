@@ -73,7 +73,7 @@ while (true)
             {
                 var bitmap = engine.RenderToPayload(MessageCodec.DecodeRenderPage(payload));
                 await FrameIO.WriteAsync(output, MessageType.PageBitmap, bitmap, ct);
-                if (!args.Contains("--sin-reuso")) PdfEngine.Recycle(bitmap);
+                PdfEngine.Recycle(bitmap);
                 break;
             }
             case MessageType.ExtractText:

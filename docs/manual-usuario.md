@@ -31,12 +31,14 @@
 
 Se abren con el engranaje de la barra de título o en Herramientas › Preferencias.
 
-- **Idioma:** según Windows, español o inglés. Se aplica al cerrar THOR y volver a abrirlo.
+- **Idioma:** según Windows, español o inglés. Cambia de inmediato, con sus documentos abiertos.
 - **Tema:** según Windows, claro u oscuro. Cambia de inmediato.
+- **Lectura del documento:** original, sepia, oscuro o gris suave (también en Inicio › Lectura). Solo cambia la pantalla: el
+  PDF, la impresión y lo que exporte no cambian. En oscuro, las fotografías no se invierten.
 - **Color de acento:** siete tonos, todos con contraste comprobado en claro y en oscuro.
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
 
-Se guardan solo en su equipo.
+Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.
 
 ## Seguridad y privacidad
 

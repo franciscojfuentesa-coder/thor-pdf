@@ -15,7 +15,8 @@ namespace ThorPdf.App.Tests;
 
 /// <summary>
 /// Comparación de las reglas de memoria con motores reales (aislados, como en la aplicación) y un reloj simulado: la
-/// memoria, los dibujos y los reinicios son de verdad; solo las esperas de quien lee son ficticias. Tarda varios minutos y
+/// memoria, los dibujos y los reinicios son de verdad; solo las esperas de quien lee son ficticias. Compara las reglas: el
+/// motor es siempre el actual (los resultados contra el motor de la beta 7 están en docs/pruebas/memoria-1.3-beta8.md). Tarda varios minutos y
 /// escribe cientos de MB: corre solo con THOR_EXPERIMENTOS=1.
 /// </summary>
 [Collection("Preferencias")]
@@ -225,12 +226,10 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
 
             async Task Compare(string label, string path, int tabs, int pagesPerVisit, int visits, params int[] rams)
             {
-                RenderClient.ExperimentArgs = ["--sin-reuso"];
-                await ReadAsync($"{label}, beta 7", path, tabs, pagesPerVisit, visits, 2, Beta7);
-                RenderClient.ExperimentArgs = [];
-                foreach (int ram in rams) await ReadAsync($"{label}, beta 8 con {ram} GB", path, tabs, pagesPerVisit, visits, 2, Beta8(ram));
+                await ReadAsync($"{label}, reglas de la beta 7", path, tabs, pagesPerVisit, visits, 2, Beta7);
+                foreach (int ram in rams) await ReadAsync($"{label}, actuales con {ram} GB", path, tabs, pagesPerVisit, visits, 2, Beta8(ram));
             }
-            Report("— Beta 7 completa contra beta 8 completa —");
+            Report("— Reglas de la beta 7 contra las actuales —");
             await Compare("1 PDF ilustrado × 500", heavy, 1, 500, 1, 4, 8, 16, 32);
             await Compare("2 PDF ilustrados × 60", heavy, 2, 60, 2, 4, 8, 16, 32);
             await Compare("5 PDF ilustrados × 40", heavy, 5, 40, 2, 4, 8, 16, 32);
@@ -239,7 +238,6 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
         }
         finally
         {
-            RenderClient.ExperimentArgs = [];
             File.Delete(heavy);
             File.Delete(text);
         }
