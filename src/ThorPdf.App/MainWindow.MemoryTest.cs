@@ -220,9 +220,11 @@ public partial class MainWindow
         progress.Report("Después de cerrar:");
         progress.Report(MemoryDetail());
 
-        // Ciclos repetidos: abrir 10 pestañas, recorrer un poco y cerrarlas, 3 veces. Si lo que queda después de cerrar
-        // se mantiene, es memoria que .NET reutiliza; si crece en cada ciclo, es una fuga.
+        // Ciclos repetidos: abrir 10 pestañas, recorrer un poco y cerrarlas, 3 veces. Tras el último cierre se mide a los
+        // 3, 15 y 30 s: .NET y Windows devuelven la memoria por partes, así que lo que se ve a los 3 s no basta para
+        // hablar de una fuga.
         var cycles = new List<string>();
+        var settled = new List<(int Seconds, MemorySample Sample)>();
         for (int cycle = 1; cycle <= 3; cycle++)
         {
             var opened = new List<DocumentViewModel>();
@@ -264,6 +266,19 @@ public partial class MainWindow
                        $"(interfaz {Mb(c.UiPrivate).Trim()}, {c.Engines} motor(es) {Mb(c.EnginesPrivate).Trim()})");
             progress.Report(cycles[^1]);
             progress.Report(MemoryDetail());
+            if (cycle < 3) continue;
+
+            // El tercer ciclo es el cierre final: la muestra de los 3 s es la que se acaba de tomar.
+            settled.Add((3, c));
+            var sinceClose = Stopwatch.StartNew();
+            foreach (int second in new[] { 15, 30 })
+            {
+                var left = TimeSpan.FromSeconds(second - 3) - sinceClose.Elapsed;
+                if (left > TimeSpan.Zero) await Task.Delay(left);
+                settled.Add((second, SampleMemory()));
+                progress.Report($"  {second} s después del cierre final: total {Mb(settled[^1].Sample.TotalPrivate).Trim()} MB privados");
+                progress.Report(MemoryDetail());
+            }
         }
         report.AppendLine($"Antes de la prueba: total {Mb(baseline.TotalPrivate).Trim()} MB privados / {Mb(baseline.TotalResident).Trim()} MB residentes " +
                           $"(interfaz {Mb(baseline.UiPrivate).Trim()}, {baseline.Engines} motor(es) {Mb(baseline.EnginesPrivate).Trim()}).");
@@ -272,10 +287,17 @@ public partial class MainWindow
         report.AppendLine();
         report.AppendLine($"3 s después de cerrar las pestañas de la prueba: total {Mb(after.TotalPrivate).Trim()} MB privados / " +
                           $"{Mb(after.TotalResident).Trim()} MB residentes (interfaz {Mb(after.UiPrivate).Trim()}, {after.Engines} motor(es) " +
-                          $"{Mb(after.EnginesPrivate).Trim()}). Lo que la interfaz no devuelve enseguida puede ser memoria que .NET " +
-                          "reutiliza después; si crece en cada prueba, es una fuga.");
+                          $"{Mb(after.EnginesPrivate).Trim()}).");
         report.AppendLine("Ciclos repetidos (10 pestañas abiertas, recorridas y cerradas; medido 3 s después de cerrar):");
         foreach (var c in cycles) report.AppendLine(c);
+        report.AppendLine("Después del cierre final:");
+        foreach (var (seconds, c) in settled)
+        {
+            report.AppendLine($"  a los {seconds,2} s: total {Mb(c.TotalPrivate).Trim()} MB privados / {Mb(c.TotalResident).Trim()} MB residentes " +
+                              $"(interfaz {Mb(c.UiPrivate).Trim()}, {c.Engines} motor(es) {Mb(c.EnginesPrivate).Trim()})");
+        }
+        report.AppendLine("Un aumento a los 3 s no indica por sí solo una fuga: .NET y Windows devuelven la memoria de a poco y puede seguir " +
+                          "bajando después de los 30 s. Para sospechar de una fuga, el valor ya estabilizado tendría que crecer al repetir la prueba.");
         report.AppendLine();
         report.AppendLine("Privada = memoria propia de cada proceso; residente = la que ocupa en la RAM física en ese momento.");
         report.AppendLine("Página = tiempo desde que se pide una página hasta que se ve dibujada (30 saltos por pestaña).");
