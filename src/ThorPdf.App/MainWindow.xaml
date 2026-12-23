@@ -451,7 +451,7 @@
                     <Button x:Name="SaveButton" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Guardar'}" Command="ApplicationCommands.Save"
                             local:Tool.Needs="Document" Margin="0" Padding="8,0,4,0"
                             ToolTip="{local:T 'Guarda el documento con sus cambios como un archivo nuevo, o reemplaza el original si lo elige (Ctrl+S)'}" />
-                    <Button x:Name="SaveMoreButton" Style="{StaticResource Thor.IconButton}" Width="24" Height="36" Click="DropDown_Click"
+                    <Button x:Name="SaveMoreButton" Style="{StaticResource Thor.IconButton}" Width="24" Height="36" Margin="0" Click="DropDown_Click"
                             local:Tool.Needs="Document" ToolTip="{local:T 'Guardar como otro archivo o formato'}" AutomationProperties.Name="{local:T 'Otras formas de guardar'}">
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="-7,0,0,0" />
                         <Button.ContextMenu>

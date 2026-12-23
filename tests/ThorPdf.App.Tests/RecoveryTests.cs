@@ -220,6 +220,8 @@ public sealed partial class UnfinishedParagraphTests
     private static bool AskToEndSession()
     {
         const uint WM_QUERYENDSESSION = 0x0011;
+        // La ventana oculta con la que WPF atiende el apagado: la crea Run(), que aquí no se usa.
+        typeof(Application).GetMethod("EnsureHwndSource", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(Application.Current, null);
         var windows = new List<nint>();
         EnumThreadWindows(GetCurrentThreadId(), (window, _) => { windows.Add(window); return true; }, 0);
         return windows.Any(window => SendMessage(window, WM_QUERYENDSESSION, 0, 0) == 0);
@@ -278,7 +280,16 @@ public sealed partial class UnfinishedParagraphTests
 
     // ---------------------------------------------------------------- OCR
 
-    private static bool OcrReady => File.Exists(IOPath.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll"));
+    /// <summary>En la compilación el OCR está siempre; en otro equipo, solo si se descargó.</summary>
+    private static bool OcrReady
+    {
+        get
+        {
+            bool ready = File.Exists(IOPath.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll"));
+            Assert.True(ready || Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 }, "La compilación no copió el OCR.");
+            return ready;
+        }
+    }
 
     /// <summary>Sigue a quien usa la ventana de OCR: elige «Todas las páginas» y pulsa «Reconocer texto».</summary>
     private static DispatcherTimer DriveOcr(Action opened)

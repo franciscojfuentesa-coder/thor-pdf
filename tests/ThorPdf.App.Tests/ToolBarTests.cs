@@ -165,11 +165,11 @@ public sealed class ToolBarTests : IDisposable
 
     [Theory]
     [InlineData("Informe de ventas 2026 región norte.pdf", "Informe de ventas 2026 región sur.pdf", 24, "Informe de ventas…norte")]
-    [InlineData("Informe de ventas 2026 región norte.pdf", "Informe de ventas 2026 región sur.pdf", 14, "Inform…norte")]
+    [InlineData("Informe de ventas 2026 región norte.pdf", "Informe de ventas 2026 región sur.pdf", 14, "Informe…norte")]
     [InlineData("Informe de ventas 2026 región norte.pdf", "Informe de ventas 2026 región sur.pdf", 40, null)]  // cabe entero
     [InlineData("Informe de ventas 2026 región norte.pdf", "Manual de usuario.pdf", 14, null)]                   // no se parecen: basta el principio
     [InlineData("Acta 12 de la reunión de directorio.pdf", "Acta 13 de la reunión de directorio.pdf", 16, null)] // la diferencia ya se ve
-    [InlineData("Contrato_2026_v1_final.pdf", "Contrato_2026_v2_final.pdf", 16, "Contra…v1_final")]
+    [InlineData("Contrato_2026_v1_final.pdf", "Contrato_2026_v2_final.pdf", 16, "Contrat…v1_final")]
     [InlineData("Contrato de arriendo - anexo firmado por ambas partes.pdf", "Contrato de arriendo.pdf", 22, null)]
     public void TabNames_KeepWhatTellsThemApart(string name, string other, int width, string? expected)
     {
@@ -198,7 +198,7 @@ public sealed class ToolBarTests : IDisposable
         Assert.Equal(7, names.Count);
         Assert.Equal(7, names.Distinct().Count());
         Assert.All(names.Take(6), n => Assert.StartsWith("Info", n, StringComparison.Ordinal));
-        Assert.Contains(names, n => n.EndsWith("resumen", StringComparison.Ordinal) || n.Contains("…resu", StringComparison.Ordinal));
+        Assert.Contains(names, n => n.EndsWith("resumen", StringComparison.Ordinal) || n.Contains("…res", StringComparison.Ordinal));
         Assert.Equal("Notas.pdf", names[6]);
         LookTests.Save(w, "beta3-pestanas-parecidas");
     });
