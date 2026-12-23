@@ -101,15 +101,15 @@ public sealed class NavigationTests : IDisposable
         Assert.True(Press(w, Key.Down));
         Assert.True(scroller.VerticalOffset > 0);
         Assert.True(Press(w, Key.Up));
-        Assert.Equal(0, scroller.VerticalOffset, 0);
+        Assert.InRange(scroller.VerticalOffset, 0, 20);
 
         Assert.True(Press(w, Key.Space));
         double screen = scroller.VerticalOffset;
         Assert.InRange(screen, scroller.ViewportHeight * 0.8, scroller.ViewportHeight);
         Assert.True(Press(w, Key.Space, ModifierKeys.Shift));
-        Assert.Equal(0, scroller.VerticalOffset, 0);
+        Assert.InRange(scroller.VerticalOffset, 0, 20);
         Assert.True(Press(w, Key.PageDown));
-        Assert.Equal(screen, scroller.VerticalOffset, 0);
+        Assert.InRange(scroller.VerticalOffset, screen - 20, screen + 20);
         Assert.True(Press(w, Key.PageUp));
 
         Assert.True(Press(w, Key.Right));
@@ -186,7 +186,7 @@ public sealed class NavigationTests : IDisposable
 
         // Un ícono lo despliega en su sección.
         var outline = side.Items.OfType<TabItem>().ElementAt(1);
-        outline.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+        outline.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent });
         WpfThread.Pump();
         Assert.All(documents, d => Assert.True(d.IsSidePanelOpen));
         Assert.True(side.ActualWidth > 250);

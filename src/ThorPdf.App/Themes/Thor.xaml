@@ -20,7 +20,7 @@
                 <ControlTemplate TargetType="Button">
                     <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}"
                             BorderThickness="2" BorderBrush="Transparent" SnapsToDevicePixels="True">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel x:Name="Row" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="Icon" FontFamily="{StaticResource Thor.IconFont}" FontSize="16" VerticalAlignment="Center"
                                        Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
                             <ContentPresenter x:Name="Label" Margin="7,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" />
@@ -29,6 +29,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="Content" Value="{x:Null}">
                             <Setter TargetName="Label" Property="Margin" Value="0" />
+                            <Setter TargetName="Row" Property="HorizontalAlignment" Value="Center" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
@@ -364,7 +365,7 @@
                             <StackPanel Margin="6,8">
                                 <StackPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1" />
                                 <Button x:Name="Expand" Style="{StaticResource Thor.IconButton}" Width="40" Height="40" Margin="0,4,0,0" Visibility="Collapsed"
-                                        local:Ui.Glyph="&#xE8A0;" Command="{x:Static local:AppCommands.ToggleSidePanel}"
+                                        local:Ui.Glyph="&#xE89F;" Command="{x:Static local:AppCommands.ToggleSidePanel}"
                                         ToolTip="{local:T 'Desplegar el panel (F4)'}" AutomationProperties.Name="{local:T 'Desplegar el panel'}" />
                             </StackPanel>
                         </Border>
@@ -372,7 +373,7 @@
                             <!-- Título del panel abierto (el mismo nombre del ícono) y botón para contraerlo -->
                             <DockPanel DockPanel.Dock="Top" Margin="12,6,6,2">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Thor.IconButton}" Width="32" Height="32"
-                                        local:Ui.Glyph="&#xE89F;" Command="{x:Static local:AppCommands.ToggleSidePanel}"
+                                        local:Ui.Glyph="&#xE8A0;" Command="{x:Static local:AppCommands.ToggleSidePanel}"
                                         ToolTip="{local:T 'Contraer el panel (F4)'}" AutomationProperties.Name="{local:T 'Contraer el panel'}" />
                                 <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" FontSize="14" Foreground="{DynamicResource Thor.Text}"
                                            Text="{Binding SelectedItem.ToolTip, RelativeSource={RelativeSource TemplatedParent}}" />
