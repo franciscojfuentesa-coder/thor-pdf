@@ -1189,11 +1189,11 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <Border Grid.Row="1" Background="#E6FFF4E5" BorderBrush="#FFB74D" BorderThickness="1" Padding="12"
+                                <Border Grid.Row="1" Background="{DynamicResource Thor.Surface}" BorderBrush="#E08A1E" BorderThickness="2" CornerRadius="8" Padding="14"
                                         VerticalAlignment="Top" Margin="16"
                                         Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                                     <StackPanel>
-                                        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="Black" />
+                                        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" />
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding EngineStopped, Converter={StaticResource BoolToVisibility}}">
                                             <Button Content="{local:T 'Reabrir documento'}" Padding="12,4" Click="ReopenDocument_Click" />
                                             <Button Content="{local:T 'Copiar el párrafo que estaba escribiendo'}" Padding="12,4" Margin="8,0,0,0" Click="CopyParagraph_Click"
