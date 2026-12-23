@@ -385,11 +385,11 @@ public partial class MainWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         int unsaved = _documents.Count(d => d.HasUnsavedChanges);
-        if (unsaved > 0 && MessageBox.Show(this,
+        if (unsaved > 0 && (AskBeforeExit?.Invoke(unsaved) ?? MessageBox.Show(this,
                 unsaved == 1
                     ? L.T("Hay un documento con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?")
                     : L.F($"Hay {unsaved} documentos con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"),
-                L.T("Cambios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                L.T("Cambios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes)
         {
             e.Cancel = true;
             return;

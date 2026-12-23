@@ -17,6 +17,12 @@ public partial class MainWindow
     /// <summary>Pregunta antes de cerrar con cambios sin guardar (las pruebas la reemplazan).</summary>
     internal Func<DocumentViewModel, MessageBoxResult>? AskBeforeClosing { get; set; }
 
+    /// <summary>Pregunta qué hacer con el párrafo que se está escribiendo (las pruebas la reemplazan).</summary>
+    internal Func<MessageBoxResult>? AskAboutParagraph { get; set; }
+
+    /// <summary>Pregunta antes de salir con documentos sin guardar; recibe cuántos son (las pruebas la reemplazan).</summary>
+    internal Func<int, MessageBoxResult>? AskBeforeExit { get; set; }
+
     private static DocumentViewModel? TabAt(object source)
     {
         for (var d = source as DependencyObject; d is not null and not ListBox; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
@@ -113,7 +119,7 @@ public partial class MainWindow
     {
         if (_textDoc != doc || _editingBlock is not { } block || block.EditText.TrimEnd() == (block.IsNew ? "" : block.Info.Text)) return true;
         Tabs.SelectedItem = doc;
-        var answer = MessageBox.Show(this, L.T("¿Aplicar los cambios del párrafo que está editando?"), L.T("Editar texto"),
+        var answer = AskAboutParagraph?.Invoke() ?? MessageBox.Show(this, L.T("¿Aplicar los cambios del párrafo que está editando?"), L.T("Editar texto"),
             MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
         if (answer == MessageBoxResult.Cancel) return false;
         if (answer == MessageBoxResult.Yes)
