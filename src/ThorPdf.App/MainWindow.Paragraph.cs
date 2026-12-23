@@ -136,7 +136,7 @@ public partial class MainWindow
             if (_caret is { } caret) box.CaretIndex = Math.Min(caret, box.Text.Length);
         }
         _caret = null;
-    }, DispatcherPriority.Input);
+    }, DispatcherPriority.ContextIdle); // si WPF rehace el cuadro, ya tiene su texto y se ve
 
     private static TextBox? EditorOf(DependencyObject root, TextBlockOverlay block)
     {

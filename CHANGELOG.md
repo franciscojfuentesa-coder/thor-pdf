@@ -2,6 +2,16 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.1-beta.2.1] — 2026-12-23
+
+### Corregido
+
+- **Un párrafo a medio escribir ya no se pierde al salir de él.** Al cambiar de pestaña, volver a Inicio, abrir otro PDF, cerrar las
+  otras pestañas o cerrar THOR (con la X o Alt+F4) se descartaba sin preguntar. Ahora THOR pregunta si aplicarlo: «Cancelar» deja el
+  texto y el cursor como estaban, y si el motor no puede aplicarlo, el texto tampoco se pierde.
+- Guardar y reconocer texto (OCR) también preguntan por ese párrafo, y «Terminar edición» permite cancelar.
+- Ctrl+Z fuera del cuadro ya no descarta el párrafo que se está escribiendo.
+
 ## [1.3.1-beta.2] — 2026-12-23
 
 ### Añadido
