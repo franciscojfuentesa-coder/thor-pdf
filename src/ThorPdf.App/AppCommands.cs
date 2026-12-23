@@ -55,6 +55,12 @@ public static class AppCommands
     public static readonly RoutedUICommand FindPrevious = new(L.T("Coincidencia anterior"), nameof(FindPrevious), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.F3, ModifierKeys.Shift) });
 
+    public static readonly RoutedUICommand GoToPage = new(L.T("Ir a una página"), nameof(GoToPage), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.G, ModifierKeys.Control) });
+
+    public static readonly RoutedUICommand Shortcuts = new(L.T("Atajos de teclado"), nameof(Shortcuts), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.F1, ModifierKeys.Control) });
+
     public static readonly RoutedUICommand About = new(L.T("Acerca de"), nameof(About), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.F1) });
 

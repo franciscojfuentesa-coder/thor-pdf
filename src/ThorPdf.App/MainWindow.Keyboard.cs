@@ -158,6 +158,37 @@ public partial class MainWindow
         foreach (var doc in _documents) doc.IsSidePanelOpen = open;
     }
 
+    public static readonly DependencyProperty SidePanelWidthProperty =
+        DependencyProperty.Register(nameof(SidePanelWidth), typeof(double), typeof(MainWindow), new PropertyMetadata((double)Preferences.SidePanelWidth));
+
+    public double SidePanelWidth { get => (double)GetValue(SidePanelWidthProperty); private set => SetValue(SidePanelWidthProperty, value); }
+
+    /// <summary>Cambia el ancho del panel dejando siempre lugar para leer.</summary>
+    internal void ResizeSidePanel(double width, bool remember)
+    {
+        double most = Math.Max(Preferences.MinPanelWidth, Math.Min(Preferences.MaxPanelWidth, ViewerArea.ActualWidth - 400));
+        SidePanelWidth = Math.Round(Math.Clamp(width, Preferences.MinPanelWidth, most));
+        if (remember && Preferences.SidePanelWidth != (int)SidePanelWidth) Preferences.SidePanelWidth = (int)SidePanelWidth;
+    }
+
+    private void PanelEdge_DragDelta(object sender, DragDeltaEventArgs e) => ResizeSidePanel(SidePanelWidth + e.HorizontalChange, remember: false);
+
+    private void PanelEdge_DragCompleted(object sender, DragCompletedEventArgs e) => ResizeSidePanel(SidePanelWidth, remember: true);
+
+    private void PanelEdge_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        ((Thumb)sender).CancelDrag();
+        ResizeSidePanel(Preferences.NormalPanelWidth, remember: true);
+        e.Handled = true;
+    }
+
+    private void PanelEdge_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Left or Key.Right)) return;
+        ResizeSidePanel(SidePanelWidth + (e.Key == Key.Right ? 16 : -16), remember: true);
+        e.Handled = true;
+    }
+
     /// <summary>Con el panel contraído quedan sus íconos: pulsar uno lo despliega en esa sección.</summary>
     private void Rail_PreviewMouseDown(object sender, MouseButtonEventArgs e) => ExpandFromRail(e.OriginalSource);
 

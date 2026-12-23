@@ -33,6 +33,7 @@ public partial class MainWindow : Window
             UpdateToolbar();
         };
         InitRecent();
+        InitPageBar();
         StartMemoryCare();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
         ContentRendered += (_, _) =>
@@ -316,22 +317,27 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task CloseDocumentAsync(DocumentViewModel doc)
+    /// <returns>Falso si el usuario prefirió no cerrar.</returns>
+    internal async Task<bool> CloseDocumentAsync(DocumentViewModel doc)
     {
+        if (!await FinishParagraphAsync(doc)) return false;
         if (_reviewDoc == doc) ExitFormReview();
         if (_textDoc == doc) EndTextEdit(askToApply: false);
         if (_imageDoc == doc) EndImageEdit();
         if (doc.HasUnsavedChanges)
         {
-            var answer = MessageBox.Show(this, L.F($"«{doc.Title}» tiene comentarios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
-                L.T("Comentarios sin guardar"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
-            if (answer == MessageBoxResult.Cancel) return;
-            if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return;
+            Tabs.SelectedItem = doc; // que se vea de cuál se pregunta
+            var answer = AskBeforeClosing?.Invoke(doc) ??
+                MessageBox.Show(this, L.F($"«{doc.Title}» tiene cambios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
+                    L.T("Cambios sin guardar"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            if (answer == MessageBoxResult.Cancel) return false;
+            if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return false;
         }
         await RemoveDocumentAsync(doc);
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
         if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
         ScheduleCollect(returnToWindows: _documents.Count == 0);
+        return true;
     }
 
     /// <summary>Quita la pestaña y cierra su motor y su archivo, sin preguntar.</summary>
@@ -364,7 +370,9 @@ public partial class MainWindow : Window
             if (_imageDoc is not null && Current != _imageDoc) EndImageEdit();
             UpdateHomeVisibility();
             UpdateToolbar();
+            UpdateContextStatus();
             FocusViewerAfterSwitch();
+            if (Current is not null) ShowPageBar();
             // Las pestañas que no se miran guardan pocas páginas dibujadas (cuando ya se descargaron de pantalla).
             if (_lastCurrent is { } previous && previous != Current) previous.InactiveSince = DateTime.UtcNow;
             _lastCurrent = Current;
@@ -379,9 +387,9 @@ public partial class MainWindow : Window
         int unsaved = _documents.Count(d => d.HasUnsavedChanges);
         if (unsaved > 0 && MessageBox.Show(this,
                 unsaved == 1
-                    ? L.T("Hay un documento con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?")
-                    : L.F($"Hay {unsaved} documentos con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"),
-                L.T("Comentarios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+                    ? L.T("Hay un documento con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?")
+                    : L.F($"Hay {unsaved} documentos con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"),
+                L.T("Cambios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             e.Cancel = true;
             return;
@@ -647,17 +655,6 @@ public partial class MainWindow : Window
     private void ViewTwo_Click(object sender, RoutedEventArgs e) => ViewModeBox.SelectedIndex = (int)ViewMode.TwoPage;
     private void FirstPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(1);
     private void LastPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(Current?.PageCount ?? 1);
-
-    private void PageBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        if (int.TryParse(PageBox.Text.Trim(), out int n)) GoToPage(n);
-        FocusViewer(); // después de ir a la página, las flechas mueven el documento
-        UpdatePageBox();
-        e.Handled = true;
-    }
-
-    private void PageBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => PageBox.SelectAll();
 
     // ---------------------------------------------------------------- Zoom
 
@@ -1078,6 +1075,7 @@ public partial class MainWindow : Window
 
     private void Preferences_Executed(object sender, ExecutedRoutedEventArgs e) => new PreferencesWindow(ApplyLanguage, ApplyReading) { Owner = this }.ShowDialog();
 
+    private void Shortcuts_Executed(object sender, ExecutedRoutedEventArgs e) => new ShortcutsWindow { Owner = this }.ShowDialog();
     private void About_Executed(object sender, ExecutedRoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 
     // ---------------------------------------------------------------- Organizar páginas (fase 2)
@@ -2205,8 +2203,9 @@ public partial class MainWindow : Window
             AnnotTool.Stamp => L.T("Haga clic en la página donde quiere poner el sello (Esc para cancelar)."),
             AnnotTool.Signature => L.T("Haga clic donde quiere la firma, o arrastre un recuadro para darle el tamaño exacto (Esc para cancelar)."),
             AnnotTool.FormField => L.T("Arrastre sobre la página un recuadro para el campo nuevo (Esc para cancelar)."),
-            _ => L.T("Listo."),
+            _ => "",
         };
+        if (tool == AnnotTool.None) UpdateContextStatus();
     }
 
     // Dibujo en curso: página, puntos en píxeles del borde de la página y figura de vista previa.
@@ -3384,7 +3383,8 @@ public partial class MainWindow : Window
 
     private void ThumbList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ListBox { SelectedItem: PageViewModel page }) GoToPage(page.Number);
+        // Si ya es la página actual, la selección solo está siguiendo al documento.
+        if (sender is ListBox { SelectedItem: PageViewModel page } && page.Owner == Current && page.Number != Current?.CurrentPage) GoToPage(page.Number);
         e.Handled = true;
     }
 
@@ -3542,6 +3542,8 @@ public partial class MainWindow : Window
         {
             PageBox.Text = Current is { IsLoaded: true } d ? d.CurrentPage.ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
         }
+        UpdateDocumentInfo();
+        FollowCurrentPage();
     }
 
     private ItemsControl? GetPagesHost() => FindDescendant<ItemsControl>(Tabs, "PagesHost");

@@ -77,7 +77,7 @@ internal static class ThorTheme
         Refresh(app);
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
-            if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
+            if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle or UserPreferenceCategory.Accessibility)
             {
                 app.Dispatcher.BeginInvoke(() => Apply(app.Resources));
             }
@@ -115,8 +115,54 @@ internal static class ThorTheme
         "ToggleButtonBackgroundCheckedPressed",
     ];
 
+    private static readonly string[] OtherAccentKeys =
+    [
+        "ListBoxItemSelectedBackgroundThemeBrush", "ListBoxItemSelectedBackgroundPointerOverThemeBrush", "ListBoxItemSelectedBackgroundPressedThemeBrush",
+        "AccentTextFillColorPrimaryBrush", "AccentTextFillColorSecondaryBrush", "AccentTextFillColorTertiaryBrush",
+        "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSelectedTextBrush", "AccentButtonForeground", "AccentButtonForegroundPointerOver",
+    ];
+
+    private static readonly ResourceKey[] AccentColorKeys =
+    [
+        SystemColors.AccentColorKey, SystemColors.AccentColorLight1Key, SystemColors.AccentColorLight2Key, SystemColors.AccentColorLight3Key,
+        SystemColors.AccentColorDark1Key, SystemColors.AccentColorDark2Key, SystemColors.AccentColorDark3Key,
+    ];
+
+    /// <summary>Con el alto contraste de Windows: fondos y textos del sistema, bordes marcados y el color de selección como acento.</summary>
+    internal static IEnumerable<(string Key, Color Color)> HighContrast(Color window, Color text, Color highlight, Color onHighlight)
+    {
+        Color soft = Color.FromRgb(Mix(window.R, text.R), Mix(window.G, text.G), Mix(window.B, text.B));
+        foreach (var (key, _, _) in Palette)
+        {
+            yield return (key, key switch
+            {
+                "Thor.Text" or "Thor.SubText" or "Thor.Border" or "Thor.Ok" => text,
+                "Thor.Hover" or "Thor.Pressed" => soft,
+                "Thor.OnAccent" => onHighlight,
+                _ => window,
+            });
+        }
+        yield return ("Thor.Accent", highlight);
+        yield return ("Thor.AccentSoft", soft);
+        yield return ("Thor.AccentText", text);
+        static byte Mix(byte a, byte b) => (byte)(a + ((b - a) * 0.18));
+    }
+
     private static void Apply(ResourceDictionary resources)
     {
+        if (SystemParameters.HighContrast)
+        {
+            // Mandan los colores que eligió el usuario en Windows, también en los controles propios de Windows.
+            foreach (string key in AccentFills.Concat(AccentHoverFills).Concat(AccentPressedFills).Concat(OtherAccentKeys)) resources.Remove(key);
+            foreach (var key in AccentColorKeys) resources.Remove(key);
+            foreach (var (key, color) in HighContrast(SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor))
+            {
+                if (resources[key] is not SolidColorBrush current || current.Color != color) resources[key] = new SolidColorBrush(color);
+            }
+            Set("Thor.Page", PageColor(Preferences.Reading));
+            return;
+        }
+
         bool dark = ThemeBrushes.IsDark;
         foreach (var (key, light, darkValue) in Palette) Set(key, dark ? darkValue : light);
 
@@ -137,11 +183,7 @@ internal static class ThorTheme
         Set("ListBoxItemSelectedBackgroundPressedThemeBrush", accent, dark ? (byte)0xE6 : (byte)0xB3);
         foreach (string key in new[] { "AccentTextFillColorPrimaryBrush", "AccentTextFillColorSecondaryBrush", "AccentTextFillColorTertiaryBrush" }) Set(key, text);
         foreach (string key in new[] { "TextOnAccentFillColorPrimaryBrush", "TextOnAccentFillColorSelectedTextBrush", "AccentButtonForeground", "AccentButtonForegroundPointerOver" }) Set(key, on);
-        foreach (var key in new[]
-        {
-            SystemColors.AccentColorKey, SystemColors.AccentColorLight1Key, SystemColors.AccentColorLight2Key, SystemColors.AccentColorLight3Key,
-            SystemColors.AccentColorDark1Key, SystemColors.AccentColorDark2Key, SystemColors.AccentColorDark3Key,
-        })
+        foreach (var key in AccentColorKeys)
         {
             if (resources[key] is not Color current || current != ToColor(accent)) resources[key] = ToColor(accent);
         }
@@ -178,4 +220,12 @@ public static class Ui
     public static bool GetIsOpen(DependencyObject element) => (bool)element.GetValue(IsOpenProperty);
 
     public static void SetIsOpen(DependencyObject element, bool value) => element.SetValue(IsOpenProperty, value);
+
+    /// <summary>Pestaña de documento muy angosta: solo el nombre.</summary>
+    public static readonly DependencyProperty IsCompactProperty =
+        DependencyProperty.RegisterAttached("IsCompact", typeof(bool), typeof(Ui), new FrameworkPropertyMetadata(false));
+
+    public static bool GetIsCompact(DependencyObject element) => (bool)element.GetValue(IsCompactProperty);
+
+    public static void SetIsCompact(DependencyObject element, bool value) => element.SetValue(IsCompactProperty, value);
 }

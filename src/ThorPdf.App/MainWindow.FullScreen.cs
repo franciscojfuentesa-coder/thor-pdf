@@ -64,6 +64,8 @@ public partial class MainWindow
 
     private void Window_PreviewMouseMove(object sender, MouseEventArgs e)
     {
+        // Con el botón apretado se está seleccionando o dibujando: la barra no aparece encima.
+        if (e.LeftButton != MouseButtonState.Pressed) PageBarPointerMoved(e.GetPosition(ViewerArea));
         if (!IsFullScreen) return;
         var pointer = e.GetPosition(RootGrid);
         if (pointer == _fullScreenPointer) return; // WPF también avisa cuando cambia lo que hay debajo, sin mover el mouse

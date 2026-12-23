@@ -29,6 +29,7 @@ public partial class MainWindow
         foreach (var doc in _documents) doc.RefreshLanguage(convert);
         Translate(RootGrid, convert, []);
         UpdateToolbar();
+        ApplyPageBarPin();
         RefreshRecent();
         StatusText.Text = L.T("Idioma cambiado. Sus documentos y cambios pendientes siguen igual.");
     }

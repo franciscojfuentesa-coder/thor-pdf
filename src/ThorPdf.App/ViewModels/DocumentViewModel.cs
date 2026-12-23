@@ -350,7 +350,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Rotación de la vista en cuartos de vuelta horarios. No modifica el documento.</summary>
     public int Rotation => _rotation;
 
-    public int CurrentPage { get => _currentPage; set => Set(ref _currentPage, Math.Clamp(value, 1, Math.Max(1, PageCount))); }
+    public int CurrentPage
+    {
+        get => _currentPage;
+        set { if (Set(ref _currentPage, Math.Clamp(value, 1, Math.Max(1, PageCount)))) OnPropertyChanged(nameof(CurrentPageItem)); }
+    }
+
+    /// <summary>La página actual: su miniatura queda marcada en el panel lateral.</summary>
+    public PageViewModel? CurrentPageItem => _currentPage <= Pages.Count ? Pages[_currentPage - 1] : null;
 
     public string Status { get => _status; set => Set(ref _status, value); }
 
@@ -372,7 +379,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (EngineStopped) return;
         EngineStopped = true;
         Error = reason + (HasUnsavedChanges
-            ? L.T(" Los comentarios sin guardar de esta pestaña se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo.")
+            ? L.T(" Los cambios sin guardar de esta pestaña se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo.")
             : L.T(" Pulse «Reabrir documento» para seguir con un motor nuevo."));
     }
 
@@ -406,8 +413,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public bool HasUnsavedChanges => _unsavedAnnotations > 0;
     public bool CanUndoAnnotation => _undoDepth > 0;
 
-    /// <summary>Título de la pestaña: con «•» si hay comentarios sin guardar.</summary>
-    public string TabTitle => HasUnsavedChanges ? Title + " •" : Title;
+    /// <summary>Nombre de la pestaña para los lectores de pantalla: dice si hay cambios sin guardar (en pantalla, un punto).</summary>
+    public string TabTitle => HasUnsavedChanges ? Title + L.T(", con cambios sin guardar") : Title;
+
+    public string TabToolTip => HasUnsavedChanges ? FilePath + Environment.NewLine + L.T("Tiene cambios sin guardar") : FilePath ?? "";
+
+    private void UnsavedChanged()
+    {
+        OnPropertyChanged(nameof(HasUnsavedChanges));
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(TabToolTip));
+    }
 
     public void Load(RenderClient client, DocumentInfo info)
     {
@@ -415,6 +431,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         ApplyInfo(info);
         Status = L.F($"{info.PageCount} páginas");
         IsLoaded = true;
+        OnPropertyChanged(nameof(CurrentPageItem));
         _sinceLoad.Restart();
     }
 
@@ -656,7 +673,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _unsavedAnnotations++;
         _textUndoDepth = 0; // el motor descartó las copias para deshacer texto
         OnPropertyChanged(nameof(CanUndoTextEdit));
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
     }
 
     /// <summary>
@@ -665,6 +682,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// </summary>
     public void RefreshLanguage(Func<string, string> convert)
     {
+        UnsavedChanged();
         Status = convert(Status);
         FormStatus = convert(FormStatus);
         CommentsStatus = convert(CommentsStatus);
@@ -954,7 +972,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         await client.SetFormFieldAsync(request, _lifetime.Token);
         if (action == FormFieldAction.SetText) entry.Info = entry.Info with { Value = entry.Text };
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         if (target.PageIndex < Pages.Count) RefreshPage(Pages[target.PageIndex]);
     }
 
@@ -1022,7 +1040,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(entry.Info.PageIndex, entry.Info.Index, entry.Info.Subtype), _lifetime.Token);
         _undoDepth = 0; // el motor vacía el historial: la numeración de los comentarios cambió
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         if (entry.Info.PageIndex < Pages.Count) RefreshPage(Pages[entry.Info.PageIndex]);
         await LoadCommentsAsync();
     }
@@ -1104,7 +1122,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(page.Index, old.Index, old.Subtype), _lifetime.Token);
         _undoDepth = 0; // al quitar un comentario el motor vacía el historial de deshacer
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         RefreshPage(page);
         await LoadCommentsAsync();
     }
@@ -1125,7 +1143,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         int index = await client.UndoAnnotationAsync(_lifetime.Token);
         _undoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         if (index >= 0 && index < Pages.Count) RefreshPage(Pages[index]);
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
@@ -1153,14 +1171,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
         _unsavedAnnotations = 0;
         _undoDepth = 0; // lo guardado ya no se deshace desde aquí
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
     }
 
     private void AnnotationAdded(PageViewModel page)
     {
         _undoDepth = Math.Min(_undoDepth + 1, 200); // el motor guarda las últimas 200 operaciones
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         RefreshPage(page);
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
@@ -1225,7 +1243,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _unsavedAnnotations++;
         _textUndoDepth = Math.Clamp(result.UndoDepth, 0, 30);
         _textEditMark = _unsavedAnnotations;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         OnPropertyChanged(nameof(CanUndoTextEdit));
         RefreshPage(page);
         return result;
@@ -1320,7 +1338,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _unsavedAnnotations++;
         _textUndoDepth = Math.Clamp(undoDepth, 0, 30); // el motor dice cuántos pasos se pueden deshacer
         _textEditMark = _unsavedAnnotations;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         OnPropertyChanged(nameof(CanUndoTextEdit));
         RefreshPage(page);
     }
@@ -1336,7 +1354,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _textUndoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
         _textEditMark = _unsavedAnnotations;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         OnPropertyChanged(nameof(CanUndoTextEdit));
     }
 
@@ -1351,7 +1369,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         page.ReplaceSize(size.WidthPt, size.HeightPt);
         page.ApplyZoom(_zoom, _rotation);
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         if (page.IsRealized) RequestRender(page);
         if (page.IsThumbRealized) RequestThumbnail(page);
     }
