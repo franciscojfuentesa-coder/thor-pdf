@@ -21,7 +21,18 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         long hint = (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10);
-        var (buffer, length) = SaveNative(_document, FPDF_INCREMENTAL, hint);
+        IntPtr buffer;
+        nuint length;
+        try
+        {
+            (buffer, length) = SaveNative(_document, FPDF_INCREMENTAL, hint, IncrementalLimit());
+        }
+        catch (EngineException)
+        {
+            // No se pudo, o crecía demasiado: completo.
+            (buffer, length) = SaveNative(_document, FPDF_NO_INCREMENTAL, hint);
+            return new NativeBuffer(buffer, length);
+        }
         unsafe
         {
             // Mismo defecto de PDFium que al guardar (catálogo con generación ≠ 0): entonces, copia completa.

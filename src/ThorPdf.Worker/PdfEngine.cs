@@ -1118,6 +1118,19 @@ internal sealed partial class PdfEngine : IDisposable
     private static MemoryStream? s_saveTarget;
     private static bool s_saveOverflow;
 
+    // Máximo del guardado en curso: el del documento o, en el incremental, uno menor (IncrementalLimit).
+    private static long s_saveLimit = Limits.MaxDocumentBytes;
+
+    /// <summary>
+    /// Cuánto puede crecer un guardado incremental. Al escribir en una página, PDFium carga todos los objetos del documento y
+    /// después los agrega todos otra vez: un PDF de 90 MB quedaba en 180. Pasado este tamaño se corta y se guarda completo, que
+    /// los escribe una sola vez. Con firma digital no se corta, porque el completo la rompería también al comentar; tampoco con
+    /// contraseña.
+    /// </summary>
+    private long IncrementalLimit() => IsEncrypted || FPDF_GetSignatureCount(_document) > 0
+        ? Limits.MaxDocumentBytes
+        : Math.Min(Limits.MaxDocumentBytes, (long)_bufferLength + Math.Max(4L * 1024 * 1024, (long)_bufferLength / 4));
+
     // Guardado directo a memoria nativa (copias para deshacer): sin pasar por el montón administrado ni duplicar el
     // búfer al final, que con PDF de cientos de MB superaba la memoria del motor.
     private static IntPtr s_nativeTarget;
@@ -1125,8 +1138,9 @@ internal sealed partial class PdfEngine : IDisposable
     private static long s_nativeCapacity;
     private static bool s_nativeFailed;
 
-    private static unsafe (IntPtr Buffer, nuint Length) SaveNative(IntPtr document, uint flags, long capacityHint)
+    private static unsafe (IntPtr Buffer, nuint Length) SaveNative(IntPtr document, uint flags, long capacityHint, long limit = Limits.MaxDocumentBytes)
     {
+        s_saveLimit = limit;
         long capacity = Math.Clamp(capacityHint, 1024 * 1024, Limits.MaxDocumentBytes);
         s_nativeTarget = Marshal.AllocHGlobal((nint)capacity);
         s_nativeLength = 0;
@@ -1155,7 +1169,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         if (s_nativeTarget == IntPtr.Zero || s_nativeFailed) return 0;
         long needed = s_nativeLength + size;
-        if (needed > Limits.MaxDocumentBytes) { s_nativeFailed = true; return 0; }
+        if (needed > s_saveLimit) { s_nativeFailed = true; return 0; }
         if (needed > s_nativeCapacity)
         {
             long grown = Math.Min(Limits.MaxDocumentBytes, Math.Max(needed, s_nativeCapacity + s_nativeCapacity / 8));
@@ -1175,8 +1189,9 @@ internal sealed partial class PdfEngine : IDisposable
         return 1;
     }
 
-    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL, long capacityHint = 0)
+    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL, long capacityHint = 0, long limit = Limits.MaxDocumentBytes)
     {
+        s_saveLimit = limit;
         // Con un tamaño previsto se evita que el búfer se duplique varias veces (con PDF de cientos de MB eso llegaba
         // al límite de memoria del motor y lo cerraba).
         int capacity = (int)Math.Clamp(capacityHint, 0, Limits.MaxDocumentBytes);
@@ -1208,7 +1223,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         var target = s_saveTarget;
         if (target is null) return 0;
-        if (target.Length + size > Limits.MaxDocumentBytes)
+        if (target.Length + size > s_saveLimit)
         {
             s_saveOverflow = true;
             return 0;

@@ -379,7 +379,8 @@ public sealed class RecoveryLimitsTests : IDisposable
         WpfThread.Wait(doc.ReplaceContentAsync(recognized));
         WpfThread.Pump();
         Assert.False(doc.ShowsRecoveryLost);
-        Assert.Equal(size, doc.Changes.FromFile);
+        Assert.NotNull(doc.Changes.Delta);
+        Assert.True(recognized.Length < size * 1.3, $"El resultado del OCR pesa {recognized.Length >> 20} MB.");
         Assert.InRange(doc.Changes.Bytes, 1, 4 << 20);
         Report($"OCR de un PDF de {size >> 20} MB: el resultado pesa {recognized.Length >> 20} MB y en memoria se conservan {doc.Changes.Bytes / 1024.0:0} KB");
 
@@ -395,19 +396,44 @@ public sealed class RecoveryLimitsTests : IDisposable
         Assert.Equal(0, doc.Changes.Bytes);
     });
 
+    /// <summary>La diferencia con el archivo arma exactamente el mismo documento, o no se arma ninguno.</summary>
     [Fact]
-    public void OnlyTheSameFile_IsReadAgain()
+    public async Task Delta_RestoresExactlyTheSameBytes()
     {
         string path = Path.Combine(_dir, "base.bin");
-        byte[] data = new byte[600_000];
-        new Random(3).NextBytes(data);
-        File.WriteAllBytes(path, data);
-        using var file = File.OpenRead(path);
-        Assert.Equal(data.Length, DocumentViewModel.StartsWithFile([.. data, 1, 2, 3], file));
-        Assert.Equal(0, DocumentViewModel.StartsWithFile(data[..^1], file));
-        byte[] changed = [.. data, 9];
-        changed[500_000] ^= 1;
-        Assert.Equal(0, DocumentViewModel.StartsWithFile(changed, file));
+        byte[] data = new byte[900_000];
+        var random = new Random(3);
+        random.NextBytes(data);
+        Array.Clear(data, 200_000, 60_000); // un tramo repetido
+        await File.WriteAllBytesAsync(path, data);
+        using (var file = File.OpenRead(path))
+        {
+            byte[] extra = new byte[7_000];
+            random.NextBytes(extra);
+            byte[] changed = [.. data];
+            changed[500_000] ^= 1;
+            foreach (byte[] document in new byte[][]
+            {
+                [.. data, .. extra], [.. extra, .. data], data[..^1], changed, data,
+                [.. data[600_000..], .. extra, .. data[..300_000], .. extra], // en otro orden, como al reescribir un PDF
+            })
+            {
+                var delta = FileDelta.Create(document, file.SafeFileHandle);
+                Assert.NotNull(delta);
+                Assert.True(delta.Bytes < 40_000, $"Ocupa {delta.Bytes}.");
+                Assert.Equal(document, await delta.RestoreAsync(file.SafeFileHandle, CancellationToken.None));
+            }
+            byte[] other = new byte[900_000];
+            random.NextBytes(other);
+            Assert.Null(FileDelta.Create(other, file.SafeFileHandle)); // no se parecen: se conserva entero
+        }
+        // Si el archivo cambió, se dice en vez de abrir otra cosa.
+        FileDelta kept;
+        using (var file = File.OpenRead(path)) kept = FileDelta.Create([.. data, 1], file.SafeFileHandle)!;
+        data[10] ^= 1;
+        await File.WriteAllBytesAsync(path, data);
+        using var now = File.OpenRead(path);
+        await Assert.ThrowsAsync<InvalidDataException>(() => kept.RestoreAsync(now.SafeFileHandle, CancellationToken.None));
     }
 
     // ---------------------------------------------------------------- Memoria

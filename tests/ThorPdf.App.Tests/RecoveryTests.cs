@@ -330,7 +330,7 @@ public sealed partial class UnfinishedParagraphTests
         s.Settle();
         Assert.Equal(1, s.Asked);
         Assert.True(s.Editing.HasUnsavedChanges);
-        Assert.NotNull(s.Editing.Changes.Content);
+        Assert.True(s.Editing.Changes.IsRebased);
         string Text()
         {
             var read = s.Editing.Client!.ExtractTextAsync(0, CancellationToken.None);

@@ -717,7 +717,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     private async Task<DocumentInfo?> OpenAgainAsync(RenderClient client, Func<bool, string?> password)
     {
-        if (Changes is { Content: { } whole, FromFile: 0 }) return await client.OpenAsync(whole, null, _lifetime.Token);
+        if (Changes.Content is { } whole) return await client.OpenAsync(whole, null, _lifetime.Token);
         if (_sourceFile is not { } file || file.SafeFileHandle.IsClosed)
         {
             if (FilePath is null) throw new IOException(L.T("El archivo ya no está disponible."));
@@ -729,19 +729,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         {
             throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
         }
-        if (Changes is { Content: { } added, FromFile: > 0 and var start })
-        {
-            // El archivo del disco más lo que se le había agregado.
-            byte[] pdf = new byte[start + added.LongLength];
-            for (long at = 0; at < start;)
-            {
-                int read = await RandomAccess.ReadAsync(file.SafeFileHandle, pdf.AsMemory((int)at, (int)(start - at)), at, _lifetime.Token);
-                if (read == 0) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
-                at += read;
-            }
-            added.CopyTo(pdf, start);
-            return await client.OpenAsync(pdf, null, _lifetime.Token);
-        }
+        if (Changes.Delta is { } delta) return await client.OpenAsync(await delta.RestoreAsync(file.SafeFileHandle, _lifetime.Token), null, _lifetime.Token);
         string? typed = null;
         while (true)
         {
@@ -767,7 +755,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         {
             Changes.KeepFirst(recovery.Applied);
             _undoDepth = _textUndoDepth = 0;
-            _unsavedAnnotations = recovery.Applied + (Changes.Content is null ? 0 : 1);
+            _unsavedAnnotations = recovery.Applied + (Changes.IsRebased ? 1 : 0);
         }
         else if (Changes.IsIncomplete)
         {
@@ -862,45 +850,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public async Task ReplaceContentAsync(byte[] pdf)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        // Para recuperarlo si el motor cae basta con la diferencia con el archivo. Antes de abrirlo: después ya puede haber cambios.
+        var file = _sourceFile is { SafeFileHandle.IsClosed: false } source ? source.SafeFileHandle : null;
+        var delta = file is null || pdf.Length < 1 << 20 ? null : await Task.Run(() => FileDelta.Create(pdf, file));
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
-        // Si es el mismo archivo con algo agregado al final (el OCR lo hace así), basta con conservar lo agregado.
-        long same = _sourceFile is { SafeFileHandle.IsClosed: false } file ? await Task.Run(() => StartsWithFile(pdf, file)) : 0;
-        Changes.Rebase(pdf, same);
+        Changes.Rebase(pdf, delta);
         _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);
         _unsavedAnnotations++;
         _textUndoDepth = 0; // el motor descartó las copias para deshacer texto
         OnPropertyChanged(nameof(CanUndoTextEdit));
         UnsavedChanged();
-    }
-
-    /// <returns>El tamaño del archivo si <paramref name="pdf"/> empieza exactamente con él; si no, 0.</returns>
-    internal static long StartsWithFile(byte[] pdf, FileStream file)
-    {
-        try
-        {
-            long length = RandomAccess.GetLength(file.SafeFileHandle);
-            if (length == 0 || length > pdf.LongLength) return 0;
-            byte[] block = System.Buffers.ArrayPool<byte>.Shared.Rent(1 << 18);
-            try
-            {
-                for (long at = 0; at < length;)
-                {
-                    int read = RandomAccess.Read(file.SafeFileHandle, block.AsSpan(0, (int)Math.Min(block.Length, length - at)), at);
-                    if (read == 0 || !block.AsSpan(0, read).SequenceEqual(pdf.AsSpan((int)at, read))) return 0;
-                    at += read;
-                }
-                return length;
-            }
-            finally
-            {
-                System.Buffers.ArrayPool<byte>.Shared.Return(block, clearArray: true);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or UnauthorizedAccessException)
-        {
-            return 0; // no se pudo leer: se conserva entero
-        }
     }
 
     /// <summary>

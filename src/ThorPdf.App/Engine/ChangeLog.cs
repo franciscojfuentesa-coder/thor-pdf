@@ -29,6 +29,7 @@ public sealed class ChangeLog
     private readonly List<ChangeStep> _steps = [];
     private readonly HashSet<byte[]> _shared = new(ReferenceEqualityComparer.Instance);
     private byte[]? _content;
+    private FileDelta? _delta;
     private long _bytes;
     private bool _incomplete;
 
@@ -36,12 +37,15 @@ public sealed class ChangeLog
     public static long TotalBytes { get { lock (Gate) return InUse.Sum(l => l._bytes); } }
 
     /// <summary>
-    /// El documento sobre el que se aplican los pasos, si ya no es el archivo del disco (OCR, campos creados). Cuando empieza con
-    /// el mismo archivo, solo lo que se le agregó: el principio se vuelve a leer del disco (<see cref="FromFile"/> bytes).
+    /// El documento sobre el que se aplican los pasos, si ya no es el archivo del disco (OCR, campos creados): entero, o solo la
+    /// diferencia con el archivo cuando se parecen (<see cref="Delta"/>).
     /// </summary>
     public byte[]? Content { get { lock (Gate) return _content; } }
 
-    public long FromFile { get; private set; }
+    internal FileDelta? Delta { get { lock (Gate) return _delta; } }
+
+    /// <summary>Los pasos se aplican sobre una versión procesada, no sobre el archivo del disco.</summary>
+    public bool IsRebased { get { lock (Gate) return _content is not null || _delta is not null; } }
 
     public ChangeStep[] Steps { get { lock (Gate) return [.. _steps]; } }
 
@@ -67,16 +71,16 @@ public sealed class ChangeLog
     }
 
     /// <summary>El motor cargó una versión procesada: es el nuevo punto de partida y los pasos anteriores ya están en ella.</summary>
-    /// <param name="fromFile">Cuántos bytes del principio son el archivo del disco, sin cambios (0: ninguno).</param>
-    public void Rebase(byte[] content, long fromFile = 0)
+    /// <param name="delta">La diferencia con el archivo del disco, si conviene: entonces no se conserva el documento.</param>
+    internal void Rebase(byte[] content, FileDelta? delta = null)
     {
         ChangeLog? lost;
         lock (Gate)
         {
             Reset();
-            _content = fromFile > 0 ? content[(int)fromFile..] : content;
-            FromFile = fromFile;
-            _bytes = _content.LongLength;
+            _content = delta is null ? content : null;
+            _delta = delta;
+            _bytes = BaseBytes;
             lost = KeepWithinLimits();
         }
         lost?.ProtectionLost?.Invoke();
@@ -95,9 +99,11 @@ public sealed class ChangeLog
         {
             _steps.RemoveRange(count, _steps.Count - count);
             _shared.Clear();
-            _bytes = (_content?.LongLength ?? 0) + _steps.Sum(Size);
+            _bytes = BaseBytes + _steps.Sum(Size);
         }
     }
+
+    private long BaseBytes => (_content?.LongLength ?? 0) + (_delta?.Bytes ?? 0);
 
     private long Size(ChangeStep step) => step.Bytes + (step.Shared is { } data && _shared.Add(data) ? data.LongLength : 0);
 
@@ -107,7 +113,7 @@ public sealed class ChangeLog
         _steps.TrimExcess();
         _shared.Clear();
         _content = null;
-        FromFile = 0;
+        _delta = null;
         _bytes = 0;
         _incomplete = false;
         InUse.Remove(this);
