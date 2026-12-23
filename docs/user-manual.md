@@ -20,12 +20,12 @@
 | Fill in a form | Click the field, or use the Form tab of the side panel |
 | Reorder, rotate, delete or insert pages | Organize › Organize with thumbnails |
 | Save with comments | Ctrl+S · Save as (Ctrl+Shift+S) for PDF, Word, Excel, PowerPoint, text or images |
-| Protect with a password | Protect › Protect with password |
+| Protect with a password | Protect › Set password |
 | Remove hidden data before sharing | Protect › Clean hidden data |
-| Permanently redact information | Protect › Mark areas to redact, then Apply and save as |
+| Permanently redact information | Protect › Mark areas, then Apply redaction |
 | Recognize text in a scan | Tools › Recognize text (OCR) |
 | Translate English ↔ Spanish | Translate tab of the side panel |
-| Create a PDF from images or Office files | Convert › Images to PDF / Office to PDF |
+| Create a PDF from images or Office files | Convert › Create a PDF: From images / From Office |
 
 ## Reading with the keyboard
 
@@ -46,6 +46,8 @@
 
 ## Page bar, panel and tabs
 
+- **Tools:** they always take one row; the ones that don’t fit are under “More”. If a tool is dimmed, hover over it to see what is
+  missing. The one in use stays highlighted.
 - **Page bar:** it hides by itself after 3 seconds. Move the mouse near the bottom of the document to see it. The pin button keeps it
   below the document. The page, zoom and view mode are always shown in the status bar.
 - **Side panel:** drag its right edge to change the width; double-click restores it.
@@ -69,7 +71,7 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 
 - Everything happens on your computer; THOR PDF does not use the internet. Protect › Security and self-test shows the
   isolation and lets you check it.
-- **Apply and save as** (redaction) turns the marked pages into images and verifies that the text does not remain elsewhere.
+- **Apply redaction** (Protect › Permanent) turns the marked pages into images and verifies that the text does not remain elsewhere.
 - **Clean** reports what it found, what it removed and what it does not check (for example, visible text).
 - Saving, cleaning, redacting or protecting creates a modified copy: digital signatures are no longer valid in it.
 

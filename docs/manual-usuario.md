@@ -19,13 +19,13 @@
 | Firmar con mi firma manuscrita | Comentar › Firmar |
 | Rellenar un formulario | Clic sobre el campo, o pestaña Formulario del panel lateral |
 | Reordenar, girar, borrar o unir páginas | Organizar › Organizar con miniaturas |
-| Guardar con comentarios | Ctrl+S · Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes |
-| Proteger con contraseña | Proteger › Proteger con contraseña |
+| Guardar los cambios | Ctrl+S o Inicio › Guardar. En la flecha de al lado: Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes, y Guardar una copia |
+| Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
-| Tapar información de forma permanente | Proteger › Marcar zonas a ocultar, y después Aplicar y guardar como |
+| Tapar información de forma permanente | Proteger › Marcar zonas, y después Aplicar ocultación |
 | Reconocer texto de un escaneo | Herramientas › Reconocer texto (OCR) |
 | Traducir inglés ↔ español | Pestaña Traducir del panel lateral |
-| Crear un PDF desde imágenes u Office | Convertir › Imágenes a PDF / Office a PDF |
+| Crear un PDF desde imágenes u Office | Convertir › Crear un PDF: Desde imágenes / Desde Office |
 
 ## Leer con el teclado
 
@@ -46,11 +46,13 @@
 
 ## Barra de página, panel y pestañas
 
+- **Herramientas:** siempre ocupan una fila; las que no caben están en «Más». Si una aparece apagada, deje el mouse encima para ver qué
+  falta. La que está en uso queda marcada.
 - **Barra de página:** se oculta sola después de 3 segundos. Acerque el mouse a la parte de abajo del documento para verla. El
   botón del alfiler la deja fija debajo del documento. La página, el zoom y el modo de vista se ven siempre en la barra de estado.
 - **Panel lateral:** arrastre su borde derecho para cambiar el ancho; doble clic lo restablece.
 - **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
-  la ubicación del archivo.
+  la ubicación del archivo. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
 - **Recientes:** el buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
 
 ## Preferencias (Ctrl+,)
@@ -70,13 +72,16 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 
 - Todo ocurre en su equipo; THOR PDF no usa internet. Proteger › Seguridad y autoprueba muestra el aislamiento y permite
   comprobarlo.
-- **Aplicar y guardar como** (ocultar información) convierte en imagen las páginas marcadas y verifica que el texto no
+- **Aplicar ocultación** (Proteger › Definitivo) convierte en imagen las páginas marcadas y verifica que el texto no
   quede en otra parte.
 - **Limpiar** informa lo que encontró, lo que quitó y lo que no revisa (por ejemplo, el texto visible).
 - Guardar, limpiar, ocultar o proteger crea una copia modificada: las firmas digitales dejan de ser válidas en ella.
 
 ## Si algo falla
 
-- Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando.
+- Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando. Los cambios sin guardar y el
+  párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento).
+- Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
+  modos», o si se corta la luz, lo que no se guardó se pierde.
 - Herramientas › Medir rendimiento y Proteger › Seguridad y autoprueba › Copiar informe sirven para reportar problemas (no
   incluyen el contenido de sus documentos). Reportes: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

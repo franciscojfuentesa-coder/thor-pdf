@@ -71,11 +71,6 @@ if (-not $SkipTests) {
         # Mediciones de memoria y tiempos que dejan las pruebas: se muestran en el registro aunque alguna prueba falle.
         Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones') -Filter *.txt -ErrorAction SilentlyContinue |
             ForEach-Object { Get-Content $_.FullName -Encoding UTF8 | ForEach-Object { Write-Host "[MEDICION] $_" } }
-    # TEMPORAL: vistas de la interfaz en el registro
-    Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones/vistas') -Filter beta3*.png -ErrorAction SilentlyContinue | ForEach-Object {
-        $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
-        for ($k = 0; $k -lt $b64.Length; $k += 4000) { Write-Host "[VISTA] $($_.Name) $($b64.Substring($k, [Math]::Min(4000, $b64.Length - $k)))" }
-    }
     }
 }
 

@@ -2,6 +2,30 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.1-beta.3] — 2026-12-23
+
+### Añadido
+
+- **Recuperación tras una caída del motor:** «Reabrir documento» sigue en la misma pestaña y repite los cambios sin guardar
+  (comentarios, texto, imágenes, giros, formularios, OCR). El párrafo a medio escribir queda en su cuadro y también se puede copiar. Todo
+  se conserva solo en memoria, hasta 64 MB por documento; si no se pudo recuperar algo, THOR lo dice.
+- **Apagar o reiniciar Windows** con cambios sin guardar: THOR pide esperar y Windows muestra el motivo. Antes se cerraba igual.
+- **Guardar** con una flecha para Guardar como y Guardar una copia.
+- **Menú «Más»:** las herramientas ocupan siempre una fila y las que no caben pasan a ese menú.
+- **Ayuda en las herramientas apagadas:** dice qué falta para usarlas. Todas tienen descripción y la herramienta en uso queda marcada.
+
+### Cambiado
+
+- En Inicio, sin un documento, solo quedan activas las herramientas que funcionan sin él.
+- Proteger separa lo **definitivo** (aplicar ocultación y limpiar datos ocultos). Convertir separa exportar de crear un PDF. Algunos
+  nombres son más cortos.
+- Los nombres de pestañas que empiezan igual conservan la parte que los distingue.
+- Los tiempos de apertura y de la primera página están en Herramientas › Medir rendimiento, no en la barra de estado.
+
+### Corregido
+
+- «1 páginas» ahora es «1 página».
+
 ## [1.3.1-beta.2.1] — 2026-12-23
 
 ### Corregido

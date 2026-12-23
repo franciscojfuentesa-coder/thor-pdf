@@ -621,22 +621,22 @@
 
             <!-- Proteger -->
             <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonProtect, Converter={StaticResource BoolToVisibility}}">
-                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE72E;" Content="{local:T 'Proteger con contraseña'}" Click="Protect_Click"
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE72E;" Content="{local:T 'Poner contraseña'}" Click="Protect_Click"
                         ToolTip="{local:T 'Guarda una copia cifrada que pide contraseña para abrirla o para cambiarla'}" />
                 <Button local:Tool.Needs="Encrypted" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE785;" Content="{local:T 'Quitar contraseña'}" Click="Unprotect_Click"
                         ToolTip="{local:T 'Guarda una copia sin contraseña ni restricciones'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button local:Tool.Needs="Document" local:Tool.Id="ocultar" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A8;" Content="{local:T 'Marcar zonas a ocultar'}" Click="RedactTool_Click"
+                <Button local:Tool.Needs="Document" local:Tool.Id="ocultar" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A8;" Content="{local:T 'Marcar zonas'}" Click="RedactTool_Click"
                         ToolTip="{local:T 'Ocultar información (redacción): dibuje rectángulos sobre lo que debe desaparecer'}" />
-                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Marcar texto seleccionado'}" Click="RedactSelection_Click"
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Marcar texto'}" Click="RedactSelection_Click"
                         ToolTip="{local:T 'Marca para ocultar el texto que tiene seleccionado'}" />
-                <Button local:Tool.Needs="Marks" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Quitar la última marca'}" Click="RedactUndo_Click"
+                <Button local:Tool.Needs="Marks" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Quitar última'}" Click="RedactUndo_Click"
                         ToolTip="{local:T 'Quita la última zona marcada'}" />
                 <Button local:Tool.Needs="Marks" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Quitar todas'}" Click="RedactClear_Click"
                         ToolTip="{local:T 'Quita todas las zonas marcadas'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
                 <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Definitivo'}" />
-                <Button local:Tool.Needs="Marks" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Aplicar y guardar como…'}" Click="RedactApply_Click"
+                <Button local:Tool.Needs="Marks" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Aplicar ocultación…'}" Click="RedactApply_Click"
                         ToolTip="{local:T 'Borra para siempre lo que está bajo las zonas marcadas, en una copia nueva. En esa copia no se puede recuperar.'}" />
                 <Button local:Tool.Needs="Document" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Limpiar datos ocultos'}" Click="Sanitize_Click"
                         ToolTip="{local:T 'Quita autor, comentarios, adjuntos y otros datos que no se ven, en una copia nueva. En esa copia no se pueden recuperar.'}" />

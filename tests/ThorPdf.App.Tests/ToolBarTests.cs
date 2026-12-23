@@ -113,8 +113,8 @@ public sealed class ToolBarTests : IDisposable
         var doc = Open(w, "Ejemplo.pdf");
         Refresh(w);
         var off = tools.Where(b => !b.IsEnabled).ToDictionary(b => ToolRow.Label(b) + Rows(w).FindIndex(r => r.Buttons.Contains(b)), b => (string)b.ToolTip);
-        Assert.Equal(["Aplicar y guardar como…4", "Deshacer1", "Deshacer2", "Marcar texto seleccionado4", "Quitar contraseña4", "Quitar la última marca4", "Quitar marcado2",
-            "Quitar todas4", "Resaltar2", "Subrayar2", "Tachar2"], off.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["Aplicar ocultación…4", "Deshacer1", "Deshacer2", "Marcar texto4", "Quitar contraseña4", "Quitar marcado2", "Quitar todas4",
+            "Quitar última4", "Resaltar2", "Subrayar2", "Tachar2"], off.Keys.Order(StringComparer.Ordinal));
         Assert.Contains("seleccione primero texto", off["Resaltar2"], StringComparison.Ordinal);
         Assert.Contains("no tiene contraseña", off["Quitar contraseña4"], StringComparison.Ordinal);
         Assert.Contains("no hay zonas marcadas", off["Quitar todas4"], StringComparison.Ordinal);
@@ -134,7 +134,7 @@ public sealed class ToolBarTests : IDisposable
         Refresh(w);
         string[] Active() => [.. Rows(w).SelectMany(r => r.Buttons).Where(Tool.GetIsActive).Select(ToolRow.Label)];
         Assert.Empty(Active());
-        foreach (var (row, label) in new[] { (2, "Nota"), (2, "Dibujo"), (4, "Marcar zonas a ocultar"), (1, "Editar texto"), (1, "Imágenes") })
+        foreach (var (row, label) in new[] { (2, "Nota"), (2, "Dibujo"), (4, "Marcar zonas"), (1, "Editar texto"), (1, "Imágenes") })
         {
             var button = Rows(w)[row].Buttons.Single(b => ToolRow.Label(b) == label);
             void Press()

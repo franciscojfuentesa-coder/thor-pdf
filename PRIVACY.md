@@ -12,6 +12,8 @@ Vigente desde: 2026-12-17 · Aplica a THOR PDF 1.0 y posteriores (Microsoft Stor
 
 - **Sus documentos.** Se leen y procesan solo en su equipo, dentro de un motor aislado sin acceso a internet. THOR PDF
   no los copia a ningún servidor ni los guarda fuera de donde usted decida.
+- **Cambios sin guardar.** THOR los conserva en memoria (hasta 64 MB por documento) para recuperarlos si el motor de ese documento se
+  detiene. No se escriben en el disco y se olvidan al guardar o cerrar.
 - **Contraseñas de documentos.** Se usan en memoria para abrir o proteger el archivo y no se guardan.
 - **Firmas manuscritas guardadas** (opcional). Se guardan en su perfil de Windows, cifradas con la protección de datos
   de Windows (DPAPI), solo si usted decide guardarlas. Al desinstalar la versión de la Store se eliminan.

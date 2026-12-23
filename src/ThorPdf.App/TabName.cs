@@ -61,7 +61,7 @@ public sealed class TabName : Decorator
         int from = shared;
         while (from > 0 && shared - from < 10 && !char.IsWhiteSpace(name[from - 1]) && name[from - 1] is not ('-' or '_' or '.' or '(')) from--;
         if (shared - from >= 10) from = shared;
-        for (int end = name.Length; end >= Math.Min(name.Length, shared + 3); end--)
+        for (int end = name.Length; end > shared; end--)
         {
             string tail = name[from..end].Trim() + (end < name.Length ? "…" : "");
             // Un principio que se reconozca, lo más largo que quepa.

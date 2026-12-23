@@ -2189,7 +2189,7 @@ public partial class MainWindow : Window
         StatusText.Text = tool switch
         {
             AnnotTool.Note => L.T("Haga clic en la página donde quiere poner la nota (Esc para cancelar)."),
-            AnnotTool.Redact => L.T("Arrastre sobre lo que quiere ocultar; puede marcar varias zonas. Esc para terminar. Se aplica con Proteger → Aplicar y guardar como."),
+            AnnotTool.Redact => L.T("Arrastre sobre lo que quiere ocultar; puede marcar varias zonas. Esc para terminar. Se aplica con Proteger → Aplicar ocultación."),
             AnnotTool.FreeText => L.T("Haga clic donde debe empezar el texto (esquina superior izquierda). Esc para cancelar."),
             AnnotTool.Ink => L.T("Dibuje sobre la página con el botón izquierdo. Esc o el mismo botón para terminar."),
             AnnotTool.Rectangle => L.T("Arrastre sobre la página para dibujar un rectángulo (Esc para terminar)."),
@@ -2325,7 +2325,7 @@ public partial class MainWindow : Window
         if (tool == AnnotTool.Redact)
         {
             doc.AddRedaction(page, u1, v1, u2, v2);
-            StatusText.Text = L.F($"{doc.RedactionCount} zona(s) marcada(s). Siga marcando o aplique con Proteger → Aplicar y guardar como.");
+            StatusText.Text = L.F($"{doc.RedactionCount} zona(s) marcada(s). Siga marcando o aplique con Proteger → Aplicar ocultación.");
             return;
         }
         Func<Task> action = tool switch
@@ -2653,7 +2653,7 @@ public partial class MainWindow : Window
         if (RedactableDocument() is not { } doc) return;
         int added = doc.AddRedactionFromSelection();
         StatusText.Text = added > 0
-            ? L.F($"Texto marcado para ocultar ({doc.RedactionCount} zona(s) en total). Aplique con Proteger → Aplicar y guardar como.")
+            ? L.F($"Texto marcado para ocultar ({doc.RedactionCount} zona(s) en total). Aplique con Proteger → Aplicar ocultación.")
             : L.T("Primero seleccione el texto que quiere ocultar (arrastrando sobre él).");
     }
 
@@ -2676,7 +2676,7 @@ public partial class MainWindow : Window
         if (_tool == AnnotTool.Redact) SetTool(AnnotTool.None);
         if (doc.RedactionCount == 0)
         {
-            MessageBox.Show(this, L.T("No hay zonas marcadas. Use «Marcar zonas a ocultar» o «Marcar el texto seleccionado» primero."),
+            MessageBox.Show(this, L.T("No hay zonas marcadas. Use «Marcar zonas» o «Marcar texto» primero."),
                 L.T("Ocultar información"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -2989,7 +2989,7 @@ public partial class MainWindow : Window
             // Un resaltado negro parece tapar el texto, pero el texto sigue ahí (se puede copiar y buscar).
             MessageBox.Show(this,
                 L.T("El resaltado negro taparía el texto a la vista, pero no lo borra: cualquiera podría copiarlo o buscarlo.\n\n" +
-                "Para ocultar información de verdad, use Proteger → Marcar zonas a ocultar. " +
+                "Para ocultar información de verdad, use Proteger → Marcar zonas. " +
                 "El negro sí sirve para subrayar, tachar, dibujar, formas y sellos."),
                 L.T("Resaltado negro"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
