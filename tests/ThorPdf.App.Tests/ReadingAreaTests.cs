@@ -51,6 +51,8 @@ public sealed class ReadingAreaTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
+    private static bool Building => Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is { Length: > 0 };
+
     private static T Named<T>(MainWindow w, string name) where T : class => (T)w.FindName(name);
 
     private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
@@ -281,10 +283,12 @@ public sealed class ReadingAreaTests : IDisposable
     [InlineData("200,150,180", 600, "200,150,180")]   // caben: cada una lo suyo
     [InlineData("400,150,300", 600, "225,150,225")]   // se acortan solo las largas
     [InlineData("300,300,300,300", 400, "100,100,100,100")]
-    public void Tabs_ShareTheWidth(string natural, double available, string expected)
+    [InlineData("300,300,300,300", 600, "133,200,133,133", 1)] // la elegida conserva más nombre
+    [InlineData("150,400", 400, "150,250", 0)]
+    public void Tabs_ShareTheWidth(string natural, double available, string expected, int selected = -1)
     {
         static double[] Parse(string s) => [.. s.Split(',').Select(v => double.Parse(v, System.Globalization.CultureInfo.InvariantCulture))];
-        Assert.Equal(Parse(expected), TabStripPanel.Share(Parse(natural), available));
+        Assert.Equal(Parse(expected), TabStripPanel.Share(Parse(natural), available, selected).Select(Math.Floor));
     }
 
     [Fact]
@@ -432,7 +436,10 @@ public sealed class ReadingAreaTests : IDisposable
         ThorTheme.Refresh(Application.Current);
         foreach (string name in new[] { "Contrato de arriendo", "Informe anual 2026", "Manual de usuario", "Presupuesto", "Guía de estudio", "Acta de reunión" })
         {
-            RecentFiles.Add($@"C:\Ejemplos\{(name.Length % 2 == 0 ? "Trabajo" : "Estudio")}\{name}.pdf");
+            // En la compilación los archivos existen de verdad (en Documentos), como los vería quien usa THOR.
+            string folder = Path.Combine(Building ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) : @"C:\Ejemplos", name.Length % 2 == 0 ? "Trabajo" : "Estudio");
+            if (Building) File.WriteAllText(Path.Combine(Directory.CreateDirectory(folder).FullName, name + ".pdf"), "");
+            RecentFiles.Add(Path.Combine(folder, name + ".pdf"));
         }
         var window = new MainWindow();
         var content = (FrameworkElement)window.Content;
@@ -444,6 +451,8 @@ public sealed class ReadingAreaTests : IDisposable
         if (NameScope.GetNameScope(window) is { } scope) NameScope.SetNameScope(host, scope);
         using var source = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("vista", width, height) { WindowStyle = unchecked((int)0x80000000) }) { RootVisual = host };
         string suffix = $"{width}x{height}-{scale * 100:0}-{(english ? "en" : "es")}-{(dark ? "oscuro" : "claro")}";
+        WpfThread.Pump();
+        Thread.Sleep(200);
         WpfThread.Pump();
         Save(host, "beta2-inicio-" + suffix, scale);
         var list = Named<ItemsControl>(window, "RecentList");
@@ -470,6 +479,16 @@ public sealed class ReadingAreaTests : IDisposable
         Inside("DocumentInfoText");
         Inside("DocTabStrip");
         Assert.True(Area(Named<ListBox>(window, "DocTabStrip"), host).Right < width - 150);
+        if (width >= 1700)
+        {
+            // Con espacio, ningún nombre se recorta.
+            foreach (var title in All<TextBlock>(Named<ListBox>(window, "DocTabStrip")).Where(t => t.Text.EndsWith(".pdf", StringComparison.Ordinal)))
+            {
+                var whole = new TextBlock { Text = title.Text, FontSize = title.FontSize, FontFamily = title.FontFamily, FontWeight = title.FontWeight };
+                whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                Assert.True(title.ActualWidth >= whole.DesiredSize.Width - 0.5, $"«{title.Text}» recortado: {title.ActualWidth} de {whole.DesiredSize.Width}");
+            }
+        }
         foreach (var d in documents.ToList()) WpfThread.Wait(d.DisposeAsync().AsTask());
 
         void Inside(string name)

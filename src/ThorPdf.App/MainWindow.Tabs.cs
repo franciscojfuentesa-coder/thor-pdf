@@ -127,22 +127,30 @@ public partial class MainWindow
 
 /// <summary>
 /// Reparte el ancho de la barra de título entre las pestañas: cada una mide lo que necesita su nombre y, si no caben, se
-/// acortan primero las más largas.
+/// acortan primero las más largas. La elegida conserva más lugar que las demás.
 /// </summary>
 public sealed class TabStripPanel : Panel
 {
     private const double Smallest = 120, Largest = 420, Compact = 104;
 
+    public TabStripPanel()
+    {
+        AddHandler(System.Windows.Controls.Primitives.Selector.SelectedEvent, new RoutedEventHandler((_, _) => InvalidateMeasure()));
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var natural = new double[InternalChildren.Count];
+        int selected = -1;
         for (int i = 0; i < natural.Length; i++)
         {
             Ui.SetIsCompact(InternalChildren[i], false);
             InternalChildren[i].Measure(new Size(double.PositiveInfinity, availableSize.Height));
-            natural[i] = Math.Clamp(InternalChildren[i].DesiredSize.Width, Smallest, Largest);
+            // Un poco más de lo justo: con el ancho exacto, el redondeo basta para que WPF recorte el nombre.
+            natural[i] = Math.Clamp(Math.Ceiling(InternalChildren[i].DesiredSize.Width) + 2, Smallest, Largest);
+            if (InternalChildren[i] is ListBoxItem { IsSelected: true }) selected = i;
         }
-        double[] widths = Share(natural, availableSize.Width);
+        double[] widths = Share(natural, availableSize.Width, selected);
         double height = 0;
         for (int i = 0; i < widths.Length; i++)
         {
@@ -168,9 +176,20 @@ public sealed class TabStripPanel : Panel
     }
 
     /// <summary>El mayor ancho común que hace caber todo: quien pide menos se queda con lo suyo.</summary>
-    internal static double[] Share(IReadOnlyList<double> natural, double available)
+    internal static double[] Share(IReadOnlyList<double> natural, double available, int selected = -1)
     {
         if (double.IsInfinity(available) || natural.Sum() <= available) return [.. natural];
+        if (selected >= 0 && natural.Count > 1)
+        {
+            // La elegida, hasta 200 (o un tercio de la barra); el resto se reparte lo que queda si no le tocaba más.
+            double active = Math.Min(natural[selected], Math.Min(200, available / 3));
+            if (Share(natural, available)[selected] < active)
+            {
+                var others = Share([.. natural.Where((_, i) => i != selected)], available - active).ToList();
+                others.Insert(selected, active);
+                return [.. others];
+            }
+        }
         double left = Math.Max(0, available), cap = 0;
         int pending = natural.Count;
         foreach (double width in natural.Order())
