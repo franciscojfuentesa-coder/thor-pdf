@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   Inventario sin herramientas externas:
-  - cada DLL nativa (PDFium, qpdf y sus bibliotecas, Tesseract y sus 33 bibliotecas, el traductor) con su versión de
+  - cada DLL nativa (PDFium, qpdf y sus bibliotecas, Tesseract y sus bibliotecas, el traductor) con su versión de
     archivo y SHA-256; las bibliotecas conocidas llevan su CPE para que Grype las cruce con la base NVD;
   - los paquetes de ejecución de .NET incluidos (según ThorPdf.deps.json) como paquetes NuGet;
   - los datos de idioma del OCR y los modelos del traductor, con su SHA-256 fijado.
@@ -38,7 +38,7 @@ $cpeMap = [ordered]@{
     '^libwebp'           = 'webmproject:libwebp'
     '^libopenjp2'        = 'uclouvain:openjpeg'
     '^libgif'            = 'giflib_project:giflib'
-    '^zlib1'             = 'zlib:zlib'
+    '^zlib1|^libz-1'     = 'zlib:zlib'
     '^liblzma'           = 'tukaani:xz'
     '^libzstd'           = 'facebook:zstandard'
     '^liblz4'            = 'lz4_project:lz4'

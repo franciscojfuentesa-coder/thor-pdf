@@ -199,6 +199,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         FilePath = filePath;
         FileSize = fileSize;
         Title = Path.GetFileName(filePath);
+        Changes.ProtectionLost += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => OnPropertyChanged(nameof(ShowsRecoveryLost)));
     }
 
     public string FilePath { get; }
@@ -373,7 +374,12 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public bool EngineStopped
     {
         get => _engineStopped;
-        private set { if (Set(ref _engineStopped, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
+        private set
+        {
+            if (!Set(ref _engineStopped, value)) return;
+            OnPropertyChanged(nameof(ShowsRecoveryLost));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
     }
 
     private bool _engineStopped;
@@ -438,6 +444,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(HasUnsavedChanges));
         OnPropertyChanged(nameof(TabTitle));
         OnPropertyChanged(nameof(TabToolTip));
+        OnPropertyChanged(nameof(ShowsRecoveryLost));
     }
 
     public void Load(RenderClient client, DocumentInfo info)
@@ -632,6 +639,18 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Los cambios sin guardar se pueden repetir en un motor nuevo.</summary>
     public bool CanRecoverChanges => !Changes.IsIncomplete;
 
+    /// <summary>
+    /// Hay cambios sin guardar que THOR ya no podría recuperar si el motor se detiene (ocupan demasiado): se recomienda guardar.
+    /// </summary>
+    public bool ShowsRecoveryLost => HasUnsavedChanges && Changes.IsIncomplete && !_recoveryLostHidden && !EngineStopped;
+    private bool _recoveryLostHidden;
+
+    public void HideRecoveryLost()
+    {
+        _recoveryLostHidden = true;
+        OnPropertyChanged(nameof(ShowsRecoveryLost));
+    }
+
     /// <summary>Tras una caída del motor: cuántos cambios había y cuántos se repitieron en el nuevo.</summary>
     public sealed record Recovery(int Applied, int Total);
 
@@ -679,7 +698,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     }
                     _lifetime.Token.ThrowIfCancellationRequested();
                     Adopt(client, sizes, new Recovery(applied, steps.Length));
+                    var adopted = client;
                     client = null;
+                    await RepeatFieldsAsync(adopted);
                     return new Recovery(applied, steps.Length);
                 }
                 finally
@@ -696,7 +717,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     private async Task<DocumentInfo?> OpenAgainAsync(RenderClient client, Func<bool, string?> password)
     {
-        if (Changes.Content is { } content) return await client.OpenAsync(content, null, _lifetime.Token);
+        if (Changes is { Content: { } whole, FromFile: 0 }) return await client.OpenAsync(whole, null, _lifetime.Token);
         if (_sourceFile is not { } file || file.SafeFileHandle.IsClosed)
         {
             if (FilePath is null) throw new IOException(L.T("El archivo ya no está disponible."));
@@ -707,6 +728,19 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (file.Length != _sourceLength || File.GetLastWriteTimeUtc(file.SafeFileHandle) != _sourceWritten)
         {
             throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+        }
+        if (Changes is { Content: { } added, FromFile: > 0 and var start })
+        {
+            // El archivo del disco más lo que se le había agregado.
+            byte[] pdf = new byte[start + added.LongLength];
+            for (long at = 0; at < start;)
+            {
+                int read = await RandomAccess.ReadAsync(file.SafeFileHandle, pdf.AsMemory((int)at, (int)(start - at)), at, _lifetime.Token);
+                if (read == 0) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+                at += read;
+            }
+            added.CopyTo(pdf, start);
+            return await client.OpenAsync(pdf, null, _lifetime.Token);
         }
         string? typed = null;
         while (true)
@@ -762,7 +796,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         OnPropertyChanged(nameof(CanUndoAnnotation));
         OnPropertyChanged(nameof(CanUndoTextEdit));
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
-        _ = LoadFormFieldsAsync();
     }
 
     private async Task StartEngineAgainAsync()
@@ -830,13 +863,44 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
-        Changes.Rebase(pdf);
+        // Si es el mismo archivo con algo agregado al final (el OCR lo hace así), basta con conservar lo agregado.
+        long same = _sourceFile is { SafeFileHandle.IsClosed: false } file ? await Task.Run(() => StartsWithFile(pdf, file)) : 0;
+        Changes.Rebase(pdf, same);
         _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);
         _unsavedAnnotations++;
         _textUndoDepth = 0; // el motor descartó las copias para deshacer texto
         OnPropertyChanged(nameof(CanUndoTextEdit));
         UnsavedChanged();
+    }
+
+    /// <returns>El tamaño del archivo si <paramref name="pdf"/> empieza exactamente con él; si no, 0.</returns>
+    internal static long StartsWithFile(byte[] pdf, FileStream file)
+    {
+        try
+        {
+            long length = RandomAccess.GetLength(file.SafeFileHandle);
+            if (length == 0 || length > pdf.LongLength) return 0;
+            byte[] block = System.Buffers.ArrayPool<byte>.Shared.Rent(1 << 18);
+            try
+            {
+                for (long at = 0; at < length;)
+                {
+                    int read = RandomAccess.Read(file.SafeFileHandle, block.AsSpan(0, (int)Math.Min(block.Length, length - at)), at);
+                    if (read == 0 || !block.AsSpan(0, read).SequenceEqual(pdf.AsSpan((int)at, read))) return 0;
+                    at += read;
+                }
+                return length;
+            }
+            finally
+            {
+                System.Buffers.ArrayPool<byte>.Shared.Return(block, clearArray: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or UnauthorizedAccessException)
+        {
+            return 0; // no se pudo leer: se conserva entero
+        }
     }
 
     /// <summary>
@@ -1132,11 +1196,82 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 new SetFormFieldRequest((target = entry.Widgets[entry.SelectedIndex]).PageIndex, target.Index, FormFieldAction.SetChecked, "", true, -1),
             _ => new SetFormFieldRequest(target.PageIndex, target.Index, FormFieldAction.SelectOption, "", false, entry.SelectedIndex),
         };
-        await client.SetFormFieldAsync(request, _lifetime.Token);
+        try
+        {
+            await client.SetFormFieldAsync(request, _lifetime.Token);
+        }
+        catch (EngineFaultedException)
+        {
+            _fieldsToRepeat[(request.PageIndex, request.Index)] = request; // el motor cayó antes: se repite al reabrir
+            throw;
+        }
+        catch (EngineErrorException ex) when (action == FormFieldAction.SetText && ex.Code == WorkerErrorCode.InvalidRequest)
+        {
+            await KeepAcceptedTextAsync(client, entry, request);
+            throw;
+        }
         if (action == FormFieldAction.SetText) entry.Info = entry.Info with { Value = entry.Text };
         _unsavedAnnotations++;
         UnsavedChanged();
         if (target.PageIndex < Pages.Count) RefreshPage(Pages[target.PageIndex]);
+    }
+
+    /// <summary>Valores que se dieron justo cuando el motor cayó (o ya caído): el documento todavía no los tiene.</summary>
+    private readonly Dictionary<(int Page, int Index), SetFormFieldRequest> _fieldsToRepeat = [];
+
+    /// <summary>
+    /// El campo no aceptó todo el texto, pero pudo quedar con una parte (largo máximo): eso también es un cambio sin guardar, y
+    /// la lista tiene que mostrar lo que quedó.
+    /// </summary>
+    private async Task KeepAcceptedTextAsync(RenderClient client, FormFieldEntry entry, SetFormFieldRequest request)
+    {
+        try
+        {
+            var list = await client.ListFormFieldsAsync(_lifetime.Token);
+            if (list.Items.FirstOrDefault(f => f.PageIndex == request.PageIndex && f.Index == request.Index) is not { } now || now.Value == entry.Info.Value) return;
+            await client.SetFormFieldAsync(request with { Text = now.Value }, _lifetime.Token); // el mismo valor: así queda anotado
+            entry.Info = entry.Info with { Value = now.Value };
+            entry.Text = now.Value;
+            _unsavedAnnotations++;
+            UnsavedChanged();
+            if (request.PageIndex < Pages.Count) RefreshPage(Pages[request.PageIndex]);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            // Se informa el error original.
+        }
+    }
+
+    /// <summary>Con el motor nuevo: vuelve a dar los valores que no llegaron a aplicarse y lee otra vez el formulario.</summary>
+    private async Task RepeatFieldsAsync(RenderClient client)
+    {
+        // También lo escrito en un campo del que todavía no se había salido.
+        foreach (var entry in FormFields.Where(f => f.IsText && f.IsEditable && f.Text != f.Info.Value))
+        {
+            _fieldsToRepeat.TryAdd((entry.Info.PageIndex, entry.Info.Index),
+                new SetFormFieldRequest(entry.Info.PageIndex, entry.Info.Index, FormFieldAction.SetText, entry.Text, false, -1));
+        }
+        var requests = _fieldsToRepeat.Values.ToList();
+        _fieldsToRepeat.Clear(); // si uno de ellos es el que detiene al motor, no se insiste
+        foreach (var request in requests)
+        {
+            try
+            {
+                await client.SetFormFieldAsync(request, _lifetime.Token);
+                _unsavedAnnotations++;
+                if (request.PageIndex < Pages.Count) RefreshPage(Pages[request.PageIndex]);
+            }
+            catch (EngineErrorException)
+            {
+                // El campo no lo acepta: queda como estaba.
+            }
+            catch (Exception ex) when (ex is EngineFaultedException or OperationCanceledException)
+            {
+                return;
+            }
+        }
+        if (requests.Count > 0) UnsavedChanged();
+        if (FormFieldsLoaded) await LoadFormFieldsAsync();
     }
 
     // Comentarios por página, para moverlos y ajustarlos sobre la página (se cargan al pasar el ratón).
@@ -1333,6 +1468,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             }
         }
         _unsavedAnnotations = 0;
+        _recoveryLostHidden = false;
         _undoDepth = 0; // lo guardado ya no se deshace desde aquí
         UnsavedChanged();
     }
@@ -1944,6 +2080,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             await client.DisposeAsync();
         }
         ClearImageCache();
+        Changes.Clear();
         _sourceFile?.Dispose();
         _sourceFile = null;
         foreach (var p in Pages)

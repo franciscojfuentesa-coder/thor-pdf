@@ -1201,6 +1201,18 @@
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+                                <!-- Más cambios sin guardar de los que THOR puede conservar en memoria -->
+                                <Border Grid.Row="1" Background="{DynamicResource Thor.Surface}" BorderBrush="#E08A1E" BorderThickness="2" CornerRadius="8" Padding="14"
+                                        VerticalAlignment="Top" Margin="16" Visibility="{Binding ShowsRecoveryLost, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="RecoveryLostText" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" AutomationProperties.LiveSetting="Assertive"
+                                                   Text="{local:T 'Este documento tiene más cambios sin guardar de los que THOR puede conservar en memoria. Si su motor se detiene, no se podrán recuperar. Guárdelo ahora para protegerlos.'}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Content="{local:T 'Guardar'}" Padding="12,4" Command="ApplicationCommands.Save" />
+                                            <Button Content="{local:T 'Ocultar aviso'}" Padding="12,4" Margin="8,0,0,0" Click="HideRecoveryLost_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock Grid.Row="1" Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"
                                            Visibility="{Binding IsLoaded, Converter={StaticResource InverseBoolToVisibility}}" />
                             </Grid>

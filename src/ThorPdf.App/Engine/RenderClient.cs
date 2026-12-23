@@ -274,7 +274,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Reemplaza el texto de un párrafo en el documento abierto (cambio pendiente hasta guardar).</summary>
     public async Task<TextEditResult> ReplaceTextBlockAsync(ReplaceTextRequest request, CancellationToken ct)
     {
-        var (type, payload) = await ChangeAsync(MessageType.ReplaceTextBlock, () => MessageCodec.Encode(request), Limits.BuildTimeout, ct, request.FallbackFont?.LongLength ?? 0).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.ReplaceTextBlock, () => MessageCodec.Encode(request), Limits.BuildTimeout, ct, request.FallbackFont).ConfigureAwait(false);
         Expect(type, MessageType.TextReplaced);
         return MessageCodec.DecodeTextEditResult(payload);
     }
@@ -295,12 +295,12 @@ public sealed class RenderClient : IAsyncDisposable
         await PlaceAsync(MessageType.MoveTextBlock, () => MessageCodec.Encode(request), ct).ConfigureAwait(false);
 
     public async Task<PlaceResult> AddTextAsync(AddTextRequest request, CancellationToken ct) =>
-        await PlaceAsync(MessageType.AddText, () => MessageCodec.Encode(request), ct, request.FallbackFont?.LongLength ?? 0).ConfigureAwait(false);
+        await PlaceAsync(MessageType.AddText, () => MessageCodec.Encode(request), ct, request.FallbackFont).ConfigureAwait(false);
 
     public async Task<PlaceResult> AddImageAsync(AddImageRequest request, CancellationToken ct) =>
-        await PlaceAsync(MessageType.AddImage, () => MessageCodec.Encode(request), ct, request.Data.LongLength).ConfigureAwait(false);
+        await PlaceAsync(MessageType.AddImage, () => MessageCodec.Encode(request), ct, request.Data).ConfigureAwait(false);
 
-    private async Task<PlaceResult> PlaceAsync(MessageType request, Func<ReadOnlyMemory<byte>> body, CancellationToken ct, long shared = 0)
+    private async Task<PlaceResult> PlaceAsync(MessageType request, Func<ReadOnlyMemory<byte>> body, CancellationToken ct, byte[]? shared = null)
     {
         var (type, payload) = await ChangeAsync(request, body, Limits.BuildTimeout, ct, shared).ConfigureAwait(false);
         Expect(type, MessageType.Placed);
@@ -318,7 +318,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Devuelve cuántos cambios se pueden deshacer (0: no se puede).</summary>
     public async Task<int> ReplaceImageAsync(ReplaceImageRequest request, CancellationToken ct)
     {
-        var (type, payload) = await ChangeAsync(MessageType.ReplaceImage, () => MessageCodec.Encode(request), Limits.BuildTimeout, ct, request.Data.LongLength).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.ReplaceImage, () => MessageCodec.Encode(request), Limits.BuildTimeout, ct, request.Data).ConfigureAwait(false);
         Expect(type, MessageType.ImageMoved);
         return MessageCodec.DecodeIndex(payload, 31);
     }
@@ -475,11 +475,11 @@ public sealed class RenderClient : IAsyncDisposable
     public event Action<ChangeStep>? Changed;
 
     /// <summary>Un pedido que cambia el documento abierto: si el motor lo acepta, se anota para poder repetirlo en otro.</summary>
-    /// <param name="large">Bytes de lo que el pedido conserva aparte (imagen, fuente). Lo demás se cuenta al codificarlo.</param>
-    private Task<(MessageType Type, byte[] Payload)> ChangeAsync(MessageType type, Func<ReadOnlyMemory<byte>> encode, TimeSpan timeout, CancellationToken ct, long large = 0)
+    /// <param name="shared">Los datos grandes que el pedido conserva (imagen, fuente): se cuentan una vez aunque los usen varios.</param>
+    private Task<(MessageType Type, byte[] Payload)> ChangeAsync(MessageType type, Func<ReadOnlyMemory<byte>> encode, TimeSpan timeout, CancellationToken ct, byte[]? shared = null)
     {
         var payload = encode();
-        return RequestAsync(type, payload, timeout, ct, change: new ChangeStep(type, encode, Math.Max(large, payload.Length) + 200));
+        return RequestAsync(type, payload, timeout, ct, change: new ChangeStep(type, encode, payload.Length - (shared?.LongLength ?? 0) + 200, shared));
     }
 
     /// <summary>Repite un cambio que otro motor ya había aplicado al mismo documento.</summary>

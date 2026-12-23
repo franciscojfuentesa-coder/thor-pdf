@@ -580,6 +580,8 @@
  "Abrir PDF": "Open PDF",
  "El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.\n\n¿Reabrirlo de todos modos?": "The engine stopped again with this document a short while ago. The file may be damaged or use something the engine does not support; isolation kept it from affecting the rest of THOR.\n\nReopen it anyway?",
  "Reabrir documento": "Reopen document",
+ "Este documento tiene más cambios sin guardar de los que THOR puede conservar en memoria. Si su motor se detiene, no se podrán recuperar. Guárdelo ahora para protegerlos.": "This document has more unsaved changes than THOR can keep in memory. If its engine stops, they cannot be recovered. Save it now to protect them.",
+ "Ocultar aviso": "Hide notice",
  "Documento reabierto con un motor nuevo.": "Document reopened with a new engine.",
  "Vista de dos páginas.": "Two-page view.",
  "Vista de libro: la portada sola y después las páginas de a dos, como un libro abierto (2-3, 4-5…).": "Book view: the cover alone and then the pages in pairs, like an open book (2-3, 4-5…).",

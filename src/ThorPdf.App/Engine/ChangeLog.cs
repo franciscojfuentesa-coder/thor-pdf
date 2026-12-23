@@ -2,80 +2,125 @@ using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App.Engine;
 
-/// <summary>Un cambio que el motor ya aplicó: el mismo pedido, para repetirlo en otro motor.</summary>
-public sealed record ChangeStep(MessageType Type, Func<ReadOnlyMemory<byte>> Encode, long Bytes);
+/// <summary>
+/// Un cambio que el motor ya aplicó: el mismo pedido, para repetirlo en otro motor. <paramref name="Shared"/> son los datos
+/// grandes que conserva (una imagen, una fuente); varios pasos pueden usar los mismos y se cuentan una vez.
+/// </summary>
+public sealed record ChangeStep(MessageType Type, Func<ReadOnlyMemory<byte>> Encode, long Bytes, byte[]? Shared = null);
 
 /// <summary>
 /// Los cambios sin guardar de una pestaña, en orden y solo en memoria. Viven en el proceso del motor; si este se detiene, un
 /// motor nuevo abre el mismo archivo y los repite. No se escribe nada en el disco. Ocupan lo que pesan los pedidos (texto,
-/// posiciones, imágenes agregadas); si pasaran del límite se dejan de guardar, y la pestaña lo dice.
+/// posiciones, imágenes agregadas). Hay un límite por documento y otro para todos juntos: si se pasa, se dejan de guardar los de
+/// un documento (el que más ocupa) y su pestaña lo avisa.
 /// </summary>
 public sealed class ChangeLog
 {
+    /// <summary>Lo que puede ocupar un documento.</summary>
     internal static long MaxBytes { get; set; } = 64L << 20;
 
+    /// <summary>Lo que pueden ocupar todos los documentos abiertos juntos.</summary>
+    internal static long MaxTotalBytes { get; set; } = 256L << 20;
+
+    // Los motores avisan desde otros hilos y el límite común mira a todos: un solo cerrojo.
+    private static readonly Lock Gate = new();
+    private static readonly HashSet<ChangeLog> InUse = [];
+
     private readonly List<ChangeStep> _steps = [];
+    private readonly HashSet<byte[]> _shared = new(ReferenceEqualityComparer.Instance);
     private byte[]? _content;
+    private long _bytes;
+    private bool _incomplete;
 
-    /// <summary>El documento sobre el que se aplican los pasos, si ya no es el archivo del disco (OCR, campos creados).</summary>
-    public byte[]? Content { get { lock (_steps) return _content; } }
+    /// <summary>Lo que ocupan ahora los de todos los documentos.</summary>
+    public static long TotalBytes { get { lock (Gate) return InUse.Sum(l => l._bytes); } }
 
-    public ChangeStep[] Steps { get { lock (_steps) return [.. _steps]; } }
+    /// <summary>
+    /// El documento sobre el que se aplican los pasos, si ya no es el archivo del disco (OCR, campos creados). Cuando empieza con
+    /// el mismo archivo, solo lo que se le agregó: el principio se vuelve a leer del disco (<see cref="FromFile"/> bytes).
+    /// </summary>
+    public byte[]? Content { get { lock (Gate) return _content; } }
 
-    public long Bytes { get; private set; }
+    public long FromFile { get; private set; }
+
+    public ChangeStep[] Steps { get { lock (Gate) return [.. _steps]; } }
+
+    public long Bytes { get { lock (Gate) return _bytes; } }
 
     /// <summary>Ocupaban demasiado: si el motor se detiene, los cambios sin guardar no se pueden recuperar.</summary>
-    public bool IsIncomplete { get; private set; }
+    public bool IsIncomplete { get { lock (Gate) return _incomplete; } }
+
+    /// <summary>Los cambios de este documento dejaron de poder recuperarse (puede llegar desde cualquier hilo).</summary>
+    public event Action? ProtectionLost;
 
     public void Add(ChangeStep step)
     {
-        lock (_steps)
+        ChangeLog? lost;
+        lock (Gate)
         {
-            if (IsIncomplete) return;
+            if (_incomplete) return;
             _steps.Add(step);
-            Bytes += step.Bytes;
-            GiveUpIfTooLarge();
+            _bytes += Size(step);
+            lost = KeepWithinLimits();
         }
+        lost?.ProtectionLost?.Invoke();
     }
 
     /// <summary>El motor cargó una versión procesada: es el nuevo punto de partida y los pasos anteriores ya están en ella.</summary>
-    public void Rebase(byte[] content)
+    /// <param name="fromFile">Cuántos bytes del principio son el archivo del disco, sin cambios (0: ninguno).</param>
+    public void Rebase(byte[] content, long fromFile = 0)
     {
-        lock (_steps)
+        ChangeLog? lost;
+        lock (Gate)
         {
-            Clear();
-            _content = content;
-            Bytes = content.LongLength;
-            GiveUpIfTooLarge();
+            Reset();
+            _content = fromFile > 0 ? content[(int)fromFile..] : content;
+            FromFile = fromFile;
+            _bytes = _content.LongLength;
+            lost = KeepWithinLimits();
         }
+        lost?.ProtectionLost?.Invoke();
     }
 
-    /// <summary>Lo que tiene el motor es exactamente el archivo: no hay nada que repetir.</summary>
+    /// <summary>Lo que tiene el motor es exactamente el archivo, o la pestaña se cerró: no hay nada que repetir.</summary>
     public void Clear()
     {
-        lock (_steps)
-        {
-            _steps.Clear();
-            _content = null;
-            Bytes = 0;
-            IsIncomplete = false;
-        }
+        lock (Gate) Reset();
     }
 
     /// <summary>Quedan solo los primeros pasos (los demás no se pudieron repetir).</summary>
     public void KeepFirst(int count)
     {
-        lock (_steps)
+        lock (Gate)
         {
             _steps.RemoveRange(count, _steps.Count - count);
-            Bytes = (_content?.LongLength ?? 0) + _steps.Sum(s => s.Bytes);
+            _shared.Clear();
+            _bytes = (_content?.LongLength ?? 0) + _steps.Sum(Size);
         }
     }
 
-    private void GiveUpIfTooLarge()
+    private long Size(ChangeStep step) => step.Bytes + (step.Shared is { } data && _shared.Add(data) ? data.LongLength : 0);
+
+    private void Reset()
     {
-        if (Bytes <= MaxBytes) return;
-        Clear();
-        IsIncomplete = true;
+        _steps.Clear();
+        _steps.TrimExcess();
+        _shared.Clear();
+        _content = null;
+        FromFile = 0;
+        _bytes = 0;
+        _incomplete = false;
+        InUse.Remove(this);
+    }
+
+    /// <returns>El documento que se quedó sin protección, si hubo que dejar uno.</returns>
+    private ChangeLog? KeepWithinLimits()
+    {
+        InUse.Add(this);
+        ChangeLog? largest = _bytes > MaxBytes ? this : InUse.Sum(l => l._bytes) > MaxTotalBytes ? InUse.MaxBy(l => l._bytes) : null;
+        if (largest is null) return null;
+        largest.Reset();
+        largest._incomplete = true;
+        return largest;
     }
 }

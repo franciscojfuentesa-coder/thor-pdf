@@ -107,6 +107,11 @@ public partial class MainWindow
         return true;
     }
 
+    private void HideRecoveryLost_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is DocumentViewModel doc) doc.HideRecoveryLost();
+    }
+
     private void CopyParagraph_Click(object sender, RoutedEventArgs e)
     {
         if (_editingBlock is not { } block) return;
