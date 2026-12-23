@@ -320,19 +320,20 @@ public partial class MainWindow : Window
     /// <returns>Falso si el usuario prefirió no cerrar.</returns>
     internal async Task<bool> CloseDocumentAsync(DocumentViewModel doc)
     {
-        if (!await FinishParagraphAsync(doc)) return false;
+        // Lo escrito se conserva hasta que de verdad se cierre: todavía se puede cancelar en la pregunta de guardar.
+        if (_textDoc == doc && !await FinishParagraphAsync(discard: false)) return false;
         if (_reviewDoc == doc) ExitFormReview();
-        if (_textDoc == doc) EndTextEdit(askToApply: false);
         if (_imageDoc == doc) EndImageEdit();
         if (doc.HasUnsavedChanges)
         {
-            Tabs.SelectedItem = doc; // que se vea de cuál se pregunta
+            if (!ParagraphPending) Tabs.SelectedItem = doc; // que se vea de cuál se pregunta (salvo si se está escribiendo en otro)
             var answer = AskBeforeClosing?.Invoke(doc) ??
                 MessageBox.Show(this, L.F($"«{doc.Title}» tiene cambios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
                     L.T("Cambios sin guardar"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
             if (answer == MessageBoxResult.Cancel) return false;
             if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return false;
         }
+        if (_textDoc == doc) EndTextEdit(askToApply: false);
         await RemoveDocumentAsync(doc);
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
         if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
@@ -364,6 +365,12 @@ public partial class MainWindow : Window
     {
         if (Tabs is not null && e.OriginalSource == Tabs)
         {
+            if (_returningToParagraph) return;
+            if (ParagraphPending && _textDoc is { } editing && Current != editing && _documents.Contains(editing))
+            {
+                ReturnToParagraph(editing);
+                return;
+            }
             // Cambiar de documento cierra la revisión de campos (no se crea nada).
             if (_reviewDoc is not null && Current != _reviewDoc) ExitFormReview();
             if (_textDoc is not null && Current != _textDoc) EndTextEdit(askToApply: false);
@@ -384,15 +391,25 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        int unsaved = _documents.Count(d => d.HasUnsavedChanges);
-        if (unsaved > 0 && (AskBeforeExit?.Invoke(unsaved) ?? MessageBox.Show(this,
-                unsaved == 1
-                    ? L.T("Hay un documento con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?")
-                    : L.F($"Hay {unsaved} documentos con cambios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"),
-                L.T("Cambios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes)
+        if (!_exitConfirmed)
         {
-            e.Cancel = true;
-            return;
+            if (_exiting || _askingParagraph)
+            {
+                e.Cancel = true; // ya hay una pregunta en pantalla
+                return;
+            }
+            if (ParagraphPending)
+            {
+                // Aplicar el párrafo lleva un momento: la ventana espera y se cierra después.
+                e.Cancel = true;
+                _ = ExitAfterParagraphAsync();
+                return;
+            }
+            if (!ConfirmExit())
+            {
+                e.Cancel = true;
+                return;
+            }
         }
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
         foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();
@@ -1106,7 +1123,7 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Exportar y convertir (fase 4)
 
-    private void Ocr_Click(object sender, RoutedEventArgs e)
+    private async void Ocr_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll")))
@@ -1115,6 +1132,8 @@ public partial class MainWindow : Window
                 L.T("Reconocer texto (OCR)"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        // El texto reconocido reemplaza las páginas abiertas, y con ellas el párrafo que se estuviera escribiendo.
+        if (_textDoc == doc && (!await FinishParagraphAsync(discard: true) || Current != doc)) return;
         var window = new OcrWindow(doc.Title, doc.PageCount,
             async () =>
             {
@@ -3083,7 +3102,10 @@ public partial class MainWindow : Window
 
     private async void SaveAnnotated_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (Current is { IsLoaded: true } doc) await SaveAnnotatedAsync(doc);
+        if (Current is not { IsLoaded: true } doc) return;
+        // Quien guarda espera que quede también el párrafo que está escribiendo.
+        if (_textDoc == doc && !await FinishParagraphAsync(discard: true)) return;
+        await SaveAnnotatedAsync(doc);
     }
 
     /// <summary>Guarda el documento con sus comentarios en el archivo que elija el usuario. Devuelve true si se guardó.</summary>

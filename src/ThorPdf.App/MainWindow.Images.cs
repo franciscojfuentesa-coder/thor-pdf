@@ -27,13 +27,12 @@ public partial class MainWindow
 
     private bool InImageEdit => _imageDoc is not null;
 
-    private void EditImages_Click(object sender, RoutedEventArgs e)
+    private async void EditImages_Click(object sender, RoutedEventArgs e)
     {
         if (InImageEdit) { EndImageEdit(); return; }
         if (Current is not { IsLoaded: true } doc || _organizing) return;
         if (InFormReview) { StatusText.Text = L.T("Termine primero la revisión de campos (Crear campos o Cancelar)."); return; }
-        if (InTextEdit) EndTextEdit();
-        if (InTextEdit) return; // quedó esperando aplicar un párrafo
+        if (InTextEdit && (!await LeaveTextEditAsync() || Current != doc)) return;
         if (doc.IsEncrypted)
         {
             ShowError(L.T("El documento está protegido. Quite primero la protección (Proteger → Quitar contraseña) para modificarlo."));

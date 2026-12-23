@@ -159,6 +159,11 @@ public partial class MainWindow
 
     private void ShowHome()
     {
+        if (ParagraphPending)
+        {
+            LeaveParagraphFor(null);
+            return;
+        }
         if (InFormReview) ExitFormReview();
         if (InTextEdit) EndTextEdit(askToApply: false);
         if (InImageEdit) EndImageEdit();

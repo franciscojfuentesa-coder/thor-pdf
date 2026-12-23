@@ -95,6 +95,8 @@ public partial class MainWindow
 
     private async Task<string> RunMemoryTestAsync(string path, IProgress<string> shown)
     {
+        // La prueba abre y cambia pestañas: con un párrafo a medio escribir no empieza.
+        if (ParagraphPending) return L.T("Termine primero de editar el párrafo: Ctrl+Enter para aplicar o Esc para cancelar.");
         _memoryTestRunning = true; // las pestañas descansan aunque la ventana de Rendimiento esté abierta
         try
         {

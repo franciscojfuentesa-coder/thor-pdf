@@ -17,12 +17,6 @@ public partial class MainWindow
     /// <summary>Pregunta antes de cerrar con cambios sin guardar (las pruebas la reemplazan).</summary>
     internal Func<DocumentViewModel, MessageBoxResult>? AskBeforeClosing { get; set; }
 
-    /// <summary>Pregunta qué hacer con el párrafo que se está escribiendo (las pruebas la reemplazan).</summary>
-    internal Func<MessageBoxResult>? AskAboutParagraph { get; set; }
-
-    /// <summary>Pregunta antes de salir con documentos sin guardar; recibe cuántos son (las pruebas la reemplazan).</summary>
-    internal Func<int, MessageBoxResult>? AskBeforeExit { get; set; }
-
     private static DocumentViewModel? TabAt(object source)
     {
         for (var d = source as DependencyObject; d is not null and not ListBox; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
@@ -101,6 +95,8 @@ public partial class MainWindow
         _closingSeveral = true;
         try
         {
+            // Con un párrafo a medio escribir se empieza por su documento: si se cancela, no se cerró ni cambió nada.
+            if (ParagraphPending && _textDoc is { } editing && editing != keep && !await CloseDocumentAsync(editing)) return;
             if (keep is not null) Tabs.SelectedItem = keep;
             foreach (var doc in _documents.Where(d => d != keep).OrderBy(d => d == Current).ToList())
             {
@@ -111,23 +107,6 @@ public partial class MainWindow
         {
             _closingSeveral = false;
         }
-    }
-
-    /// <summary>Un párrafo a medio escribir también es un cambio: se ofrece aplicarlo antes de cerrar.</summary>
-    /// <returns>Falso si se prefirió seguir editando.</returns>
-    private async Task<bool> FinishParagraphAsync(DocumentViewModel doc)
-    {
-        if (_textDoc != doc || _editingBlock is not { } block || block.EditText.TrimEnd() == (block.IsNew ? "" : block.Info.Text)) return true;
-        Tabs.SelectedItem = doc;
-        var answer = AskAboutParagraph?.Invoke() ?? MessageBox.Show(this, L.T("¿Aplicar los cambios del párrafo que está editando?"), L.T("Editar texto"),
-            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
-        if (answer == MessageBoxResult.Cancel) return false;
-        if (answer == MessageBoxResult.Yes)
-        {
-            await ApplyTextEditAsync();
-            if (_editingBlock is not null) return false; // no se pudo aplicar: el aviso ya lo explicó
-        }
-        return true;
     }
 }
 
