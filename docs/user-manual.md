@@ -38,9 +38,19 @@
 | Ctrl+wheel, Ctrl++ and Ctrl+− | Zoom |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Fit page / actual size / fit width |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
-| Ctrl+W | Close the tab |
+| Ctrl+G | Go to a page |
+| Ctrl+W | Close the tab (also with the middle mouse button) |
+| Ctrl+F1 | See all shortcuts |
 | F4 | Collapse or expand the side panel |
 | F11 | Full screen; Esc or F11 to exit |
+
+## Page bar, panel and tabs
+
+- **Page bar:** it hides by itself after 3 seconds. Move the mouse near the bottom of the document to see it. The pin button keeps it
+  below the document. The page, zoom and view mode are always shown in the status bar.
+- **Side panel:** drag its right edge to change the width; double-click restores it.
+- **Tabs:** a dot before the name means unsaved changes. Right-click to close several, copy the path or open the file location.
+- **Recent files:** the search box on Home looks at the name and folder of the last 20 files. What you type is not saved.
 
 ## Preferences (Ctrl+,)
 

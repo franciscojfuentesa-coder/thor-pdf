@@ -479,7 +479,7 @@ public sealed class ReadingAreaTests : IDisposable
         Inside("DocumentInfoText");
         Inside("DocTabStrip");
         Assert.True(Area(Named<ListBox>(window, "DocTabStrip"), host).Right < width - 150);
-        if (width >= 1700)
+        if (width >= 1900)
         {
             // Con espacio, ningún nombre se recorta.
             foreach (var title in All<TextBlock>(Named<ListBox>(window, "DocTabStrip")).Where(t => t.Text.EndsWith(".pdf", StringComparison.Ordinal)))

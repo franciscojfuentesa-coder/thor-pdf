@@ -2,6 +2,31 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.1-beta.2] — 2026-12-23
+
+### Añadido
+
+- **Barra de página:** se centra sobre las páginas (sin contar el panel lateral), se oculta tras 3 segundos sin usarla y vuelve al
+  acercar el mouse a la parte de abajo o al llegar a ella con el teclado. Se puede fijar: queda debajo del documento, sin taparlo, y
+  se recuerda. Mostrarla u ocultarla no mueve el documento.
+- **Panel lateral:** la miniatura de la página actual queda marcada con el color de acento y la lista la sigue al cambiar de página,
+  sin quitarle el lugar a quien la recorre a mano. El ancho se cambia arrastrando el borde (o con ← → al llegar con Tab); doble
+  clic lo restablece.
+- **Pestañas:** se reparten el espacio y muestran el nombre completo cuando cabe; los cambios sin guardar se ven como un punto antes
+  del nombre; se cierran con el botón central del mouse. Con el botón derecho: cerrar, cerrar las otras, cerrar todas, copiar la ruta
+  y abrir la ubicación. Siempre se pregunta por los cambios sin guardar y «Cancelar» detiene el cierre.
+- **Inicio:** las acciones rápidas van antes de los recientes; buscador de recientes por nombre y carpeta (no distingue tildes y lo que
+  se escribe no se guarda); dos columnas en pantallas grandes.
+- **Barra de estado:** página, total, zoom y modo de vista, siempre a la vista.
+- **Ctrl+G** para ir a una página y ventana de **atajos de teclado** (Ctrl+F1 o Herramientas).
+- Con el alto contraste de Windows, THOR usa los colores elegidos en Windows.
+
+### Corregido
+
+- El mensaje de Inicio seguía en la barra de estado al volver a un documento abierto, y el de un documento cerrado, en Inicio.
+- Cerrar una pestaña con un párrafo a medio editar lo descartaba sin preguntar.
+- Los avisos de cierre hablaban solo de «comentarios»: ahora dicen «cambios sin guardar».
+
 ## [1.3.1-beta.1] — 2026-12-23
 
 ### Añadido

@@ -38,9 +38,20 @@
 | Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom |
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Ajustar a la página / tamaño real / ajustar al ancho |
 | Ctrl+Tab / Ctrl+Mayús+Tab | Pestaña siguiente o anterior |
-| Ctrl+W | Cerrar la pestaña |
+| Ctrl+G | Ir a una página |
+| Ctrl+W | Cerrar la pestaña (también con el botón central del mouse) |
+| Ctrl+F1 | Ver todos los atajos |
 | F4 | Contraer o desplegar el panel lateral |
 | F11 | Pantalla completa; Esc o F11 para salir |
+
+## Barra de página, panel y pestañas
+
+- **Barra de página:** se oculta sola después de 3 segundos. Acerque el mouse a la parte de abajo del documento para verla. El
+  botón del alfiler la deja fija debajo del documento. La página, el zoom y el modo de vista se ven siempre en la barra de estado.
+- **Panel lateral:** arrastre su borde derecho para cambiar el ancho; doble clic lo restablece.
+- **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
+  la ubicación del archivo.
+- **Recientes:** el buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
 
 ## Preferencias (Ctrl+,)
 
