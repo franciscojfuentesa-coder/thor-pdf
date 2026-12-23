@@ -26,16 +26,14 @@ Las licencias exactas de cada versión se verifican al fijarla y se registran en
 - Proyecto: https://github.com/tesseract-ocr/tesseract — Licencia: Apache-2.0 (texto incluido como `ocr/LICENSE-tesseract.txt`).
 - Datos de idioma (`ocr/tessdata/spa.traineddata`, `eng.traineddata`): https://github.com/tesseract-ocr/tessdata_fast — Apache-2.0.
 - Uso: API en C de libtesseract, cargada dentro del motor aislado, para reconocer texto de páginas escaneadas.
-- Las DLL provienen del instalador oficial para Windows x64 (compilado con MinGW-w64/MSYS2) y son bibliotecas
+- Las DLL provienen del instalador oficial para Windows x64 (compilado con llvm-mingw y MSYS2) y son bibliotecas
   libres con sus propias licencias: Leptonica (BSD-2-Clause), libpng (libpng), libjpeg-turbo (IJG/BSD), libtiff
-  (libtiff), libwebp (BSD-3-Clause), giflib (MIT), OpenJPEG (BSD-2-Clause), JBIG-KIT (GPL-2.0 o posterior), LERC
-  (Apache-2.0), zlib (zlib), xz/liblzma (dominio público/0BSD), zstd (BSD-3-Clause), libdeflate (MIT) y las
-  bibliotecas de ejecución de GCC/MinGW-w64 (GPL-3.0 con excepción de biblioteca de ejecución; winpthreads:
-  MIT/BSD). Los textos completos están en los proyectos de origen y en https://packages.msys2.org.
+  (libtiff), libwebp (BSD-3-Clause), giflib (MIT), OpenJPEG (BSD-2-Clause), LERC (Apache-2.0), zlib (zlib),
+  xz/liblzma (dominio público/0BSD), zstd (BSD-3-Clause), libdeflate (MIT) y libc++ de LLVM (Apache-2.0 con excepción
+  de LLVM). Los textos completos están en los proyectos de origen y en https://packages.msys2.org.
 - Desde la 1.2, `ocr/libcurl-4.dll` y `ocr/libarchive-13.dll` son sustitutos mínimos propios de THOR PDF (Apache-2.0,
   código en `native/tesseract/stubs`): Tesseract solo los usaría para leer imágenes desde internet o idiomas
-  comprimidos, así que no se distribuyen libcurl, libarchive ni las bibliotecas que solo ellas necesitaban. A
-  `libstdc++-6.dll` se le quitan los símbolos de depuración (`objcopy --strip-debug`); su código no cambia.
+  comprimidos, así que no se distribuyen libcurl, libarchive ni las bibliotecas que solo ellas necesitaban.
 
 ## Traductor local (carpeta `traductor`)
 

@@ -80,7 +80,8 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 ## Si algo falla
 
 - Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando. Los cambios sin guardar y el
-  párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento).
+  párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento
+  y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.
 - Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
   modos», o si se corta la luz, lo que no se guardó se pierde.
 - Herramientas › Medir rendimiento y Proteger › Seguridad y autoprueba › Copiar informe sirven para reportar problemas (no

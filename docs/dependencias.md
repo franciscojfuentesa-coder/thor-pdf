@@ -22,16 +22,16 @@ La aplicación y el motor no usan paquetes NuGet de terceros en esta alfa.
 ## Tesseract OCR (desde 0.4.0-alpha.3)
 
 - Origen: instalador oficial para Windows x64 publicado en https://github.com/tesseract-ocr/tesseract/releases
-  (versión 5.5.3) y datos de idioma de https://github.com/tesseract-ocr/tessdata_fast (commit fijado).
+  (versión 5.5.6) y datos de idioma de https://github.com/tesseract-ocr/tessdata_fast (commit fijado).
 - Verificación: `native/fetch-tesseract.ps1` comprueba el SHA-256 del instalador y de cada archivo de idioma contra
-  `native/tesseract/tesseract.lock.json`. El instalador no se ejecuta: se abre con 7-Zip y se copian solo las 33 DLL
+  `native/tesseract/tesseract.lock.json`. El instalador no se ejecuta: se abre con 7-Zip y se copian solo las 30 DLL
   que necesita libtesseract (lista fija en el bloqueo, calculada a partir de sus importaciones); se omiten las
   herramientas de entrenamiento.
 - Ubicación: carpeta `ocr` junto al programa; qpdf va en su propia carpeta `qpdf` (sus bibliotecas MinGW tienen los
   mismos nombres con versiones distintas). Ninguna DLL de MinGW queda en la carpeta principal, porque en la versión
   instalada (MSIX) Windows busca primero allí. Cada motor se carga con búsqueda restringida a su carpeta y a System32.
-- Nota: libcurl, libssh2 y libarchive son dependencias de libtesseract (lectura de imágenes por URL o comprimidas);
-  THOR PDF no las usa y el motor aislado no tiene red.
+- Nota: libcurl y libarchive son dependencias de libtesseract (lectura de imágenes por URL o comprimidas) que THOR PDF no usa:
+  se distribuyen sustitutos propios sin red, y no las bibliotecas que solo ellas necesitaban (libssh2 y otras).
 
 ## Traductor local: bergamot-translator (desde 0.4.0-alpha.7)
 

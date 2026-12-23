@@ -2,6 +2,24 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.1-rc.1] — 2026-12-23
+
+### Seguridad
+
+- **Tesseract 5.5.6** (antes 5.5.3): cierra los tres avisos pendientes y corrige fallos de memoria con imágenes preparadas.
+
+### Añadido
+
+- Aviso cuando un documento acumula más cambios sin guardar de los que THOR puede conservar para recuperarlos, con el botón Guardar.
+- Límite de 256 MB para los cambios sin guardar de todos los documentos juntos, además de los 64 MB de cada uno.
+
+### Corregido
+
+- **OCR de documentos grandes:** quedaban sin protección al terminar. Ahora solo se conserva en memoria el texto agregado.
+- Las ediciones de texto llenaban el límite antes de tiempo: la fuente que comparten se contaba en cada una.
+- **Formularios:** se perdía el valor que se estaba escribiendo cuando el motor se detenía.
+- Un campo con largo máximo que recortaba el texto no se contaba como cambio sin guardar.
+
 ## [1.3.1-beta.3] — 2026-12-23
 
 ### Añadido

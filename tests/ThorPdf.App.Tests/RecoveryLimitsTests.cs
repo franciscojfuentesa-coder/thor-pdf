@@ -362,7 +362,7 @@ public sealed class RecoveryLimitsTests : IDisposable
     [Fact]
     public void OcrOfALargeDocument_StaysProtected() => WithWindow(w =>
     {
-        string path = Illustrated("Escaneo.pdf", 60);
+        string path = Illustrated("Escaneo.pdf", 100);
         long size = new FileInfo(path).Length;
         Assert.True(size > ChangeLog.MaxBytes, $"El documento de prueba pesa {size}.");
         var doc = Open(w, path);
@@ -439,24 +439,27 @@ public sealed class RecoveryLimitsTests : IDisposable
     }
 
     /// <summary>
-    /// Seis pestañas con 40 MB de imágenes agregadas cada una, sin guardar: cuánto ocupan de verdad, que el límite común se cumpla
+    /// Ocho pestañas con 40 MB de imágenes agregadas cada una, sin guardar: cuánto ocupan de verdad, que el límite común se cumpla
     /// y que la memoria vuelva al guardar unas y cerrar otras.
     /// </summary>
     [Fact]
     public void ManyTabsWithUnsavedChanges_StayWithinTheBudget_AndGiveTheMemoryBack() => WithWindow(w =>
     {
-        var docs = Enumerable.Range(1, 6).Select(i => Open(w, Illustrated($"Pestaña {i}.pdf", 2))).ToList();
+        var docs = Enumerable.Range(1, 8).Select(i => Open(w, Illustrated($"Pestaña {i}.pdf", 2))).ToList();
         double start = Settled();
-        Report($"6 pestañas sin cambios: ventana {start:0} MB");
+        Report($"8 pestañas sin cambios: ventana {start:0} MB");
         for (int i = 0; i < docs.Count; i++)
         {
             for (int k = 0; k < 8; k++) WpfThread.Wait(docs[i].AddImageAsync(docs[i].Pages[k % 2], 0.1f, 0.75f, 0.2f, Noise(5 * 1024, i * 10 + k), false));
             double now = Settled();
-            Report($"{i + 1} con 40 MB de cambios: ventana {now:0} MB (+{now - start:0}); registro {ChangeLog.TotalBytes / 1048576.0:0} MB; con protección {docs.Count(d => d.CanRecoverChanges)} de 6");
+            Report($"{i + 1} con 40 MB de cambios: ventana {now:0} MB (+{now - start:0}); registro {ChangeLog.TotalBytes / 1048576.0:0} MB; con protección {docs.Count(d => d.CanRecoverChanges)} de 8");
             Assert.True(ChangeLog.TotalBytes <= ChangeLog.MaxTotalBytes);
             Assert.True(now - start < 256 + 70, $"La ventana creció {now - start:0} MB.");
         }
         Assert.All(docs, d => Assert.True(d.HasUnsavedChanges));
+        Assert.Equal(6, docs.Count(d => d.CanRecoverChanges)); // 8 × 40 MB no caben en 256: dos cedieron y lo avisan
+        WpfThread.Pump();
+        Assert.Equal(2, docs.Count(d => d.ShowsRecoveryLost));
 
         for (int i = 0; i < 3; i++)
         {
