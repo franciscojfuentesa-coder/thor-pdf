@@ -26,9 +26,25 @@ public partial class MainWindow
         return null;
     }
 
+    /// <summary>La «×» de la pestaña: cierra, no cambia de documento.</summary>
+    private static bool OnButton(object source)
+    {
+        for (var d = source as DependencyObject; d is not null and not ListBoxItem; d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+        {
+            if (d is System.Windows.Controls.Primitives.ButtonBase) return true;
+        }
+        return false;
+    }
+
     private void DocTabStrip_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton == MouseButton.Middle) _middlePressed = TabAt(e.OriginalSource);
+        // Con un párrafo a medio escribir se pregunta antes de cambiar de pestaña: así el cuadro ni se toca.
+        if (e.ChangedButton == MouseButton.Left && ParagraphPending && TabAt(e.OriginalSource) is { } tab && tab != Current && !OnButton(e.OriginalSource))
+        {
+            e.Handled = true;
+            LeaveParagraphFor(tab);
+        }
         // El menú contextual no cambia de documento: abrirlo no debe despertar el motor de una pestaña en reposo.
         if (e.ChangedButton is MouseButton.Middle or MouseButton.Right) e.Handled = true;
     }

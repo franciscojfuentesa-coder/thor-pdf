@@ -18,6 +18,7 @@ public partial class MainWindow
     private bool _returningToParagraph;
     private bool _leaving;
     private DocumentViewModel? _leaveFor;
+    private int? _caret;
     private bool _exiting;
     private bool _exitConfirmed;
 
@@ -75,12 +76,13 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Se eligió otra pestaña con un párrafo a medio escribir: se vuelve enseguida (antes de que WPF cambie lo que se ve, así
-    /// el cuadro y su cursor siguen intactos), se pregunta y solo entonces se va a la otra.
+    /// Red de seguridad: la pestaña cambió por un camino que no preguntó antes (las flechas en la barra de pestañas). Se vuelve
+    /// enseguida, se pregunta y solo entonces se va a la otra. WPF puede rehacer el cuadro: se recuerda dónde estaba el cursor.
     /// </summary>
     private void ReturnToParagraph(DocumentViewModel editing)
     {
         var target = Current;
+        if (_editingBlock is { } block && _editingPage is { } page && _pageElements.TryGetValue(page, out var element)) _caret = EditorOf(element, block)?.CaretIndex;
         _returningToParagraph = true;
         try
         {
@@ -91,6 +93,13 @@ public partial class MainWindow
             _returningToParagraph = false;
         }
         LeaveParagraphFor(target);
+    }
+
+    /// <summary>Va a la pestaña de ese documento; con un párrafo a medio escribir, pregunta antes.</summary>
+    private void GoToTab(DocumentViewModel doc)
+    {
+        if (ParagraphPending && _textDoc != doc) LeaveParagraphFor(doc);
+        else Tabs.SelectedItem = doc;
     }
 
     /// <summary>Pregunta por el párrafo y después va a esa pestaña, o a Inicio si es nula. Si se pide varias veces, vale la última.</summary>
@@ -121,7 +130,12 @@ public partial class MainWindow
     /// <summary>Vuelve al cuadro donde se estaba escribiendo, sin mover el cursor.</summary>
     private void FocusParagraph() => Dispatcher.InvokeAsync(() =>
     {
-        if (_editingBlock is { } block && _editingPage is { } page && _pageElements.TryGetValue(page, out var element)) EditorOf(element, block)?.Focus();
+        if (_editingBlock is { } block && _editingPage is { } page && _pageElements.TryGetValue(page, out var element) && EditorOf(element, block) is { } box)
+        {
+            box.Focus();
+            if (_caret is { } caret) box.CaretIndex = Math.Min(caret, box.Text.Length);
+        }
+        _caret = null;
     }, DispatcherPriority.Input);
 
     private static TextBox? EditorOf(DependencyObject root, TextBlockOverlay block)

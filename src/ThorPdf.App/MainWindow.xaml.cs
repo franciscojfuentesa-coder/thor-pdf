@@ -87,7 +87,7 @@ public partial class MainWindow : Window
         var existing = _memoryTestOpen ? null : _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
-            Tabs.SelectedItem = existing;
+            GoToTab(existing);
             return;
         }
 
@@ -129,7 +129,7 @@ public partial class MainWindow : Window
         long readMs = openTimer.ElapsedMilliseconds;
         var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
         _documents.Add(doc);
-        Tabs.SelectedItem = doc;
+        GoToTab(doc);
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
 
         RenderClient? client = null;

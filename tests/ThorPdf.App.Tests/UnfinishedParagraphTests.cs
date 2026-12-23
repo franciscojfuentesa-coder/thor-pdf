@@ -91,7 +91,9 @@ public sealed class UnfinishedParagraphTests : IDisposable
         public void ClickTab(DocumentViewModel doc)
         {
             var tab = (ListBoxItem)Strip.ItemContainerGenerator.ContainerFromItem(doc);
-            tab.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+            var preview = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.PreviewMouseDownEvent };
+            tab.RaiseEvent(preview);
+            if (!preview.Handled) tab.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
             Settle();
         }
 
@@ -211,6 +213,24 @@ public sealed class UnfinishedParagraphTests : IDisposable
         s.AssertUntouched(1);
         s.ClickTab(s.First); // y otra vez
         s.AssertUntouched(2);
+    });
+
+    /// <summary>Con las flechas en la barra de pestañas la selección cambia sin clic: WPF puede rehacer el cuadro, con el mismo texto y cursor.</summary>
+    [Fact]
+    public void Cancel_ChoosingAnotherTabWithTheKeyboard_KeepsTheText() => WithParagraph(MessageBoxResult.Cancel, s =>
+    {
+        for (int i = 1; i <= 3; i++)
+        {
+            s.Strip.SelectedItem = s.First;
+            s.Settle();
+            s.Editor = All<TextBox>(s.Window).Single(t => t.Name == "Editor" && t.DataContext == s.Block);
+            s.AssertUntouched(i);
+        }
+        s.Answer = MessageBoxResult.No;
+        s.Strip.SelectedItem = s.First;
+        s.Settle();
+        Assert.Same(s.First, s.Tabs.SelectedItem);
+        Assert.Same(s.First, s.Strip.SelectedItem);
     });
 
     [Fact]
