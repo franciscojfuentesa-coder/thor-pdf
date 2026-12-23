@@ -188,7 +188,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private string _status = L.T("Abriendo…");
     private string? _error;
     private bool _isLoaded;
-    private bool _isSidePanelOpen = true;
+    private bool _isSidePanelOpen = Preferences.SidePanelOpen;
     private bool _isSearchOpen;
     private bool _matchCase;
     private string _searchStatus = "";

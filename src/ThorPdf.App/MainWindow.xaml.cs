@@ -20,9 +20,6 @@ namespace ThorPdf.App;
 public partial class MainWindow : Window
 {
     private readonly ObservableCollection<DocumentViewModel> _documents = [];
-    private WindowState _stateBeforeFullScreen;
-    private WindowStyle _styleBeforeFullScreen;
-    private bool _fullScreen;
 
     public MainWindow()
     {
@@ -367,6 +364,7 @@ public partial class MainWindow : Window
             if (_imageDoc is not null && Current != _imageDoc) EndImageEdit();
             UpdateHomeVisibility();
             UpdateToolbar();
+            FocusViewerAfterSwitch();
             // Las pestañas que no se miran guardan pocas páginas dibujadas (cuando ya se descargaron de pantalla).
             if (_lastCurrent is { } previous && previous != Current) previous.InactiveSince = DateTime.UtcNow;
             _lastCurrent = Current;
@@ -515,7 +513,7 @@ public partial class MainWindow : Window
         doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 3));
         StatusText.Text = doc.Mode switch
         {
-            ViewMode.SinglePage => L.T("Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con Ctrl+AvPág / Ctrl+RePág."),
+            ViewMode.SinglePage => L.T("Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con las flechas ← →."),
             ViewMode.TwoPage => L.T("Vista de dos páginas."),
             ViewMode.Book => L.T("Vista de libro: la portada sola y después las páginas de a dos, como un libro abierto (2-3, 4-5…)."),
             _ => L.T("Vista continua."),
@@ -654,7 +652,8 @@ public partial class MainWindow : Window
     {
         if (e.Key != Key.Enter) return;
         if (int.TryParse(PageBox.Text.Trim(), out int n)) GoToPage(n);
-        else UpdatePageBox();
+        FocusViewer(); // después de ir a la página, las flechas mueven el documento
+        UpdatePageBox();
         e.Handled = true;
     }
 
@@ -730,27 +729,6 @@ public partial class MainWindow : Window
         {
             StatusText.Text = ex.Message;
         }
-    }
-
-    private void FullScreen_Executed(object sender, ExecutedRoutedEventArgs e)
-    {
-        if (!_fullScreen)
-        {
-            _stateBeforeFullScreen = WindowState;
-            _styleBeforeFullScreen = WindowStyle;
-            WindowStyle = WindowStyle.None;
-            WindowState = WindowState.Normal; // necesario para cubrir la barra de tareas
-            WindowState = WindowState.Maximized;
-            ToolBars.Visibility = StatusBarArea.Visibility = TitleBar.Visibility = Visibility.Collapsed;
-            StatusText.Text = L.T("Pantalla completa: F11 para salir.");
-        }
-        else
-        {
-            WindowStyle = _styleBeforeFullScreen;
-            WindowState = _stateBeforeFullScreen;
-            ToolBars.Visibility = StatusBarArea.Visibility = TitleBar.Visibility = Visibility.Visible;
-        }
-        _fullScreen = !_fullScreen;
     }
 
     private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
@@ -904,6 +882,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (HandleNavigationKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
+        {
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || !(InTextEdit || InImageEdit)) return;
         if (Keyboard.FocusedElement is TextBox { DataContext: TextBlockOverlay }) return;
         e.Handled = true;
@@ -973,6 +956,12 @@ public partial class MainWindow : Window
         {
             doc.ClearSelection();
             StatusText.Text = L.T("Selección quitada.");
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && IsFullScreen)
+        {
+            SetFullScreen(false);
             e.Handled = true;
         }
     }
@@ -3369,11 +3358,6 @@ public partial class MainWindow : Window
         {
             Dispatcher.InvokeAsync(() => FitWhole(doc), DispatcherPriority.Loaded);
         }
-    }
-
-    private void ToggleSidePanel_Executed(object sender, ExecutedRoutedEventArgs e)
-    {
-        if (Current is { } doc) doc.IsSidePanelOpen = !doc.IsSidePanelOpen;
     }
 
     private void Thumb_Loaded(object sender, RoutedEventArgs e)

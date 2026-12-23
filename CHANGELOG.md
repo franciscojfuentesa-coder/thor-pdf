@@ -2,6 +2,24 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.1-beta.1] — 2026-12-23
+
+### Añadido
+
+- **Leer con el teclado**, sin tener que hacer clic antes en la página: ↑ ↓ desplazan; ← → cambian de página (si la página
+  ampliada no cabe a lo ancho, primero la recorren); RePág, AvPág, Espacio y Mayús+Espacio avanzan o retroceden una pantalla;
+  Inicio y Fin van a la primera y a la última página; Ctrl+Tab y Ctrl+Mayús+Tab cambian de pestaña. Al escribir y en listas y
+  menús, esas teclas siguen haciendo lo de siempre.
+- **Panel lateral:** botón para contraerlo en su esquina superior derecha. Contraído quedan sus íconos: al pulsar uno se
+  despliega en esa sección. El estado vale para todas las pestañas y se recuerda al volver a abrir THOR.
+- **Pantalla completa:** aviso breve al entrar, salida con Esc y botón para salir al acercar el mouse al borde superior, que se
+  oculta solo.
+
+### Corregido
+
+- En pantalla completa, la franja superior seguía actuando como barra de título: un doble clic allí cambiaba el tamaño de la ventana.
+- Después de pulsar un botón de la barra, elegir la vista o ir a un número de página, las flechas se quedaban en ese control.
+
 ## [1.3.0] — 2026-12-22
 
 Resumen de la versión (el detalle de cada beta está más abajo):

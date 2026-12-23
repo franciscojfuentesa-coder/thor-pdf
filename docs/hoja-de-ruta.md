@@ -16,6 +16,7 @@ aunque las fases más difíciles tarden).
 | 1.1.0 | Actualización visual: barra de título con pestañas, 6 pestañas de herramientas, temas claro/oscuro, girar solo la página actual, OCR en el mismo documento |
 | 1.2.0 | Identificar formularios, editar texto e imágenes, deshacer por pasos, archivos recientes, una sola ventana, menos memoria — **publicada el 2026-12-20** |
 | 1.3.0 | Preferencias (idioma, tema, color, modos de lectura), interfaz en inglés y menos memoria |
+| 1.3.1 | Lectura con el teclado, panel lateral que se contrae y mejor pantalla completa |
 | 1.4.0 | Comparar dos PDF |
 | 1.5.0 | Leer EPUB, MOBI y cómics |
 | Después | Fase 6 (firma digital), fase 7 (ARM64) |

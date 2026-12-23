@@ -8,6 +8,7 @@
         FontFamily="Segoe UI Variable Text, Segoe UI"
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
         Closing="Window_Closing" DpiChanged="Window_DpiChanged" KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseDown="Window_PreviewMouseDown" PreviewMouseMove="Window_PreviewMouseMove"
         StateChanged="Window_StateChanged">
 
     <!-- Barra de título propia con las pestañas de los documentos (THOR PDF 1.1). Windows sigue moviendo, ajustando
@@ -844,10 +845,29 @@
                             </Grid.ColumnDefinitions>
 
                             <!-- Panel lateral: barra de íconos y contenido -->
-                            <Border Grid.Column="0" Width="292" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Thor.Border}"
-                                    Background="{DynamicResource Thor.Surface}"
-                                    Visibility="{Binding IsSidePanelOpen, Converter={StaticResource BoolToVisibility}}">
-                                <TabControl Style="{StaticResource Thor.SideTabs}" AutomationProperties.Name="{local:T 'Panel lateral'}">
+                            <Border Grid.Column="0" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Thor.Border}"
+                                    Background="{DynamicResource Thor.Surface}">
+                                <Border.Style>
+                                    <!-- Contraído quedan los íconos; en pantalla completa, nada. -->
+                                    <Style TargetType="Border">
+                                        <Setter Property="Width" Value="292" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSidePanelOpen}" Value="False">
+                                                <Setter Property="Width" Value="53" />
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsSidePanelOpen}" Value="False" />
+                                                    <Condition Binding="{Binding IsFullScreen, RelativeSource={RelativeSource AncestorType=local:MainWindow}}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TabControl Style="{StaticResource Thor.SideTabs}" local:Ui.IsOpen="{Binding IsSidePanelOpen}"
+                                            PreviewMouseLeftButtonDown="Rail_PreviewMouseDown" PreviewKeyDown="Rail_PreviewKeyDown"
+                                            AutomationProperties.Name="{local:T 'Panel lateral'}">
                                     <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8A9;" ToolTip="{local:T 'Páginas'}" AutomationProperties.Name="{local:T 'Páginas'}">
                                         <DockPanel>
                                         <Button DockPanel.Dock="Top" Content="{local:T 'Organizar páginas…'}" Margin="4,6,4,2" HorizontalAlignment="Stretch"
@@ -1153,17 +1173,17 @@
                 </Border.Effect>
                 <StackPanel Orientation="Horizontal">
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE892;" Command="NavigationCommands.FirstPage"
-                            ToolTip="{local:T 'Primera página (Ctrl+Inicio)'}" AutomationProperties.Name="{local:T 'Primera página'}" />
+                            ToolTip="{local:T 'Primera página (Inicio)'}" AutomationProperties.Name="{local:T 'Primera página'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE76B;" Command="NavigationCommands.PreviousPage"
-                            ToolTip="{local:T 'Página anterior (Ctrl+RePág)'}" AutomationProperties.Name="{local:T 'Página anterior'}" />
+                            ToolTip="{local:T 'Página anterior (←)'}" AutomationProperties.Name="{local:T 'Página anterior'}" />
                     <TextBox x:Name="PageBox" Width="48" Height="28" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                              KeyDown="PageBox_KeyDown" GotKeyboardFocus="PageBox_GotKeyboardFocus"
                              ToolTip="{local:T 'Número de página; Enter para ir'}" AutomationProperties.Name="{local:T 'Número de página'}" />
                     <TextBlock x:Name="PageCountText" VerticalAlignment="Center" Margin="6,0" MinWidth="40" Foreground="{DynamicResource Thor.SubText}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE76C;" Command="NavigationCommands.NextPage"
-                            ToolTip="{local:T 'Página siguiente (Ctrl+AvPág)'}" AutomationProperties.Name="{local:T 'Página siguiente'}" />
+                            ToolTip="{local:T 'Página siguiente (→)'}" AutomationProperties.Name="{local:T 'Página siguiente'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE893;" Command="NavigationCommands.LastPage"
-                            ToolTip="{local:T 'Última página (Ctrl+Fin)'}" AutomationProperties.Name="{local:T 'Última página'}" />
+                            ToolTip="{local:T 'Última página (Fin)'}" AutomationProperties.Name="{local:T 'Última página'}" />
                     <Border Style="{StaticResource Thor.Separator}" Height="22" Margin="4,0" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE71F;" Command="NavigationCommands.DecreaseZoom"
                             ToolTip="{local:T 'Reducir (Ctrl+−)'}" AutomationProperties.Name="{local:T 'Reducir zoom'}" />
@@ -1203,5 +1223,21 @@
                            TextTrimming="CharacterEllipsis" Text="{local:T 'Listo. Abra un PDF con Ctrl+O o arrástrelo a la ventana.'}" />
             </DockPanel>
         </Border>
+
+        <!-- Pantalla completa: aviso al entrar y botón para salir (aparece al acercar el mouse al borde superior) -->
+        <Grid Grid.RowSpan="4" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14,0,0">
+            <Border x:Name="FullScreenHint" Visibility="Collapsed" IsHitTestVisible="False" CornerRadius="10" Padding="18,10" Background="#E61B1E24">
+                <TextBlock x:Name="FullScreenHintText" Text="{local:T 'Pulse Esc para salir de pantalla completa'}" Foreground="White" FontSize="14"
+                           AutomationProperties.LiveSetting="Assertive" />
+            </Border>
+            <Border x:Name="FullScreenExit" Visibility="Collapsed" CornerRadius="12" Padding="4" Background="{DynamicResource Thor.Surface}"
+                    BorderBrush="{DynamicResource Thor.Border}" BorderThickness="1">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.25" Direction="270" />
+                </Border.Effect>
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73F;" Content="{local:T 'Salir de pantalla completa'}"
+                        Command="local:AppCommands.FullScreen" ToolTip="{local:T 'Salir de pantalla completa (Esc o F11)'}" />
+            </Border>
+        </Grid>
     </Grid>
 </Window>

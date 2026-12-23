@@ -170,4 +170,12 @@ public static class Ui
     public static string GetGlyph(DependencyObject element) => (string)element.GetValue(GlyphProperty);
 
     public static void SetGlyph(DependencyObject element, string value) => element.SetValue(GlyphProperty, value);
+
+    /// <summary>Panel lateral desplegado (falso: solo sus íconos).</summary>
+    public static readonly DependencyProperty IsOpenProperty =
+        DependencyProperty.RegisterAttached("IsOpen", typeof(bool), typeof(Ui), new FrameworkPropertyMetadata(true));
+
+    public static bool GetIsOpen(DependencyObject element) => (bool)element.GetValue(IsOpenProperty);
+
+    public static void SetIsOpen(DependencyObject element, bool value) => element.SetValue(IsOpenProperty, value);
 }

@@ -37,6 +37,9 @@ internal static class Preferences
 
     public static int RecentCount { get => Read(d => d.RecentCount); set => Write(d => d.RecentCount = value); }
 
+    /// <summary>El panel lateral quedó desplegado la última vez. No es parte de «Restablecer»: se cambia con F4 o sus botones.</summary>
+    public static bool SidePanelOpen { get => Read(d => d.SidePanelOpen); set => Write(d => d.SidePanelOpen = value); }
+
     /// <summary>La interfaz va en inglés: elegido así, o según Windows cuando su idioma no es el español.</summary>
     public static bool UseEnglish => Language switch
     {
@@ -143,6 +146,7 @@ internal static class Preferences
         public string Accent { get; set; } = ThorTheme.Accents[0].Id;
         public ReadingMode Reading { get; set; } = ReadingMode.Original;
         public int RecentCount { get; set; } = 10;
+        public bool SidePanelOpen { get; set; } = true;
     }
 }
 

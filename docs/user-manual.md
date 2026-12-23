@@ -27,6 +27,21 @@
 | Translate English ↔ Spanish | Translate tab of the side panel |
 | Create a PDF from images or Office files | Convert › Images to PDF / Office to PDF |
 
+## Reading with the keyboard
+
+| Key | What it does |
+|---|---|
+| ↑ / ↓ | Scroll |
+| ← / → | Previous or next page (on a zoomed page, it first moves across it) |
+| PgUp / PgDn, or Shift+Space / Space | Back or forward one screen |
+| Home / End | First or last page |
+| Ctrl+wheel, Ctrl++ and Ctrl+− | Zoom |
+| Ctrl+0 / Ctrl+1 / Ctrl+2 | Fit page / actual size / fit width |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
+| Ctrl+W | Close the tab |
+| F4 | Collapse or expand the side panel |
+| F11 | Full screen; Esc or F11 to exit |
+
 ## Preferences (Ctrl+,)
 
 Open them with the gear in the title bar or from Tools › Preferences.

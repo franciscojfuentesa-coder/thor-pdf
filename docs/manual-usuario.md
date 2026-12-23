@@ -27,6 +27,21 @@
 | Traducir inglés ↔ español | Pestaña Traducir del panel lateral |
 | Crear un PDF desde imágenes u Office | Convertir › Imágenes a PDF / Office a PDF |
 
+## Leer con el teclado
+
+| Tecla | Qué hace |
+|---|---|
+| ↑ / ↓ | Desplazar |
+| ← / → | Página anterior o siguiente (con la página ampliada, primero la recorre a lo ancho) |
+| RePág / AvPág, o Mayús+Espacio / Espacio | Retroceder o avanzar una pantalla |
+| Inicio / Fin | Primera o última página |
+| Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom |
+| Ctrl+0 / Ctrl+1 / Ctrl+2 | Ajustar a la página / tamaño real / ajustar al ancho |
+| Ctrl+Tab / Ctrl+Mayús+Tab | Pestaña siguiente o anterior |
+| Ctrl+W | Cerrar la pestaña |
+| F4 | Contraer o desplegar el panel lateral |
+| F11 | Pantalla completa; Esc o F11 para salir |
+
 ## Preferencias (Ctrl+,)
 
 Se abren con el engranaje de la barra de título o en Herramientas › Preferencias.
