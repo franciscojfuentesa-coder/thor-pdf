@@ -74,6 +74,12 @@ public sealed class TabName : Decorator
             }
             return Joined(low, tail);
         }
+        // Muy angosta: solo lo que la distingue.
+        for (int end = name.Length; end > shared; end--)
+        {
+            string only = "…" + name[from..end].Trim() + (end < name.Length ? "…" : "");
+            if (fits(only)) return only;
+        }
         return text;
 
         string Joined(int head, string tail)
