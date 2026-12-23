@@ -126,6 +126,7 @@ public sealed partial class UnfinishedParagraphTests
         s.AssertUntouched(0, unsaved: true);
         var copy = All<Button>(s.Window).Single(b => Equals(b.Content, "Copiar el párrafo que estaba escribiendo"));
         Assert.True(copy.IsVisible);
+        LookTests.Save(s.Window, "beta3-recuperacion");
         Assert.True(WaitFor(s.Window.ReopenDocumentAsync(s.Editing)));
         s.Settle();
         s.AssertUntouched(0, unsaved: true);

@@ -146,6 +146,12 @@ public sealed class ToolBarTests : IDisposable
             Press();
             Assert.Equal([label], Active());
             Assert.Equal("En uso", AutomationProperties.GetItemStatus(button));
+            if (label == "Dibujo")
+            {
+                Named<RadioButton>(w, "RibbonComment").IsChecked = true;
+                WpfThread.Pump();
+                LookTests.Save(w, "beta3-herramienta-en-uso");
+            }
             Press(); // el mismo botón la termina
             Assert.Empty(Active());
         }
@@ -292,5 +298,13 @@ public sealed class ToolBarTests : IDisposable
         item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent, item));
         Refresh(w);
         Assert.True(Tool.GetIsActive((Button)item.Tag));
+        Named<RadioButton>(w, "RibbonProtect").IsChecked = true;
+        Refresh(w);
+        var menu = Rows(w)[4].BuildMenu();
+        menu.PlacementTarget = Rows(w)[4].More;
+        menu.IsOpen = true;
+        WpfThread.PumpUntil(() => menu.IsLoaded && menu.ActualHeight > 50);
+        LookTests.Save(menu, "beta3-menu-mas");
+        menu.IsOpen = false;
     });
 }
