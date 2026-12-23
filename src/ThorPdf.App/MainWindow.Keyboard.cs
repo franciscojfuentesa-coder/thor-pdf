@@ -76,8 +76,8 @@ public partial class MainWindow
 
     private void ScrollLine(int direction)
     {
-        if (GetScroller() is not { } scroller) return;
-        if (AtEdge(scroller, direction) && Current?.Mode == ViewMode.SinglePage) StepPage(direction);
+        if (Current is not { } doc || GetScroller() is not { } scroller) return;
+        if (doc.Mode == ViewMode.SinglePage && (doc.AutoFitView || AtEdge(scroller, direction))) StepPage(direction);
         else scroller.ScrollToVerticalOffset(scroller.VerticalOffset + direction * LineStep);
     }
 
@@ -85,7 +85,7 @@ public partial class MainWindow
     private void ScrollScreen(int direction)
     {
         if (Current is not { } doc || GetScroller() is not { } scroller) return;
-        if (doc.IsSpread && doc.AutoFitView) StepPage(direction);
+        if (doc.Mode != ViewMode.Continuous && doc.AutoFitView) StepPage(direction); // ya se ve entera
         else if (AtEdge(scroller, direction) && doc.Mode == ViewMode.SinglePage) StepPage(direction);
         else scroller.ScrollToVerticalOffset(scroller.VerticalOffset + direction * scroller.ViewportHeight * 0.9);
     }
@@ -102,7 +102,7 @@ public partial class MainWindow
     /// <summary>Página vecina al llegar al borde: hacia atrás se entra por el final de la página, para seguir leyendo.</summary>
     private void StepPage(int direction)
     {
-        if (!GoToNeighbor(direction) || direction > 0 || Current?.Mode != ViewMode.SinglePage) return;
+        if (!GoToNeighbor(direction) || direction > 0 || Current is not { Mode: ViewMode.SinglePage, AutoFitView: false }) return;
         Dispatcher.InvokeAsync(() => GetScroller()?.ScrollToEnd(), DispatcherPriority.Loaded);
     }
 
