@@ -60,6 +60,11 @@ if ($vuln -match 'has the following vulnerable packages') { throw 'Hay paquetes 
 
 Step 'Compilando'
 Run dotnet @('build', 'ThorPdf.slnx', '-c', $Configuration, '--no-restore')
+if ($env:CI) {
+    & dotnet test 'tests/ThorPdf.App.Tests' -c $Configuration --no-build --filter 'FullyQualifiedName~ZzGrande' | Select-Object -Last 12 | Write-Host
+    Get-ChildItem 'artifacts/mediciones' -Filter *.txt | ForEach-Object { Get-Content $_.FullName -Encoding UTF8 | ForEach-Object { Write-Host "[MEDICION] $_" } }
+    throw 'Fin de la medicion (rama temporal)'
+}
 
 if (-not $SkipTests) {
     Step 'Ejecutando pruebas'
