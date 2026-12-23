@@ -12,6 +12,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using ThorPdf.App;
 using ThorPdf.App.ViewModels;
+using ThorPdf.Core;
 using Xunit;
 using IOPath = System.IO.Path;
 
