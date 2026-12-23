@@ -37,9 +37,10 @@ internal static class WpfThread
             // porque cada prueba crea lo que necesita.
             DispatcherHookEventHandler skipStartup = (_, e) => e.Operation.Abort();
             dispatcher.Hooks.OperationPosted += skipStartup;
-            var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var app = new App();
             dispatcher.Hooks.OperationPosted -= skipStartup;
             app.InitializeComponent();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown; // después: App.xaml pone el suyo, que termina al cerrar la primera ventana
             ResponsiveWindows.Register();
             ready.Set();
             Dispatcher.Run();

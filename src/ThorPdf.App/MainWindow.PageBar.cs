@@ -211,11 +211,12 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// La miniatura se marca al instante; la lista se mueve hasta ella solo cuando la página deja de cambiar. Así no se dibujan
+    /// La miniatura se marca al instante; la lista se mueve hasta ella solo cuando el documento se detiene. Así no se dibujan
     /// miniaturas al pasar de largo, y quien recorre la lista a mano no la pierde mientras siga en la misma página.
     /// </summary>
     private void FollowCurrentPage()
     {
+        if (_followTimer is { IsEnabled: true }) ScheduleFollow(); // sigue desplazándose: se espera a que termine
         if (Current?.CurrentPageItem is not { } page || page == _followedPage) return;
         _followedPage = page;
         if (_thumbList is not null) ScheduleFollow();
@@ -225,7 +226,7 @@ public partial class MainWindow
     {
         if (_followTimer is null)
         {
-            _followTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            _followTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _followTimer.Tick += (_, _) =>
             {
                 _followTimer.Stop();
