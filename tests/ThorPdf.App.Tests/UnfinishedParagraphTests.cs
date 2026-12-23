@@ -215,16 +215,34 @@ public sealed class UnfinishedParagraphTests : IDisposable
         s.AssertUntouched(2);
     });
 
-    /// <summary>Con las flechas en la barra de pestañas la selección cambia sin clic: WPF puede rehacer el cuadro, con el mismo texto y cursor.</summary>
     [Fact]
     public void Cancel_ChoosingAnotherTabWithTheKeyboard_KeepsTheText() => WithParagraph(MessageBoxResult.Cancel, s =>
     {
+        int asked = 0;
+        foreach (var key in new[] { Key.Left, Key.Right, Key.Home })
+        {
+            var tab = (ListBoxItem)s.Strip.ItemContainerGenerator.ContainerFromItem(s.Editing);
+            var press = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(tab)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            tab.RaiseEvent(press);
+            Assert.True(press.Handled);
+            s.Settle();
+            s.AssertUntouched(++asked);
+        }
+    });
+
+    /// <summary>Red de seguridad: si la pestaña cambia por un camino que no preguntó antes, se vuelve y se pregunta igual.</summary>
+    [Fact]
+    public void Cancel_WhenTheTabChangedByItself_KeepsTheText() => WithParagraph(MessageBoxResult.Cancel, s =>
+    {
         for (int i = 1; i <= 3; i++)
         {
-            s.Strip.SelectedItem = s.First;
+            s.Tabs.SelectedItem = i % 2 == 0 ? null : s.First;
             s.Settle();
-            s.Editor = All<TextBox>(s.Window).Single(t => t.Name == "Editor" && t.DataContext == s.Block);
-            s.AssertUntouched(i);
+            var editor = All<TextBox>(s.Window).Single(t => t.Name == "Editor" && t.DataContext == s.Block);
+            Assert.True(editor.IsVisible);
+            Assert.Equal((Typed, Typed, i), (editor.Text, s.Block.EditText, s.Asked));
+            Assert.Same(s.Editing, s.Tabs.SelectedItem);
+            Assert.Same(s.Editing, s.Strip.SelectedItem);
         }
         s.Answer = MessageBoxResult.No;
         s.Strip.SelectedItem = s.First;

@@ -339,7 +339,7 @@
                         WindowChrome.IsHitTestVisibleInChrome="True" />
                 <ListBox x:Name="DocTabStrip" Style="{StaticResource Thor.StripList}" ItemContainerStyle="{StaticResource Thor.DocTab}"
                          SelectedItem="{Binding SelectedItem, ElementName=Tabs, Mode=TwoWay}"
-                         PreviewMouseDown="DocTabStrip_PreviewMouseDown" PreviewMouseUp="DocTabStrip_PreviewMouseUp"
+                         PreviewMouseDown="DocTabStrip_PreviewMouseDown" PreviewMouseUp="DocTabStrip_PreviewMouseUp" PreviewKeyDown="DocTabStrip_PreviewKeyDown"
                          ContextMenuOpening="DocTabStrip_ContextMenuOpening"
                          WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="{local:T 'Documentos abiertos'}">
                     <ListBox.ContextMenu>

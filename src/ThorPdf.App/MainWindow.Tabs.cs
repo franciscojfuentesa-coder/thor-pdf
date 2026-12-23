@@ -49,6 +49,23 @@ public partial class MainWindow
         if (e.ChangedButton is MouseButton.Middle or MouseButton.Right) e.Handled = true;
     }
 
+    /// <summary>Las flechas en la barra de pestañas cambian de documento: con un párrafo a medio escribir, también se pregunta antes.</summary>
+    private void DocTabStrip_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (!ParagraphPending || Current is not { } doc) return;
+        int index = _documents.IndexOf(doc), next = e.Key switch
+        {
+            Key.Left or Key.Up => Math.Max(0, index - 1),
+            Key.Right or Key.Down => Math.Min(_documents.Count - 1, index + 1),
+            Key.Home or Key.PageUp => 0,
+            Key.End or Key.PageDown => _documents.Count - 1,
+            _ => index,
+        };
+        if (next == index) return;
+        e.Handled = true;
+        LeaveParagraphFor(_documents[next]);
+    }
+
     private void DocTabStrip_PreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Middle) return;
