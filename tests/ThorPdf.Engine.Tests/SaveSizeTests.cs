@@ -53,6 +53,14 @@ public class SaveSizeTests
     {
         byte[] pdf = Illustrated();
         var (saved, native) = Edit(pdf);
+        // Un motor a la vez: al cerrarse descarga PDFium (en THOR cada uno tiene su propio proceso).
+        int[] others = [0, 7, Pages - 1];
+        byte[][] pictures;
+        using (var before = new PdfEngine())
+        {
+            before.Open(new OpenDocumentRequest(pdf, null));
+            pictures = [.. others.Select(page => Picture(before, page))];
+        }
         foreach (byte[] result in new[] { saved, native })
         {
             Assert.True(result.Length < pdf.Length * 1.05, $"De {pdf.Length / 1024} KB pasó a {result.Length / 1024} KB.");
@@ -61,11 +69,9 @@ public class SaveSizeTests
             Assert.Contains(again.GetTextBlocks(3), b => b.Text.Contains("corregido", StringComparison.Ordinal));
             Assert.Contains(again.GetTextBlocks(7), b => b.Text.Contains("original de la pagina 8", StringComparison.Ordinal));
             // Las demás páginas se ven igual que antes.
-            using var before = new PdfEngine();
-            before.Open(new OpenDocumentRequest(pdf, null));
-            foreach (int page in new[] { 0, 7, Pages - 1 })
+            for (int i = 0; i < others.Length; i++)
             {
-                Assert.True(Picture(before, page).AsSpan().SequenceEqual(Picture(again, page)), $"Cambió la página {page + 1}.");
+                Assert.True(pictures[i].AsSpan().SequenceEqual(Picture(again, others[i])), $"Cambió la página {others[i] + 1}.");
             }
         }
     }
