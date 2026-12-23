@@ -26,7 +26,7 @@ public sealed class ZzGrande
             catch (Exception ex) { result = "ERROR " + ex.GetType().Name + ": " + ex.Message; }
             string peak = "-"; try { using var p = Process.GetProcessById(c.ProcessId); peak = $"{p.PeakPagedMemorySize64 >> 20} MB"; } catch (ArgumentException) { }
             lines.Add($"GRANDE {file.Length >> 20} MB, un parrafo editado: guardado {result} en {clock.ElapsedMilliseconds} ms, pico del motor {peak}");
-            file.Dispose(); File.Delete(path);
+            
         }
         string o = Path.Combine(Environment.GetEnvironmentVariable("GITHUB_WORKSPACE")!, "artifacts", "mediciones"); Directory.CreateDirectory(o);
         File.WriteAllLines(Path.Combine(o, "comparacion.txt"), lines);
