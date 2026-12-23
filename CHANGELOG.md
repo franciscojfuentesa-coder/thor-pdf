@@ -15,8 +15,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ### Corregido
 
-- **El archivo guardado pesaba el doble** después de editar texto o aplicar OCR en un PDF con imágenes, y los de más de unos 256 MB
-  podían no guardarse: el motor volvía a escribir todas las imágenes. Con firma digital se sigue conservando el original intacto.
+- **El archivo guardado pesaba el doble** después de editar texto o aplicar OCR en un PDF con imágenes, y uno de
+  288 MB no se podía guardar: el motor volvía a escribir todas las imágenes. Con firma digital se sigue conservando el original intacto.
 - **OCR de documentos grandes:** quedaban sin protección al terminar. Ahora solo se conserva en memoria lo que cambió.
 - Las ediciones de texto llenaban el límite antes de tiempo: la fuente que comparten se contaba en cada una.
 - **Formularios:** se perdía el valor que se estaba escribiendo cuando el motor se detenía.
