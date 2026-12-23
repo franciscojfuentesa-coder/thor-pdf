@@ -63,6 +63,15 @@ Run dotnet @('build', 'ThorPdf.slnx', '-c', $Configuration, '--no-restore')
 if ($env:CI) {
     & dotnet test 'tests/ThorPdf.App.Tests' -c $Configuration --no-build --filter 'FullyQualifiedName~ZzGrande' | Select-Object -Last 12 | Write-Host
     Get-ChildItem 'artifacts/mediciones' -Filter *.txt | ForEach-Object { Get-Content $_.FullName -Encoding UTF8 | ForEach-Object { Write-Host "[MEDICION] $_" } }
+    $ocr = Get-ChildItem 'tests/ThorPdf.App.Tests/bin' -Recurse -Directory -Filter ocr | Select-Object -First 1
+    & 'native/tesseract/Optimize-Ocr.ps1' -OcrDir $ocr.FullName -Strict
+    Write-Host "[MEDICION] ocr publicado: $((Get-ChildItem $ocr.FullName -Filter *.dll).Name -join ' ')"
+    & dotnet test 'tests/ThorPdf.App.Tests' -c $Configuration --no-build --filter 'FullyQualifiedName~Ocr|FullyQualifiedName~OverTheLimit' | Select-String 'Passed!|Failed' | ForEach-Object { Write-Host "[MEDICION] $_" }
+    # TEMPORAL: vistas de la interfaz en el registro
+    Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones/vistas') -Filter validacion*.png -ErrorAction SilentlyContinue | ForEach-Object {
+        $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+        for ($k = 0; $k -lt $b64.Length; $k += 4000) { Write-Host "[VISTA] $($_.Name) $($b64.Substring($k, [Math]::Min(4000, $b64.Length - $k)))" }
+    }
     throw 'Fin de la medicion (rama temporal)'
 }
 
