@@ -25,6 +25,7 @@ internal static class ThorTheme
         ("Thor.OnAccent", 0xFFFFFF, 0x0F1115),
         ("Thor.Ok", 0x15724A, 0x6EE7A0),         // «Motor aislado · sin red»
         ("Thor.OkSoft", 0xE2F3E9, 0x16301F),
+        ("Thor.Danger", 0xB3261E, 0xFF9A92),     // herramientas definitivas
     ];
 
     /// <summary>
@@ -136,7 +137,7 @@ internal static class ThorTheme
         {
             yield return (key, key switch
             {
-                "Thor.Text" or "Thor.SubText" or "Thor.Border" or "Thor.Ok" => text,
+                "Thor.Text" or "Thor.SubText" or "Thor.Border" or "Thor.Ok" or "Thor.Danger" => text,
                 "Thor.Hover" or "Thor.Pressed" => soft,
                 "Thor.OnAccent" => onHighlight,
                 _ => window,

@@ -80,8 +80,8 @@ public sealed class PerformanceWindow : Window
         foreach (var d in _documents)
         {
             sb.Append(L.F($"  • «{d.Title}»: {d.PageCount} pág."));
-            if (d.OpenMilliseconds >= 0) sb.Append(L.F($" · apertura {d.OpenMilliseconds} ms"));
-            if (d.FirstPageMilliseconds >= 0) sb.Append(L.F($" · primera página visible {d.FirstPageMilliseconds} ms"));
+            if (d.OpenMilliseconds >= 0) sb.Append(L.F($" · apertura {d.OpenMilliseconds} ms (lectura {d.OpenDetail.Read}, motor {d.OpenDetail.Engine}, análisis {d.OpenDetail.Parse})"));
+            if (d.FirstPageMilliseconds >= 0) sb.Append(L.F($" · primera página visible {d.FirstPageMilliseconds} ms ({d.FirstPagePixels.Width}×{d.FirstPagePixels.Height} px)"));
             if (d.RenderCount > 0) sb.Append(L.F($" · dibujo medio {d.AverageRenderMs:0} ms/página ({d.RenderCount} dibujos)"));
             sb.AppendLine();
         }

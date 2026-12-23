@@ -21,6 +21,12 @@ public partial class MainWindow
 
     private bool InTextEdit => _textDoc is not null;
 
+    private void SetEditingBlock(TextBlockOverlay? block)
+    {
+        _editingBlock = block;
+        if (_textDoc is { } doc) doc.HasOpenParagraph = block is not null;
+    }
+
     private void EditText_Click(object sender, RoutedEventArgs e)
     {
         if (InTextEdit) { EndTextEdit(); return; }
@@ -129,7 +135,7 @@ public partial class MainWindow
         }
         var page = doc.Pages.ElementAtOrDefault(block.PageIndex);
         if (page is null) return;
-        _editingBlock = block;
+        SetEditingBlock(block);
         _editingPage = page;
         block.EditText = block.Info.Text;
         block.IsEditing = true;
@@ -213,7 +219,7 @@ public partial class MainWindow
             block.EditText = block.Info.Text;
             if (block.IsNew) _editingPage?.TextBlocks.Remove(block);
         }
-        _editingBlock = null;
+        SetEditingBlock(null);
         _editingPage = null;
         if (InTextEdit) ShowTextEditIdle();
         StatusText.Text = L.T("Edición del párrafo cancelada: el documento no cambió.");
@@ -244,7 +250,7 @@ public partial class MainWindow
         {
             var result = await doc.ReplaceTextAsync(page, block.Info, newText, PushBelowCheck.IsChecked == true);
             block.IsEditing = false;
-            _editingBlock = null;
+            SetEditingBlock(null);
             _editingPage = null;
             if (InTextEdit)
             {
@@ -472,7 +478,7 @@ public partial class MainWindow
         overlay.Layout(dw, dh, page.WidthPt > 0 ? dw / page.WidthPt : 1);
         overlay.EditText = "";
         page.TextBlocks.Add(overlay);
-        _editingBlock = overlay;
+        SetEditingBlock(overlay);
         _editingPage = page;
         overlay.IsEditing = true;
         SetAddTextArmed(false);
@@ -503,7 +509,7 @@ public partial class MainWindow
             var result = await doc.AddTextAsync(page, info.X, info.Y, info.W, text, _newTextStyle, PushBelowCheck.IsChecked == true);
             block.IsEditing = false;
             page.TextBlocks.Remove(block);
-            _editingBlock = null;
+            SetEditingBlock(null);
             _editingPage = null;
             if (InTextEdit)
             {

@@ -121,19 +121,20 @@ public sealed class RenderClient : IAsyncDisposable
 
     public async Task AddMarkupAsync(AddMarkupRequest request, CancellationToken ct)
     {
-        var (type, _) = await RequestAsync(MessageType.AddMarkup, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        var (type, _) = await ChangeAsync(MessageType.AddMarkup, () => MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.Ok);
     }
 
     public async Task AddNoteAsync(AddNoteRequest request, CancellationToken ct)
     {
-        var (type, _) = await RequestAsync(MessageType.AddNote, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        var (type, _) = await ChangeAsync(MessageType.AddNote, () => MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.Ok);
     }
 
+    /// <summary>Un cambio en el documento que responde «Ok».</summary>
     private async Task SendOkAsync(MessageType type, byte[] payload, CancellationToken ct)
     {
-        var (reply, _) = await RequestAsync(type, payload, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        var (reply, _) = await ChangeAsync(type, () => payload, Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(reply, MessageType.Ok);
     }
 
@@ -257,7 +258,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Gira una página del documento abierto (cambio pendiente hasta guardar) y devuelve su tamaño nuevo.</summary>
     public async Task<PageSize> RotatePageAsync(RotatePageRequest request, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.RotatePage, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.RotatePage, () => MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.PageRotated);
         return MessageCodec.DecodePageSize(payload);
     }
@@ -273,7 +274,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Reemplaza el texto de un párrafo en el documento abierto (cambio pendiente hasta guardar).</summary>
     public async Task<TextEditResult> ReplaceTextBlockAsync(ReplaceTextRequest request, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.ReplaceTextBlock, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.ReplaceTextBlock, () => MessageCodec.Encode(request), Limits.BuildTimeout, ct, request.FallbackFont?.LongLength ?? 0).ConfigureAwait(false);
         Expect(type, MessageType.TextReplaced);
         return MessageCodec.DecodeTextEditResult(payload);
     }
@@ -288,20 +289,20 @@ public sealed class RenderClient : IAsyncDisposable
 
     /// <summary>Mueve o cambia el tamaño de una imagen; devuelve si se puede deshacer.</summary>
     public async Task<PlaceResult> MoveImageAsync(MoveImageRequest request, CancellationToken ct) =>
-        await PlaceAsync(MessageType.MoveImage, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+        await PlaceAsync(MessageType.MoveImage, () => MessageCodec.Encode(request), ct).ConfigureAwait(false);
 
     public async Task<PlaceResult> MoveTextBlockAsync(MoveTextRequest request, CancellationToken ct) =>
-        await PlaceAsync(MessageType.MoveTextBlock, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+        await PlaceAsync(MessageType.MoveTextBlock, () => MessageCodec.Encode(request), ct).ConfigureAwait(false);
 
     public async Task<PlaceResult> AddTextAsync(AddTextRequest request, CancellationToken ct) =>
-        await PlaceAsync(MessageType.AddText, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+        await PlaceAsync(MessageType.AddText, () => MessageCodec.Encode(request), ct, request.FallbackFont?.LongLength ?? 0).ConfigureAwait(false);
 
     public async Task<PlaceResult> AddImageAsync(AddImageRequest request, CancellationToken ct) =>
-        await PlaceAsync(MessageType.AddImage, MessageCodec.Encode(request), ct).ConfigureAwait(false);
+        await PlaceAsync(MessageType.AddImage, () => MessageCodec.Encode(request), ct, request.Data.LongLength).ConfigureAwait(false);
 
-    private async Task<PlaceResult> PlaceAsync(MessageType request, byte[] body, CancellationToken ct)
+    private async Task<PlaceResult> PlaceAsync(MessageType request, Func<ReadOnlyMemory<byte>> body, CancellationToken ct, long shared = 0)
     {
-        var (type, payload) = await RequestAsync(request, body, Limits.BuildTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(request, body, Limits.BuildTimeout, ct, shared).ConfigureAwait(false);
         Expect(type, MessageType.Placed);
         return MessageCodec.DecodePlaceResult(payload);
     }
@@ -309,7 +310,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Devuelve cuántos cambios se pueden deshacer (0: no se puede).</summary>
     public async Task<int> DeleteImageAsync(int pageIndex, PageImageInfo image, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.DeleteImage, MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.DeleteImage, () => MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.ImageMoved);
         return MessageCodec.DecodeIndex(payload, 31);
     }
@@ -317,7 +318,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Devuelve cuántos cambios se pueden deshacer (0: no se puede).</summary>
     public async Task<int> ReplaceImageAsync(ReplaceImageRequest request, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.ReplaceImage, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.ReplaceImage, () => MessageCodec.Encode(request), Limits.BuildTimeout, ct, request.Data.LongLength).ConfigureAwait(false);
         Expect(type, MessageType.ImageMoved);
         return MessageCodec.DecodeIndex(payload, 31);
     }
@@ -325,7 +326,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Deshace la última edición de texto: el motor vuelve a la copia previa y devuelve el documento.</summary>
     public async Task<DocumentInfo> UndoTextEditAsync(CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.UndoTextEdit, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.UndoTextEdit, () => ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.DocumentInfo);
         return MessageCodec.DecodeDocumentInfo(payload);
     }
@@ -349,7 +350,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Deshace la última operación de comentarios en el motor y devuelve la página afectada.</summary>
     public async Task<int> UndoAnnotationAsync(CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.UndoAnnotation, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        var (type, payload) = await ChangeAsync(MessageType.UndoAnnotation, () => ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.AnnotationUndone);
         return MessageCodec.DecodeIndex(payload, Limits.MaxPages);
     }
@@ -470,8 +471,28 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    /// <summary>El motor aplicó un cambio al documento (en el mismo orden en que los aplica).</summary>
+    public event Action<ChangeStep>? Changed;
+
+    /// <summary>Un pedido que cambia el documento abierto: si el motor lo acepta, se anota para poder repetirlo en otro.</summary>
+    /// <param name="large">Bytes de lo que el pedido conserva aparte (imagen, fuente). Lo demás se cuenta al codificarlo.</param>
+    private Task<(MessageType Type, byte[] Payload)> ChangeAsync(MessageType type, Func<ReadOnlyMemory<byte>> encode, TimeSpan timeout, CancellationToken ct, long large = 0)
+    {
+        var payload = encode();
+        return RequestAsync(type, payload, timeout, ct, change: new ChangeStep(type, encode, Math.Max(large, payload.Length) + 200));
+    }
+
+    /// <summary>Repite un cambio que otro motor ya había aplicado al mismo documento.</summary>
+    /// <returns>La página que cambió de tamaño, si el cambio fue un giro.</returns>
+    public async Task<(int Page, PageSize Size)?> ReplayAsync(ChangeStep step, CancellationToken ct)
+    {
+        var payload = step.Encode();
+        var (type, reply) = await RequestAsync(step.Type, payload, Limits.BuildTimeout, ct).ConfigureAwait(false);
+        return type == MessageType.PageRotated ? (MessageCodec.DecodeRotatePage(payload.ToArray()).PageIndex, MessageCodec.DecodePageSize(reply)) : null;
+    }
+
     private async Task<(MessageType Type, byte[] Payload)> RequestAsync(MessageType type, ReadOnlyMemory<byte> payload, TimeSpan timeout, CancellationToken ct,
-        int maxResponseBytes = Limits.MaxResponsePayloadBytes)
+        int maxResponseBytes = Limits.MaxResponsePayloadBytes, ChangeStep? change = null)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -494,6 +515,7 @@ public sealed class RenderClient : IAsyncDisposable
                     var err = MessageCodec.DecodeError(frame.Payload);
                     throw new EngineErrorException(err.Code, err.Message);
                 }
+                if (change is not null) Changed?.Invoke(change);
                 return frame;
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)

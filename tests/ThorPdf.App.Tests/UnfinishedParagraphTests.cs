@@ -23,7 +23,7 @@ namespace ThorPdf.App.Tests;
 /// las otras, cerrar todas, cerrar la aplicación, abrir otro PDF, guardar… «Cancelar» lo deja exactamente como estaba.
 /// </summary>
 [Collection("Preferencias")]
-public sealed class UnfinishedParagraphTests : IDisposable
+public sealed partial class UnfinishedParagraphTests : IDisposable
 {
     private const string Typed = "Texto que todavía no se aplicó: áéí 123";
     private const int WM_SYSCOMMAND = 0x0112, SC_CLOSE = 0xF060;

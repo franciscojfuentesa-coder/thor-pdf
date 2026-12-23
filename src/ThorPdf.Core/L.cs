@@ -47,6 +47,35 @@ public static class L
     /// </summary>
     public static string M(string text) => string.IsNullOrEmpty(text) ? text : s_current?.Message(text) ?? text;
 
+    private static readonly (string Many, string One)[] Nouns =
+    [
+        ("páginas", "página"), ("campos", "campo"), ("comentarios", "comentario"), ("caracteres", "carácter"),
+        ("pages", "page"), ("fields", "field"), ("comments", "comment"), ("characters", "character"),
+    ];
+
+    /// <summary>«{0} páginas» con un 1 es «{0} página». No si sigue otra palabra, que también tendría que cambiar.</summary>
+    internal static string Singular(string template, Func<int, string> value)
+    {
+        foreach (var (many, one) in Nouns)
+        {
+            for (int at = template.IndexOf("} " + many, StringComparison.Ordinal); at >= 0; at = template.IndexOf("} " + many, at + 1, StringComparison.Ordinal))
+            {
+                int open = template.LastIndexOf('{', at), end = at + 2 + many.Length;
+                bool word = end < template.Length && (char.IsLetter(template[end]) || (template[end] == ' ' && end + 1 < template.Length && char.IsLetter(template[end + 1])));
+                if (word || open < 0 || !int.TryParse(template.AsSpan(open + 1, at - open - 1), out int index) || value(index) != "1") continue;
+                template = string.Concat(template.AsSpan(0, at + 2), one, template.AsSpan(end));
+            }
+        }
+        return template;
+    }
+
+    /// <summary>«1 página» como lo escribe la plantilla («1 páginas»), para reconocer un texto ya armado.</summary>
+    internal static string Plural(string text)
+    {
+        foreach (var (many, one) in Nouns) text = Regex.Replace(text, $@"(?<![\w.,])1 {one}(?!\w)", $"1 {many}", RegexOptions.None, TimeSpan.FromMilliseconds(50));
+        return text;
+    }
+
     internal static string Fill(string template, Func<int, string> value)
     {
         var sb = new StringBuilder(template.Length + 32);
@@ -85,6 +114,21 @@ internal sealed class Translator(IReadOnlyDictionary<string, string> map)
 
     public string Message(string text)
     {
+        string translated = Whole(text);
+        if (translated != text || text.Length > 4096 || !text.Contains("1 ", StringComparison.Ordinal)) return translated;
+        try
+        {
+            string many = L.Plural(text);
+            return many != text && Whole(many) is var found && found != many ? found : text;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return text;
+        }
+    }
+
+    private string Whole(string text)
+    {
         if (text.Length > 4096) return text;
         if (map.TryGetValue(text, out string? translated)) return translated;
         var templates = _templates ??= BuildTemplates();
@@ -96,7 +140,7 @@ internal sealed class Translator(IReadOnlyDictionary<string, string> map)
             {
                 var match = pattern.Match(text);
                 if (!match.Success) continue;
-                return L.Fill(template, i =>
+                return L.Fill(L.Singular(template, i => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : ""), i =>
                 {
                     if (i + 1 >= match.Groups.Count) return "";
                     string value = match.Groups[i + 1].Value;
@@ -120,7 +164,9 @@ internal sealed class Translator(IReadOnlyDictionary<string, string> map)
         foreach (var (pattern, _, template) in templates)
         {
             var match = pattern.Match(value);
-            if (match.Success) return L.Fill(template, i => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : "");
+            if (!match.Success) continue;
+            string Group(int i) => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : "";
+            return L.Fill(L.Singular(template, Group), Group);
         }
         return value;
     }
@@ -170,5 +216,9 @@ public sealed class LocalizedText(int literalLength, int formattedCount)
 
     public void AppendFormatted<T>(T value, string? format) => AppendFormatted(value, 0, format);
 
-    internal string Build() => L.Fill(L.T(_key.ToString()), i => i < _values.Count ? _values[i] : "");
+    internal string Build()
+    {
+        string Value(int i) => i < _values.Count ? _values[i] : "";
+        return L.Fill(L.Singular(L.T(_key.ToString()), Value), Value);
+    }
 }

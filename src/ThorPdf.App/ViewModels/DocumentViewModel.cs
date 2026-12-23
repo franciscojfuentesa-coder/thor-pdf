@@ -370,7 +370,12 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public bool HasError => _error is not null;
 
     /// <summary>El motor aislado de este documento se detuvo (fallo, tiempo excedido o respuesta inválida).</summary>
-    public bool EngineStopped { get => _engineStopped; private set => Set(ref _engineStopped, value); }
+    public bool EngineStopped
+    {
+        get => _engineStopped;
+        private set { if (Set(ref _engineStopped, value)) System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
+    }
+
     private bool _engineStopped;
 
     /// <summary>Marca el motor como detenido y explica cómo seguir. La pestaña ofrece reabrir el documento.</summary>
@@ -378,10 +383,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (EngineStopped) return;
         EngineStopped = true;
-        Error = reason + (HasUnsavedChanges
-            ? L.T(" Los cambios sin guardar de esta pestaña se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo.")
-            : L.T(" Pulse «Reabrir documento» para seguir con un motor nuevo."));
+        Error = reason + (!HasUnsavedChanges ? L.T(" Pulse «Reabrir documento» para seguir con un motor nuevo.")
+            : CanRecoverChanges ? L.T(" Los cambios sin guardar siguen en la memoria de THOR: pulse «Reabrir documento» para recuperarlos.")
+            : L.T(" Los cambios sin guardar ocupaban demasiado para conservarlos en memoria y se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo."));
     }
+
+    /// <summary>Se está escribiendo un párrafo que el documento todavía no tiene (para ofrecer copiarlo si el motor se detiene).</summary>
+    public bool HasOpenParagraph { get => _hasOpenParagraph; set => Set(ref _hasOpenParagraph, value); }
+    private bool _hasOpenParagraph;
 
     public RenderClient? Client => _client;
 
@@ -391,6 +400,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Tiempos medidos al abrir (ms, -1 = sin medir), para Ayuda → Medir rendimiento.</summary>
     public long OpenMilliseconds { get; set; } = -1;
     public long FirstPageMilliseconds { get; set; } = -1;
+    public (long Read, long Engine, long Parse) OpenDetail { get; set; }
+    public (int Width, int Height) FirstPagePixels { get; set; }
 
     /// <summary>Estadísticas de render: cantidad y tiempo medio por página, para diagnosticar rendimiento.</summary>
     public int RenderCount { get; private set; }
@@ -412,6 +423,10 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     public bool HasUnsavedChanges => _unsavedAnnotations > 0;
     public bool CanUndoAnnotation => _undoDepth > 0;
+
+    /// <summary>Letras del principio del nombre que se repiten en otra pestaña (0: ninguna se parece).</summary>
+    public int SharedTitleStart { get => _sharedTitleStart; set => Set(ref _sharedTitleStart, value); }
+    private int _sharedTitleStart;
 
     /// <summary>Nombre de la pestaña para los lectores de pantalla: dice si hay cambios sin guardar (en pantalla, un punto).</summary>
     public string TabTitle => HasUnsavedChanges ? Title + L.T(", con cambios sin guardar") : Title;
@@ -438,6 +453,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private void AttachClient(RenderClient client)
     {
         _client = client;
+        client.Changed += Changes.Add;
         client.Faulted += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
         {
             if (_client == client) MarkEngineStopped(L.T("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
@@ -478,11 +494,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>La pestaña se queda con el archivo abierto (solo lectura) para poder despertar su motor más tarde.</summary>
     public void KeepSource(FileStream file)
     {
+        KeepFile(file);
+        _contentIsSource = true;
+        Changes.Clear();
+    }
+
+    private void KeepFile(FileStream file)
+    {
         if (_sourceFile != file) _sourceFile?.Dispose();
         _sourceFile = file;
         _sourceLength = file.Length;
         _sourceWritten = File.GetLastWriteTimeUtc(file.SafeFileHandle);
-        _contentIsSource = true;
     }
 
     /// <summary>
@@ -604,6 +626,145 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>Los cambios sin guardar, en memoria, por si el motor se detiene.</summary>
+    internal ChangeLog Changes { get; } = new();
+
+    /// <summary>Los cambios sin guardar se pueden repetir en un motor nuevo.</summary>
+    public bool CanRecoverChanges => !Changes.IsIncomplete;
+
+    /// <summary>Tras una caída del motor: cuántos cambios había y cuántos se repitieron en el nuevo.</summary>
+    public sealed record Recovery(int Applied, int Total);
+
+    /// <summary>
+    /// Vuelve a abrir el documento con un motor nuevo, en esta misma pestaña, y repite los cambios sin guardar. Las páginas, la
+    /// posición, el zoom y el párrafo que se esté escribiendo siguen donde estaban. Si un cambio no se puede repetir, se detiene
+    /// ahí: lo anterior queda aplicado. Lanza si no se pudo abrir (la pestaña sigue detenida y los cambios, en memoria).
+    /// </summary>
+    /// <param name="password">Pide la contraseña de un documento protegido (no se guarda); null si se prefirió no seguir.</param>
+    /// <returns>Null si se canceló la contraseña.</returns>
+    public async Task<Recovery?> ReviveAsync(Func<bool, string?> password)
+    {
+        await _transition.WaitAsync(_lifetime.Token);
+        try
+        {
+            if (_client is { IsFaulted: false }) return new Recovery(0, 0);
+            var steps = Changes.Steps;
+            int usable = steps.Length;
+            while (true)
+            {
+                RenderClient? client = null;
+                try
+                {
+                    client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
+                    if (await OpenAgainAsync(client, password) is not { } info) return null;
+                    if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+                    var sizes = info.Pages.ToArray();
+                    int applied = 0;
+                    try
+                    {
+                        for (; applied < usable; applied++)
+                        {
+                            if (await client.ReplayAsync(steps[applied], _lifetime.Token) is { } turned) sizes[turned.Page] = turned.Size;
+                        }
+                    }
+                    catch (EngineErrorException)
+                    {
+                        // El motor rechazó este cambio y sigue bien: queda lo anterior.
+                    }
+                    catch (EngineFaultedException) when (applied < usable)
+                    {
+                        // Justo este cambio lo detiene: otro motor, solo con los anteriores.
+                        usable = applied;
+                        continue;
+                    }
+                    _lifetime.Token.ThrowIfCancellationRequested();
+                    Adopt(client, sizes, new Recovery(applied, steps.Length));
+                    client = null;
+                    return new Recovery(applied, steps.Length);
+                }
+                finally
+                {
+                    if (client is not null) await client.DisposeAsync();
+                }
+            }
+        }
+        finally
+        {
+            _transition.Release();
+        }
+    }
+
+    private async Task<DocumentInfo?> OpenAgainAsync(RenderClient client, Func<bool, string?> password)
+    {
+        if (Changes.Content is { } content) return await client.OpenAsync(content, null, _lifetime.Token);
+        if (_sourceFile is not { } file || file.SafeFileHandle.IsClosed)
+        {
+            if (FilePath is null) throw new IOException(L.T("El archivo ya no está disponible."));
+            KeepFile(new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None));
+            file = _sourceFile!;
+            if (file.Length != FileSize) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+        }
+        if (file.Length != _sourceLength || File.GetLastWriteTimeUtc(file.SafeFileHandle) != _sourceWritten)
+        {
+            throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+        }
+        string? typed = null;
+        while (true)
+        {
+            try
+            {
+                return await client.OpenFileAsync(file.SafeFileHandle, file.Length, typed, _lifetime.Token);
+            }
+            catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
+            {
+                typed = password(typed is not null);
+                if (string.IsNullOrEmpty(typed)) return null;
+            }
+        }
+    }
+
+    /// <summary>El motor nuevo pasa a ser el de esta pestaña.</summary>
+    private void Adopt(RenderClient client, PageSize[] sizes, Recovery recovery)
+    {
+        AttachClient(client);
+        IsHibernated = false;
+        LastWake = LastRender = DateTime.UtcNow;
+        if (recovery.Applied < recovery.Total)
+        {
+            Changes.KeepFirst(recovery.Applied);
+            _undoDepth = _textUndoDepth = 0;
+            _unsavedAnnotations = recovery.Applied + (Changes.Content is null ? 0 : 1);
+        }
+        else if (Changes.IsIncomplete)
+        {
+            _undoDepth = _textUndoDepth = _unsavedAnnotations = 0;
+            _contentIsSource = true; // el motor volvió a abrir el archivo tal como está
+            Changes.Clear();
+        }
+        EngineStopped = false;
+        Error = null;
+        _textBlocks.Clear();
+        _pageAnnotations.Clear();
+        ClearImageCache();
+        foreach (var page in Pages)
+        {
+            if (page.WidthPt != sizes[page.Index].WidthPt || page.HeightPt != sizes[page.Index].HeightPt)
+            {
+                page.ReplaceSize(sizes[page.Index].WidthPt, sizes[page.Index].HeightPt);
+                page.ApplyZoom(_zoom, _rotation);
+            }
+            page.RenderedZoom = -1;
+            if (page.IsRealized) RequestRender(page);
+            page.Thumb = null;
+            if (page.IsThumbRealized) RequestThumbnail(page);
+        }
+        UnsavedChanged();
+        OnPropertyChanged(nameof(CanUndoAnnotation));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        if (_commentsPanelOpen) _ = LoadCommentsAsync();
+        _ = LoadFormFieldsAsync();
+    }
+
     private async Task StartEngineAgainAsync()
     {
         var clock = Stopwatch.StartNew();
@@ -628,6 +789,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 EngineStopped = false;
                 Error = null;
             }
+            Changes.Clear();
             WakeTimes.Add(clock.Elapsed.TotalMilliseconds);
             foreach (var p in Pages)
             {
@@ -668,6 +830,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        Changes.Rebase(pdf);
         _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);
         _unsavedAnnotations++;
@@ -1249,6 +1412,9 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         return result;
     }
 
+    // Los cambios sin guardar conservan la fuente que se envió: que todos compartan la misma copia.
+    private static readonly Dictionary<string, WeakReference<byte[]>> SharedFonts = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Lee una fuente de Windows parecida (la ventana la lee: el motor aislado no tiene acceso a archivos).</summary>
     private async Task<(string Name, byte[]? Data)> LoadFallbackFontAsync(string fontName, bool bold, bool italic)
     {
@@ -1258,7 +1424,10 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             {
                 string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file);
                 if (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length > Limits.MaxFontBytes) continue;
-                return (name, await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token));
+                if (SharedFonts.TryGetValue(path, out var shared) && shared.TryGetTarget(out byte[]? known)) return (name, known);
+                byte[] data = await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token);
+                SharedFonts[path] = new WeakReference<byte[]>(data);
+                return (name, data);
             }
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)

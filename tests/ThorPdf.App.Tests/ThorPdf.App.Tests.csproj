@@ -16,6 +16,10 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <!-- El OCR, donde lo busca la aplicación (la compilación lo descarga y lo verifica antes de probar). -->
+    <None Include="..\..\native\tesseract\win-x64\**" LinkBase="ocr" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ThorPdf.App\ThorPdf.App.csproj" />
     <ProjectReference Include="..\..\src\ThorPdf.Worker\ThorPdf.Worker.csproj" />
     <ProjectReference Include="..\..\src\ThorPdf.Core\ThorPdf.Core.csproj" />

@@ -368,7 +368,7 @@
                                     <TextBlock x:Name="DocIcon" Text="&#xE8A5;" FontFamily="{StaticResource Thor.IconFont}" FontSize="13" />
                                     <Ellipse x:Name="Unsaved" Width="9" Height="9" Margin="2" Fill="{DynamicResource Thor.Accent}" Visibility="Collapsed" />
                                 </Grid>
-                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <local:TabName Text="{Binding Title}" Shared="{Binding SharedTitleStart}" VerticalAlignment="Center" />
                             </DockPanel>
                             <DataTemplate.Triggers>
                                 <MultiDataTrigger>
@@ -401,21 +401,21 @@
             </StackPanel>
         </Grid>
 
-        <!-- Herramientas en seis pestañas por tarea. Todas las funciones de los menús anteriores siguen aquí,
+        <!-- Herramientas en siete pestañas por tarea. Todas las funciones de los menús anteriores siguen aquí,
              con los mismos atajos de teclado; Alt + la letra subrayada abre cada pestaña. -->
-        <StackPanel x:Name="ToolBars" Grid.Row="1" Background="{DynamicResource Thor.Surface}">
+        <StackPanel x:Name="ToolBars" Grid.Row="1" SizeChanged="ToolBars_SizeChanged" Background="{DynamicResource Thor.Surface}">
             <DockPanel Margin="10,4,10,0">
-                <Button DockPanel.Dock="Right" Command="ApplicationCommands.Find" Width="280" Height="30" Cursor="IBeam"
+                <Button x:Name="FindButton" DockPanel.Dock="Right" Command="ApplicationCommands.Find" Width="280" Height="30" Cursor="IBeam"
                         ToolTip="{local:T 'Buscar en el documento (Ctrl+F)'}" AutomationProperties.Name="{local:T 'Buscar en el documento'}">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Bd" CornerRadius="6" Background="{DynamicResource Thor.Field}" Padding="10,0"
                                     BorderThickness="1" BorderBrush="Transparent">
                                 <DockPanel VerticalAlignment="Center">
-                                    <TextBlock DockPanel.Dock="Right" Text="Ctrl+F" Foreground="{DynamicResource Thor.SubText}" FontSize="12" />
-                                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource Thor.IconFont}" FontSize="13" Margin="0,0,8,0"
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE721;" FontFamily="{StaticResource Thor.IconFont}" FontSize="13" Margin="0,0,8,0"
                                                Foreground="{DynamicResource Thor.SubText}" VerticalAlignment="Center" />
-                                    <TextBlock Text="{local:T 'Buscar en el documento'}" Foreground="{DynamicResource Thor.SubText}" />
+                                    <TextBlock DockPanel.Dock="Right" Text="Ctrl+F" Foreground="{DynamicResource Thor.SubText}" FontSize="12" />
+                                    <TextBlock Text="{local:T 'Buscar en el documento'}" Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -432,7 +432,7 @@
                         </ControlTemplate>
                     </Button.Template>
                 </Button>
-                <WrapPanel AutomationProperties.Name="{local:T 'Pestañas de herramientas'}">
+                <StackPanel x:Name="RibbonTabs" Orientation="Horizontal" HorizontalAlignment="Left" AutomationProperties.Name="{local:T 'Pestañas de herramientas'}">
                     <RadioButton x:Name="RibbonHome" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Inicio'}" IsChecked="True" />
                     <RadioButton x:Name="RibbonEdit" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Editar'}" />
                     <RadioButton x:Name="RibbonComment" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Comentar'}" />
@@ -440,23 +440,36 @@
                     <RadioButton x:Name="RibbonProtect" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Proteger'}" />
                     <RadioButton x:Name="RibbonConvert" Style="{StaticResource Thor.RibbonTab}" Content="{local:T 'Con_vertir'}" />
                     <RadioButton x:Name="RibbonTools" Style="{StaticResource Thor.RibbonTab}" Content="{local:T '_Herramientas'}" />
-                </WrapPanel>
+                </StackPanel>
             </DockPanel>
 
             <!-- Inicio -->
-            <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonHome, Converter={StaticResource BoolToVisibility}}">
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonHome, Converter={StaticResource BoolToVisibility}}">
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8E5;" Content="{local:T 'Abrir'}" Command="ApplicationCommands.Open" ToolTip="{local:T 'Abrir (Ctrl+O)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Guardar'}" Command="ApplicationCommands.Save"
-                        ToolTip="{local:T 'Guarda el documento con los comentarios añadidos como un archivo nuevo, o reemplaza el original si lo elige (Ctrl+S)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE792;" Content="{local:T 'Guardar como'}" Command="ApplicationCommands.SaveAs"
-                        ToolTip="{local:T 'PDF, Word, Excel, PowerPoint, texto o imágenes, en un solo paso (Ctrl+Mayús+S)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C8;" Content="{local:T 'Guardar copia'}" Click="SaveCopy_Click"
-                        ToolTip="{local:T 'Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia.'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE749;" Content="{local:T 'Imprimir'}" Command="ApplicationCommands.Print" ToolTip="{local:T 'Imprimir (Ctrl+P)'}" />
+                <!-- Guardar y, en la flecha, las otras formas de guardar -->
+                <StackPanel Orientation="Horizontal" Margin="1,0">
+                    <Button x:Name="SaveButton" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Guardar'}" Command="ApplicationCommands.Save"
+                            local:Tool.Needs="Document" Margin="0" Padding="8,0,4,0"
+                            ToolTip="{local:T 'Guarda el documento con sus cambios como un archivo nuevo, o reemplaza el original si lo elige (Ctrl+S)'}" />
+                    <Button x:Name="SaveMoreButton" Style="{StaticResource Thor.IconButton}" Width="24" Height="36" Click="DropDown_Click"
+                            local:Tool.Needs="Document" ToolTip="{local:T 'Guardar como otro archivo o formato'}" AutomationProperties.Name="{local:T 'Otras formas de guardar'}">
+                        <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="-7,0,0,0" />
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{local:T '_Guardar'}" InputGestureText="Ctrl+S" Command="ApplicationCommands.Save" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="{local:T 'Guardar _como…'}" InputGestureText="{local:T 'Ctrl+Mayús+S'}" Command="ApplicationCommands.SaveAs" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          ToolTip="{local:T 'PDF, Word, Excel, PowerPoint, texto o imágenes, en un solo paso (Ctrl+Mayús+S)'}" />
+                                <MenuItem Header="{local:T 'Guardar una co_pia…'}" Click="SaveCopy_Click"
+                                          ToolTip="{local:T 'Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia.'}" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                </StackPanel>
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE749;" Content="{local:T 'Imprimir'}" Command="ApplicationCommands.Print" ToolTip="{local:T 'Imprimir (Ctrl+P)'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C8;" Content="{local:T 'Copiar texto'}" Command="local:AppCommands.CopyPageText" ToolTip="{local:T 'Copiar el texto de la página actual (Ctrl+Mayús+C)'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C8;" Content="{local:T 'Copiar texto'}" Command="local:AppCommands.CopyPageText" ToolTip="{local:T 'Copiar el texto de la página actual (Ctrl+Mayús+C)'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE9A6;" Click="DropDown_Click" ToolTip="{local:T 'Ajustar al ancho, a la página o tamaño real'}" AutomationProperties.Name="{local:T 'Ajustar'}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE9A6;" Click="DropDown_Click" ToolTip="{local:T 'Ajustar al ancho, a la página o tamaño real'}" AutomationProperties.Name="{local:T 'Ajustar'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Ajustar'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -469,7 +482,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Click="DropDown_Click" ToolTip="{local:T 'Girar la página actual (se guarda con Guardar) o la vista de todas las páginas (solo para leer)'}" AutomationProperties.Name="{local:T 'Girar'}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Click="DropDown_Click" ToolTip="{local:T 'Girar la página actual (se guarda con Guardar) o la vista de todas las páginas (solo para leer)'}" AutomationProperties.Name="{local:T 'Girar'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Girar'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -488,7 +501,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE736;" Click="DropDown_Click" ToolTip="{local:T 'Aspecto de las páginas en pantalla. El PDF, la impresión y lo que exporte no cambian.'}" AutomationProperties.Name="{local:T 'Lectura'}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE736;" Click="DropDown_Click" ToolTip="{local:T 'Aspecto de las páginas en pantalla. El PDF, la impresión y lo que exporte no cambian.'}" AutomationProperties.Name="{local:T 'Lectura'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Lectura'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -503,29 +516,29 @@
                     </Button.ContextMenu>
                 </Button>
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A0;" Content="{local:T 'Panel lateral'}" Command="local:AppCommands.ToggleSidePanel" ToolTip="{local:T 'Miniaturas, índice, comentarios, formulario, adjuntos y traducción (F4)'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A0;" Content="{local:T 'Panel lateral'}" Command="local:AppCommands.ToggleSidePanel" ToolTip="{local:T 'Miniaturas, índice, comentarios, formulario, adjuntos y traducción (F4)'}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE740;" Content="{local:T 'Pantalla completa'}" Command="local:AppCommands.FullScreen" ToolTip="{local:T 'Pantalla completa (F11)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE946;" Content="{local:T 'Propiedades'}" Command="local:AppCommands.Properties" ToolTip="{local:T 'Propiedades del documento (Ctrl+D)'}" />
-            </WrapPanel>
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE946;" Content="{local:T 'Propiedades'}" Command="local:AppCommands.Properties" ToolTip="{local:T 'Propiedades del documento (Ctrl+D)'}" />
+            </local:ToolRow>
 
             <!-- Editar -->
-            <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonEdit, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AC;" Content="{local:T 'Editar texto'}" Click="EditText_Click"
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonEdit, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Edit" local:Tool.Id="texto" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AC;" Content="{local:T 'Editar texto'}" Click="EditText_Click"
                         ToolTip="{local:T 'Haga clic en un párrafo y escriba: el texto se acomoda solo dentro del mismo ancho'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="EditImages_Click"
+                <Button local:Tool.Needs="Edit" local:Tool.Id="imagenes" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="EditImages_Click"
                         ToolTip="{local:T 'Mover las imágenes de la página y cambiar su tamaño'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7C3;" Content="{local:T 'Identificar formularios'}" Click="IdentifyForms_Click"
+                <Button local:Tool.Needs="Edit" local:Tool.Id="campos" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7C3;" Content="{local:T 'Identificar formularios'}" Click="IdentifyForms_Click"
                         ToolTip="{local:T 'Convierte los cuadros, casillas y círculos dibujados en la página en campos rellenables. Usted revisa cada uno antes de crearlos.'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" Command="ApplicationCommands.Undo" ToolTip="{local:T 'Deshacer (Ctrl+Z)'}" />
-            </WrapPanel>
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" local:Tool.Needs="Undo" Command="ApplicationCommands.Undo" ToolTip="{local:T 'Deshacer (Ctrl+Z)'}" />
+            </local:ToolRow>
 
             <!-- Comentar -->
-            <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonComment, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7E6;" Content="{local:T 'Resaltar'}" Command="local:AppCommands.Highlight"
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonComment, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7E6;" Content="{local:T 'Resaltar'}" Command="local:AppCommands.Highlight"
                         ToolTip="{local:T 'Resaltar el texto seleccionado (Ctrl+Mayús+H)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" Click="DropDown_Click" Padding="6,0" ToolTip="{local:T 'Color de los comentarios'}" AutomationProperties.Name="{local:T 'Color de los comentarios'}">
+                <Button local:Tool.Needs="Annotate" Style="{StaticResource Thor.ToolButton}" Click="DropDown_Click" Padding="6,0" ToolTip="{local:T 'Color de los comentarios'}" AutomationProperties.Name="{local:T 'Color de los comentarios'}">
                     <StackPanel Orientation="Horizontal">
                         <Border x:Name="CurrentColorSwatch" Width="14" Height="14" CornerRadius="3" Background="#FFE600" BorderBrush="#55000000" BorderThickness="1" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -542,18 +555,18 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8DC;" Content="{local:T 'Subrayar'}" Command="local:AppCommands.Underline" ToolTip="{local:T 'Subrayar el texto seleccionado (Ctrl+Mayús+U)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE738;" Content="{local:T 'Tachar'}" Command="local:AppCommands.StrikeOut" ToolTip="{local:T 'Tachar el texto seleccionado (Ctrl+Mayús+X)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Quitar marcado'}" Click="EraseHighlight_Click"
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8DC;" Content="{local:T 'Subrayar'}" Command="local:AppCommands.Underline" ToolTip="{local:T 'Subrayar el texto seleccionado (Ctrl+Mayús+U)'}" />
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE738;" Content="{local:T 'Tachar'}" Command="local:AppCommands.StrikeOut" ToolTip="{local:T 'Tachar el texto seleccionado (Ctrl+Mayús+X)'}" />
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Quitar marcado'}" Click="EraseHighlight_Click"
                         ToolTip="{local:T 'Quita el resaltado, subrayado o tachado del texto seleccionado'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70B;" Content="{local:T 'Nota'}" Command="local:AppCommands.StickyNote"
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="nota" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70B;" Content="{local:T 'Nota'}" Command="local:AppCommands.StickyNote"
                         ToolTip="{local:T 'Nota adhesiva: luego haga clic en la página (Ctrl+Mayús+N)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="Tool_Click" Tag="FreeText"
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="cuadro" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="Tool_Click" Tag="FreeText"
                         ToolTip="{local:T 'Cuadro de texto: luego haga clic en la página'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70F;" Content="{local:T 'Dibujo'}" Command="local:AppCommands.Draw"
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="dibujo" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70F;" Content="{local:T 'Dibujo'}" Command="local:AppCommands.Draw"
                         ToolTip="{local:T 'Dibujo a mano alzada (Ctrl+Mayús+D)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE739;" Click="DropDown_Click" ToolTip="{local:T 'Rectángulo, elipse, flecha o línea'}">
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="formas" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE739;" Click="DropDown_Click" ToolTip="{local:T 'Rectángulo, elipse, flecha o línea'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Formas'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -567,7 +580,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8EC;" Click="DropDown_Click" ToolTip="{local:T 'Aprobado, revisado, confidencial, borrador, rechazado o urgente'}">
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="sello" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8EC;" Click="DropDown_Click" ToolTip="{local:T 'Aprobado, revisado, confidencial, borrador, rechazado o urgente'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Sello'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -584,72 +597,93 @@
                     </Button.ContextMenu>
                 </Button>
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8FB;" Content="{local:T 'Firmar'}" Click="Sign_Click" ToolTip="{local:T 'Firmar con su firma guardada'}" />
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="firma" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8FB;" Content="{local:T 'Firmar'}" Click="Sign_Click" ToolTip="{local:T 'Firmar con su firma guardada'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" Command="ApplicationCommands.Undo" ToolTip="{local:T 'Deshacer el último comentario (Ctrl+Z)'}" />
-            </WrapPanel>
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" local:Tool.Needs="Undo" Command="ApplicationCommands.Undo" ToolTip="{local:T 'Deshacer el último comentario (Ctrl+Z)'}" />
+            </local:ToolRow>
 
             <!-- Organizar -->
-            <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonOrganize, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A9;" Content="{local:T 'Organizar con miniaturas'}" Click="OrganizerView_Click"
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonOrganize, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A9;" Content="{local:T 'Organizar con miniaturas'}" Click="OrganizerView_Click"
                         ToolTip="{local:T 'Reordenar arrastrando, girar, eliminar e insertar páginas (Ctrl+Mayús+O)'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8CB;" Content="{local:T 'Extraer o reordenar'}" Click="Organize_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Eliminar páginas'}" Click="OrganizeDelete_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Content="{local:T 'Girar de forma permanente'}" Click="OrganizeRotate_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C6;" Content="{local:T 'Dividir'}" Click="OrganizeSplit_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="{local:T 'Combinar con otros PDF'}" Click="Merge_Click" />
-            </WrapPanel>
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8CB;" Content="{local:T 'Extraer o reordenar'}" Click="Organize_Click"
+                        ToolTip="{local:T 'Guarda en un PDF nuevo las páginas que elija, en el orden que indique'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Eliminar páginas'}" Click="OrganizeDelete_Click"
+                        ToolTip="{local:T 'Guarda una copia sin las páginas que elija; el original no cambia'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Content="{local:T 'Girar de forma permanente'}" Click="OrganizeRotate_Click"
+                        ToolTip="{local:T 'Guarda una copia con las páginas giradas para siempre, no solo en pantalla'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C6;" Content="{local:T 'Dividir'}" Click="OrganizeSplit_Click"
+                        ToolTip="{local:T 'Separa el documento en varios PDF'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="{local:T 'Combinar con otros PDF'}" Click="Merge_Click"
+                        ToolTip="{local:T 'Une este documento con otros en un solo PDF nuevo'}" />
+            </local:ToolRow>
 
             <!-- Proteger -->
-            <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonProtect, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE72E;" Content="{local:T 'Proteger con contraseña'}" Click="Protect_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE785;" Content="{local:T 'Quitar contraseña'}" Click="Unprotect_Click" />
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonProtect, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE72E;" Content="{local:T 'Proteger con contraseña'}" Click="Protect_Click"
+                        ToolTip="{local:T 'Guarda una copia cifrada que pide contraseña para abrirla o para cambiarla'}" />
+                <Button local:Tool.Needs="Encrypted" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE785;" Content="{local:T 'Quitar contraseña'}" Click="Unprotect_Click"
+                        ToolTip="{local:T 'Guarda una copia sin contraseña ni restricciones'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Limpiar datos ocultos'}" Click="Sanitize_Click" />
-                <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A8;" Content="{local:T 'Marcar zonas a ocultar'}" Click="RedactTool_Click"
+                <Button local:Tool.Needs="Document" local:Tool.Id="ocultar" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A8;" Content="{local:T 'Marcar zonas a ocultar'}" Click="RedactTool_Click"
                         ToolTip="{local:T 'Ocultar información (redacción): dibuje rectángulos sobre lo que debe desaparecer'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Marcar texto seleccionado'}" Click="RedactSelection_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Quitar la última marca'}" Click="RedactUndo_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Quitar todas'}" Click="RedactClear_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Aplicar y guardar como…'}" Click="RedactApply_Click" />
+                <Button local:Tool.Needs="Selection" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Marcar texto seleccionado'}" Click="RedactSelection_Click"
+                        ToolTip="{local:T 'Marca para ocultar el texto que tiene seleccionado'}" />
+                <Button local:Tool.Needs="Marks" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Quitar la última marca'}" Click="RedactUndo_Click"
+                        ToolTip="{local:T 'Quita la última zona marcada'}" />
+                <Button local:Tool.Needs="Marks" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;" Content="{local:T 'Quitar todas'}" Click="RedactClear_Click"
+                        ToolTip="{local:T 'Quita todas las zonas marcadas'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEA18;" Content="{local:T 'Seguridad y autoprueba'}" Command="local:AppCommands.Security" />
-            </WrapPanel>
+                <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Definitivo'}" />
+                <Button local:Tool.Needs="Marks" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74E;" Content="{local:T 'Aplicar y guardar como…'}" Click="RedactApply_Click"
+                        ToolTip="{local:T 'Borra para siempre lo que está bajo las zonas marcadas, en una copia nueva. En esa copia no se puede recuperar.'}" />
+                <Button local:Tool.Needs="Document" local:Tool.IsFinal="True" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE75C;" Content="{local:T 'Limpiar datos ocultos'}" Click="Sanitize_Click"
+                        ToolTip="{local:T 'Quita autor, comentarios, adjuntos y otros datos que no se ven, en una copia nueva. En esa copia no se pueden recuperar.'}" />
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEA18;" Content="{local:T 'Seguridad y autoprueba'}" Command="local:AppCommands.Security"
+                        ToolTip="{local:T 'Cómo está aislado el motor y una prueba para comprobarlo'}" />
+            </local:ToolRow>
 
             <!-- Convertir -->
-            <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonConvert, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Word" Click="ExportWord_Click"
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonConvert, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Exportar a'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Word" Click="ExportWord_Click"
                         ToolTip="{local:T 'Documento de Word (.docx): con Microsoft Word si está instalado; si no, con la conversión integrada'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Excel" Click="ExportExcel_Click"
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Excel" Click="ExportExcel_Click"
                         ToolTip="{local:T 'Libro de Excel (.xlsx): una hoja por página; las tablas se reconstruyen por columnas. No necesita Office.'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="PowerPoint" Click="ExportPowerPoint_Click"
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="PowerPoint" Click="ExportPowerPoint_Click"
                         ToolTip="{local:T 'Presentación (.pptx): una diapositiva por página con su apariencia exacta y el texto en las notas. No necesita Office.'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="ExportText_Click" ToolTip="{local:T 'Texto (.txt)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="ExportImages_Click" ToolTip="{local:T 'Páginas como imágenes (PNG o JPEG)'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="ExportText_Click" ToolTip="{local:T 'Texto (.txt)'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="ExportImages_Click" ToolTip="{local:T 'Páginas como imágenes (PNG o JPEG)'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes a PDF'}" Click="ImagesToPdf_Click"
+                <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Crear un PDF'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Desde imágenes'}" Click="ImagesToPdf_Click"
                         ToolTip="{local:T 'Crear un PDF desde imágenes JPG o PNG; después puede reconocer su texto (OCR)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;" Content="{local:T 'Office a PDF'}" Click="OfficeToPdf_Click"
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;" Content="{local:T 'Desde Office'}" Click="OfficeToPdf_Click"
                         ToolTip="{local:T 'Word, Excel o PowerPoint a PDF, con Microsoft Office o LibreOffice (gratuito) instalado en este equipo'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7B8;" Content="{local:T 'Comprimir PDF'}" Click="Compress_Click" />
-            </WrapPanel>
+                <Border Style="{StaticResource Thor.Separator}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7B8;" Content="{local:T 'Comprimir PDF'}" Click="Compress_Click"
+                        ToolTip="{local:T 'Guarda una copia que ocupa menos; el original no cambia'}" />
+            </local:ToolRow>
 
             <!-- Herramientas -->
-            <WrapPanel Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonTools, Converter={StaticResource BoolToVisibility}}">
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE890;" Content="{local:T 'Reconocer texto (OCR)'}" Click="Ocr_Click" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C1;" Content="{local:T 'Traducir'}" Click="OpenTranslatePanel_Click"
+            <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonTools, Converter={StaticResource BoolToVisibility}}">
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE890;" Content="{local:T 'Reconocer texto (OCR)'}" Click="Ocr_Click"
+                        ToolTip="{local:T 'Reconoce el texto de páginas escaneadas para poder buscarlo y copiarlo, sin internet'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C1;" Content="{local:T 'Traducir'}" Click="OpenTranslatePanel_Click"
                         ToolTip="{local:T 'Abre el panel de traducción (inglés ↔ español, sin internet)'}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B7;" Content="{local:T 'Procesar varios archivos'}" Click="Batch_Click" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B7;" Content="{local:T 'Procesar varios archivos'}" Click="Batch_Click"
+                        ToolTip="{local:T 'Gira, extrae, divide, combina o comprime muchos archivos de una vez'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
-                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE9D9;" Content="{local:T 'Medir rendimiento'}" Click="Performance_Click" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE9D9;" Content="{local:T 'Medir rendimiento'}" Click="Performance_Click"
+                        ToolTip="{local:T 'Tiempos, memoria y CPU de THOR y de sus motores en este equipo'}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE713;" Content="{local:T 'Preferencias'}" Command="local:AppCommands.Preferences"
                         ToolTip="{local:T 'Idioma, tema, color y archivos recientes (Ctrl+,)'}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE765;" Content="{local:T 'Atajos de teclado'}" Command="local:AppCommands.Shortcuts"
                         ToolTip="{local:T 'Consultar los atajos de teclado (Ctrl+F1)'}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE946;" Content="{local:T 'Acerca de THOR PDF'}" Command="local:AppCommands.About" ToolTip="{local:T 'Acerca de THOR PDF (F1)'}" />
-            </WrapPanel>
+            </local:ToolRow>
             <!-- Revisión de «Identificar formularios» -->
             <Border x:Name="FormReviewBar" Visibility="Collapsed" Background="{DynamicResource Thor.AccentSoft}" Padding="16,6,12,6"
                     BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
@@ -1160,9 +1194,11 @@
                                         Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="Black" />
-                                        <Button Content="{local:T 'Reabrir documento'}" HorizontalAlignment="Left" Margin="0,8,0,0" Padding="12,4"
-                                                Click="ReopenDocument_Click"
-                                                Visibility="{Binding EngineStopped, Converter={StaticResource BoolToVisibility}}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0" Visibility="{Binding EngineStopped, Converter={StaticResource BoolToVisibility}}">
+                                            <Button Content="{local:T 'Reabrir documento'}" Padding="12,4" Click="ReopenDocument_Click" />
+                                            <Button Content="{local:T 'Copiar el párrafo que estaba escribiendo'}" Padding="12,4" Margin="8,0,0,0" Click="CopyParagraph_Click"
+                                                    Visibility="{Binding HasOpenParagraph, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
                                     </StackPanel>
                                 </Border>
                                 <TextBlock Grid.Row="1" Text="{Binding Status}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="14"

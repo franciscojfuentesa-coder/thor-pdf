@@ -29,9 +29,11 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
         _documents.CollectionChanged += (_, _) =>
         {
+            UpdateTabNames();
             UpdateHomeVisibility();
             UpdateToolbar();
         };
+        InitTools();
         InitRecent();
         InitPageBar();
         StartMemoryCare();
@@ -180,19 +182,20 @@ public partial class MainWindow : Window
             }
 
             long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
-            string openSummary = L.F($"{doc.Title}: {opened.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
-                                 $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})") +
+            string openSummary = L.F($"{doc.Title}: {opened.PageCount} páginas") +
                                  opened.Form switch
                                  {
                                      FormKind.AcroForm => L.T(" · tiene formulario: rellénelo en la pestaña «Formulario»"),
                                      FormKind.Xfa => L.T(" · formulario dinámico (XFA): no se puede rellenar"),
                                      _ => "",
                                  };
+            // Los tiempos, en Herramientas → Medir rendimiento.
+            doc.OpenDetail = (readMs, engineMs, parseMs);
             doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
                 doc.FirstPageMilliseconds = ms;
-                if (Current == doc) StatusText.Text = L.F($"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)");
+                doc.FirstPagePixels = (w, h);
             };
             doc.Load(client, opened);
             if (file is not null && password is null)
@@ -288,34 +291,6 @@ public partial class MainWindow : Window
     }
 
     // ---------------------------------------------------------------- Pestañas
-
-    // Reaperturas recientes por archivo: si el motor vuelve a caer enseguida, el documento probablemente lo provoca.
-    private readonly Dictionary<string, DateTime> _recentReopens = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Recuperación tras una caída del motor: cierra la pestaña (su motor ya no responde) y abre el mismo archivo con
-    /// un motor nuevo, volviendo a la página en que estaba. Lo que no se había guardado ya se perdió con el motor.
-    /// </summary>
-    private async void ReopenDocument_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is not DocumentViewModel { FilePath: { } path } doc) return;
-        int page = doc.CurrentPage;
-        if (_recentReopens.TryGetValue(path, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(2) &&
-            MessageBox.Show(this, L.T("El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que " +
-                "use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.\n\n¿Reabrirlo de todos modos?"),
-                L.T("Reabrir documento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-        {
-            return;
-        }
-        _recentReopens[path] = DateTime.UtcNow;
-        await RemoveDocumentAsync(doc);
-        await OpenFileAsync(path);
-        if (Current is { FilePath: { } p } reopened && string.Equals(p, path, StringComparison.OrdinalIgnoreCase) && reopened.IsLoaded)
-        {
-            GoToPage(Math.Min(page, reopened.PageCount));
-            StatusText.Text = L.T("Documento reabierto con un motor nuevo.");
-        }
-    }
 
     /// <returns>Falso si el usuario prefirió no cerrar.</returns>
     internal async Task<bool> CloseDocumentAsync(DocumentViewModel doc)
@@ -901,15 +876,17 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || !(InTextEdit || InImageEdit)) return;
-        if (Keyboard.FocusedElement is TextBox { DataContext: TextBlockOverlay }) return;
-        e.Handled = true;
-        if (Current is not { CanUndoTextEdit: true } doc)
-        {
-            StatusText.Text = L.T("No hay cambios para deshacer.");
-            return;
-        }
-        _ = UndoTextEditAsync(doc);
+        if (HandleUndoKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement)) e.Handled = true;
+    }
+
+    /// <summary>Ctrl+Z en Editar texto o Imágenes. Dentro del cuadro donde se escribe, deshace lo escrito (lo hace el propio cuadro).</summary>
+    internal bool HandleUndoKey(Key key, ModifierKeys modifiers, IInputElement? focus)
+    {
+        if (key != Key.Z || modifiers != ModifierKeys.Control || !(InTextEdit || InImageEdit)) return false;
+        if (focus is TextBox { DataContext: TextBlockOverlay }) return false;
+        if (Current is { CanUndoTextEdit: true } doc) _ = UndoTextEditAsync(doc);
+        else StatusText.Text = L.T("No hay cambios para deshacer.");
+        return true;
     }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
@@ -2225,6 +2202,7 @@ public partial class MainWindow : Window
             _ => "",
         };
         if (tool == AnnotTool.None) UpdateContextStatus();
+        UpdateTools();
     }
 
     // Dibujo en curso: página, puntos en píxeles del borde de la página y figura de vista previa.
@@ -3111,6 +3089,8 @@ public partial class MainWindow : Window
     /// <summary>Guarda el documento con sus comentarios en el archivo que elija el usuario. Devuelve true si se guardó.</summary>
     private async Task<bool> SaveAnnotatedAsync(DocumentViewModel doc)
     {
+        // Con el motor detenido no se puede guardar: antes se recuperan los cambios en uno nuevo.
+        if (doc.EngineStopped && !await ReopenDocumentAsync(doc)) return false;
         if (AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is not { } target) return false;
         try
         {
@@ -3555,6 +3535,7 @@ public partial class MainWindow : Window
         PageCountText.Text = doc is { IsLoaded: true } ? L.F($"de {doc.PageCount}") : "";
         Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";
         UpdatePageBox();
+        UpdateTools();
         CommandManager.InvalidateRequerySuggested();
     }
 

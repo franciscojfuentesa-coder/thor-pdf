@@ -140,7 +140,7 @@ public sealed class ReadingAreaTests : IDisposable
         Thread.Sleep(250);
         WpfThread.Pump();
         Assert.Equal(before, (scroller.VerticalOffset, scroller.ViewportHeight, documents[0].Zoom));
-        Save(w, "beta2-barra-flotante");
+        Save(w, "beta3-barra-flotante");
 
         // Fijada: debajo de las páginas, sin tapar, siempre visible y también en pantalla completa.
         var pin = Named<Button>(w, "PageBarPin");
@@ -151,7 +151,7 @@ public sealed class ReadingAreaTests : IDisposable
         Thread.Sleep(3300);
         WpfThread.Pump();
         Assert.True(w.IsPageBarShown);
-        Save(w, "beta2-barra-fija");
+        Save(w, "beta3-barra-fija");
         AppCommands.FullScreen.Execute(null, w);
         WpfThread.Pump();
         Assert.True(w.IsPageBarShown && Area(pill, viewer).Top >= Area(scroller, viewer).Bottom - 0.5);
@@ -308,7 +308,7 @@ public sealed class ReadingAreaTests : IDisposable
         Assert.True(dot.IsVisible && Area(dot, w).Right <= Area(title, w).Left);
         Assert.False(All<System.Windows.Shapes.Ellipse>(Tab(documents[0])).Single(e => e.Name == "Unsaved").IsVisible);
         Assert.Contains("cambios sin guardar", System.Windows.Automation.AutomationProperties.GetName(Tab(changed)), StringComparison.Ordinal);
-        Save(w, "beta2-pestanas");
+        Save(w, "beta3-pestanas");
 
         // Botón central: cierra esa pestaña sin pasar por ella.
         var first = documents[0];
@@ -454,7 +454,7 @@ public sealed class ReadingAreaTests : IDisposable
         WpfThread.Pump();
         Thread.Sleep(200);
         WpfThread.Pump();
-        Save(host, "beta2-inicio-" + suffix, scale);
+        Save(host, "beta3-inicio-" + suffix, scale);
         var list = Named<ItemsControl>(window, "RecentList");
         Assert.Equal(width >= 1280 ? 2 : 1, Convert.ToInt32(list.Tag, System.Globalization.CultureInfo.InvariantCulture));
         Inside("RecentSearchBox");
@@ -474,7 +474,7 @@ public sealed class ReadingAreaTests : IDisposable
         window.ShowPageBar();
         Thread.Sleep(200);
         WpfThread.PumpUntil(() => doc.Pages.Where(p => p.IsThumbRealized).All(p => p.Thumb is not null && !p.IsThumbRendering));
-        Save(host, "beta2-documento-" + suffix, scale);
+        Save(host, "beta3-documento-" + suffix, scale);
         Inside("PagePill");
         Inside("DocumentInfoText");
         Inside("DocTabStrip");
@@ -514,7 +514,7 @@ public sealed class ReadingAreaTests : IDisposable
             var texts = All<TextBlock>(w).Select(t => t.Text).ToList();
             Assert.Contains(language == AppLanguage.English ? "Ctrl+Shift+S" : "Ctrl+Mayús+S", texts);
             if (language == AppLanguage.English) Assert.DoesNotContain(texts, t => t.Any(c => "áéíóúñ".Contains(c)));
-            Save(w, "beta2-atajos-" + name);
+            Save(w, "beta3-atajos-" + name);
             w.Close();
         }
     });

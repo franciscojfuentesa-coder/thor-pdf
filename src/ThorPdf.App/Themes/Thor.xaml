@@ -15,6 +15,8 @@
         <Setter Property="Padding" Value="8,0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <!-- Desactivado también explica: la ayuda dice qué falta -->
+        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -30,6 +32,15 @@
                         <Trigger Property="Content" Value="{x:Null}">
                             <Setter TargetName="Label" Property="Margin" Value="0" />
                             <Setter TargetName="Row" Property="HorizontalAlignment" Value="Center" />
+                        </Trigger>
+                        <Trigger Property="local:Tool.IsFinal" Value="True">
+                            <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Thor.Danger}" />
+                        </Trigger>
+                        <!-- Herramienta en uso -->
+                        <Trigger Property="local:Tool.IsActive" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.AccentText}" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
@@ -190,9 +201,17 @@
     </Style>
 
     <!-- Panel de herramientas de una pestaña -->
-    <Style x:Key="Thor.RibbonPanel" TargetType="WrapPanel">
-        <Setter Property="Orientation" Value="Horizontal" />
+    <Style x:Key="Thor.RibbonPanel" TargetType="local:ToolRow">
         <Setter Property="Margin" Value="8,2,8,6" />
+        <Setter Property="Height" Value="36" />
+    </Style>
+
+    <!-- Rótulo de un grupo de herramientas, solo donde los nombres no bastan -->
+    <Style x:Key="Thor.GroupLabel" TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Margin" Value="6,0,4,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
     <!-- Lista horizontal sin fondo ni borde (pestañas de documentos, selector de vista) -->
