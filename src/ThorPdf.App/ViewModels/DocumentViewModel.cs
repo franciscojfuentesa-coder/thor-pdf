@@ -368,6 +368,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public long OpenMilliseconds { get; set; } = -1;
     public long FirstPageMilliseconds { get; set; } = -1;
     public (long Read, long Engine, long Parse) OpenDetail { get; set; }
+
+    /// <summary>De <c>OpenDetail.Read</c>, lo que tardó Windows en entregar el archivo; el resto fue esperar a la ventana.</summary>
+    public long OpenDiskMilliseconds { get; set; }
     public (int Width, int Height) FirstPagePixels { get; set; }
 
     /// <summary>Estadísticas de render: cantidad y tiempo medio por página, para diagnosticar rendimiento.</summary>

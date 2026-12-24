@@ -1605,7 +1605,7 @@
  "Número de página; Enter para ir (Ctrl+G)": "Page number; Enter to go (Ctrl+G)",
  "Arrastre para cambiar el ancho del panel. Doble clic: ancho normal.": "Drag to change the panel width. Double-click: normal width.",
  "Ancho del panel lateral": "Side panel width",
- " · apertura {0} ms (lectura {1}, motor {2}, análisis {3})": " · opened in {0} ms (read {1}, engine {2}, parsing {3})",
+ " · apertura {0} ms (archivo {1}, espera de la ventana {2}, motor {3}, análisis {4})": " · opened in {0} ms (file {1}, waiting for the window {2}, engine {3}, parsing {4})",
  " · primera página visible {0} ms ({1}×{2} px)": " · first page visible {0} ms ({1}×{2} px)",
  "Más": "More",
  "Las demás herramientas de esta categoría, que no caben en la ventana": "The other tools in this category that don’t fit in the window",

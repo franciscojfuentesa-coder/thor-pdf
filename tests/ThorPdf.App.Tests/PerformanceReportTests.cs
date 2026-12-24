@@ -86,6 +86,7 @@ public sealed class PerformanceReportTests : IDisposable
                 }
                 Assert.Contains(spanish ? "«Informe.pdf» · sin motor · en reposo" : "“Informe.pdf” · no engine · resting", report, StringComparison.Ordinal);
                 Assert.Matches(spanish ? "«Plano.pdf» · .*detenido" : "“Plano.pdf” · .*stopped", report);
+                Assert.Matches(spanish ? @"apertura \d+ ms \(archivo \d+, espera de la ventana \d+, motor \d+, análisis \d+\)" : @"opened in \d+ ms \(file \d+, waiting for the window \d+, engine", report);
                 Assert.DoesNotContain(_dir, report, StringComparison.OrdinalIgnoreCase); // nombres sí, rutas no
                 SaveProblemDialogTests.Picture(window, $"rendimiento-{(spanish ? "es-claro" : "en-oscuro")}{(SystemParameters.HighContrast ? "-contraste" : "")}");
                 window.Close();
@@ -101,4 +102,31 @@ public sealed class PerformanceReportTests : IDisposable
             w.Close();
         }
     }, minutes: 4);
+
+    /// <summary>Leer el archivo no ocupa la ventana, y al abrir varios juntos las pestañas quedan en el orden pedido.</summary>
+    [Fact]
+    public void SeveralFilesAtOnce_KeepTheirOrder() => WpfThread.Run(() =>
+    {
+        Localization.Install();
+        var w = new MainWindow { ShowActivated = false };
+        var documents = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        try
+        {
+            w.Show();
+            string[] paths = [.. Enumerable.Range(1, 8).Select(i => Path.Combine(_dir, $"{i}.pdf"))];
+            for (int i = 0; i < paths.Length; i++) File.WriteAllBytes(paths[i], TestDocument.Build(i == 0 ? 900 : 1)); // el primero, el más pesado
+            WpfThread.Wait(Task.WhenAll(paths.Select(w.OpenFileAsync)));
+            Assert.Equal(paths, documents.Select(d => d.FilePath));
+            Assert.All(documents, d => Assert.True(d.IsLoaded, d.Error));
+        }
+        finally
+        {
+            foreach (var doc in documents.ToList())
+            {
+                documents.Remove(doc);
+                WpfThread.Wait(doc.DisposeAsync().AsTask());
+            }
+            w.Close();
+        }
+    }, minutes: 3);
 }

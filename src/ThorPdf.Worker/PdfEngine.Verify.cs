@@ -147,6 +147,7 @@ internal sealed partial class PdfEngine
     private unsafe void OpenAndCompare(Microsoft.Win32.SafeHandles.SafeFileHandle file, long length, Expectation expected)
     {
         s_written = file;
+        s_checking = new ReadAhead(file, length);
         var access = new FPDF_FILEACCESS { FileLength = checked((uint)length), GetBlock = &ReadWrittenBlock, Param = null };
         IntPtr document = FPDF_LoadCustomDocument(&access, null);
         try
@@ -165,6 +166,7 @@ internal sealed partial class PdfEngine
         {
             if (document != IntPtr.Zero) FPDF_CloseDocument(document);
             s_written = null;
+            s_checking = null;
         }
     }
 
@@ -241,7 +243,8 @@ internal sealed partial class PdfEngine
 
     /// <summary>El archivo que se está comprobando.</summary>
     private static Microsoft.Win32.SafeHandles.SafeFileHandle? s_written;
+    private static ReadAhead? s_checking;
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
-    private static unsafe int ReadWrittenBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_written, position, buffer, size);
+    private static unsafe int ReadWrittenBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_written, s_checking, position, buffer, size);
 }

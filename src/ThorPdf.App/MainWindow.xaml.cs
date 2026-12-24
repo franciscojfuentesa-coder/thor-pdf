@@ -73,6 +73,9 @@ public partial class MainWindow : Window
     /// <summary>Prueba de memoria: abre el archivo aunque ya esté abierto y sin anotarlo en los recientes.</summary>
     private bool _memoryTestOpen;
 
+    /// <summary>Se completa cuando le toca agregar su pestaña al siguiente archivo que se esté abriendo.</summary>
+    private Task _lastOpening = Task.CompletedTask;
+
     private async Task OpenFileCoreAsync(string path)
     {
         string fullPath;
@@ -95,7 +98,7 @@ public partial class MainWindow : Window
 
         var openTimer = Stopwatch.StartNew();
         byte[] data = [];
-        long fileSize;
+        long fileSize, diskMs;
         // El archivo queda abierto (solo lectura) mientras esté la pestaña: el motor lo lee del disco por partes, así
         // un PDF grande no ocupa su tamaño en memoria. Otros programas pueden leerlo, pero no modificarlo mientras
         // tanto; sí se puede reemplazar o renombrar (THOR guarda así sobre el mismo archivo).
@@ -103,25 +106,24 @@ public partial class MainWindow : Window
         FileStamp stamp;
         try
         {
-            var info = new FileInfo(fullPath);
-            if (!info.Exists) { ShowError(L.F($"No se encontró el archivo:\n{fullPath}")); return; }
-            if (info.Length == 0) { ShowError(L.T("El archivo está vacío.")); return; }
-            if (info.Length > Limits.MaxDocumentBytes)
+            // Fuera del hilo de la ventana: con un antivirus que revisa el archivo, un disco dormido o una unidad de red, solo abrirlo puede tardar
+            // segundos, y la ventana quedaba congelada.
+            var reading = Task.Run(() =>
             {
-                ShowError(L.F($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB)."));
-                return;
-            }
-            file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
+                var disk = Stopwatch.StartNew();
+                var (error, opened) = OpenPdfFile(fullPath);
+                return (error, opened, opened is null ? default : FileStamp.Of(opened.SafeFileHandle), disk.ElapsedMilliseconds);
+            });
+            // Al abrir varios a la vez, las pestañas quedan en el orden en que se pidieron y no en el que respondió el disco.
+            var before = _lastOpening;
+            var turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _lastOpening = turn.Task;
+            await Task.WhenAny(reading); // si falló, se ve abajo
+            await before;
+            turn.SetResult();
+            (var problem, file, stamp, diskMs) = await reading;
+            if (file is null) { ShowError(problem!()); return; }
             fileSize = file.Length;
-            stamp = FileStamp.Of(file.SafeFileHandle);
-            byte[] header = new byte[(int)Math.Min(1024, fileSize)];
-            int read = await RandomAccess.ReadAsync(file.SafeFileHandle, header, 0);
-            if (!LooksLikePdf(header.AsSpan(0, read).ToArray()))
-            {
-                file.Dispose();
-                ShowError(L.T("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá."));
-                return;
-            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -194,6 +196,7 @@ public partial class MainWindow : Window
                                  };
             // Los tiempos, en Herramientas → Medir rendimiento.
             doc.OpenDetail = (readMs, engineMs, parseMs);
+            doc.OpenDiskMilliseconds = diskMs;
             doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
@@ -240,6 +243,29 @@ public partial class MainWindow : Window
             data = [];
             if (largeRead) ScheduleCollect(returnToWindows: true);
         }
+    }
+
+    /// <summary>Abre el archivo para leerlo y mira que sea un PDF que se pueda abrir. Si no, por qué.</summary>
+    private static (Func<string>? Problem, FileStream? File) OpenPdfFile(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) return (() => L.F($"No se encontró el archivo:\n{path}"), null);
+        if (info.Length == 0) return (() => L.T("El archivo está vacío."), null);
+        if (info.Length > Limits.MaxDocumentBytes) return (() => L.F($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB)."), null);
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
+        try
+        {
+            byte[] header = new byte[(int)Math.Min(1024, file.Length)];
+            int read = RandomAccess.Read(file.SafeFileHandle, header, 0);
+            if (LooksLikePdf(header[..read])) return (null, file);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+        file.Dispose();
+        return (() => L.T("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá."), null);
     }
 
     internal static bool LooksLikePdf(byte[] data)
