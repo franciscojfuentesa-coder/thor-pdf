@@ -15,7 +15,8 @@ Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
 La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.
 
-**En la beta.1 de la 1.3.6:** guardado comprobado antes de reemplazar, aviso de cambios externos, disco lleno o desconectado, menos memoria al guardar. Resultados,
+**En la beta.1 de la 1.3.6:** guardado comprobado antes de reemplazar (con huella SHA-256), avisos con botones propios, cambios externos, original eliminado, disco lleno
+o desconectado, copia para revisión, menos memoria al guardar. 483 pruebas aprobadas. Resultados,
 limitaciones y estado de los 16 puntos: [integridad-1.3.6-beta1.md](pruebas/integridad-1.3.6-beta1.md). Lo de más abajo describe la 1.3.5.
 
 ## Funciones
