@@ -21,7 +21,7 @@ Vigente desde: 2026-12-17 · Aplica a THOR PDF 1.0 y posteriores (Microsoft Stor
   fecha de los últimos 20 PDF abiertos (muestra 10; se puede cambiar), en `%LOCALAPPDATA%\ThorPdf\recientes.json`, solo en su equipo. No
   guarda miniaturas ni contenido. «Quitar de la lista» borra un archivo del registro, «Borrar lista» los borra todos y
   «No recordar archivos recientes» borra la lista y deja de anotar.
-- **Preferencias** (desde la 1.3). Idioma, tema, color, modo de lectura, cantidad de recientes, panel lateral, barra de página y, si lo escribe, el nombre para sus notas nuevas (que además queda dentro de los PDF donde las ponga), en
+- **Preferencias** (desde la 1.3). Idioma, tema, color, modo de lectura, cantidad de recientes, panel lateral, barra de página y, si lo escribe, el nombre para sus comentarios nuevos (que además queda, con la fecha, dentro de los PDF donde los ponga), en
   `%LOCALAPPDATA%\ThorPdf\preferencias.json`, solo en su equipo.
 - **Traducciones y texto reconocido (OCR).** Se generan en su equipo con modelos incluidos en la aplicación y no se
   guardan salvo que usted las copie o guarde.
@@ -73,7 +73,7 @@ Effective: 2026-12-17 · Applies to THOR PDF 1.0 and later (Microsoft Store and 
 - **Recent files** (since 1.2; can be turned off). The start screen remembers the path, name and date of the last 20 PDFs
   opened (it shows 10; you can change this), in `%LOCALAPPDATA%\ThorPdf\recientes.json`, only on your computer. It stores no
   thumbnails or content. You can remove one file, clear the whole list, or turn the feature off, which also clears the list.
-- **Preferences** (since 1.3). Language, theme, color, reading mode, number of recent files, side panel, page bar and, if you type it, the name for your new notes (which is also written inside the PDFs where you add them), in
+- **Preferences** (since 1.3). Language, theme, color, reading mode, number of recent files, side panel, page bar and, if you type it, the name for your new comments (which is also written, with the date, inside the PDFs where you add them), in
   `%LOCALAPPDATA%\ThorPdf\preferencias.json`, only on your computer.
 - **Translations and recognized text (OCR).** They are generated on your computer with models included in the app and are
   not stored unless you copy or save them.

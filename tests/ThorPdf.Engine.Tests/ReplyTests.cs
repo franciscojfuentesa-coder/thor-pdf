@@ -85,8 +85,6 @@ public class ReplyTests
             Assert.DoesNotContain("Esta se deshace", clean, StringComparison.Ordinal);
             Assert.DoesNotContain(ReplyLinks.IdKey[..^1], Encoding.Latin1.GetString(result), StringComparison.Ordinal);
         }
-        // TEMPORAL
-        if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is { Length: > 0 } ws) { string d = Path.Combine(ws, "artifacts", "mediciones", "vistas"); Directory.CreateDirectory(d); File.WriteAllBytes(Path.Combine(d, "conv-" + name + ".pdf.png"), saved); }
     }
 
     private static byte[] Plain(int pages = 2) => Build(

@@ -57,13 +57,21 @@
 
 ## Notas y comentarios
 
-- **Leer o cambiar una nota:** haga clic en ella, o en el panel Comentarios. Ctrl+Enter aplica, Esc cancela. Si hace clic en otra parte,
-  lo escrito también se aplica; Ctrl+Z lo deshace.
-- **Moverla:** arrástrela. **Eliminarla:** con el botón de la tarjeta o Supr en el panel; Ctrl+Z la devuelve.
-- **Buscar y filtrar:** en el panel Comentarios. «Resueltos» son los que alguien marcó como completados, rechazados o cancelados; por
-  ahora THOR muestra esos estados, puestos con otro lector, pero no los cambia.
-- **Su nombre:** en Preferencias › Notas. Es opcional y queda escrito dentro del PDF.
-- **Notas bloqueadas** o de un PDF que no permite comentar: se pueden leer, no cambiar.
+- **Leer o cambiar un comentario:** haga clic en la nota, o elija el comentario en el panel Comentarios. Ctrl+Enter aplica, Esc cancela. Si
+  hace clic en otra parte, lo escrito también se aplica; Ctrl+Z lo deshace. La flecha doble de la tarjeta la amplía.
+- **Mover una nota:** arrástrela.
+- **Responder:** botón Responder, en la tarjeta o en el panel. Las respuestas quedan debajo del comentario y se pueden contraer, cambiar o
+  eliminar.
+- **Resolver y reabrir:** en la tarjeta o en el panel. En la página, el comentario conserva su color y lleva una marca verde (solo en
+  pantalla: no se imprime). «Historial» muestra quién cambió el estado y cuándo. Cerrar la tarjeta no lo resuelve.
+- **Eliminar:** botón de la tarjeta o Supr en el panel. Si tiene respuestas, THOR dice cuántas y pregunta. Ctrl+Z lo devuelve todo.
+- **Pendientes y resueltos:** pendientes son los que no tienen estado, los aceptados y los reabiertos; resueltos, los completados, rechazados
+  y cancelados. Las flechas del panel llevan al anterior y al siguiente pendiente.
+- **Ocultar resueltos:** dejan de verse en la lista y en la página. No se eliminan, y el PDF no cambia.
+- **Buscar:** por texto o autor, también en las respuestas.
+- **Su nombre:** en Preferencias › Comentarios. Es opcional, queda escrito dentro del PDF y vale para notas, respuestas, estados, resaltados,
+  dibujos, textos, sellos y firmas manuscritas nuevos. No cambia el autor de lo que ya existe.
+- **Bloqueados:** se pueden leer y responder (salvo que sean de solo lectura), no cambiar ni eliminar. Si el PDF no permite comentar, solo se leen.
 
 ## Preferencias (Ctrl+,)
 
@@ -74,7 +82,7 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Lectura del documento:** original, sepia, oscuro o gris suave (también en Inicio › Lectura). Solo cambia la pantalla: el
   PDF, la impresión y lo que exporte no cambian. En oscuro, las fotografías no se invierten.
 - **Color de acento:** siete tonos, todos con contraste comprobado en claro y en oscuro.
-- **Notas:** el nombre que llevarán las nuevas (opcional).
+- **Comentarios:** el nombre que llevarán los nuevos (opcional).
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.
@@ -89,7 +97,7 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 - **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
   guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
 - **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo sin
-  ellos, y THOR lo avisa.
+  ellos, y THOR lo avisa, también en Procesar varios archivos.
 
 ## Si algo falla
 

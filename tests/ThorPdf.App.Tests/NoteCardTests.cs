@@ -570,7 +570,7 @@ public sealed class NoteCardTests : IDisposable
         {
             (w.Width, w.Height) = (width, height);
             WpfThread.Pump();
-            foreach (int index in new[] { 0, 4, 6 })
+            foreach (int index in new[] { 0, 4, 5 })
             {
                 w.GoToPage(1, 0.4);
                 WpfThread.Pump();

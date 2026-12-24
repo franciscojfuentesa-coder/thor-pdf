@@ -56,13 +56,20 @@
 
 ## Notes and comments
 
-- **Read or change a note:** click it, or use the Comments panel. Ctrl+Enter applies, Esc cancels. If you click elsewhere, what you
-  wrote is applied too; Ctrl+Z undoes it.
-- **Move it:** drag it. **Delete it:** with the button in the card or Del in the panel; Ctrl+Z brings it back.
-- **Search and filter:** in the Comments panel. “Resolved” are those someone marked as completed, rejected or cancelled; for now THOR shows
-  those states, set with another reader, but does not change them.
-- **Your name:** in Preferences › Notes. It is optional and is written inside the PDF.
-- **Locked notes**, or those in a PDF that does not allow comments, can be read but not changed.
+- **Read or change a comment:** click the note, or choose the comment in the Comments panel. Ctrl+Enter applies, Esc cancels. If you click
+  elsewhere, what you wrote is applied too; Ctrl+Z undoes it. The double arrow in the card enlarges it.
+- **Move a note:** drag it.
+- **Reply:** the Reply button, in the card or in the panel. Replies stay under the comment and can be collapsed, changed or deleted.
+- **Resolve and reopen:** in the card or in the panel. On the page the comment keeps its color and gets a green mark (on screen only: it is
+  not printed). “History” shows who changed the state and when. Closing the card does not resolve it.
+- **Delete:** the button in the card, or Del in the panel. If it has replies, THOR says how many and asks. Ctrl+Z brings everything back.
+- **Pending and resolved:** pending are those with no state, accepted or reopened; resolved are those completed, rejected or cancelled. The
+  arrows in the panel go to the previous and next pending one.
+- **Hide resolved:** they disappear from the list and the page. They are not deleted, and the PDF does not change.
+- **Search:** by text or author, replies included.
+- **Your name:** in Preferences › Comments. It is optional, is written inside the PDF, and applies to new notes, replies, states, highlights,
+  drawings, text boxes, stamps and handwritten signatures. It does not change the author of what already exists.
+- **Locked comments** can be read and answered (unless they are read-only), not changed or deleted. If the PDF does not allow comments, they can only be read.
 
 ## Preferences (Ctrl+,)
 
@@ -73,7 +80,7 @@ Open them with the gear in the title bar or from Tools › Preferences.
 - **Document reading:** original, sepia, dark or soft gray (also in Home › Reading). Only the screen changes: the PDF,
   printing and exports do not. In dark mode, photographs are not inverted.
 - **Accent color:** seven tones, all with verified contrast in light and dark.
-- **Notes:** the name new ones will carry (optional).
+- **Comments:** the name new ones will carry (optional).
 - **Recent files:** remember them or not, how many to show (5, 10, 15 or 20) and clear the list.
 
 They are stored only on your computer. “Restore defaults” goes back to the initial settings.
@@ -87,7 +94,7 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.
 - **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document
-  without them, and THOR tells you.
+  without them, and THOR tells you, also in Process several files.
 
 ## If something goes wrong
 

@@ -2,6 +2,26 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.1-beta.5] — 2026-12-24
+
+### Añadido
+
+- **Responder comentarios** desde la tarjeta o el panel. Las respuestas quedan agrupadas, con autor y fecha, y se pueden cambiar, eliminar y
+  contraer.
+- **Resolver y reabrir**, con el historial de quién y cuándo. El comentario conserva su color y lleva una marca verde, solo en pantalla.
+- **Panel Comentarios:** contadores de todos, pendientes y resueltos; ocultar los resueltos; saltar al pendiente anterior o siguiente. Lo
+  elegido se marca a la vez en el panel y en la página. Un comentario reabierto o aceptado cuenta como pendiente.
+- **Tarjeta:** se puede ampliar, deja siempre a la vista sus acciones y ya no tapa la barra de página.
+- El nombre de Preferencias va también en respuestas, resaltados, dibujos, textos, sellos y firmas manuscritas. Los autores originales no
+  cambian, tampoco al borrar parte de un resaltado.
+- Antes de eliminar un comentario con respuestas, THOR dice cuántas son.
+
+### Corregido
+
+- **Procesar varios archivos** avisa qué se pierde al combinar documentos con contraseña, firma o formulario. Girar ya no pierde nada.
+- Las respuestas de otros lectores ya no se dibujan encima de su comentario.
+- Con el panel Comentarios cerrado, la lista ya no queda en memoria ni se relee en cada cambio.
+
 ## [1.3.1-beta.4] — 2026-12-23
 
 ### Añadido
