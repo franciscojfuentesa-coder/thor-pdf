@@ -211,6 +211,27 @@ public sealed class ReadingAreaTests : IDisposable
     });
 
     [Fact]
+    public void DrawingOrder_IsWhatIsSeen_AfterDraggingTheBar() => WithWindow((w, documents) =>
+    {
+        Open(w, "Ejemplo.pdf", 60);
+        var doc = documents[0];
+        var scroller = Scroller(w);
+        foreach (double at in new[] { 0.5, 0.9, 0.2 })
+        {
+            double offset = scroller.ScrollableHeight * at;
+            scroller.ScrollToVerticalOffset(offset);
+            WpfThread.PumpUntil(() => Math.Abs(scroller.VerticalOffset - offset) < 1 && doc.Pages.Any(p => w.Nearness(p) < scroller.ViewportHeight + 1));
+            var order = doc.Pages.Where(p => w.Nearness(p) is not null).OrderBy(p => w.Nearness(p)).Select(p => p.Number).ToList();
+            var seen = doc.Pages.Where(p => w.Nearness(p) <= scroller.ViewportHeight).Select(p => p.Number).ToList();
+            // Las que se ven van juntas, antes que las que Windows prepara fuera de la vista, y están donde se soltó la barra.
+            Assert.Equal(seen.Order(), order.Take(seen.Count).Order());
+            Assert.Equal(seen.Count - 1, seen.Max() - seen.Min());
+            Assert.InRange(seen.Min(), 60 * at - 3, 60 * at + 3);
+            Assert.True(order.Count > seen.Count, "Sin páginas preparadas fuera de la vista no se prueba nada.");
+        }
+    });
+
+    [Fact]
     public void Thumbnail_FollowsThePage_WithoutFightingTheUser() => WithWindow((w, documents) =>
     {
         Open(w, "Ejemplo.pdf", 30);

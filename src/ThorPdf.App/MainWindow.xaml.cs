@@ -73,6 +73,9 @@ public partial class MainWindow : Window
     /// <summary>Prueba de memoria: abre el archivo aunque ya esté abierto y sin anotarlo en los recientes.</summary>
     private bool _memoryTestOpen;
 
+    /// <summary>Se completa cuando le toca agregar su pestaña al siguiente archivo que se esté abriendo.</summary>
+    private Task _lastOpening = Task.CompletedTask;
+
     private async Task OpenFileCoreAsync(string path)
     {
         string fullPath;
@@ -95,7 +98,7 @@ public partial class MainWindow : Window
 
         var openTimer = Stopwatch.StartNew();
         byte[] data = [];
-        long fileSize;
+        long fileSize, diskMs;
         // El archivo queda abierto (solo lectura) mientras esté la pestaña: el motor lo lee del disco por partes, así
         // un PDF grande no ocupa su tamaño en memoria. Otros programas pueden leerlo, pero no modificarlo mientras
         // tanto; sí se puede reemplazar o renombrar (THOR guarda así sobre el mismo archivo).
@@ -103,25 +106,24 @@ public partial class MainWindow : Window
         FileStamp stamp;
         try
         {
-            var info = new FileInfo(fullPath);
-            if (!info.Exists) { ShowError(L.F($"No se encontró el archivo:\n{fullPath}")); return; }
-            if (info.Length == 0) { ShowError(L.T("El archivo está vacío.")); return; }
-            if (info.Length > Limits.MaxDocumentBytes)
+            // Fuera del hilo de la ventana: con un antivirus que revisa el archivo, un disco dormido o una unidad de red, solo abrirlo puede tardar
+            // segundos, y la ventana quedaba congelada.
+            var reading = Task.Run(() =>
             {
-                ShowError(L.F($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB)."));
-                return;
-            }
-            file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
+                var disk = Stopwatch.StartNew();
+                var (error, opened) = OpenPdfFile(fullPath);
+                return (error, opened, opened is null ? default : FileStamp.Of(opened.SafeFileHandle), disk.ElapsedMilliseconds);
+            });
+            // Al abrir varios a la vez, las pestañas quedan en el orden en que se pidieron y no en el que respondió el disco.
+            var before = _lastOpening;
+            var turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _lastOpening = turn.Task;
+            await Task.WhenAny(reading); // si falló, se ve abajo
+            await before;
+            turn.SetResult();
+            (var problem, file, stamp, diskMs) = await reading;
+            if (file is null) { ShowError(problem!()); return; }
             fileSize = file.Length;
-            stamp = FileStamp.Of(file.SafeFileHandle);
-            byte[] header = new byte[(int)Math.Min(1024, fileSize)];
-            int read = await RandomAccess.ReadAsync(file.SafeFileHandle, header, 0);
-            if (!LooksLikePdf(header.AsSpan(0, read).ToArray()))
-            {
-                file.Dispose();
-                ShowError(L.T("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá."));
-                return;
-            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -131,7 +133,7 @@ public partial class MainWindow : Window
         }
 
         long readMs = openTimer.ElapsedMilliseconds;
-        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
+        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness };
         doc.Remember(fullPath, stamp);
         _documents.Add(doc);
         GoToTab(doc);
@@ -194,6 +196,7 @@ public partial class MainWindow : Window
                                  };
             // Los tiempos, en Herramientas → Medir rendimiento.
             doc.OpenDetail = (readMs, engineMs, parseMs);
+            doc.OpenDiskMilliseconds = diskMs;
             doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
@@ -240,6 +243,29 @@ public partial class MainWindow : Window
             data = [];
             if (largeRead) ScheduleCollect(returnToWindows: true);
         }
+    }
+
+    /// <summary>Abre el archivo para leerlo y mira que sea un PDF que se pueda abrir. Si no, por qué.</summary>
+    private static (Func<string>? Problem, FileStream? File) OpenPdfFile(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) return (() => L.F($"No se encontró el archivo:\n{path}"), null);
+        if (info.Length == 0) return (() => L.T("El archivo está vacío."), null);
+        if (info.Length > Limits.MaxDocumentBytes) return (() => L.F($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB)."), null);
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
+        try
+        {
+            byte[] header = new byte[(int)Math.Min(1024, file.Length)];
+            int read = RandomAccess.Read(file.SafeFileHandle, header, 0);
+            if (LooksLikePdf(header[..read])) return (null, file);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+        file.Dispose();
+        return (() => L.T("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá."), null);
     }
 
     internal static bool LooksLikePdf(byte[] data)
@@ -472,9 +498,9 @@ public partial class MainWindow : Window
 
         // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
         double threshold = scroller.ViewportHeight / 3;
-        foreach (var page in doc.Pages.Where(p => p.IsRealized).OrderBy(p => p.Index))
+        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList()) // no todas las del documento: pueden ser miles
         {
-            if (_pageElements.TryGetValue(page, out var c) && c.IsVisible)
+            if (c.IsVisible)
             {
                 if (TopWithin(c, scroller) is not { } top) continue;
                 if (top + c.ActualHeight > threshold)
@@ -620,6 +646,17 @@ public partial class MainWindow : Window
             }
             UpdatePageBox();
         }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Orden para dibujar una página que está en pantalla o cerca: menos es antes. Null si su elemento no está a la vista del visor.</summary>
+    internal int? Nearness(PageViewModel page)
+    {
+        const int Outside = 1_000_000; // más que cualquier posición dentro del visor
+        if (!CheckAccess() || !_pageElements.TryGetValue(page, out var element) || GetScroller() is not { } scroller || TopWithin(element, scroller) is not { } top) return null;
+        double height = scroller.ViewportHeight, bottom = top + element.ActualHeight;
+        if (top >= height) return Outside + (int)Math.Min(top - height, Outside);
+        if (bottom <= 0) return Outside + (int)Math.Min(-bottom, Outside) + 1;
+        return bottom > height / 3 ? (int)Math.Max(top, 0) : (int)height; // de la que ya se fue casi entera solo queda un borde: al final de las visibles
     }
 
     private static double? TopWithin(FrameworkElement element, ScrollViewer scroller)
@@ -1815,7 +1852,7 @@ public partial class MainWindow : Window
     private string? AskTarget(DocumentViewModel doc, string suffix, string title, Window? owner = null)
     {
         string baseName = Path.GetFileNameWithoutExtension(doc.FilePath);
-        if (ChooseTarget is { } choose) return choose(baseName + suffix);
+        if (ChooseTarget is { } choose) return choose(baseName + suffix) is { } chosen && MayReplace(doc, chosen, this) ? chosen : null;
         var dialog = new SaveFileDialog
         {
             FileName = SafeFileName(baseName + suffix) + ".pdf",
@@ -1829,22 +1866,26 @@ public partial class MainWindow : Window
         owner ??= this;
         if (dialog.ShowDialog(owner) != true) return null;
         string target = Path.GetFullPath(dialog.FileName);
-        if (IsOpenElsewhere(target, out bool isThisDocument))
-        {
-            var answer = MessageBox.Show(owner,
-                isThisDocument
-                    ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
-                    : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?"),
-                L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return null;
-        }
-        return target;
+        return MayReplace(doc, target, owner) ? target : null;
+    }
 
-        bool IsOpenElsewhere(string path, out bool same)
-        {
-            same = string.Equals(path, Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
-            return same || _documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), path, StringComparison.OrdinalIgnoreCase));
-        }
+    /// <summary>Pregunta si reemplazar un archivo que está abierto; recibe la pregunta (las pruebas la reemplazan).</summary>
+    internal Func<string, bool>? AskReplace { get; set; }
+
+    /// <summary>Si ese archivo está abierto, pregunta antes de reemplazarlo.</summary>
+    private bool MayReplace(DocumentViewModel doc, string target, Window owner)
+    {
+        bool same = string.Equals(target, Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
+        // El original ya no está ahí (se movió o cambió de nombre): no hay nada que reemplazar, y de eso avisa el propio guardado. Preguntar aquí
+        // si reemplazarlo era decir dos cosas distintas de lo mismo. Si volviera a aparecer mientras tanto, guardar lo detecta y no lo pisa.
+        if (same && doc.HasLost(target)) return true;
+        if (!same && !_documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), target, StringComparison.OrdinalIgnoreCase))) return true;
+        string question = same
+            ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
+            : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?");
+        if (AskReplace is { } ask) return ask(question);
+        if (ChooseTarget is not null) return true; // en las pruebas que no miran esto, elegir el archivo ya es decidir
+        return MessageBox.Show(owner, question, L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
     private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)

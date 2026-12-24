@@ -153,6 +153,29 @@ uno al escribirlo.
 **Comprobación completa con contraseña.** Es viable: conservando la contraseña dentro del motor aislado, 50 páginas se compararon en 0,1 s. Pero exige tenerla en memoria
 mientras la pestaña esté abierta, y aun así 44 de los 60 daños de un bit pasaron, porque cayeron en datos que no se comparan.
 
+## Pruebas de Francisco en Windows Sandbox (2026-12-24)
+
+Windows Sandbox con 8 GB de memoria y un PDF real de 426 MB y 200 páginas. Resultado satisfactorio en todo lo que se probó:
+
+- Apertura del documento.
+- Detección del cambio de nombre hecho desde fuera, aviso de que el original ya no está y conservación del archivo renombrado.
+- Con el motor finalizado a la fuerza: THOR sigue abierto, detecta la falla al ir a la página 100 y se recupera con «Reabrir documento» en un motor nuevo.
+- Después de recuperar se ven la nota y el resaltado, y la pestaña sigue indicando cambios pendientes. La segunda pestaña no se vio afectada.
+- Al cerrar, todos los motores terminan.
+
+| Momento | En uso (MB) | Privada (MB) | Motores |
+|---|---|---|---|
+| Un documento recién abierto | 372 (interfaz 265, motor 107) | 215 | 1 |
+| Tres documentos | 1.279 | 1.083 | 3 |
+| Antes de finalizar el motor | 743 | 586 | PID 4444 |
+| Después de recuperarlo | 754 | 596 | PID 1860 |
+| Todo cerrado | 197 | 61 | 0 |
+| 31 s después | 198 | 61 | 0 |
+
+La memoria se libera al cerrar. El comportamiento en ciclos repetidos se midió en la [beta.2](rendimiento-1.3.6-beta2.md).
+
+**Sigue pendiente de confirmar en Windows:** que los cambios queden en el archivo al guardarlo y volver a abrirlo *después* de recuperar el motor. Las pruebas automáticas lo cubren.
+
 ## Sin probar
 
 - Un equipo físico, un disco lleno real y una memoria USB real.

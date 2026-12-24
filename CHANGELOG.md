@@ -2,6 +2,23 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.6-beta.2] — 2026-12-24
+
+Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/rendimiento-1.3.6-beta2.md](docs/pruebas/rendimiento-1.3.6-beta2.md).
+
+### Cambiado
+
+- Guardar ya no vuelve a agregar al archivo las imágenes y demás objetos que solo se leyeron: con veinte páginas de fotos vistas, una nota sumaba
+  14,5 MB y ahora 18 KB. El original sigue intacto y se comprueba igual que antes.
+- Al recorrer el documento o cambiar el zoom se dibuja primero la página que se está mirando.
+- «Medir rendimiento» muestra el motor de cada documento, con su número de proceso, su estado, su memoria y su CPU, y separa lo que demora el disco de lo
+  que demora la ventana.
+
+### Corregido
+
+- Al guardar con el nombre de un original que ya no está, salían dos avisos seguidos; ahora solo el que corresponde.
+- Si el disco o el antivirus demoraban en entregar un archivo, la ventana quedaba congelada mientras tanto.
+
 ## [1.3.6-beta.1] — 2026-12-24
 
 Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/integridad-1.3.6-beta1.md](docs/pruebas/integridad-1.3.6-beta1.md).

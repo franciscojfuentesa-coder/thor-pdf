@@ -80,16 +80,24 @@ public sealed class PerformanceWindow : Window
         foreach (var d in _documents)
         {
             sb.Append(L.F($"  • «{d.Title}»: {d.PageCount} pág."));
-            if (d.OpenMilliseconds >= 0) sb.Append(L.F($" · apertura {d.OpenMilliseconds} ms (lectura {d.OpenDetail.Read}, motor {d.OpenDetail.Engine}, análisis {d.OpenDetail.Parse})"));
+            if (d.OpenMilliseconds >= 0) sb.Append(L.F($" · apertura {d.OpenMilliseconds} ms (archivo {d.OpenDiskMilliseconds}, espera de la ventana {Math.Max(0, d.OpenDetail.Read - d.OpenDiskMilliseconds)}, motor {d.OpenDetail.Engine}, análisis {d.OpenDetail.Parse})"));
             if (d.FirstPageMilliseconds >= 0) sb.Append(L.F($" · primera página visible {d.FirstPageMilliseconds} ms ({d.FirstPagePixels.Width}×{d.FirstPagePixels.Height} px)"));
             if (d.RenderCount > 0) sb.Append(L.F($" · dibujo medio {d.AverageRenderMs:0} ms/página ({d.RenderCount} dibujos)"));
             sb.AppendLine();
         }
         sb.AppendLine();
 
-        // Memoria y CPU: THOR y sus motores. La CPU se calcula sobre 1 segundo de muestra.
+        // Memoria y CPU. El proceso de cada documento lo dice su propio motor: no se deduce del orden ni de lo que consume.
         var processes = new List<(string Name, Process P)> { (L.T("THOR (interfaz)"), Process.GetCurrentProcess()) };
-        foreach (var w in Process.GetProcessesByName("ThorPdf.Worker")) processes.Add((L.F($"Motor aislado (PID {w.Id})"), w));
+        var engines = Process.GetProcessesByName("ThorPdf.Worker").ToDictionary(p => p.Id);
+        var without = new List<string>();
+        foreach (var d in _documents)
+        {
+            if (d.EngineProcessId is { } id && engines.Remove(id, out var own)) processes.Add((L.F($"«{d.Title}» · motor PID {id} · {StateName(d.EngineState)}"), own));
+            else without.Add(L.F($"«{d.Title}» · sin motor · {StateName(d.EngineState == DocumentEngine.Active ? DocumentEngine.Stopped : d.EngineState)}")); // se cayó y todavía nadie le pidió nada
+        }
+        int documentEngines = processes.Count - 1;
+        foreach (var (id, other) in engines.OrderBy(e => e.Key)) processes.Add((L.F($"Otro motor (OCR, traductor u otra ventana de THOR) · PID {id}"), other));
         var before = processes.Select(p => SafeCpu(p.P)).ToArray();
         var clock = Stopwatch.StartNew();
         await Task.Delay(1000);
@@ -114,9 +122,10 @@ public sealed class PerformanceWindow : Window
                 sb.AppendLine(L.F($"  • {name}: ya terminó o no se puede consultar."));
             }
         }
-        sb.AppendLine(L.F($"  • Total: {Mb(totalWs)} en uso, {Mb(totalPrivate)} privados ({processes.Count - 1} motor(es) abiertos)."));
-        sb.AppendLine(L.T("    Hay un motor por documento abierto; el OCR usa uno propio mientras trabaja y el traductor uno que se"));
-        sb.AppendLine(L.T("    cierra tras 5 minutos sin uso."));
+        foreach (string line in without) sb.AppendLine($"  • {line}");
+        sb.AppendLine(L.F($"  • Total: {Mb(totalWs)} en uso, {Mb(totalPrivate)} privados (motores de documentos: {documentEngines}; otros: {processes.Count - 1 - documentEngines})."));
+        sb.AppendLine(L.T("    Cada documento usa su propio motor, y en reposo ninguno; el OCR usa otro mientras trabaja y el traductor uno que"));
+        sb.AppendLine(L.T("    se cierra tras 5 minutos sin uso."));
         foreach (var (_, p) in processes.Skip(1)) p.Dispose();
         sb.AppendLine();
 
@@ -187,6 +196,18 @@ public sealed class PerformanceWindow : Window
             }
         }
     }
+
+    internal static string StateName(DocumentEngine state) => state switch
+    {
+        DocumentEngine.Active => L.T("activo"),
+        DocumentEngine.Resting => L.T("en reposo"),
+        DocumentEngine.Stopped => L.T("detenido"),
+        DocumentEngine.Recovering => L.T("recuperándose"),
+        _ => L.T("abriendo"),
+    };
+
+    /// <summary>El informe que se está mostrando.</summary>
+    internal string Report => _report.Text;
 
     private static double SafeCpu(Process p)
     {

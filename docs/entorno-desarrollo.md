@@ -51,7 +51,7 @@ SDK de .NET 10, `gh`, Python 3, `qpdf` y `poppler-utils`; en Python: `pip instal
 |---|---|
 | `revisar-csharp/` | Errores de nombres y tipos en todo el C#, en segundos y sin Windows |
 | `motor-en-linux/` | Pruebas del motor en segundos, con PDFium y qpdf de Linux |
-| `comparar-versiones/` | Mide dos versiones alternando rondas en la misma máquina Windows, con documentos de 100 a 500 MB |
+| `comparar-versiones/` | Mide dos o más versiones alternando rondas en la misma máquina Windows: archivos de 100 a 500 MB, navegación, varias pestañas, ciclos repetidos (`comparar.ps1`) y arranque en frío y en caliente (`arranque.ps1`) |
 | `faltan-traducciones.py` | Textos sin inglés |
 | `esperar-ci.sh` | Espera la compilación del último commit subido y muestra fallos, mediciones e imágenes |
 | `vistas-en-el-registro.ps1` | Bloque temporal para ver capturas de la interfaz desde el registro |

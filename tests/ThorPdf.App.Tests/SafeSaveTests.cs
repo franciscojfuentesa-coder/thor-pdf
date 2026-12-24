@@ -249,6 +249,32 @@ public sealed class SafeSaveTests : IDisposable
         AssertNoLeftovers(_dir);
     });
 
+    /// <summary>El recorrido completo: el motor se cae, se recupera, se guarda, se cierra y al volver a abrir el archivo está todo.</summary>
+    [Fact]
+    public void AfterRecoveringTheEngine_WhatIsSavedIsInTheFile() => WithWindow(s =>
+    {
+        string path = Document();
+        var doc = s.Open(path);
+        Note(doc, "Antes de la caída");
+        int first = doc.EngineProcessId!.Value;
+        using (var engine = System.Diagnostics.Process.GetProcessById(first)) { engine.Kill(); engine.WaitForExit(); }
+        WpfThread.Wait(doc.LoadCommentsAsync()); // cualquier pedido descubre la caída
+        WpfThread.PumpUntil(() => doc.EngineStopped);
+        var reopen = s.Window.ReopenDocumentAsync(doc);
+        WpfThread.Wait(reopen);
+        Assert.True(reopen.Result);
+        Assert.NotEqual(first, doc.EngineProcessId);
+        Assert.True(doc.HasUnsavedChanges);
+        Note(doc, "Después de recuperar");
+        Assert.True(s.Save(doc, path));
+        Assert.False(doc.HasUnsavedChanges);
+        Documents(s.Window).Remove(doc);
+        WpfThread.Wait(doc.DisposeAsync().AsTask());
+        AssertHas(s, path, "Antes de la caída", "Después de recuperar");
+        Assert.Empty(s.Problems);
+        AssertNoLeftovers(_dir);
+    });
+
     // ---------------------------------------------------------------- El original ya no está
 
     [Theory]
@@ -262,6 +288,9 @@ public sealed class SafeSaveTests : IDisposable
         Note(doc, "Uno");
         if (renamed) File.Move(path, moved);
         else File.Delete(path);
+        // Reemplazar el original se pregunta solo si hay algo que reemplazar: antes salían dos avisos seguidos y contradictorios.
+        int questions = 0;
+        s.Window.AskReplace = _ => ++questions > 0;
 
         // Cancelar: no aparece ningún archivo y nada se pierde.
         bool wrote = false;
@@ -287,9 +316,13 @@ public sealed class SafeSaveTests : IDisposable
         s.Answers.Enqueue(() => SaveChoice.Recreate);
         Assert.True(s.Save(doc, path));
         AssertHas(s, path, "Uno", "Dos");
+        Assert.Equal(0, questions);
         Note(doc, "Tres");
         Assert.True(s.Save(doc, path));
+        Assert.Equal(1, questions); // ya existe otra vez
         AssertHas(s, path, "Uno", "Dos", "Tres");
+        s.Window.AskReplace = _ => false;
+        Assert.False(s.Save(doc, path));
         Assert.Equal(3, s.Problems.Count);
         if (renamed) Assert.Equal(original, File.ReadAllBytes(moved));
         Assert.Null(s.Error);

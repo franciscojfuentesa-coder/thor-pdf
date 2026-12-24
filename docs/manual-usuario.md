@@ -117,5 +117,7 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.
 - Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
   modos», o si se corta la luz, lo que no se guardó se pierde.
+- **Herramientas › Medir rendimiento** muestra, para cada documento abierto, el número de proceso (PID) de su motor, su estado (activo, en reposo, detenido o
+  recuperándose), su memoria y su CPU. Con ese PID se lo encuentra en el Administrador de tareas. Incluye el nombre del archivo, no su carpeta.
 - Herramientas › Medir rendimiento y Proteger › Seguridad y autoprueba › Copiar informe sirven para reportar problemas (no
   incluyen el contenido de sus documentos). Reportes: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.
