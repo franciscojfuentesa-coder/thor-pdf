@@ -194,9 +194,9 @@ public partial class MainWindow
         NoteDelete.IsEnabled = canDelete;
         NoteDelete.ToolTip = !canDelete ? L.T("Su autor no permite eliminarlo.")
             : entry.Replies > 0 ? L.F($"Eliminar junto con {entry.Replies} respuestas (Ctrl+Z lo devuelve)") : L.T("Eliminar (Ctrl+Z lo devuelve)");
-        NoteReplyButton.IsEnabled = NoteResolve.IsEnabled = canAnswer;
+        NoteReplyButton.IsEnabled = NoteResolve.IsEnabled = NoteStates.IsEnabled = canAnswer;
         NoteReplyButton.ToolTip = canAnswer ? L.T("Escribir una respuesta") : no;
-        NoteResolve.Visibility = entry.IsReply ? Visibility.Collapsed : Visibility.Visible;
+        NoteStates.Visibility = NoteResolve.Visibility = entry.IsReply ? Visibility.Collapsed : Visibility.Visible;
         NoteResolve.Content = entry.IsResolved ? L.T("Reabrir") : L.T("Resolver");
         Ui.SetGlyph(NoteResolve, entry.ResolveGlyph);
         NoteResolve.ToolTip = !canAnswer ? no : entry.IsResolved ? L.T("Vuelve a quedar pendiente; el historial se conserva") : L.T("Lo marca como resuelto; no se elimina y se puede reabrir");
@@ -230,8 +230,11 @@ public partial class MainWindow
         NoteStateRow.Visibility = entry.HasStatus ? Visibility.Visible : Visibility.Collapsed;
         NoteState.Text = entry.StatusToolTip;
         NoteStateTick.Visibility = entry.IsResolved ? Visibility.Visible : Visibility.Collapsed;
-        NoteStateBox.SetResourceReference(Border.BackgroundProperty, entry.IsResolved ? "Thor.OkSoft" : "Thor.Field");
-        NoteState.SetResourceReference(TextBlock.ForegroundProperty, entry.IsResolved ? "Thor.Ok" : "Thor.Text");
+        NoteStateTick.Text = entry.StatusGlyph;
+        bool done = entry.IsResolved && !entry.IsDismissed;
+        NoteStateTick.SetResourceReference(TextBlock.ForegroundProperty, done ? "Thor.Ok" : "Thor.SubText");
+        NoteStateBox.SetResourceReference(Border.BackgroundProperty, done ? "Thor.OkSoft" : "Thor.Field");
+        NoteState.SetResourceReference(TextBlock.ForegroundProperty, done ? "Thor.Ok" : "Thor.Text");
         var history = entry.History.Where(h => CommentEntry.StateName(h.State).Length > 0).ToList();
         NoteHistoryButton.Visibility = history.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         NoteHistoryButton.Content = L.F($"Historial ({history.Count})");
@@ -434,15 +437,76 @@ public partial class MainWindow
     private async Task ToggleResolvedAsync()
     {
         if (_noteThread is not { } thread || _noteDoc is not { } doc || !await ApplyPendingAsync() || _note is not { } note) return;
-        if (await SetResolvedAsync(doc, note, !thread.Root.IsResolved)) await ReloadNoteAsync();
+        if (await SetStateAsync(doc, note, thread.Root.IsResolved ? "None" : "Completed")) await ReloadNoteAsync();
     }
 
-    private async Task<bool> SetResolvedAsync(DocumentViewModel doc, AnnotationInfo info, bool resolved)
+    private void NoteStates_Click(object sender, RoutedEventArgs e)
+    {
+        if (_noteThread is not { } thread) return;
+        var menu = new ContextMenu { PlacementTarget = NoteStates, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        FillStates(menu, thread.Root, ChangeStateAsync);
+        menu.IsOpen = true;
+
+        async Task ChangeStateAsync(string state)
+        {
+            if (_noteDoc is not { } doc || !await ApplyPendingAsync() || _note is not { } note) return;
+            if (await SetStateAsync(doc, note, state)) await ReloadNoteAsync();
+        }
+    }
+
+    /// <summary>Clic derecho (o la tecla Menú) en un comentario del panel. Las respuestas no llevan estado.</summary>
+    private void CommentList_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not ListBox { SelectedItem: CommentEntry { IsReply: false } entry, ContextMenu: { } menu } || Current is not { CanAnnotate: true } doc || (entry.Info.Flags & 64) != 0)
+        {
+            e.Handled = true;
+            return;
+        }
+        FillStates(menu, entry, async state =>
+        {
+            if (AnnotatableDocument() != doc) return;
+            bool open = _noteDoc == doc && _note is { } note && note.PageIndex == entry.Info.PageIndex && note.Index == entry.Info.Index;
+            if (open && !await ApplyPendingAsync()) return;
+            if (await SetStateAsync(doc, open && _note is { } now ? now : entry.Info, state) && open) await ReloadNoteAsync();
+        });
+    }
+
+    /// <summary>Los estados que se pueden elegir; el actual va marcado. Reabrir, solo si tiene alguno.</summary>
+    private static void FillStates(ContextMenu menu, CommentEntry entry, Func<string, Task> choose)
+    {
+        menu.Items.Clear();
+        string current = entry.Status?.State ?? "";
+        foreach (string state in new[] { "Completed", "Accepted", "Rejected", "Cancelled" })
+        {
+            var item = new MenuItem { Header = CommentEntry.StateName(state), IsChecked = state == current, IsEnabled = state != current, Tag = state };
+            item.ToolTip = state switch
+            {
+                "Completed" => L.T("Ya se hizo. Queda resuelto."),
+                "Accepted" => L.T("De acuerdo, pero falta hacerlo. Sigue pendiente."),
+                "Rejected" => L.T("Se revisó y no se hará. Queda resuelto."),
+                _ => L.T("Ya no corresponde. Queda resuelto."),
+            };
+            item.Click += async (_, _) => await choose(state);
+            menu.Items.Add(item);
+        }
+        if (!entry.HasStatus || current is "None" or "Marked") return;
+        menu.Items.Add(new Separator());
+        var reopen = new MenuItem { Header = L.T("Reabrir"), Tag = "None" };
+        reopen.Click += async (_, _) => await choose("None");
+        menu.Items.Add(reopen);
+    }
+
+    private async Task<bool> SetStateAsync(DocumentViewModel doc, AnnotationInfo info, string state)
     {
         try
         {
-            await doc.SetResolvedAsync(info, resolved);
-            StatusText.Text = resolved ? L.T("Comentario resuelto. Ctrl+Z para deshacer, Ctrl+S para guardar.") : L.T("Comentario reabierto. Ctrl+Z para deshacer, Ctrl+S para guardar.");
+            await doc.SetStateAsync(info, state);
+            StatusText.Text = state switch
+            {
+                "Completed" => L.T("Comentario resuelto. Ctrl+Z para deshacer, Ctrl+S para guardar."),
+                "None" => L.T("Comentario reabierto. Ctrl+Z para deshacer, Ctrl+S para guardar."),
+                _ => L.F($"Estado del comentario: {CommentEntry.StateName(state)}. Ctrl+Z para deshacer, Ctrl+S para guardar."),
+            };
             return true;
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or InvalidOperationException)
@@ -582,7 +646,7 @@ public partial class MainWindow
         if ((sender as FrameworkElement)?.Tag is not CommentEntry entry || AnnotatableDocument() is not { } doc) return;
         // Con su tarjeta abierta, se resuelve desde ella: así lo que se esté escribiendo se aplica y la tarjeta queda al día.
         if (_noteDoc == doc && _note is { } open && open.PageIndex == entry.Info.PageIndex && open.Index == entry.Info.Index) await ToggleResolvedAsync();
-        else await SetResolvedAsync(doc, entry.Info, !entry.IsResolved);
+        else await SetStateAsync(doc, entry.Info, entry.IsResolved ? "None" : "Completed");
     }
 
     private void NextPending_Click(object sender, RoutedEventArgs e) => StepPending(1);

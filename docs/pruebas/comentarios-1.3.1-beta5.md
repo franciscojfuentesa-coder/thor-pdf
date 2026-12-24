@@ -43,7 +43,6 @@ lista en sí se libera.
 ## Límites
 
 - **Sin probar:** Adobe Acrobat, Foxit y PDF-XChange (no se pueden ejecutar aquí).
-- THOR solo pone «Completado» y «Reabierto». Los demás estados se leen y se muestran, pero no se eligen.
 - Al reabrir, otros lectores pueden mostrar «Ninguno» en lugar de «Reabierto».
 - Si el comentario viene sin `/Type` (opcional; pypdf lo omite), las respuestas que le puso **otro** programa se ven sueltas. Con las de THOR no pasa:
   lo agrega al guardar.

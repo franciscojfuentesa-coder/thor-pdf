@@ -285,14 +285,16 @@ public sealed partial class DocumentViewModel
         AnnotationAdded(Pages[info.PageIndex]);
     }
 
+    public Task SetResolvedAsync(AnnotationInfo info, bool resolved) => SetStateAsync(info, resolved ? "Completed" : "None");
+
     /// <summary>
-    /// Lo marca como resuelto o lo reabre. Los estados anteriores quedan: en el PDF, cada cambio es una nota oculta con su autor y fecha.
+    /// Le pone un estado: Completed, Accepted, Rejected, Cancelled o None (reabierto). Los estados anteriores quedan: en el PDF, cada cambio es una nota oculta con su autor y fecha.
     /// </summary>
-    public async Task SetResolvedAsync(AnnotationInfo info, bool resolved)
+    public async Task SetStateAsync(AnnotationInfo info, string state)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var mark = NewMark();
-        string state = resolved ? "Completed" : "None", name = CommentEntry.StateName(state);
+        string name = CommentEntry.StateName(state);
         string text = mark.Author.Length > 0 ? L.F($"{name} por {mark.Author}") : name;
         await client.AddReplyAsync(new AddReplyRequest(info.PageIndex, info.Index, info.Subtype, info.Check, text, state, mark), _lifetime.Token);
         AnnotationAdded(Pages[info.PageIndex]);

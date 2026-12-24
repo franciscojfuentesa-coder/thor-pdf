@@ -10,7 +10,10 @@ public sealed record CommentNode(AnnotationInfo Info, AnnotationInfo? Status, IR
     /// Ya no queda nada por hacer: completado, rechazado o cancelado. «Aceptado» sigue pendiente, igual que lo reabierto
     /// (estado «None» después de otro) y lo marcado, que es una señal personal de quien revisa.
     /// </summary>
-    public bool IsResolved => Status?.State is "Completed" or "Rejected" or "Cancelled";
+    public bool IsResolved => Status?.State is "Completed" || IsDismissed;
+
+    /// <summary>Se cerró sin hacerlo: rechazado o cancelado. No lleva la marca verde, que dice «hecho».</summary>
+    public bool IsDismissed => Status?.State is "Rejected" or "Cancelled";
 }
 
 /// <summary>

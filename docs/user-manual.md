@@ -62,6 +62,8 @@
 - **Reply:** the Reply button, in the card or in the panel. Replies stay under the comment and can be collapsed, changed or deleted.
 - **Resolve and reopen:** in the card or in the panel. On the page the comment keeps its color and gets a green mark (on screen only: it is
   not printed). “History” shows who changed the state and when. Closing the card does not resolve it.
+- **Accept, reject or cancel:** with the arrow next to Resolve, or by right-clicking in the panel. Rejected and cancelled comments get a gray
+  mark instead of a green one.
 - **Delete:** the button in the card, or Del in the panel. If it has replies, THOR says how many and asks. Ctrl+Z brings everything back.
 - **Pending and resolved:** pending are those with no state, accepted or reopened; resolved are those completed, rejected or cancelled. The
   arrows in the panel go to the previous and next pending one.

@@ -64,6 +64,8 @@
   eliminar.
 - **Resolver y reabrir:** en la tarjeta o en el panel. En la página, el comentario conserva su color y lleva una marca verde (solo en
   pantalla: no se imprime). «Historial» muestra quién cambió el estado y cuándo. Cerrar la tarjeta no lo resuelve.
+- **Aceptar, rechazar o cancelar:** en la flecha junto a Resolver, o con clic derecho en el panel. Los rechazados y cancelados llevan una marca
+  gris en vez de verde.
 - **Eliminar:** botón de la tarjeta o Supr en el panel. Si tiene respuestas, THOR dice cuántas y pregunta. Ctrl+Z lo devuelve todo.
 - **Pendientes y resueltos:** pendientes son los que no tienen estado, los aceptados y los reabiertos; resueltos, los completados, rechazados
   y cancelados. Las flechas del panel llevan al anterior y al siguiente pendiente.

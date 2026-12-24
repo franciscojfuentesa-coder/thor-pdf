@@ -9,6 +9,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 - **Responder comentarios** desde la tarjeta o el panel. Las respuestas quedan agrupadas, con autor y fecha, y se pueden cambiar, eliminar y
   contraer.
 - **Resolver y reabrir**, con el historial de quién y cuándo. El comentario conserva su color y lleva una marca verde, solo en pantalla.
+- **Aceptar, rechazar o cancelar** un comentario, desde la flecha junto a Resolver o con clic derecho en el panel. Los dos últimos llevan una
+  marca gris.
 - **Panel Comentarios:** contadores de todos, pendientes y resueltos; ocultar los resueltos; saltar al pendiente anterior o siguiente. Lo
   elegido se marca a la vez en el panel y en la página. Un comentario reabierto o aceptado cuenta como pendiente.
 - **Tarjeta:** se puede ampliar, deja siempre a la vista sus acciones y ya no tapa la barra de página.

@@ -225,6 +225,16 @@ public class ReplyTests
         Assert.Equal(before, List(e)); // dibujar no cambia nada
         Reply(e, 0, "Reabierto", By("Luis", Later), "None");
         Assert.True(alone.AsSpan().SequenceEqual(Picture(e, CommentView.HideResolved)), "Reabierto, tiene que verse.");
+        foreach (string state in new[] { "Rejected", "Cancelled" })
+        {
+            Reply(e, 0, "Cerrado sin hacerlo", By("Luis", Last), state);
+            byte[] gray = Picture(e, CommentView.Threads);
+            Assert.Equal(0, Green(gray)); // el verde dice «hecho»
+            Assert.False(alone.AsSpan().SequenceEqual(gray), "Falta la marca gris.");
+            Assert.True(empty.AsSpan().SequenceEqual(Picture(e, CommentView.HideResolved)));
+        }
+        Reply(e, 0, "Aceptado", By("Luis", "D:20261225090000-03'00'"), "Accepted");
+        Assert.True(alone.AsSpan().SequenceEqual(Picture(e, CommentView.HideResolved)), "Aceptado sigue pendiente.");
     }
 
     [Fact]

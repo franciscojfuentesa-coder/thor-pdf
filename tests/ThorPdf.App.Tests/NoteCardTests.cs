@@ -455,6 +455,47 @@ public sealed class NoteCardTests : IDisposable
     });
 
     [Fact]
+    public void EveryState_CanBeChosen_FromTheCardAndThePanel() => WithSample((w, doc) =>
+    {
+        Preferences.NoteAuthor = "Francisca";
+        OpenComments(w, doc);
+        Click(w, doc, 4);
+        void Choose(string state)
+        {
+            ContextMenu? menu = null;
+            var button = Named<Button>(w, "NoteStates");
+            Assert.True(button.IsVisible && button.IsEnabled);
+            var entry = CommentThread.Build(Read(doc)).Single(t => t.Root.Info.Index == 4).Root;
+            Press(w, "NoteStates");
+            WpfThread.PumpUntil(() => (menu = PresentationSource.CurrentSources.OfType<System.Windows.Interop.HwndSource>()
+                .Select(h => h.RootVisual).OfType<FrameworkElement>().SelectMany(All<ContextMenu>).FirstOrDefault(m => m.IsOpen && m.PlacementTarget == button)) is not null);
+            Assert.Equal(["Completado", "Aceptado", "Rechazado", "Cancelado"], menu!.Items.OfType<MenuItem>().Take(4).Select(i => (string)i.Header));
+            Assert.Equal(entry.HasStatus && entry.Status!.State != "None", menu.Items.OfType<MenuItem>().Any(i => (string)i.Tag == "None"));
+            menu.Items.OfType<MenuItem>().Single(i => (string)i.Tag == state).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+        }
+        foreach (var (state, text, resolved) in new[] { ("Rejected", "Rechazado", true), ("Accepted", "Aceptado", false), ("Cancelled", "Cancelado", true), ("None", "Reabierto", false), ("Cancelled", "Cancelado", true) })
+        {
+            Choose(state);
+            WpfThread.PumpUntil(() => Named<TextBlock>(w, "NoteState").Text.StartsWith(text + " por Francisca", StringComparison.Ordinal), $"No cambió a {text}.");
+            WpfThread.PumpUntil(() => doc.Comments.First(c => c.Info.Index == 4).StatusText == text);
+            Assert.Equal(resolved ? 2 : 1, doc.ResolvedComments);
+            Assert.Equal(resolved ? "Reabrir" : "Resolver", Named<Button>(w, "NoteResolve").Content);
+            Assert.Equal(resolved ? "\uE711" : "\uE73E", Named<TextBlock>(w, "NoteStateTick").Text);
+        }
+        Press(w, "NoteClose");
+        // Desde el panel, en un comentario que no es nota.
+        var list = All<ListBox>(w).Single(l => l.ItemsSource == doc.Comments);
+        list.SelectedItem = doc.Comments.First(c => c.Info.Index == 5);
+        list.RaiseEvent((ContextMenuEventArgs)Activator.CreateInstance(typeof(ContextMenuEventArgs), BindingFlags.NonPublic | BindingFlags.Instance, null, [list, true], null)!);
+        list.ContextMenu!.Items.OfType<MenuItem>().Single(i => (string)i.Tag == "Rejected").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        WpfThread.PumpUntil(() => doc.ResolvedComments == 3);
+        Assert.Equal("Rechazado", doc.Comments.First(c => c.Info.Index == 5).StatusText);
+        while (doc.CanUndoAnnotation) WpfThread.Wait(doc.UndoAnnotationAsync());
+        Assert.False(doc.HasUnsavedChanges);
+    });
+
+    [Fact]
     public void ConversationsSurviveSavingAndACrash() => WithSample((w, doc) =>
     {
         Preferences.NoteAuthor = "Francisca";
@@ -900,6 +941,13 @@ public sealed class NoteCardTests : IDisposable
                 WpfThread.Pump();
                 LookTests.Save(w, $"beta5-{name}-panel-responder");
                 doc.ReplyTarget = null;
+                WpfThread.Wait(doc.SetStateAsync(Read(doc).Single(a => a.Index == 5), "Accepted"));
+                WpfThread.Wait(doc.SetStateAsync(Read(doc).Single(a => a.Index == 4), "Rejected"));
+                Click(w, doc, 4);
+                Thread.Sleep(400);
+                WpfThread.Pump();
+                LookTests.Save(w, $"beta5-{name}-rechazada");
+                Press(w, "NoteClose");
                 doc.HideResolved = true;
                 WpfThread.Pump();
                 Thread.Sleep(400);

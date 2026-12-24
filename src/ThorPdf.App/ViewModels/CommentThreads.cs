@@ -22,6 +22,10 @@ public sealed record CommentEntry(AnnotationInfo Info)
     /// <summary>Completado, rechazado o cancelado: ya no hay nada pendiente.</summary>
     public bool IsResolved { get; init; }
 
+    /// <summary>Rechazado o cancelado: está resuelto, pero su marca es gris y no verde.</summary>
+    public bool IsDismissed => Status?.State is "Rejected" or "Cancelled";
+    public string StatusGlyph => IsDismissed ? "\uE711" : "\uE73E";
+
     public bool IsReply { get; init; }
 
     /// <summary>Se puede cambiar o eliminar: lo permiten el documento y su autor.</summary>

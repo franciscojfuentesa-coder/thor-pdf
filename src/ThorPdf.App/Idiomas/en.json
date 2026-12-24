@@ -1701,7 +1701,6 @@
  "Todos": "All",
  "Pendientes": "Pending",
  "Resueltos": "Resolved",
- "Clic o Enter: abrir · Supr: eliminar": "Click or Enter: open · Del: delete",
  "Nota abierta": "Open note",
  "Aplicar": "Apply",
  "Cerrar sin aplicar lo escrito (Esc)": "Close without applying what you wrote (Esc)",
@@ -1751,5 +1750,12 @@
  "Su nombre en los comentarios nuevos (opcional)": "Your name on new comments (optional)",
  "Queda escrito dentro del PDF, en notas, respuestas, resaltados y dibujos, y lo verá quien lo abra. Vacío: van sin nombre.": "It is written inside the PDF, on notes, replies, highlights and drawings, and anyone who opens it will see it. Empty: they carry no name.",
  "No se guardó: las respuestas no se pudieron enlazar con sus comentarios de forma segura.": "Not saved: the replies could not be linked to their comments safely.",
- "No se pudo enlazar la respuesta.": "The reply could not be linked."
+ "No se pudo enlazar la respuesta.": "The reply could not be linked.",
+ "Clic o Enter: abrir · Clic derecho: estado · Supr: eliminar": "Click or Enter: open · Right-click: state · Del: delete",
+ "Ya se hizo. Queda resuelto.": "Done. It becomes resolved.",
+ "De acuerdo, pero falta hacerlo. Sigue pendiente.": "Agreed, but not done yet. It stays pending.",
+ "Se revisó y no se hará. Queda resuelto.": "Reviewed and will not be done. It becomes resolved.",
+ "Ya no corresponde. Queda resuelto.": "No longer applies. It becomes resolved.",
+ "Elegir otro estado: aceptado, rechazado o cancelado": "Choose another state: accepted, rejected or cancelled",
+ "Estado del comentario: {0}. Ctrl+Z para deshacer, Ctrl+S para guardar.": "Comment state: {0}. Ctrl+Z to undo, Ctrl+S to save."
 }

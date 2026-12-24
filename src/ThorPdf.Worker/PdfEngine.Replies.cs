@@ -167,7 +167,7 @@ internal sealed partial class PdfEngine
 
     // ---------------------------------------------------------------- En pantalla
 
-    private sealed record Threads(List<(int Index, int Flags)> Hidden, List<FS_RECTF> Resolved);
+    private sealed record Threads(List<(int Index, int Flags)> Hidden, List<(FS_RECTF Rect, bool Dismissed)> Resolved);
 
     /// <summary>
     /// Antes de mostrar la página: las respuestas no se dibujan encima de su comentario y, si se pidió, los resueltos tampoco. Solo
@@ -189,7 +189,7 @@ internal sealed partial class PdfEngine
         _listedChars = Core.Limits.MaxListedNoteChars + 1L; // el texto entero no hace falta
         CollectAnnotations(page, request.PageIndex, items);
         var hide = new HashSet<int>();
-        var resolved = new List<FS_RECTF>();
+        var resolved = new List<(FS_RECTF, bool)>();
         foreach (var tree in CommentTree.Build(items))
         {
             hide.UnionWith(tree.Replies.Where(r => r.Info.Subtype == FPDF_ANNOT_TEXT).Select(r => r.Info.Index));
@@ -202,7 +202,7 @@ internal sealed partial class PdfEngine
             }
             IntPtr annot = FPDFPage_GetAnnot(page, tree.Root.Info.Index);
             if (annot == IntPtr.Zero) continue;
-            if (FPDFAnnot_GetRect(annot, out var rect) != 0) resolved.Add(rect);
+            if (FPDFAnnot_GetRect(annot, out var rect) != 0) resolved.Add((rect, tree.Root.IsDismissed));
             FPDFPage_CloseAnnot(annot);
         }
         var hidden = new List<(int, int)>();
@@ -229,16 +229,17 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>
-    /// Un círculo verde con un visto bueno en la esquina de cada comentario resuelto. Es solo de la pantalla: no se imprime, no se
-    /// exporta y no se guarda en el PDF.
+    /// En la esquina de cada comentario resuelto, un círculo verde con un visto bueno; si se rechazó o canceló, gris con una equis. Es solo
+    /// de la pantalla: no se imprime, no se exporta y no se guarda en el PDF.
     /// </summary>
-    private static unsafe void DrawResolved(IntPtr page, List<FS_RECTF> rects, uint* pixels, int width, int height, int rotation)
+    private static unsafe void DrawResolved(IntPtr page, List<(FS_RECTF Rect, bool Dismissed)> rects, uint* pixels, int width, int height, int rotation)
     {
         if (rects.Count == 0 || FPDF_GetPageBoundingBox(page, out var box) == 0) return;
         double points = Math.Max(1, Math.Max(box.Right - box.Left, box.Top - box.Bottom)), scale = Math.Max(width, height) / points;
         double radius = Math.Clamp(6.5 * scale, 3.5, 40);
-        foreach (var rect in rects)
+        foreach (var (rect, dismissed) in rects)
         {
+            uint color = dismissed ? 0x6B7280u : 0x1E8E4Eu;
             FPDF_PageToDevice(page, 0, 0, width, height, rotation, rect.Left, rect.Top, out int x1, out int y1);
             FPDF_PageToDevice(page, 0, 0, width, height, rotation, rect.Right, rect.Bottom, out int x2, out int y2);
             double cx = Math.Clamp(Math.Max(x1, x2) - radius * 0.2, radius, Math.Max(radius, width - radius));
@@ -253,13 +254,13 @@ internal sealed partial class PdfEngine
                     double r = Math.Sqrt(dx * dx + dy * dy);
                     double disc = Cover((1 - r) / edge), green = Cover((0.86 - r) / edge);
                     if (disc <= 0) continue;
-                    double line = Math.Min(Distance(dx, dy, -0.42, 0.02, -0.12, 0.34), Distance(dx, dy, -0.12, 0.34, 0.44, -0.3));
+                    double line = dismissed ? Math.Min(Distance(dx, dy, -0.32, -0.32, 0.32, 0.32), Distance(dx, dy, -0.32, 0.32, 0.32, -0.32)) : Math.Min(Distance(dx, dy, -0.42, 0.02, -0.12, 0.34), Distance(dx, dy, -0.12, 0.34, 0.44, -0.3));
                     double tick = Cover((0.12 - line) / edge) * green;
                     uint* pixel = pixels + (long)y * width + x;
                     uint under = *pixel, result = 0xFF000000;
                     for (int shift = 0; shift <= 16; shift += 8)
                     {
-                        double tone = (0x1E8E4E >> shift) & 0xFF, c = (under >> shift) & 0xFF;
+                        double tone = (color >> shift) & 0xFF, c = (under >> shift) & 0xFF;
                         c += (255 - c) * disc;
                         c += (tone - c) * green;
                         c += (255 - c) * tick;
