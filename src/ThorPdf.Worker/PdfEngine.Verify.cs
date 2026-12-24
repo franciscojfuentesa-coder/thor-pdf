@@ -147,7 +147,6 @@ internal sealed partial class PdfEngine
     private unsafe void OpenAndCompare(Microsoft.Win32.SafeHandles.SafeFileHandle file, long length, Expectation expected)
     {
         s_written = file;
-        s_checking = new ReadAhead(file, length);
         var access = new FPDF_FILEACCESS { FileLength = checked((uint)length), GetBlock = &ReadWrittenBlock, Param = null };
         IntPtr document = FPDF_LoadCustomDocument(&access, null);
         try
@@ -166,7 +165,6 @@ internal sealed partial class PdfEngine
         {
             if (document != IntPtr.Zero) FPDF_CloseDocument(document);
             s_written = null;
-            s_checking = null;
         }
     }
 
@@ -211,11 +209,10 @@ internal sealed partial class PdfEngine
     private static EngineException Failed(string reason) => new(WorkerErrorCode.VerificationFailed, "La comprobación del archivo guardado falló: " + reason);
 
     /// <summary>
-    /// Lee el archivo escrito una sola vez, por partes: si empieza con el documento original (cuando corresponde) y qué huella tiene. La huella de cada
-    /// parte se calcula mientras esa misma parte se compara con el original: son los dos trabajos largos, y uno no necesita al otro.
+    /// Lee el archivo escrito una sola vez, por partes: si empieza con el documento original (cuando corresponde) y qué huella tiene.
     /// </summary>
     /// <returns>Huella vacía si no se pudo leer entero.</returns>
-    private (bool Original, byte[] Hash) ReadBack(Microsoft.Win32.SafeHandles.SafeFileHandle file, Expectation expected)
+    private unsafe (bool Original, byte[] Hash) ReadBack(Microsoft.Win32.SafeHandles.SafeFileHandle file, Expectation expected)
     {
         long length = RandomAccess.GetLength(file), original = expected.OriginalFirst ? (long)_bufferLength : 0;
         if (length < original) return (false, []);
@@ -225,34 +222,26 @@ internal sealed partial class PdfEngine
         using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         for (long at = 0; at < end; at += Block)
         {
-            int size = (int)Math.Min(Block, end - at);
-            if (!ReadAt(file, written.AsSpan(0, size), at)) return (at >= original, []);
-            var hashing = expected.Hash is null ? Task.CompletedTask : Task.Run(() => hash.AppendData(written, 0, size));
-            bool same;
-            try
+            var now = written.AsSpan(0, (int)Math.Min(Block, end - at));
+            if (!ReadAt(file, now, at)) return (at >= original, []);
+            if (expected.Hash is not null) hash.AppendData(now);
+            if (at >= original) continue;
+            var before = now[..(int)Math.Min(now.Length, original - at)];
+            if (_buffer != IntPtr.Zero)
             {
-                same = at >= original || SameAsOriginal(written.AsSpan(0, (int)Math.Min(size, original - at)), source, at);
+                if (!before.SequenceEqual(new ReadOnlySpan<byte>((byte*)_buffer + at, before.Length))) return (false, []);
             }
-            finally
+            else if (s_file is not { IsClosed: false } open || !ReadAt(open, source.AsSpan(0, before.Length), at) || !before.SequenceEqual(source.AsSpan(0, before.Length)))
             {
-                hashing.GetAwaiter().GetResult(); // la parte siguiente usa el mismo búfer
+                return (false, []);
             }
-            if (!same) return (false, []);
         }
         return (true, hash.GetHashAndReset());
     }
 
-    private unsafe bool SameAsOriginal(ReadOnlySpan<byte> now, byte[] source, long at)
-    {
-        if (_buffer != IntPtr.Zero) return now.SequenceEqual(new ReadOnlySpan<byte>((byte*)_buffer + at, now.Length));
-        var before = source.AsSpan(0, now.Length);
-        return s_file is { IsClosed: false } open && ReadAt(open, before, at) && now.SequenceEqual(before);
-    }
-
     /// <summary>El archivo que se está comprobando.</summary>
     private static Microsoft.Win32.SafeHandles.SafeFileHandle? s_written;
-    private static ReadAhead? s_checking;
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
-    private static unsafe int ReadWrittenBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_written, s_checking, position, buffer, size);
+    private static unsafe int ReadWrittenBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_written, position, buffer, size);
 }

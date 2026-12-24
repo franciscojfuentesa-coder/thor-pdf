@@ -10,12 +10,15 @@ Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
 | Compilación | [51500895027](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51500895027), correcta |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.5) el 2026-12-24 |
 | Microsoft Store | Actualización **en certificación** el 2026-12-24 a la 01:03. Falta confirmar que el paquete enviado sea el 1.3.5.0 y su aprobación |
-| Trabajo en curso | **1.3.6-beta.1**, rama `claude/project-thread-p9wqwr`, pull request #15 en borrador. Espera la validación de Francisco. Beta.2 y beta.3 sin empezar; la 1.4 tampoco |
+| Trabajo en curso | **1.3.6-beta.2**, rama `claude/project-thread-v3rm3e`, pull request #16 en borrador, sobre la de la beta.1 (rama `claude/project-thread-p9wqwr`, #15, commit fd4b160). Espera la validación de Francisco. Beta.3 sin empezar; la 1.4 tampoco |
 
 La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.
 
-**En la beta.1 de la 1.3.6:** guardado comprobado antes de reemplazar (con huella SHA-256), avisos con botones propios, cambios externos, original eliminado, disco lleno
+**En la beta.2 de la 1.3.6:** se dibuja primero lo que se ve, los guardados no repiten imágenes, un solo aviso al guardar con el nombre de un original que ya no está, y «Medir rendimiento» con el
+motor de cada documento. Pestañas, memoria, arranque y tamaño se midieron y ya estaban bien. 510 pruebas. Resultados, descartes y limitaciones: [rendimiento-1.3.6-beta2.md](pruebas/rendimiento-1.3.6-beta2.md).
+
+**En la beta.1 de la 1.3.6**, aprobada por Francisco en Windows Sandbox: guardado comprobado antes de reemplazar (con huella SHA-256), avisos con botones propios, cambios externos, original eliminado, disco lleno
 o desconectado, copia para revisión, menos memoria al guardar. 483 pruebas aprobadas. Resultados,
 limitaciones y estado de los 16 puntos: [integridad-1.3.6-beta1.md](pruebas/integridad-1.3.6-beta1.md). Lo de más abajo describe la 1.3.5.
 
@@ -89,7 +92,9 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 - [ ] La Store aprueba la 1.3.5 y muestra esa versión.
 - [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
-- [ ] Un PDF real de más de 400 MB con comentarios.
+- [x] Un PDF real de más de 400 MB (426 MB, 200 páginas): beta.1 en Windows Sandbox, 2026-12-24.
+- [ ] Guardar y reabrir después de recuperar el motor. Lo cubre una prueba automática.
+- [ ] La beta.2 en Windows Sandbox y en el equipo físico.
 - [ ] Respuestas y estados en Foxit y PDF-XChange.
 - [ ] Accessibility Insights y lector de pantalla.
 - [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación.

@@ -11,7 +11,6 @@ Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/rendimient
 - Guardar ya no vuelve a agregar al archivo las imágenes y demás objetos que solo se leyeron: con veinte páginas de fotos vistas, una nota sumaba
   14,5 MB y ahora 18 KB. El original sigue intacto y se comprueba igual que antes.
 - Al recorrer el documento o cambiar el zoom se dibuja primero la página que se está mirando.
-- La comprobación de lo guardado hace muchas menos lecturas en documentos de miles de páginas, sin comprobar menos.
 - «Medir rendimiento» muestra el motor de cada documento, con su número de proceso, su estado, su memoria y su CPU, y separa lo que demora el disco de lo
   que demora la ventana.
 

@@ -810,17 +810,13 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     [UnmanagedCallersOnly]
-    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_file, null, position, buffer, size);
+    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_file, position, buffer, size);
 
-    private static unsafe int ReadBlock(Microsoft.Win32.SafeHandles.SafeFileHandle? file, ReadAhead? ahead, uint position, byte* buffer, uint size)
-    {
-        if (file is not { IsClosed: false } || size > int.MaxValue) return 0;
-        var target = new Span<byte>(buffer, (int)size);
-        return (ahead is not null && ahead.IsFor(file) ? ahead.Read(target, position) : ReadAt(file, target, position)) ? 1 : 0;
-    }
+    private static unsafe int ReadBlock(Microsoft.Win32.SafeHandles.SafeFileHandle? file, uint position, byte* buffer, uint size) =>
+        file is { IsClosed: false } && size <= int.MaxValue && ReadAt(file, new Span<byte>(buffer, (int)size), position) ? 1 : 0;
 
     /// <summary>Llena el búfer desde esa posición. Falso si no se pudo o el archivo se acortó: PDFium lo trata como dañado.</summary>
-    internal static bool ReadAt(Microsoft.Win32.SafeHandles.SafeFileHandle file, Span<byte> buffer, long position)
+    private static bool ReadAt(Microsoft.Win32.SafeHandles.SafeFileHandle file, Span<byte> buffer, long position)
     {
         try
         {
