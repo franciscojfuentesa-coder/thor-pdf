@@ -122,6 +122,7 @@ internal sealed partial class PdfEngine
             {
                 throw new EngineException(WorkerErrorCode.PageError, "No se pudo enlazar la respuesta.");
             }
+            if (FPDFAnnot_HasKey(annot, "Type") == 0) FPDFAnnot_SetStringValue(annot, ReplyLinks.TypeMark, ReplyLinks.Filler);
             return id;
         }
         finally

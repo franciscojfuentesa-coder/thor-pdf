@@ -25,6 +25,12 @@ public static partial class ReplyLinks
     /// <summary>Clave, en la respuesta, con su propio número.</summary>
     public static string ChildKey { get; } = Token + "N";
 
+    /// <summary>
+    /// Clave, en un comentario que no dice que es una anotación (/Type es opcional, y algunos programas no lo escriben): PDFium no lee los
+    /// enlaces hacia él, así que al guardar se le agrega.
+    /// </summary>
+    public static string TypeMark { get; } = Token + "T";
+
     public static string ParentMark(int parent) => string.Create(CultureInfo.InvariantCulture, $"{Token}P{parent:D7}");
 
     public static string ChildMark(int parent, int child) => string.Create(CultureInfo.InvariantCulture, $"{Token}C{parent:D7}{child:D7}");
@@ -64,6 +70,11 @@ public static partial class ReplyLinks
                 list.Add((int.Parse(rest.AsSpan(8), NumberStyles.None, CultureInfo.InvariantCulture), at, end));
             }
             pdf[at..end].Fill((byte)' ');
+            if (rest == "T")
+            {
+                if (end - at < s_type.Length) throw new FormatException("El tipo no cabe.");
+                s_type.CopyTo(pdf[at..end]);
+            }
             previousEnd = end;
             int next = pdf[end..].IndexOf(mark);
             at = next < 0 ? -1 : end + next;
@@ -90,6 +101,8 @@ public static partial class ReplyLinks
             }
         }
     }
+
+    private static readonly byte[] s_type = "/Type /Annot"u8.ToArray();
 
     private static bool Blank(ReadOnlySpan<byte> bytes) => bytes.Length < 64 && bytes.IndexOfAnyExcept(" \r\n"u8) < 0;
 

@@ -70,6 +70,16 @@ public class CodecTests
     }
 
     [Fact]
+    public void AddReply_RoundTrip()
+    {
+        var reply = new AddReplyRequest(3, 7, 1, 0xFEDC1234, "Sí 😀", "Completed", new AnnotationMark("Ana", "D:20261223230000Z", "id"));
+        Assert.Equal(reply, MessageCodec.DecodeAddReply(MessageCodec.Encode(reply)));
+        Assert.Equal(reply with { Mark = null }, MessageCodec.DecodeAddReply(MessageCodec.Encode(reply with { Mark = null })));
+        byte[] cut = MessageCodec.Encode(reply);
+        Assert.ThrowsAny<Exception>(() => MessageCodec.DecodeAddReply(cut.AsSpan(0, cut.Length - 1).ToArray()));
+    }
+
+    [Fact]
     public void OpenDocument_RoundTrip_WithoutPassword()
     {
         var back = MessageCodec.DecodeOpenDocument(MessageCodec.Encode(new OpenDocumentRequest([1], null)));

@@ -596,8 +596,8 @@ public sealed class NoteCardTests : IDisposable
                     card = In(Card(w));
                     Assert.True(area.Contains(card) && !card.IntersectsWith(bar), $"{width}x{height}, nota {index}: al responder, la tarjeta tapa la barra o se sale.");
                     Assert.True(card.Contains(In(Named<Button>(w, "NoteApply"))) && card.Contains(In(Named<Button>(w, "NoteResolve"))), "Las acciones quedaron fuera de la vista.");
-                    Press(w, "NoteCancel");
                     if (wide) Press(w, "NoteWiden");
+                    Press(w, "NoteCancel");
                 }
             }
         }
