@@ -1,4 +1,4 @@
-# Ficha de THOR PDF en la Microsoft Store (borrador listo para copiar)
+# Ficha de THOR PDF en la Microsoft Store (textos para copiar)
 
 | Campo de Partner Center | Valor |
 |---|---|
@@ -14,7 +14,7 @@
 | Capacidad declarada | `runFullTrust` — justificación: «La aplicación crea un proceso aislado (AppContainer sin capacidades) para procesar los documentos de forma segura; necesita confianza total para crearlo.» |
 | Clasificación por edades (IARC) | Sin violencia, sin contenido sexual, sin compras, sin interacción entre usuarios, sin datos de ubicación, no comparte datos personales → previsiblemente «Para todos (3+)» |
 | Logo de la Store (300 × 300) | `docs/store/logo-300.png` |
-| Capturas (mínimo 1, recomendado 4; 1920 × 1080) | Pendientes: visor con un PDF de ejemplo, Limpiar datos ocultos, Ocultar información, Traducir. **Usar PDF sin datos personales.** |
+| Capturas (1920 × 1080) | Las de español se publicaron con la 1.0. Para rehacerlas o hacer las de inglés: `docs/store/ejemplo-capturas.pdf` y `sample-screenshots.pdf`, que son ficticios. **Nunca con datos personales.** |
 
 ## Descripción breve (hasta 100 caracteres)
 

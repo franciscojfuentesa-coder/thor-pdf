@@ -11,8 +11,8 @@
 | Cuenta | Usuario estándar (sin permisos de administrador) | — |
 | Opcional | Microsoft Office o LibreOffice, solo para convertir documentos de Office a PDF | — |
 
-Mediciones de referencia (0.4.0-beta.9, Windows 11, `docs/pruebas/registro-pruebas.md`): inicio en 0,7 s; PDF de 100
-páginas abierto en 0,3 s; unos 320 MB de memoria con un documento abierto; instalación de 288 MB.
+Referencia: la 1.3.5 instalada ocupa 257 MB. Memoria y tiempos en [estado actual](estado-actual.md#rendimiento); inicio en 0,7 s y PDF de 100 páginas
+en 0,3 s, medidos en Windows 11 con la 0.4.0-beta.9.
 
 **Control inteligente de aplicaciones (Smart App Control).** La versión portable (ZIP) no tiene firma digital. En
 equipos con ese control activo, Windows revisa o bloquea los archivos del motor aislado (aviso «Parte de esta

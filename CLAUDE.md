@@ -1,0 +1,161 @@
+# THOR PDF — guía para continuar el desarrollo
+
+Lector y editor de PDF para Windows 11: seguro, privado y solo local. Autor y único responsable: Francisco Caudillo Fuentes. Apache-2.0.
+
+Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. Lo demás, cuando haga falta:
+
+| Tema | Documento |
+|---|---|
+| Qué está hecho, probado y pendiente | [docs/estado-actual.md](docs/estado-actual.md) |
+| Qué sigue, aprobado o propuesto | [docs/hoja-de-ruta.md](docs/hoja-de-ruta.md) |
+| Herramientas, permisos y límites de una sesión de Claude | [docs/entorno-desarrollo.md](docs/entorno-desarrollo.md) |
+| Publicar en GitHub y en la Store | [docs/publicacion.md](docs/publicacion.md) |
+| Seguridad, riesgos y contraseñas | [SECURITY.md](SECURITY.md), [docs/riesgos.md](docs/riesgos.md), [docs/contrasenas.md](docs/contrasenas.md) |
+| Dependencias y cómo actualizarlas | [docs/dependencias.md](docs/dependencias.md) |
+| Decisiones de arquitectura | [docs/adr/](docs/adr/) |
+| Mediciones y registros | [docs/pruebas/](docs/pruebas/) |
+
+## Reglas que no se negocian
+
+1. **No publicar sin autorización expresa de Francisco.** Un push a `main` con un número de versión nuevo **publica solo** (ver «Compilación»).
+2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique.
+3. **Costo cero.** Sin servicios externos ni dependencias nuevas innecesarias. Una dependencia nueva exige licencia compatible (nada de GPL ni AGPL),
+   versión y SHA-256 fijados, y registro en `docs/dependencias.md` antes de agregarla.
+4. **La integridad del PDF va primero.** Si una operación no se puede hacer de forma segura, se avisa y no se guarda.
+5. **Nada de red, telemetría ni cuentas** en el programa. Tampoco descargar ni instalar programas.
+6. **No subir PDF ni datos personales.** Los archivos que envíe Francisco sirven solo para depurar. Pruebas y capturas, con PDF ficticios.
+7. **Conservar** el aislamiento, las funciones existentes y la fluidez de lectura. No usar trucos que solo bajen la memoria que muestra el
+   Administrador de tareas.
+8. Las credenciales, Partner Center y la Store los maneja él.
+
+## Cómo trabajar con Francisco
+
+- Responder **siempre en español de Chile, de «usted»**, breve y paso a paso. No programa hace años: explicar qué hacer y qué debería ver.
+- Cuidar su cuota: agrupar cambios, evitar compilaciones de más y no repetir pruebas que ya pasaron.
+- Decir con claridad lo que no se probó. Entregar capturas, resultados, mediciones y limitaciones al cerrar una beta.
+- Prueba en su PC con Windows 11 y en Windows Sandbox. Los cambios se dan por validados cuando él lo dice.
+- La interfaz nueva importante se le muestra como propuesta visual antes de programarla.
+
+## Arquitectura
+
+.NET 10 y WPF, C#, solo Windows x64. **Ningún paquete NuGet en el programa**; solo en las pruebas (xunit).
+
+| Proyecto | Papel |
+|---|---|
+| `src/ThorPdf.App` | Interfaz y *broker*: el único proceso que toca archivos del usuario |
+| `src/ThorPdf.Worker` | Motor: todo lo que interpreta un PDF. Un proceso por documento, más otros para OCR y traducción |
+| `src/ThorPdf.Sandbox` | Lanza el motor en AppContainer sin capacidades y Job Object (1 proceso, 2 GiB) |
+| `src/ThorPdf.Core` | Protocolo, límites, textos (`L`) y formato PDF puro (sin Windows): lo más reutilizable |
+| `tests/` | `Core.Tests` (lógica), `Engine.Tests` (motor en el mismo proceso), `App.Tests` (ventana real con motores aislados) |
+
+Motores nativos dentro del Worker: PDFium (sin V8 ni XFA), qpdf, Tesseract, Bergamot. Versiones en `native/*/*.lock.json`.
+
+**Protocolo.** Tramas binarias por dos tuberías anónimas heredadas (`Core/Ipc/FrameIO.cs`, `Messages.cs`). Cada lado valida longitudes, rangos y bytes
+sobrantes; los topes están en `Core/Limits.cs`. Mensaje nuevo: tipo en `MessageType`, registro y códec en `Messages.cs`, caso en `Worker/Program.cs`, método
+en `App/Engine/RenderClient.cs` y prueba de ida y vuelta en `ProtocolTests`.
+
+**Archivos.** El motor nunca abre rutas: el broker le duplica un *handle* de solo lectura. Así un PDF de cientos de MB no se copia en memoria.
+
+**Cambios sin guardar.** Viven en el motor. El broker guarda en `Engine/ChangeLog` los mismos pedidos, solo en memoria, y los repite si el motor cae (64 MB por
+documento, 256 MB en total). Si un cambio nuevo no pasa por ahí, se pierde en una caída.
+
+**Guardar.** Se agrega al final (incremental) y el original queda intacto; se reescribe entero solo cuando hace falta. Siempre se escribe en un
+temporal y se reemplaza de forma atómica. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
+
+**Memoria.** `EngineMemoryPolicy` decide qué motores descansan o se reinician; `RenderCache` es una caché única con tope según la RAM. Una pestaña sin
+cambios pierde su motor y lo recupera al volver.
+
+**Comentarios.** `Core/Pdf/CommentTree` arma las conversaciones y lo usan la ventana y el motor. Una respuesta es una nota con `/IRT`; un estado, una nota
+oculta con `/State`. La marca verde o gris se pinta sobre los píxeles: no va al PDF ni se imprime.
+
+**Idiomas.** El texto en español es la clave: `L.T("…")`, `L.F($"…")` y, en XAML, `{local:T '…'}`. El inglés va en `App/Idiomas/en.json`. Un texto sin traducir hace
+fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los plurales simples los arregla `L`.
+
+## Diseño de la interfaz
+
+- Colores solo por recursos `Thor.*` (`ThorTheme.cs`), nunca fijos: hay claro, oscuro, siete acentos y alto contraste de Windows. Contraste de
+  4,5:1 o más, exigido por pruebas.
+- Segoe UI Variable, Segoe Fluent Icons (vienen con Windows), cuadrícula de 4 px, sombra solo en lo que flota.
+- Siete pestañas por tarea: Inicio, Editar, Comentar, Organizar, Proteger, Convertir y Herramientas. Una fila; lo que no cabe va a «Más».
+- Las herramientas apagadas explican qué falta. Lo definitivo va separado y en color de peligro.
+- Textos cortos y en lenguaje común, sin jerga. Todo se maneja también con teclado y lector de pantalla.
+- Nada flotante tapa la barra de página ni el contenido que se está leyendo.
+
+## Decisiones importantes y sus motivos
+
+| Decisión | Motivo |
+|---|---|
+| PDFium y no MuPDF | MuPDF es AGPL: obligaría a cambiar la licencia o pagar (ADR-0002, 0004) |
+| Un proceso aislado por documento | Un PDF malicioso o que falla no afecta a los demás (ADR-0003) |
+| WPF y no WinUI | Menos complejidad y sin runtime aparte (ADR-0001) |
+| Store en vez de firma propia | SignPath rechazó la postulación y un certificado cuesta; Microsoft firma gratis (ADR-0006) |
+| Sin ReadyToRun | Sin firma, el Control inteligente de aplicaciones bloquea más; se revisa cuando haya firma (ADR-0005) |
+| Bergamot para traducir | Modelos pequeños, locales y con licencia compatible (ADR-0007) |
+| Redactar convierte la página en imagen | Es lo único que garantiza que el texto no quede. Un resaltado negro **no** es ocultación |
+| Modo de lectura solo en pantalla | El PDF, la impresión y lo exportado no cambian |
+| Autor de los comentarios opcional y vacío | Privacidad: queda escrito dentro del PDF |
+| Firmado o certificado: agregar al final o preguntar | Reescribir rompe la firma |
+| 1.3.1 salió como 1.3.5 | Creció mucho durante las betas; no existe una 1.3.1 publicada |
+
+## Problemas ya resueltos: no repetirlos
+
+**PDFium**
+- No escribe referencias entre objetos ni quita claves: por eso existe `ReplyLinks` (marca del mismo largo que se cambia por el enlace en el archivo ya generado).
+- Una anotación nueva queda *dentro* de la página hasta que se dibuja o se llama a `FORM_OnAfterLoadPage`. Así no se la puede enlazar y MuPDF no la ve.
+- `FPDFAnnot_GetColor` deja de funcionar cuando la anotación tiene dibujo, y PDFium pinta toda nota de amarillo. `DrawNotes` va **antes** de `FORM_OnAfterLoadPage`.
+- Con tabla de referencias en un flujo (PDF 1.5+) el guardado incremental sale mal formado. Lo corrige `XrefStreams`. Edge y Chrome no lo delatan; qpdf sí.
+- `FPDFAnnot_GetLinkedAnnot` ignora anotaciones sin `/Type` (pypdf no lo escribe).
+- Al cambiar texto carga todos los objetos y el guardado incremental los agrega otra vez: el archivo se duplicaba. `IncrementalLimit` lo corta y
+  se reescribe entero, salvo con firma o contraseña.
+- Guardar purga lo eliminado y cambia la numeración de las anotaciones: no conservar índices después.
+
+**Aislamiento y empaquetado**
+- El motor es `WinExe`: uno de consola necesita `conhost.exe` y el Job Object lo impide (0xC0000142).
+- Ninguna DLL de MinGW en la carpeta principal: qpdf y Tesseract traen las mismas con otras versiones, y en MSIX Windows busca primero ahí (error 127).
+- La Store exige que el cuarto número sea 0 y que suba alguno de los tres primeros.
+
+**WPF**
+- Asignar una lista nueva en cada cambio deja miles de elementos vivos en las vistas de WPF. Usar una sola colección y avisar `Reset` (`CommentList`).
+- `Measure` con las mismas medidas devuelve un tamaño viejo si solo cambió un hijo. Recolocar en `SizeChanged`.
+- Durante un apagado, WPF ignora «Cancelar»: se atiende `WM_QUERYENDSESSION`.
+- Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
+
+**Pruebas**
+- Mover el cursor real (`SetCursorPos`), no eventos simulados.
+- La memoria privada del proceso de pruebas depende de lo que corrió antes: medir después de una recolección agresiva.
+- Validar los PDF guardados con **otros** programas, no solo con THOR y PDFium.
+- Conservar una mejora de rendimiento solo si la medición lo demuestra. Varias ideas razonables se descartaron así (`docs/pruebas/`).
+
+## Seguridad en el código
+
+- Una prueba prohíbe en `src/`: `File.AppendAllText`, `Console.Write`, `Debug.Write`, `Trace.Write`, `EventLog`, `ILogger`. No hay registros.
+- Las contraseñas no van a registros, temporales, argumentos ni mensajes de error.
+- Toda entrada del motor y del PDF se considera hostil: límite, validación y prueba con datos dañados.
+- `THORPDF_UNSAFE_NO_APPCONTAINER` y `THORPDF_LPAC` son solo para diagnóstico.
+
+## Metodología
+
+1. Rama propia desde `main` y pull request en borrador.
+2. Si algo es incierto, primero una prueba de viabilidad pequeña, con su resultado, antes de programar.
+3. Ciclo `beta` → `rc` → final. El número está en `Directory.Build.props`; el detalle, en `CHANGELOG.md`.
+4. Cada cambio lleva pruebas, textos en los dos idiomas, y manual en español e inglés si se nota al usar el programa.
+5. Mensajes de commit en español, breves. Autor: `Francisco Caudillo Fuentes <thor-pdf@localhost>`.
+6. Al cerrar: resultados en `docs/pruebas/`, `docs/estado-actual.md` al día y herramientas temporales fuera.
+
+Código: comentarios y resúmenes en español que digan el **porqué**; clases parciales por tema (`PdfEngine.*`, `MainWindow.*`); nombres en inglés. Algunos archivos tienen
+BOM o CRLF: conservarlos.
+
+## Compilación, pruebas y GitHub Actions
+
+`build.ps1` hace todo: descarga y verifica los motores, compila, prueba, publica el ZIP, la SBOM y los MSIX. La ventana y el motor **solo se compilan y prueban en
+Windows**: en la práctica, en GitHub. Antes de subir, usar las revisiones locales de `tools/desarrollo/` (ver [entorno](docs/entorno-desarrollo.md)).
+
+| Evento | Qué ocurre |
+|---|---|
+| Push a una rama cualquiera sin pull request | Nada |
+| Pull request (abrir o actualizar) | `ci.yml`: compila, prueba y analiza. **No publica** |
+| Push a `main` o etiqueta `v*` | Lo mismo y, si la versión de `Directory.Build.props` no existe como *release*, **la publica** |
+| `[skip ci]` en el último commit | No se compila. Útil para documentación |
+| Lunes | `vigilancia.yml`: vulnerabilidades y versiones nuevas de los motores |
+
+Dura entre 10 y 12 minutos. Las pruebas escriben mediciones en el registro (`[MEDICION]`).
