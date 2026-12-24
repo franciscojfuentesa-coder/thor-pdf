@@ -56,7 +56,7 @@ internal sealed partial class PdfEngine : IDisposable
         int formType = FPDF_GetFormType(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
-            FormsAllowed(_document), form, IsEncrypted, FPDF_GetSignatureCount(_document) > 0);
+            FormsAllowed(_document), form, IsEncrypted, HasSignature());
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -899,6 +899,7 @@ internal sealed partial class PdfEngine : IDisposable
         {
             RequireDocument();
             RequireAssemblyAllowed(_document);
+            PurgeAnnotations();
             foreach (var pick in request.Pages)
             {
                 int pages = pick.Source == 0 ? _pageCount
@@ -1121,16 +1122,6 @@ internal sealed partial class PdfEngine : IDisposable
     // Máximo del guardado en curso: el del documento o, en el incremental, uno menor (IncrementalLimit).
     private static long s_saveLimit = Limits.MaxDocumentBytes;
 
-    /// <summary>
-    /// Cuánto puede crecer un guardado incremental. Al escribir en una página, PDFium carga todos los objetos del documento y
-    /// después los agrega todos otra vez: un PDF de 90 MB quedaba en 180. Pasado este tamaño se corta y se guarda completo, que
-    /// los escribe una sola vez. Con firma digital no se corta, porque el completo la rompería también al comentar; tampoco con
-    /// contraseña.
-    /// </summary>
-    private long IncrementalLimit() => IsEncrypted || FPDF_GetSignatureCount(_document) > 0
-        ? Limits.MaxDocumentBytes
-        : Math.Min(Limits.MaxDocumentBytes, (long)_bufferLength + Math.Max(4L * 1024 * 1024, (long)_bufferLength / 4));
-
     // Guardado directo a memoria nativa (copias para deshacer): sin pasar por el montón administrado ni duplicar el
     // búfer al final, que con PDF de cientos de MB superaba la memoria del motor.
     private static IntPtr s_nativeTarget;
@@ -1262,7 +1253,7 @@ internal sealed partial class PdfEngine : IDisposable
         _bufferLength = 0;
         _ownerUnlocked = false;
         _pageCount = 0;
-        _annotUndo.Clear(); // el historial de deshacer pertenece al documento que se cierra
+        ForgetNotes();
     }
 
     public void Dispose()

@@ -12,6 +12,7 @@
                 <ResourceDictionary Source="Themes/Thor.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <local:EnumIndexConverter x:Key="EnumIndex" />
             <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
         </ResourceDictionary>
     </Application.Resources>

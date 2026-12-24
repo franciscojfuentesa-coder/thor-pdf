@@ -40,6 +40,12 @@ internal static class Preferences
     /// <summary>El panel lateral quedó desplegado la última vez. No es parte de «Restablecer»: se cambia con F4 o sus botones.</summary>
     public static bool SidePanelOpen { get => Read(d => d.SidePanelOpen); set => Write(d => d.SidePanelOpen = value); }
 
+    /// <summary>
+    /// Nombre que llevan las notas nuevas. Vacío hasta que el usuario lo escriba: queda dentro del PDF, a la vista de quien lo
+    /// abra. No es parte de «Restablecer».
+    /// </summary>
+    public static string NoteAuthor { get => Read(d => d.NoteAuthor); set => Write(d => d.NoteAuthor = value); }
+
     public const int NormalPanelWidth = 292, MinPanelWidth = 240, MaxPanelWidth = 520;
 
     /// <summary>Ancho del panel lateral desplegado. Vuelve al normal con doble clic en su borde.</summary>
@@ -123,6 +129,8 @@ internal static class Preferences
         if (!ThorTheme.Accents.Any(a => a.Id == data.Accent)) data.Accent = ThorTheme.Accents[0].Id;
         if (!Enum.IsDefined(data.Reading)) data.Reading = ReadingMode.Original;
         if (!RecentChoices.Contains(data.RecentCount)) data.RecentCount = 10;
+        string author = string.Concat((data.NoteAuthor ?? "").Where(c => !char.IsControl(c))).Trim();
+        data.NoteAuthor = author.Length <= 100 ? author : author[..100].Trim();
         data.SidePanelWidth = Math.Clamp(data.SidePanelWidth, MinPanelWidth, MaxPanelWidth);
         return data;
     }
@@ -158,6 +166,7 @@ internal static class Preferences
         public bool SidePanelOpen { get; set; } = true;
         public int SidePanelWidth { get; set; } = NormalPanelWidth;
         public bool PageBarPinned { get; set; }
+        public string NoteAuthor { get; set; } = "";
     }
 }
 

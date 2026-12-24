@@ -1070,28 +1070,52 @@
                                     </TabItem>
                                     <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8BD;" ToolTip="{local:T 'Comentarios'}" AutomationProperties.Name="{local:T 'Comentarios'}" Selector.Selected="CommentsTab_Selected">
                                         <DockPanel>
-                                            <Button DockPanel.Dock="Top" Content="{local:T 'Actualizar lista'}" Margin="4,6,4,2" Click="CommentsRefresh_Click" />
-                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding CommentsStatus}" Margin="8,4" TextWrapping="Wrap" Opacity="0.7" />
+                                            <Grid DockPanel.Dock="Top" Margin="4,6,4,0">
+                                                <TextBox Text="{Binding CommentQuery, UpdateSourceTrigger=PropertyChanged}" MaxLength="256" VerticalContentAlignment="Center"
+                                                         x:Name="CommentSearch" AutomationProperties.Name="{local:T 'Buscar en los comentarios'}"
+                                                         ToolTip="{local:T 'Busca en el texto y en el autor, sin distinguir mayúsculas ni tildes'}" />
+                                                <TextBlock Text="{local:T 'Buscar en los comentarios'}" Margin="10,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                                           Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis"
+                                                           Visibility="{Binding Text.IsEmpty, ElementName=CommentSearch, Converter={StaticResource BoolToVisibility}}" />
+                                            </Grid>
+                                            <DockPanel DockPanel.Dock="Top" Margin="4,6,4,4">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE72C;" Margin="4,0,0,0" Click="CommentsRefresh_Click"
+                                                        ToolTip="{local:T 'Actualizar lista'}" AutomationProperties.Name="{local:T 'Actualizar lista'}" />
+                                                <ComboBox SelectedIndex="{Binding CommentFilter, Converter={StaticResource EnumIndex}}" AutomationProperties.Name="{local:T 'Qué comentarios mostrar'}">
+                                                    <ComboBoxItem Content="{local:T 'Todos'}" />
+                                                    <ComboBoxItem Content="{local:T 'Pendientes'}" />
+                                                    <ComboBoxItem Content="{local:T 'Resueltos'}" />
+                                                </ComboBox>
+                                            </DockPanel>
+                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding CommentsStatus}" Margin="8,4" TextWrapping="Wrap" Opacity="0.7" AutomationProperties.LiveSetting="Polite" />
                                             <ListBox ItemsSource="{Binding Comments}" BorderThickness="0"
+                                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                     SelectionChanged="CommentList_SelectionChanged"
+                                                     SelectionChanged="CommentList_SelectionChanged" PreviewKeyDown="CommentList_KeyDown" MouseLeftButtonUp="CommentList_MouseUp"
                                                      AutomationProperties.Name="{local:T 'Comentarios del documento'}">
                                                 <ListBox.ItemContainerStyle>
                                                     <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                                         <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                                                     </Style>
                                                 </ListBox.ItemContainerStyle>
                                                 <ListBox.ItemTemplate>
                                                     <DataTemplate>
-                                                        <DockPanel Margin="2,3">
+                                                        <DockPanel Margin="{Binding Indent}" Background="Transparent" ToolTip="{local:T 'Clic o Enter: abrir · Supr: eliminar'}">
                                                             <Border DockPanel.Dock="Left" Width="12" Height="12" Margin="0,3,6,0" VerticalAlignment="Top"
                                                                     Background="{Binding ColorBrush}" BorderBrush="#77000000" BorderThickness="1" />
                                                             <Button DockPanel.Dock="Right" Content="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                                     Padding="4,2" VerticalAlignment="Top" Click="CommentDelete_Click" Tag="{Binding}"
                                                                     ToolTip="{local:T 'Eliminar este comentario'}" AutomationProperties.Name="{local:T 'Eliminar comentario'}" />
                                                             <StackPanel>
-                                                                <TextBlock Text="{Binding Header}" FontWeight="SemiBold" />
-                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" Opacity="0.8"
+                                                                <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Byline}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis"
+                                                                           Visibility="{Binding HasByline, Converter={StaticResource BoolToVisibility}}" />
+                                                                <Border Background="{DynamicResource Thor.OkSoft}" CornerRadius="8" Padding="7,1,7,2" Margin="0,2,0,1" HorizontalAlignment="Left"
+                                                                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding StatusToolTip}">
+                                                                    <TextBlock Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Thor.Ok}" />
+                                                                </Border>
+                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="66" FontSize="12" Opacity="0.85"
                                                                            Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}" />
                                                             </StackPanel>
                                                         </DockPanel>
@@ -1320,6 +1344,58 @@
                     </Border>
                     <Button x:Name="PageBarPin" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE718;" Click="PageBarPin_Click" Margin="4,0,0,0" />
                 </StackPanel>
+            </Border>
+
+            <!-- Una nota abierta, junto a su lugar en la página -->
+            <Border x:Name="NoteCard" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Width="340" Padding="14,12"
+                    CornerRadius="12" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="1"
+                    PreviewKeyDown="NoteCard_PreviewKeyDown" KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="{local:T 'Nota abierta'}">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.22" />
+                </Border.Effect>
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <Border x:Name="NoteColor" DockPanel.Dock="Left" Width="14" Height="14" CornerRadius="3" Margin="0,3,8,0" VerticalAlignment="Top"
+                                BorderBrush="#77000000" BorderThickness="1" />
+                        <StackPanel>
+                            <TextBlock x:Name="NoteTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="NoteByline" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border x:Name="NoteStateBox" DockPanel.Dock="Top" Background="{DynamicResource Thor.OkSoft}" CornerRadius="9" Padding="9,2,9,3" Margin="0,8,0,0" HorizontalAlignment="Left">
+                        <TextBlock x:Name="NoteState" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Thor.Ok}" TextWrapping="Wrap" />
+                    </Border>
+                    <Border x:Name="NoteNoticeBox" DockPanel.Dock="Top" BorderBrush="#E08A1E" BorderThickness="1.5" CornerRadius="7" Padding="9,6" Margin="0,8,0,0">
+                        <TextBlock x:Name="NoteNotice" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" AutomationProperties.LiveSetting="Assertive" />
+                    </Border>
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
+                        <Button x:Name="NoteApply" DockPanel.Dock="Right" Style="{StaticResource Thor.PrimaryButton}" Content="{local:T 'Aplicar'}" Click="NoteApply_Click"
+                                ToolTip="{local:T 'Aplicar (Ctrl+Enter)'}" Margin="6,0,0,0" />
+                        <Button x:Name="NoteCancel" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Click="NoteCancel_Click"
+                                ToolTip="{local:T 'Cerrar sin aplicar lo escrito (Esc)'}" />
+                        <Button x:Name="NoteDelete" DockPanel.Dock="Left" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE74D;" Click="NoteDelete_Click"
+                                ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{local:T 'Eliminar nota'}" />
+                    </DockPanel>
+                    <Border x:Name="NoteRepliesBox" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,10,0,0">
+                        <DockPanel>
+                            <TextBlock x:Name="NoteRepliesTitle" DockPanel.Dock="Top" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="NoteReplies" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,8">
+                                                <TextBlock Text="{Binding Byline}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Info.Contents}" FontSize="12.5" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                    <TextBox x:Name="NoteText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="96" MaxHeight="300" Margin="0,10,0,0"
+                             VerticalContentAlignment="Top" SpellCheck.IsEnabled="False" MaxLength="100000" TextChanged="NoteText_TextChanged" />
+                </DockPanel>
             </Border>
         </Grid>
 

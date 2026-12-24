@@ -280,7 +280,7 @@ internal sealed partial class PdfEngine
             }
         }
 
-        byte[] current = SaveWithChanges();
+        byte[] current = SaveWithChanges(new SaveDocumentRequest(AllowSignatureLoss: true)); // qpdf lo reescribe entero; la ventana ya avisó
         IntPtr q = QpdfNative.qpdf_init();
         try
         {

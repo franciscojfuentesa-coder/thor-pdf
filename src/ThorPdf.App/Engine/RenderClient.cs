@@ -235,6 +235,9 @@ public sealed class RenderClient : IAsyncDisposable
     public Task MoveAnnotationAsync(MoveAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.MoveAnnotation, MessageCodec.Encode(request), ct);
 
+    public Task EditAnnotationAsync(EditAnnotationRequest request, CancellationToken ct) =>
+        SendOkAsync(MessageType.EditAnnotation, MessageCodec.Encode(request), ct);
+
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.DeleteAnnotation, MessageCodec.Encode(request), ct);
 
@@ -356,9 +359,12 @@ public sealed class RenderClient : IAsyncDisposable
     }
 
     /// <summary>El documento con los comentarios añadidos (actualización incremental generada en el motor).</summary>
-    public async Task<byte[]> SaveWithChangesAsync(CancellationToken ct)
+    public Task<byte[]> SaveWithChangesAsync(CancellationToken ct) => SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true), ct);
+
+    /// <summary>Si guardar invalidaría la firma digital y no se aceptó, el motor responde SignatureAtRisk y no guarda.</summary>
+    public async Task<byte[]> SaveWithChangesAsync(SaveDocumentRequest request, CancellationToken ct)
     {
-        var (type, payload) = await RequestAsync(MessageType.SaveDocument, ReadOnlyMemory<byte>.Empty, Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
+        var (type, payload) = await RequestAsync(MessageType.SaveDocument, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes).ConfigureAwait(false);
         Expect(type, MessageType.SavedDocument);
         return payload;
     }
@@ -482,6 +488,32 @@ public sealed class RenderClient : IAsyncDisposable
         return RequestAsync(type, payload, timeout, ct, change: new ChangeStep(type, encode, payload.Length - (shared?.LongLength ?? 0) + 200, shared));
     }
 
+    /// <summary>
+    /// Se quitaron de verdad los comentarios eliminados: su numeración cambió y ya no se puede deshacer. Llega desde el hilo de
+    /// la respuesta.
+    /// </summary>
+    public event Action? AnnotationsPurged;
+
+    // Hubo comentarios eliminados o reemplazados: antes de generar un archivo hay que quitarlos de verdad.
+    private volatile bool _mayHaveDeleted;
+
+    /// <summary>Pedidos que generan un archivo o lo analizan: el motor quitaría los comentarios eliminados por su cuenta.</summary>
+    private static bool ProducesFile(MessageType type) => type is MessageType.SaveDocument or MessageType.BuildDocument or MessageType.CompressDocument
+        or MessageType.Protect or MessageType.RemoveProtection or MessageType.Sanitize or MessageType.InspectHidden or MessageType.Redact or MessageType.AddFormFields;
+
+    /// <summary>
+    /// Quita de verdad los comentarios eliminados y lo anota entre los cambios: así, si el motor cae, al repetirlos la
+    /// numeración vuelve a cambiar en el mismo momento.
+    /// </summary>
+    private async Task PurgeAsync(CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.PurgeAnnotations, ReadOnlyMemory<byte>.Empty, Limits.OpenTimeout, ct,
+            change: new ChangeStep(MessageType.PurgeAnnotations, () => ReadOnlyMemory<byte>.Empty, 100)).ConfigureAwait(false);
+        Expect(type, MessageType.AnnotationsPurged);
+        _mayHaveDeleted = false;
+        if (MessageCodec.DecodeIndex(payload, int.MaxValue) > 0) AnnotationsPurged?.Invoke();
+    }
+
     /// <summary>Repite un cambio que otro motor ya había aplicado al mismo documento.</summary>
     /// <returns>La página que cambió de tamaño, si el cambio fue un giro.</returns>
     public async Task<(int Page, PageSize Size)?> ReplayAsync(ChangeStep step, CancellationToken ct)
@@ -494,6 +526,7 @@ public sealed class RenderClient : IAsyncDisposable
     private async Task<(MessageType Type, byte[] Payload)> RequestAsync(MessageType type, ReadOnlyMemory<byte> payload, TimeSpan timeout, CancellationToken ct,
         int maxResponseBytes = Limits.MaxResponsePayloadBytes, ChangeStep? change = null)
     {
+        if (_mayHaveDeleted && ProducesFile(type)) await PurgeAsync(ct).ConfigureAwait(false);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -515,6 +548,7 @@ public sealed class RenderClient : IAsyncDisposable
                     var err = MessageCodec.DecodeError(frame.Payload);
                     throw new EngineErrorException(err.Code, err.Message);
                 }
+                if (type is MessageType.DeleteAnnotation or MessageType.AddMarkup) _mayHaveDeleted = true;
                 if (change is not null) Changed?.Invoke(change);
                 return frame;
             }

@@ -1,0 +1,576 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using ThorPdf.App;
+using ThorPdf.App.Engine;
+using ThorPdf.App.ViewModels;
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
+using Xunit;
+
+namespace ThorPdf.App.Tests;
+
+/// <summary>
+/// La beta 4 de la 1.3.1 en la ventana real: abrir una nota con un clic o desde el panel, cambiarla, moverla, eliminarla y
+/// recuperarla; buscar y filtrar comentarios; y que ninguna forma de guardar pierda algo sin decirlo.
+/// </summary>
+[Collection("Preferencias")]
+public sealed class NoteCardTests : IDisposable
+{
+    private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"thor-notas-{Guid.NewGuid():N}");
+
+    public NoteCardTests()
+    {
+        Directory.CreateDirectory(_dir);
+        Preferences.FilePath = Path.Combine(_dir, "preferencias.json");
+        RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
+        Preferences.Reset();
+        RecentFiles.Reset();
+        Preferences.Language = AppLanguage.Spanish;
+        Preferences.Theme = AppTheme.Light;
+    }
+
+    public void Dispose()
+    {
+        WpfThread.Run(() =>
+        {
+            Preferences.FilePath = _previousPreferences;
+            RecentFiles.FilePath = _previousRecent;
+            Preferences.Reset();
+            RecentFiles.Reset();
+            L.Use(null);
+            LiveText.Instance.Refresh();
+        });
+        Directory.Delete(_dir, recursive: true);
+    }
+
+    // ------------------------------------------------------------ Documento de prueba
+
+    private const string LongText = "Revisar el cuadro de la página siguiente: los totales no coinciden con el informe anterior. ";
+
+    private static string Annot(string subtype, string rect, string extra) => $"<< /Type /Annot /Subtype /{subtype} /Rect [{rect}] {extra} >>";
+
+    private static string Hex(string text) => $"<FEFF{Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(text))}>";
+
+    /// <summary>Dos páginas con notas como las que dejan Acrobat y otros lectores, y un formulario.</summary>
+    private static byte[] Sample()
+    {
+        string content = "BT /F1 24 Tf 60 770 Td (Informe de ejemplo) Tj ET BT /F1 12 Tf 60 730 Td 18 TL " +
+                         string.Concat(Enumerable.Repeat("(Texto de relleno para mostrar una nota junto a un parrafo.) Tj T* ", 18)) + "ET";
+        string[] objects =
+        [
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [14 0 R] /DA (/F1 0 Tf 0 g) /DR << /Font << /F1 5 0 R >> >> >> >>",
+            "<< /Type /Pages /Kids [3 0 R 13 0 R] /Count 2 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 14 0 R] >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            Annot("Text", "150 660 170 680", $"/Contents {Hex("Comprobar esta cifra con contabilidad antes de enviar el informe.")} /T {Hex("Ana Pérez")} /M (D:20260112101500-03'00') /C [1 0.85 0] /F 28 /RC (<body><p><b>Comprobar</b></p></body>)"),
+            Annot("Popup", "400 600 580 700", "/Parent 6 0 R"),
+            Annot("Text", "150 660 170 680", $"/Contents {Hex("Ya la comprobé: es correcta.")} /T (Luis Soto) /IRT 6 0 R /M (D:20260113090000-03'00') /F 30"),
+            Annot("Text", "150 660 170 680", "/Contents (Completado) /T (Luis Soto) /IRT 6 0 R /StateModel (Review) /State (Completed) /M (D:20260113090100-03'00') /F 30"),
+            Annot("Text", "300 560 320 580", $"/Contents {Hex(string.Concat(Enumerable.Repeat(LongText, 12)))} /T {Hex("Ana Pérez")} /M (D:20260114120000-03'00') /C [0.4 0.8 1] /F 28"),
+            Annot("Highlight", "60 605 330 622", $"/QuadPoints [60 622 330 622 60 605 330 605] /C [0.6 0.9 0.4] /Contents {Hex("¿Falta una frase aquí?")} /T (Carla) /M (D:20260115120000-03'00') /F 4"),
+            Annot("Text", "60 480 80 500", "/Contents (Nota bloqueada por su autor) /T (Revisor) /F 732 /C [1 0.4 0.4]"),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>",
+            Annot("Widget", "60 380 300 400", "/FT /Tx /T (nombre) /V (Valor original) /DA (/F1 12 Tf 0 g) /P 3 0 R /F 4"),
+        ];
+        using var ms = new MemoryStream();
+        void W(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
+        W("%PDF-1.7\n");
+        var offsets = new List<long>();
+        for (int i = 0; i < objects.Length; i++) { offsets.Add(ms.Position); W($"{i + 1} 0 obj\n{objects[i]}\nendobj\n"); }
+        long xref = ms.Position;
+        W($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        foreach (long o in offsets) W($"{o:D10} 00000 n \n");
+        W($"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return ms.ToArray();
+    }
+
+    // ------------------------------------------------------------ Ventana
+
+    private static ObservableCollection<DocumentViewModel> Documents(MainWindow w) =>
+        (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+
+    private static object? Call(MainWindow w, string method, params object?[] args) =>
+        typeof(MainWindow).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, args);
+
+    private static T Named<T>(MainWindow w, string name) where T : class => (T)w.FindName(name);
+
+    private void WithSample(Action<MainWindow, DocumentViewModel> test, byte[]? pdf = null, double minutes = 3) => WpfThread.Run(() =>
+    {
+        Localization.Install();
+        ThorTheme.Refresh(Application.Current);
+        var w = new MainWindow { ShowActivated = false, Width = 1280, Height = 860 };
+        try
+        {
+            w.Show();
+            WpfThread.Pump();
+            string path = Path.Combine(_dir, "Informe.pdf");
+            File.WriteAllBytes(path, pdf ?? Sample());
+            WpfThread.Wait(w.OpenFileAsync(path));
+            var doc = Documents(w).Single();
+            WpfThread.PumpUntil(() => doc.Pages[0].Image is not null);
+            test(w, doc);
+        }
+        finally
+        {
+            foreach (var doc in Documents(w).ToList()) WpfThread.Wait(doc.DisposeAsync().AsTask());
+            Documents(w).Clear();
+            w.Close();
+            WpfThread.Pump();
+        }
+    }, minutes);
+
+    private static AnnotationInfo[] Read(DocumentViewModel doc, int page = 0)
+    {
+        var list = doc.Client!.ListPageAnnotationsAsync(page, CancellationToken.None);
+        WpfThread.Wait(list);
+        return list.Result.Items;
+    }
+
+    private static Border Card(MainWindow w) => Named<Border>(w, "NoteCard");
+
+    private static TextBox Text(MainWindow w) => Named<TextBox>(w, "NoteText");
+
+    /// <summary>Lo que hace el ratón sobre una nota de la página: apretar en su centro, moverse y soltar.</summary>
+    private static void Mouse(MainWindow w, DocumentViewModel doc, int index, Vector drag)
+    {
+        var page = doc.Pages[0];
+        var element = ((Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!)[page];
+        WpfThread.PumpUntil(() => doc.PageAnnotations(page) is not null);
+        var info = doc.PageAnnotations(page)!.Single(a => a.Index == index);
+        var at = new Point((info.Bounds.X + info.Bounds.Width / 2) * element.ActualWidth, (info.Bounds.Y + info.Bounds.Height / 2) * element.ActualHeight);
+        Assert.Equal(info, Call(w, "NoteAt", doc, page, element, at));
+        Call(w, "MoveStart", doc, page, element, info, at, false);
+        Call(w, "MoveDrag", at + drag / 2);
+        Call(w, "MoveDrag", at + drag);
+        Call(w, "MoveEnd", at + drag);
+        WpfThread.Pump();
+    }
+
+    private static void Click(MainWindow w, DocumentViewModel doc, int index)
+    {
+        Mouse(w, doc, index, new Vector(1, 1)); // con un temblor de la mano
+        WpfThread.PumpUntil(() => Card(w).IsVisible, "La tarjeta no se abrió.");
+    }
+
+    private static void Press(MainWindow w, string button)
+    {
+        var b = Named<Button>(w, button);
+        Assert.True(b.IsEnabled && b.IsVisible, $"«{button}» no se puede pulsar.");
+        b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent, b));
+        WpfThread.Pump();
+    }
+
+    private static void PressKey(UIElement target, Key key)
+    {
+        target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        WpfThread.Pump();
+    }
+
+    private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0, n = VisualTreeHelper.GetChildrenCount(root); i < n; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) yield return found;
+            foreach (var nested in All<T>(child)) yield return nested;
+        }
+    }
+
+    private static void OpenComments(MainWindow w, DocumentViewModel doc)
+    {
+        var tab = All<TabItem>(w).Single(t => Equals(t.ToolTip, L.T("Comentarios")));
+        tab.IsSelected = true;
+        WpfThread.PumpUntil(() => doc.Comments.Count > 0);
+    }
+
+    // ------------------------------------------------------------ Notas
+
+    [Fact]
+    public void Clicking_OpensTheWholeNote_AndDraggingMovesIt() => WithSample((w, doc) =>
+    {
+        var before = Read(doc);
+        Click(w, doc, 4);
+        Assert.Equal(string.Concat(Enumerable.Repeat(LongText, 12)), Text(w).Text); // más de 1.000 caracteres, entera
+        Assert.Contains("Ana Pérez", Named<TextBlock>(w, "NoteByline").Text, StringComparison.Ordinal);
+        Assert.False(Named<Button>(w, "NoteApply").IsEnabled); // sin cambios
+        Assert.False(doc.HasUnsavedChanges);
+        PressKey(Text(w), Key.Escape);
+        Assert.False(Card(w).IsVisible);
+        Assert.Equal(before, Read(doc));
+
+        Mouse(w, doc, 4, new Vector(60, 40));
+        WpfThread.PumpUntil(() => doc.HasUnsavedChanges);
+        Assert.False(Card(w).IsVisible);
+        var moved = Read(doc)[3];
+        Assert.True(moved.Bounds.X > before[3].Bounds.X + 0.02f);
+        Assert.Equal(before[3], moved with { Bounds = before[3].Bounds }); // solo cambió de lugar
+
+        // Bloqueada: se abre para leerla, pero no se mueve, ni se cambia, ni se elimina.
+        Click(w, doc, 6);
+        Assert.True(Text(w).IsReadOnly);
+        Assert.Contains("bloqueó", Named<TextBlock>(w, "NoteNotice").Text, StringComparison.Ordinal);
+        Assert.False(Named<Button>(w, "NoteDelete").IsEnabled);
+        Assert.False(Named<Button>(w, "NoteApply").IsVisible);
+        Press(w, "NoteCancel");
+        Mouse(w, doc, 6, new Vector(60, 40));
+        Assert.Equal(before[5], Read(doc)[5]);
+
+        // Con la vista girada también se abre.
+        doc.Rotate(1);
+        WpfThread.Pump();
+        Click(w, doc, 0);
+        Assert.Equal(before[0].Contents, Text(w).Text);
+    });
+
+    [Fact]
+    public void Editing_Applies_Cancels_Undoes_AndSurvivesReopening() => WithSample((w, doc) =>
+    {
+        var before = Read(doc);
+        Click(w, doc, 0);
+        Assert.Contains("formato", Named<TextBlock>(w, "NoteNotice").Text, StringComparison.Ordinal); // avisa antes de perder las negritas
+        Assert.Contains("Completado", Named<TextBlock>(w, "NoteState").Text, StringComparison.Ordinal);
+        Assert.Contains(All<TextBlock>(Card(w)), t => t.IsVisible && t.Text == "Ya la comprobé: es correcta.");
+        Text(w).Text = "Esto se descarta";
+        Press(w, "NoteCancel");
+        Assert.Equal(before, Read(doc));
+
+        Click(w, doc, 0);
+        Text(w).Text = "Texto cambiado: ñ";
+        Press(w, "NoteApply");
+        WpfThread.PumpUntil(() => !Card(w).IsVisible);
+        var after = Read(doc);
+        Assert.Equal(before[0] with { Contents = "Texto cambiado: ñ", HasFormat = false }, after[0] with { Modified = before[0].Modified });
+        Assert.True(DateTimeOffset.Now - PdfDate.Parse(after[0].Modified) < TimeSpan.FromMinutes(5));
+        Assert.Equal(before[1..], after[1..]);
+        WpfThread.Wait(doc.UndoAnnotationAsync());
+        Assert.Equal(before, Read(doc));
+        Assert.False(doc.HasUnsavedChanges);
+
+        // Salir de la tarjeta por otro lado (aquí, abrir otra nota) aplica lo escrito.
+        Click(w, doc, 0);
+        Text(w).Text = "Aplicado al salir";
+        Click(w, doc, 4);
+        Assert.Equal("Aplicado al salir", Read(doc)[0].Contents);
+        // Y guardar también, aunque la tarjeta siga abierta.
+        Text(w).Text = "Aplicado al guardar";
+        string target = Path.Combine(_dir, "Guardado.pdf");
+        w.ChooseTarget = _ => target;
+        ApplicationCommands.Save.Execute(null, Named<Grid>(w, "RootGrid"));
+        WpfThread.PumpUntil(() => File.Exists(target) && !doc.HasUnsavedChanges);
+        Assert.False(Card(w).IsVisible);
+        var saved = Read(doc);
+        Assert.Equal(["Aplicado al salir", "Aplicado al guardar"], new[] { saved[0].Contents, saved[3].Contents });
+
+        // Otro motor, desde el disco: lo mismo.
+        WpfThread.Wait(w.OpenFileAsync(target));
+        Assert.Equal(saved, Read(Documents(w).Single(d => d.FilePath == target)));
+    });
+
+    [Fact]
+    public void Deleting_CanBeUndone_AndACrashLosesNothing() => WithSample((w, doc) =>
+    {
+        var before = Read(doc);
+        Click(w, doc, 0);
+        Press(w, "NoteDelete");
+        WpfThread.PumpUntil(() => doc.HasUnsavedChanges);
+        Assert.Equal([4, 5, 6], Read(doc).Select(a => a.Index)); // con su respuesta y su estado
+        WpfThread.Wait(doc.UndoAnnotationAsync());
+        Assert.Equal(before, Read(doc));
+
+        // Cambios de todo tipo, una copia guardada en medio (que quita de verdad lo eliminado) y más cambios.
+        WpfThread.Wait(doc.DeleteCommentAsync(before[0]));
+        string copy = Path.Combine(_dir, "Copia.pdf");
+        w.ChooseTarget = _ => copy;
+        WpfThread.Wait(w.SaveCopyAsync(doc));
+        WpfThread.Pump();
+        Assert.True(doc.HasUnsavedChanges);
+        Assert.False(doc.CanUndoAnnotation);
+        var now = Read(doc);
+        Assert.Equal([0, 1, 2], now.Select(a => a.Index));
+        WpfThread.Wait(doc.EditCommentAsync(now[0], "Después de la copia"));
+        WpfThread.Wait(doc.AddNoteAsync(doc.Pages[1], 0.5, 0.5, "Nota en la 2", 0xFFE600));
+        WpfThread.Wait(doc.DeleteCommentAsync(now[1]));
+        var expected = (Read(doc), Read(doc, 1));
+
+        // El motor cae con otra nota a medio escribir: se reabre con todo y lo escrito sigue en la tarjeta.
+        Click(w, doc, 0);
+        Text(w).Text = "Escrito durante la caída";
+        using (var engine = Process.GetProcessById(doc.EngineProcessId!.Value)) { engine.Kill(); engine.WaitForExit(); }
+        Press(w, "NoteApply");
+        WpfThread.PumpUntil(() => doc.EngineStopped);
+        Assert.True(Card(w).IsVisible);
+        Assert.Equal("Escrito durante la caída", Text(w).Text);
+        WpfThread.Wait(w.ReopenDocumentAsync(doc));
+        WpfThread.Pump();
+        Assert.Equal(expected.Item1, Read(doc));
+        Assert.Equal(expected.Item2, Read(doc, 1));
+        Assert.True(Card(w).IsVisible);
+        Press(w, "NoteApply");
+        WpfThread.PumpUntil(() => !Card(w).IsVisible);
+        Assert.Equal("Escrito durante la caída", Read(doc)[0].Contents);
+    });
+
+    [Fact]
+    public void NewNotes_CarryTheNameOnlyIfItWasGiven() => WithSample((w, doc) =>
+    {
+        WpfThread.Wait(doc.AddNoteAsync(doc.Pages[1], 0.2, 0.2, "Sin nombre", 0xFFE600));
+        Preferences.NoteAuthor = "  Francisca\n Rojas ";
+        WpfThread.Wait(doc.AddNoteAsync(doc.Pages[1], 0.4, 0.4, "Con nombre", 0xFFE600));
+        Assert.Equal(["", "Francisca Rojas"], Read(doc, 1).Select(a => a.Author));
+        Assert.All(Read(doc, 1), a => Assert.NotNull(PdfDate.Parse(a.Created)));
+        Preferences.Reset();
+        Assert.Equal("Francisca Rojas", Preferences.NoteAuthor); // guardado en este equipo
+    });
+
+    [Fact]
+    public void ThePanel_SearchesFiltersAndOpens() => WithSample((w, doc) =>
+    {
+        OpenComments(w, doc);
+        Assert.Equal("4 comentarios.", doc.CommentsStatus);
+        Assert.Equal(["Nota", "Respuesta", "Nota", "Resaltado", "Nota"], doc.Comments.Select(c => c.Kind));
+        Assert.Equal("Completado", doc.Comments[0].StatusText);
+        doc.CommentFilter = CommentFilter.Resolved;
+        Assert.Equal([0, 2], doc.Comments.Select(c => c.Info.Index));
+        doc.CommentFilter = CommentFilter.Pending;
+        Assert.Equal([4, 5, 6], doc.Comments.Select(c => c.Info.Index));
+        Assert.Equal("Se muestran 3 de 4 comentarios.", doc.CommentsStatus);
+        doc.CommentFilter = CommentFilter.All;
+        doc.CommentQuery = "COMPROBE"; // sin tilde ni mayúsculas, y dentro de una respuesta
+        WpfThread.PumpUntil(() => doc.Comments.Count == 2);
+        doc.CommentQuery = "nada de esto";
+        WpfThread.PumpUntil(() => doc.Comments.Count == 0);
+        Assert.Contains("Ningún comentario", doc.CommentsStatus, StringComparison.Ordinal);
+        doc.CommentQuery = "";
+        WpfThread.PumpUntil(() => doc.Comments.Count == 5);
+
+        // Abrir desde el panel: también el comentario de un resaltado.
+        var list = All<ListBox>(w).Single(l => l.ItemsSource == doc.Comments);
+        list.SelectedItem = doc.Comments[3];
+        PressKey(list, Key.Enter);
+        WpfThread.PumpUntil(() => Card(w).IsVisible);
+        Assert.Equal("¿Falta una frase aquí?", Text(w).Text);
+        Text(w).Text = "Ya no falta";
+        Press(w, "NoteApply");
+        WpfThread.PumpUntil(() => doc.Comments.Any(c => c.Text == "Ya no falta")); // la lista se pone al día sola
+        list.SelectedItem = doc.Comments[3];
+        PressKey(list, Key.Delete);
+        WpfThread.PumpUntil(() => doc.Comments.Count == 4);
+    });
+
+    [Fact]
+    public void ADocumentThatForbidsComments_CanStillBeRead() => WithSample((w, doc) =>
+    {
+        var pdf = doc.Client!.ProtectAsync(new ProtectRequest("", "permisos", true, true, false, false, false, false), CancellationToken.None);
+        WpfThread.Wait(pdf);
+        string path = Path.Combine(_dir, "Protegido.pdf");
+        File.WriteAllBytes(path, pdf.Result);
+        WpfThread.Wait(w.OpenFileAsync(path));
+        var locked = Documents(w).Single(d => d.FilePath == path);
+        WpfThread.PumpUntil(() => locked.Pages[0].Image is not null);
+        Click(w, locked, 0);
+        Assert.True(Text(w).IsReadOnly);
+        Assert.False(Named<Button>(w, "NoteDelete").IsEnabled);
+        Assert.Contains("no permite", Named<TextBlock>(w, "NoteNotice").Text, StringComparison.Ordinal);
+    });
+
+    // ------------------------------------------------------------ Guardar
+
+    [Fact]
+    public void SavingACopy_KeepsEverything() => WithSample((w, doc) =>
+    {
+        string target = Path.Combine(_dir, "Copia.pdf");
+        w.ChooseTarget = _ => target;
+        w.AskSignatureLoss = _ => throw new InvalidOperationException("No había firma.");
+        WpfThread.Wait(w.SaveCopyAsync(doc));
+        Assert.Equal(File.ReadAllBytes(doc.FilePath), File.ReadAllBytes(target)); // sin cambios, el mismo archivo
+
+        // Protegido, con una nota nueva y un campo escrito del que todavía no se salió.
+        var pdf = doc.Client!.ProtectAsync(new ProtectRequest("", "permisos", true, false, true, true, true, true), CancellationToken.None);
+        WpfThread.Wait(pdf);
+        string path = Path.Combine(_dir, "Protegido.pdf");
+        File.WriteAllBytes(path, pdf.Result);
+        WpfThread.Wait(w.OpenFileAsync(path));
+        var secret = Documents(w).Single(d => d.FilePath == path);
+        Assert.True(secret.IsEncrypted);
+        WpfThread.Wait(secret.LoadFormFieldsAsync());
+        WpfThread.Wait(secret.AddNoteAsync(secret.Pages[1], 0.5, 0.5, "Nota nueva", 0xFFE600));
+        foreach (int turns in new[] { 0, 1 })
+        {
+            secret.FormFields.Single().Text = "Escrito sin salir " + turns;
+            if (turns == 1) secret.Rotate(1);
+            target = Path.Combine(_dir, $"Copia {turns}.pdf");
+            var copied = w.SaveCopyAsync(secret);
+            WpfThread.Wait(copied);
+            Assert.True(copied.Result);
+            Assert.True(secret.HasUnsavedChanges); // es una copia: el abierto sigue pendiente
+            WpfThread.Wait(w.OpenFileAsync(target));
+            var copy = Documents(w).Single(d => d.FilePath == target);
+            Assert.True(copy.IsEncrypted);
+            Assert.Equal(FormKind.AcroForm, copy.FormKind);
+            WpfThread.Wait(copy.LoadFormFieldsAsync());
+            Assert.Equal("Escrito sin salir " + turns, copy.FormFields.Single().Text);
+            Assert.Equal("Nota nueva", Read(copy, 1).Single().Contents);
+            Assert.Equal(Read(secret), Read(copy).Select((a, i) => turns == 0 ? a : a with { Bounds = Read(secret)[i].Bounds }));
+            Assert.Equal(turns == 0 ? 595f : 842f, copy.Pages[0].WidthPt);
+            Assert.Equal(595f, secret.Pages[0].WidthPt);
+            Named<TabControl>(w, "Tabs").SelectedItem = secret;
+            WpfThread.Pump();
+        }
+
+        // Extraer páginas sí crea otro documento: dice qué se pierde antes de hacerlo.
+        string? asked = null;
+        w.AskPlainResult = text => { asked = text; return false; };
+        var accepted = (bool)Call(w, "AcceptPlainResult", secret, w)!;
+        Assert.False(accepted);
+        Assert.Contains("contraseña", asked, StringComparison.Ordinal);
+        Assert.Contains("formulario", asked, StringComparison.Ordinal);
+    });
+
+    /// <summary>«Guardar como PDF» y «Guardar una copia» con un documento grande y sus cambios.</summary>
+    [Fact]
+    public void LargeDocuments_AreSavedWhole() => WpfThread.Run(() =>
+    {
+        Localization.Install();
+        var w = new MainWindow { ShowActivated = false };
+        try
+        {
+            w.Show();
+            string path = Path.Combine(_dir, "Grande.pdf");
+            EngineMemoryExperiment.WriteIllustrated(path, 160, withText: true);
+            WpfThread.Wait(w.OpenFileAsync(path));
+            var doc = Documents(w).Single();
+            WpfThread.Wait(doc.AddNoteAsync(doc.Pages[5], 0.5, 0.5, "Nota en un documento grande", 0xFFE600));
+            var block = doc.GetTextBlocksAsync(doc.Pages[7]);
+            WpfThread.Wait(block);
+            WpfThread.Wait(doc.ReplaceTextAsync(doc.Pages[7], block.Result[0], "Titulo cambiado"));
+            long original = new FileInfo(path).Length;
+            foreach (bool isCopy in new[] { true, false })
+            {
+                string target = Path.Combine(_dir, isCopy ? "Copia grande.pdf" : "Guardar como.pdf");
+                w.ChooseTarget = _ => target;
+                var clock = Stopwatch.StartNew();
+                var save = isCopy ? w.SaveCopyAsync(doc) : (Task<bool>)Call(w, "SaveToAsync", doc, target, 0, false)!;
+                WpfThread.Wait(save);
+                Assert.True(save.Result);
+                long size = new FileInfo(target).Length;
+                Record($"{(isCopy ? "Guardar una copia" : "Guardar como PDF")}: {original >> 20} MB → {size >> 20} MB en {clock.ElapsedMilliseconds} ms.");
+                Assert.True(size < original * 1.3);
+                WpfThread.Wait(w.OpenFileAsync(target));
+                var saved = Documents(w).Single(d => d.FilePath == target);
+                Assert.Equal(160, saved.PageCount);
+                Assert.Equal("Nota en un documento grande", Read(saved, 5).Single().Contents);
+                var text = saved.GetTextBlocksAsync(saved.Pages[7]);
+                WpfThread.Wait(text);
+                Assert.Contains(text.Result, b => b.Text.Contains("Titulo cambiado", StringComparison.Ordinal));
+                Named<TabControl>(w, "Tabs").SelectedItem = doc;
+                WpfThread.Pump();
+            }
+        }
+        finally
+        {
+            foreach (var doc in Documents(w).ToList()) WpfThread.Wait(doc.DisposeAsync().AsTask());
+            Documents(w).Clear();
+            w.Close();
+            WpfThread.Pump();
+        }
+    });
+
+    // ------------------------------------------------------------ Rendimiento e imágenes
+
+    [Fact]
+    public void ThousandsOfComments_FilterQuickly()
+    {
+        var page = Enumerable.Range(0, 20_000).Select(i => new AnnotationInfo(0, i, 1, 0xFFE600, $"Comentario número {i} " + LongText, new HitRect(0, 0, 0, 0.1f, 0.1f))
+        {
+            Author = "Ana", ReplyTo = i % 4 == 1 ? i - 1 : -1, State = i % 4 == 2 ? "Completed" : "", Flags = 28,
+        }).Select(a => a.State.Length > 0 ? a with { ReplyTo = a.Index - 2 } : a).ToArray();
+        var clock = Stopwatch.StartNew();
+        var threads = CommentThread.Build(page);
+        long build = clock.ElapsedMilliseconds;
+        Assert.Equal(10_000, threads.Count);
+        Assert.Equal(5_000, threads.Count(t => t.Root.IsResolved));
+        clock.Restart();
+        Assert.Single(threads, t => t.Matches(CommentFilter.All, "NUMERO 19999 "));
+        Record($"20.000 comentarios: agruparlos {build} ms; buscar en todos {clock.ElapsedMilliseconds} ms.");
+        Assert.True(clock.ElapsedMilliseconds < 3_000);
+
+        // Un PDF dañado donde dos comentarios se responden en círculo no cuelga nada.
+        _ = CommentThread.Build([page[0] with { ReplyTo = 1 }, page[1] with { ReplyTo = 0 }, page[2] with { ReplyTo = 2 }, page[3] with { ReplyTo = 99 }]);
+    }
+
+    [Theory]
+    [InlineData("D:20260112101500-03'00'", 2026, 1, 12, 13)]
+    [InlineData("D:20260112101500Z", 2026, 1, 12, 10)]
+    [InlineData("D:20260112101500+05'30", 2026, 1, 12, 4)]
+    public void PdfDates_AreUnderstood(string text, int year, int month, int day, int utcHour)
+    {
+        var date = PdfDate.Parse(text)!.Value.UtcDateTime;
+        Assert.Equal((year, month, day, utcHour), (date.Year, date.Month, date.Day, date.Hour));
+        Assert.Equal(PdfDate.Parse(text), PdfDate.Parse(PdfDate.Format(PdfDate.Parse(text)!.Value)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("ayer")]
+    [InlineData("D:20261350")]
+    public void InvalidPdfDates_AreIgnored(string text) => Assert.Null(PdfDate.Parse(text));
+
+    [Fact]
+    public void Pictures()
+    {
+        foreach (var (theme, language, name) in new[] { (AppTheme.Light, AppLanguage.Spanish, "claro-es"), (AppTheme.Dark, AppLanguage.English, "oscuro-en") })
+        {
+            Preferences.Theme = theme;
+            Preferences.Language = language;
+            WithSample((w, doc) =>
+            {
+                OpenComments(w, doc);
+                Click(w, doc, 0);
+                WpfThread.Pump();
+                LookTests.Save(w, $"beta4-{name}-nota");
+                Text(w).Text += " (corregida)";
+                Click(w, doc, 4);
+                Text(w).Text = "Los totales ya coinciden. " + Text(w).Text;
+                WpfThread.Pump();
+                LookTests.Save(w, $"beta4-{name}-larga");
+                Press(w, "NoteCancel");
+                Click(w, doc, 6);
+                doc.CommentFilter = CommentFilter.Resolved;
+                WpfThread.Pump();
+                LookTests.Save(w, $"beta4-{name}-bloqueada-filtro");
+                Press(w, "NoteCancel");
+                var tip = new Border { Padding = new Thickness(10), Child = MainWindow.NotePreview(Read(doc)[3]) };
+                tip.SetResourceReference(Border.BackgroundProperty, "Thor.Surface");
+                tip.SetResourceReference(TextBlock.ForegroundProperty, "Thor.Text");
+                tip.Measure(new Size(360, 400));
+                tip.Arrange(new Rect(tip.DesiredSize));
+                tip.UpdateLayout();
+                LookTests.Save(tip, $"beta4-{name}-vista-previa");
+                var preferences = new PreferencesWindow { Owner = w };
+                preferences.Show();
+                WpfThread.Pump();
+                LookTests.Save((FrameworkElement)preferences.Content, $"beta4-{name}-preferencias");
+                preferences.Close();
+            });
+        }
+    }
+
+    private static void Record(string line)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace) return;
+        string dir = Path.Combine(workspace, "artifacts", "mediciones");
+        Directory.CreateDirectory(dir);
+        File.AppendAllText(Path.Combine(dir, "notas-ventana.txt"), line + Environment.NewLine);
+    }
+}

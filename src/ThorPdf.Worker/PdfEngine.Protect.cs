@@ -19,7 +19,11 @@ internal sealed partial class PdfEngine
 
     /// <summary>El documento actual, con cambios y sin cifrado (para volver a cifrarlo o entregarlo sin protección).</summary>
     /// <summary>Reescrito completo (no incremental): qpdf necesita una estructura limpia para volver a cifrarla.</summary>
-    private byte[] SaveDecrypted() => IsEncrypted ? Save(_document, FPDF_REMOVE_SECURITY) : Save(_document);
+    private byte[] SaveDecrypted()
+    {
+        PurgeAnnotations();
+        return IsEncrypted ? Save(_document, FPDF_REMOVE_SECURITY) : Save(_document);
+    }
 
     /// <summary>Solo quien tiene todos los permisos (sin restricciones o con la contraseña de permisos) puede cambiar la protección.</summary>
     private void RequireFullPermissions()
@@ -71,6 +75,7 @@ internal sealed partial class PdfEngine
         RequireDocument();
         if (!IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
         RequireFullPermissions();
+        PurgeAnnotations();
         return Save(_document, FPDF_REMOVE_SECURITY);
     }
 

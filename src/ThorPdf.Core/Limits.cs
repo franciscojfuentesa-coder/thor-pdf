@@ -103,10 +103,19 @@ public static class Limits
     public const int MaxFieldValueChars = 20_000;
 
     /// <summary>Comentarios que se listan en el panel (todo el documento).</summary>
-    public const int MaxListedAnnotations = 5_000;
+    public const int MaxListedAnnotations = 20_000;
 
     /// <summary>Largo máximo del texto de una nota.</summary>
-    public const int MaxNoteChars = 10_000;
+    public const int MaxNoteChars = 100_000;
+
+    /// <summary>
+    /// Texto de comentarios que se envía de una vez al listar el documento. Pasado este total, de los que siguen solo va el
+    /// principio (<see cref="Ipc.AnnotationInfo.Incomplete"/>): al abrir uno se lee entero.
+    /// </summary>
+    public const int MaxListedNoteChars = 16_000_000;
+
+    /// <summary>Nombre del autor de una nota.</summary>
+    public const int MaxAuthorChars = 200;
 
     /// <summary>Cuadro de texto libre: su apariencia se guarda como trazos vectoriales, así que se limita el tamaño.</summary>
     public const int MaxFreeTextChars = 2_000;

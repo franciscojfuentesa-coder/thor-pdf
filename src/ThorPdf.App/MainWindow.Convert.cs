@@ -33,7 +33,7 @@ public partial class MainWindow
 
     private async Task AskAndConvertAsync(BuiltInFormat format)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         var (title, filter, ext) = format switch
         {
             BuiltInFormat.Excel => (L.T("Exportar a Excel"), L.T("Libro de Excel (*.xlsx)|*.xlsx"), ".xlsx"),

@@ -49,8 +49,8 @@ public static class L
 
     private static readonly (string Many, string One)[] Nouns =
     [
-        ("páginas", "página"), ("campos", "campo"), ("comentarios", "comentario"), ("caracteres", "carácter"),
-        ("pages", "page"), ("fields", "field"), ("comments", "comment"), ("characters", "character"),
+        ("páginas", "página"), ("campos", "campo"), ("comentarios", "comentario"), ("caracteres", "carácter"), ("respuestas", "respuesta"),
+        ("pages", "page"), ("fields", "field"), ("comments", "comment"), ("characters", "character"), ("replies", "reply"),
     ];
 
     /// <summary>«{0} páginas» con un 1 es «{0} página». No si sigue otra palabra, que también tendría que cambiar.</summary>

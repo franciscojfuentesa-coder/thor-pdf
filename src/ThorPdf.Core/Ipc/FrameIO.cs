@@ -97,6 +97,11 @@ public enum MessageType : byte
     AddImage = 138,
     OpenFileHandle = 140,
     Placed = 139,
+    /// <summary>Cambia el texto de una nota conservando lo demás. Respuesta: Ok.</summary>
+    EditAnnotation = 141,
+    /// <summary>Quita de verdad los comentarios eliminados que todavía se podían recuperar. Respuesta: cuántos eran.</summary>
+    PurgeAnnotations = 142,
+    AnnotationsPurged = 143,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

@@ -24,6 +24,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequireAssemblyAllowed(_document);
+        PurgeAnnotations();
 
         IntPtr dest = FPDF_CreateNewDocument();
         if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");

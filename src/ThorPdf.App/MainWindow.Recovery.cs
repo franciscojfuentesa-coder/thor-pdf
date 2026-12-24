@@ -42,7 +42,7 @@ public partial class MainWindow
         try
         {
             bool paragraph = _textDoc == doc && ParagraphPending;
-            bool changes = paragraph || (doc.HasUnsavedChanges && doc.CanRecoverChanges);
+            bool changes = paragraph || (NotePending && _noteDoc == doc) || (doc.HasUnsavedChanges && doc.CanRecoverChanges);
             if (_recentReopens.TryGetValue(path, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(2))
             {
                 var answer = AskBeforeReopening?.Invoke(changes) ?? MessageBox.Show(this,
@@ -97,6 +97,7 @@ public partial class MainWindow
     {
         int page = doc.CurrentPage;
         if (_textDoc == doc) EndTextEdit(askToApply: false);
+        if (_noteDoc == doc) HideNoteCard();
         if (_imageDoc == doc) EndImageEdit();
         if (_reviewDoc == doc) ExitFormReview();
         await RemoveDocumentAsync(doc);
@@ -138,7 +139,7 @@ public partial class MainWindow
     /// <returns>Falso si hay algo que se perdería.</returns>
     internal bool AllowSessionEnd()
     {
-        var unsaved = _documents.Where(d => d.HasUnsavedChanges || (ParagraphPending && _textDoc == d)).ToList();
+        var unsaved = _documents.Where(d => d.HasUnsavedChanges || (ParagraphPending && _textDoc == d) || (NotePending && _noteDoc == d)).ToList();
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != 0) ShutdownBlockReasonDestroy(handle);
         if (unsaved.Count == 0) return true;

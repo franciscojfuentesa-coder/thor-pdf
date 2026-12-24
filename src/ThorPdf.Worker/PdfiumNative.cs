@@ -54,6 +54,7 @@ internal static class PdfiumNative
 
     public const int FPDF_ANNOT_TEXT = 1;
     public const int FPDFANNOT_COLORTYPE_Color = 0;
+    public const int FPDF_ANNOT_FLAG_HIDDEN = 1 << 1;
     public const int FPDF_ANNOT_FLAG_PRINT = 1 << 2;
     public const int FPDF_ANNOT_FLAG_NOZOOM = 1 << 3;
     public const int FPDF_ANNOT_FLAG_NOROTATE = 1 << 4;
@@ -304,6 +305,16 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern uint FPDFAnnot_GetStringValue(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key, IntPtr buffer, uint length);
+
+    /// <summary>El comentario al que apunta esa clave (IRT, Parent…); hay que cerrarlo. Cero si no hay.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFAnnot_GetLinkedAnnot(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_GetAnnotIndex(IntPtr page, IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_HasKey(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key);
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFPage_CreateAnnot(IntPtr page, int subtype);
@@ -617,6 +628,17 @@ internal static class PdfiumNative
     /// <summary>Firmas digitales del documento (fpdf_signature.h).</summary>
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDF_GetSignatureCount(IntPtr document);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDF_GetSignatureObject(IntPtr document, int index);
+
+    /// <summary>Con búfer nulo, cuántos números tiene el rango firmado (0: el campo todavía no está firmado).</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe uint FPDFSignatureObj_GetByteRange(IntPtr signature, int* buffer, uint length);
+
+    /// <summary>Lo que permite una certificación: 1 nada, 2 rellenar y firmar, 3 también comentar; 0 si no certifica.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFSignatureObj_GetDocMDPPermission(IntPtr signature);
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFText_GetCharBox(IntPtr textPage, int index, out double left, out double right, out double bottom, out double top);
