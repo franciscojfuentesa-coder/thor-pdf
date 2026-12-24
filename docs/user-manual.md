@@ -98,8 +98,13 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document
   without them, and THOR tells you, also in Process several files.
 
+- **When saving**, THOR writes a separate file, checks the result and only then replaces the previous one.
+
 ## If something goes wrong
 
+- **Another program changed the file** while you had it open: THOR does not replace it and offers to save your changes under another name.
+- **Could not save** (full disk, disconnected drive, file in use or read-only): the message tells you why. You can try again, save somewhere
+  else or continue without saving. The previous file stays as it was, and your changes stay in the document.
 - If a document stops responding, “Reopen document” appears: the rest of THOR keeps working.
 - Tools › Measure performance and Protect › Security and self-test › Copy report help you report problems (they do not
   include the content of your documents). Reports: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

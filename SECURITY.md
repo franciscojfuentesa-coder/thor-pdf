@@ -70,6 +70,13 @@ se pueden agregar así, o el autor certificó el documento y no los permite, THO
 Para recuperarlos si el motor se detiene, se conservan **solo en memoria** (64 MB por documento, 256 MB en total). No se escribe ninguna copia en
 el disco.
 
+## Guardado
+
+Se escribe en un temporal de la misma carpeta y solo reemplaza al anterior si pasa la comprobación. Esta la hace el **motor aislado**: recibe un
+identificador de solo lectura del temporal, no una ruta, y nada de lo que compara sale de él. Si otro programa cambió el archivo, no se reemplaza.
+En un documento con contraseña para abrir, la contraseña no se conserva: se comprueba que el original siga intacto y que el resultado la pida, no
+los cambios uno por uno.
+
 ## Programas externos (fuera del aislamiento)
 
 - **PDF → Excel, Word y PowerPoint** se hacen sin Office: el motor aislado entrega las palabras con su posición y THOR

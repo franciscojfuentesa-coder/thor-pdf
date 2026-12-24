@@ -101,8 +101,13 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 - **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo sin
   ellos, y THOR lo avisa, también en Procesar varios archivos.
 
+- **Al guardar**, THOR escribe aparte, comprueba el resultado y solo entonces reemplaza el archivo anterior.
+
 ## Si algo falla
 
+- **Otro programa cambió el archivo** mientras lo tenía abierto: THOR no lo reemplaza y ofrece guardar sus cambios con otro nombre.
+- **No se pudo guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura): el aviso dice el motivo. Puede volver a
+  intentarlo, guardar en otro lugar o seguir sin guardar. El archivo anterior queda como estaba y sus cambios siguen en el documento.
 - Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando. Los cambios sin guardar y el
   párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento
   y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.
