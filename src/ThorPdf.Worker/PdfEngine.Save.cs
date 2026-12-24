@@ -87,7 +87,13 @@ internal sealed partial class PdfEngine
         {
             var (buffer, length) = SaveNative(_document, FPDF_INCREMENTAL, hint, IncrementalLimit(signed));
             // Defecto de PDFium con catálogos de generación ≠ 0: el resultado no se abriría bien.
-            if (PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)))) return new NativeBuffer(buffer, length);
+            if (PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
+            {
+                WriteXrefProperly(ref buffer, ref length);
+                // Un archivo guardado con una versión anterior de THOR puede traer esa tabla mal escrita: se reescribe entero y queda
+                // sano. Con firma no: lo firmado no se toca.
+                if (signed || XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)))) return new NativeBuffer(buffer, length);
+            }
             Marshal.FreeHGlobal(buffer);
         }
         catch (EngineException)
@@ -106,6 +112,16 @@ internal sealed partial class PdfEngine
             throw new EngineException(WorkerErrorCode.UnsupportedSecurity, "No se guardó: el resultado habría perdido la contraseña o los permisos del original.");
         }
         return new NativeBuffer(whole, size);
+    }
+
+    /// <summary>Corrige la tabla de referencias que agregó PDFium, sin copiar el documento (ver <see cref="XrefStreams"/>).</summary>
+    private static unsafe void WriteXrefProperly(ref IntPtr buffer, ref nuint length)
+    {
+        if (XrefStreams.RepairedTail(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)), out int start) is not { } tail) return;
+        nuint total = (nuint)(start + tail.Length);
+        if (total > length) buffer = Marshal.ReAllocHGlobal(buffer, (nint)total);
+        Marshal.Copy(tail, 0, (IntPtr)((byte*)buffer + start), tail.Length);
+        length = total;
     }
 
     /// <summary>

@@ -1,4 +1,5 @@
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
 using ThorPdf.Worker;
 using Xunit;
 
@@ -11,6 +12,22 @@ namespace ThorPdf.Engine.Tests;
 public class OtherReadersTests
 {
     private static string Folder => Path.Combine(AppContext.BaseDirectory, "Lectores");
+
+    /// <summary>Lo que guardaba THOR hasta la 1.3.1-rc.1 con estos archivos, que los lectores estrictos dan por dañado: al guardarlo otra vez queda sano.</summary>
+    [Fact]
+    public void AFileSavedWithAnEarlierVersion_IsHealed()
+    {
+        byte[] old = File.ReadAllBytes(Path.Combine(Folder, "guardado-con-rc1.pdf"));
+        Assert.False(XrefStreams.ChainLooksValid(old));
+        using var e = new PdfEngine();
+        e.Open(new OpenDocumentRequest(old, null));
+        e.AddNote(new AddNoteRequest(0, 0.5f, 0.5f, 0xFFE600, "Otra"));
+        byte[] saved = e.SaveWithChanges();
+        Assert.True(XrefStreams.ChainLooksValid(saved));
+        _ = QpdfDump.Uncompressed(saved, null, strict: true);
+        e.Open(new OpenDocumentRequest(saved, null));
+        Assert.Contains(e.ListPageAnnotations(0).Items, a => a.Contents == "Cambiada en THOR: ñandú");
+    }
 
     [Theory]
     [InlineData("libreoffice", "Comentario de Writer: áé", 0)]
@@ -49,6 +66,8 @@ public class OtherReadersTests
             }
             saved = e.SaveWithChanges(new SaveDocumentRequest());
         }
+        Assert.True(XrefStreams.ChainLooksValid(saved), "La tabla de referencias quedó mal escrita.");
+        if (QpdfNative.IsAvailable) _ = QpdfDump.Uncompressed(saved, password, strict: true); // otro programa, sin reparar nada
         if (signed) Assert.True(saved.AsSpan().StartsWith(pdf), "Lo firmado cambió.");
         using (var e = new PdfEngine())
         {

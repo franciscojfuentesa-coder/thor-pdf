@@ -137,6 +137,10 @@ public sealed class NoteCardTests : IDisposable
         return list.Result.Items;
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetCursorPos(int x, int y);
+
     private static Border Card(MainWindow w) => Named<Border>(w, "NoteCard");
 
     private static TextBox Text(MainWindow w) => Named<TextBox>(w, "NoteText");
@@ -150,6 +154,10 @@ public sealed class NoteCardTests : IDisposable
         var info = doc.PageAnnotations(page)!.Single(a => a.Index == index);
         var at = new Point((info.Bounds.X + info.Bounds.Width / 2) * element.ActualWidth, (info.Bounds.Y + info.Bounds.Height / 2) * element.ActualHeight);
         Assert.Equal(info, Call(w, "NoteAt", doc, page, element, at));
+        // Al tomar el ratón, WPF avisa dónde está el cursor de verdad: que esté ahí.
+        var screen = element.PointToScreen(at);
+        Assert.True(SetCursorPos((int)screen.X, (int)screen.Y));
+        WpfThread.Pump();
         Call(w, "MoveStart", doc, page, element, info, at, false);
         Call(w, "MoveDrag", at + drag / 2);
         Call(w, "MoveDrag", at + drag);

@@ -13,3 +13,4 @@ Sin datos personales: los nombres son inventados y el certificado es autofirmado
 | `firmado.pdf` | El anterior firmado con pyHanko |
 | `certificado.pdf` | Certificado: su autor solo permite rellenar el formulario |
 | `certificado-comentarios.pdf` | Certificado: su autor permite también comentar |
+| `guardado-con-rc1.pdf` | `acrobat.pdf` guardado con THOR antes de corregir la tabla de referencias |
