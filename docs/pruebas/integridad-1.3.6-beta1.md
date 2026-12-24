@@ -28,14 +28,20 @@ No apareció ningún rechazo.
 5. Un cambio hecho mientras se guardaba quedaba marcado como guardado (1.3.5). Ahora sigue pendiente.
 6. Si el motor caía justo antes de la comprobación, aparecía un error sin controlar (solo durante el desarrollo de esta beta).
 
+7. Mientras THOR insistía con un archivo ocupado (hasta 0,7 s), otro programa podía sustituirlo y se sobrescribía (toda la beta y la 1.3.5). Lo mismo si el archivo
+   aparecía o cambiaba durante la escritura en un nombre que THOR no conocía. Ahora se comprueba en cada intento, sin leer el contenido: 0,04 ms con 400 MB.
+8. Con un PDF con contraseña y el motor detenido, nadie mantenía abierto el archivo: se podía cambiar su contenido conservando tamaño y fecha. Ahora
+   la ventana lo mantiene abierto, como ya hacía con los demás.
+
 ## Pruebas
 
-**457 de 457 aprobadas** en Windows: Core 172, motor 120, ventana 165 (en la 1.3.5 eran 432). Ninguna se quitó ni se debilitó. Sin paquetes NuGet con
+**469 de 469 aprobadas** en Windows: Core 172, motor 120, ventana 177 (en la 1.3.5 eran 432). Ninguna se quitó ni se debilitó. Sin paquetes NuGet con
 vulnerabilidades conocidas; el análisis de dependencias (Grype) aprobó.
 
-Las 25 nuevas: disco lleno al empezar y por otro programa, unidad desconectada durante el guardado, FAT32, archivo bloqueado, de solo lectura, carpeta
+Las 37 nuevas: disco lleno al empezar y por otro programa, unidad desconectada durante el guardado, FAT32, archivo bloqueado, de solo lectura, carpeta
 prohibida, sustitución con el mismo tamaño y fecha, cambio justo antes de reemplazar, copia idéntica, archivo eliminado, cambio durante el guardado, resultado
-dañado, caída del motor en dos momentos, restos temporales, los avisos en los dos idiomas y el canal con el motor.
+dañado, caída del motor en dos momentos, restos temporales, los avisos en los dos idiomas y el canal con el motor. Las 12 de los puntos adicionales
+prueban el reemplazo solo: siete de ellas fallan con el código anterior.
 
 ## Comparación con la 1.3.5
 
@@ -81,15 +87,38 @@ La lectura del documento ya era por partes en la 1.3.5: un motor con 500 MB abie
 
 ## Limitaciones
 
-- Entre la última mirada y el reemplazo queda un instante mínimo en que otro programa podría cambiar el archivo.
+- Entre la última mirada de cada intento y el reemplazo queda un instante mínimo en que otro programa podría cambiar el archivo.
+- Si nadie tiene abierto un archivo, cambiarlo por dentro conservando identidad, tamaño y fecha no se distingue sin leerlo entero. THOR lo evita manteniéndolo abierto.
 - Lo que genera un documento nuevo (combinar, comprimir, redactar, limpiar, poner contraseña) se comprueba en apertura, estructura, número de páginas y protección, no
   página por página: el resultado es distinto del original a propósito.
 - Si hay más de 200 páginas modificadas, solo se comparan una por una las primeras 200.
 - En unidades de red la protección depende de que el servidor respete los bloqueos. No se probó.
-- Con contraseña para abrir, se comprueba que el original siga intacto y que el resultado la pida, no cada cambio: la contraseña no se conserva.
+- Con contraseña para abrir, se comprueba que el original siga intacto y que el resultado la pida, no lo agregado: la contraseña no se conserva. En la evaluación, 60
+  daños de un bit en lo agregado pasaron sin notarse.
 - En FAT32, el archivo anterior puede verse con el nombre `.….thor-old` hasta que se cierra la pestaña.
 - Los botones de los avisos (Sí, No, Cancelar) salen en el idioma de Windows, no en el de THOR.
 - Tras un corte de luz puede quedar un temporal; THOR lo borra al guardar otra vez ese archivo, pasado un día.
+
+## Evaluaciones de los puntos adicionales
+
+Motor solo, en Linux (Xeon a 2,3 GHz); en Windows y con otro equipo las cifras cambian. Documento de 5.000 páginas de texto denso, 41 MB.
+
+| Páginas modificadas | Comparadas | Guardar y comprobar | Texto retenido |
+|---|---|---|---|
+| 200 | 200 | 1,1 s | 2 MB |
+| 1.000 | 200 (hoy) | 1,2 s | 2 MB |
+| 1.000 | todas | 4,3 s | 12 MB |
+| 5.000 | 200 (hoy) | 2,0 s | 2 MB |
+| 5.000 | todas | 24,0 s | 59 MB |
+
+El costo es leer el texto dos veces, unos 2 ms por página cada vez: procesar por bloques bajaría la memoria, no el tiempo.
+
+**Huella del archivo completo (propuesta, sin programar).** SHA-256 al generar y otra vez al releer del disco: cubre todos los bytes, sin límite de páginas y también con
+contraseña, sin conservarla. Cada pasada tarda 0,08 s con 100 MB, 0,25 s con 300 MB y 0,4 s con 500 MB. No reemplaza la comparación por página: esa detecta un error al generar el
+documento, y la huella, uno al escribirlo.
+
+**Comprobación completa con contraseña.** Es viable: conservando la contraseña dentro del motor aislado, 50 páginas se compararon en 0,1 s. Pero exige tenerla en memoria
+mientras la pestaña esté abierta, y aun así 44 de los 60 daños de un bit pasaron, porque cayeron en datos que no se comparan.
 
 ## Sin probar
 

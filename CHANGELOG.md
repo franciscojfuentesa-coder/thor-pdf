@@ -20,6 +20,7 @@ Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/integridad
 ### Corregido
 
 - Un archivo sustituido por otro programa se sobrescribía sin aviso.
+- Tampoco se sobrescribe si aparece o cambia mientras se guarda o mientras THOR espera a que se desocupe.
 - Un archivo de solo lectura podía reemplazarse.
 - Lo que se cambiaba mientras se guardaba quedaba marcado como guardado.
 - El aviso al pasar de 512 MB hablaba de la copia de deshacer.

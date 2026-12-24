@@ -71,6 +71,16 @@ dotnet /tmp/revisar/revisar-csharp.dll . /tmp/thor-dll/THOR-PDF-1.3.5-win-x64-po
 
 Falsos errores conocidos, todos en pruebas: `TheoryData`, `ThrowsAny`, `NotSame` y ambigüedades de `Assert.Equal` con `float` y `double`.
 
+## Autoría de los commits
+
+El contenedor trae a Claude como autor de git. Al empezar cada sesión, antes del primer commit:
+
+```bash
+git config user.name "Francisco Caudillo Fuentes" && git config user.email "thor-pdf@localhost"
+```
+
+La contribución de Claude queda en la línea `Co-Authored-By`. Comprobar con `git log -1 --format=%an`.
+
 ## Ver la interfaz
 
 Las pruebas dibujan ventanas reales y las guardan con `LookTests.Save`. Para verlas: pegar el bloque de `vistas-en-el-registro.ps1` en `build.ps1`, subir, ejecutar

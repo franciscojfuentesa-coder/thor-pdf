@@ -23,6 +23,9 @@ Francisco aprobó el alcance el 2026-12-24. Cada beta empieza solo con su visto 
 | 2 | T09, T68, T70, T71, T72, T73: navegación, memoria, arranque y tamaño | Sin empezar |
 | 3 | T44, T46, T82, T83, T84: avisos, exportación, limpieza, compatibilidad y accesibilidad | Sin empezar |
 
+Para la beta 2, pedido por Francisco: reducir los 0,35 s que la comprobación agrega al guardar un documento de miles de páginas (1.376 → 1.725 ms en el de 100 MB de texto),
+sin comprobar menos.
+
 Reparto **propuesto** de los 84 puntos de su revisión, que no autoriza a iniciar nada: 1.3.7 lectura, pestañas y comentarios (17); 1.3.8 organización, imágenes,
 compresión e impresión (20); 1.3.9 texto, conversiones y OCR (14); 1.4.0 comparador; después, 1.4.1 (2), 1.4.2 (3), 1.5 (7) y 1.7 (5).
 
