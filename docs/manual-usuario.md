@@ -100,8 +100,8 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 - **Tapar no es quitar:** un rectángulo o un resaltado negro solo cubren el dato. Para eliminarlo use Aplicar ocultación.
 - **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
   guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
-- **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo sin
-  ellos, y THOR lo avisa, también en Procesar varios archivos.
+- **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo, y THOR
+  avisa antes lo que ese documento perdería: adjuntos, formulario, capas ocultas, enlaces internos o marcadores. También en Procesar varios archivos.
 
 - **Al guardar**, THOR escribe aparte, comprueba el resultado y solo entonces reemplaza el archivo anterior.
 
@@ -120,6 +120,7 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 - Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
   modos», o si se corta la luz, lo que no se guardó se pierde.
 - **Herramientas › Medir rendimiento** muestra, para cada documento abierto, el número de proceso (PID) de su motor, su estado (activo, en reposo, detenido o
-  recuperándose), su memoria y su CPU. Con ese PID se lo encuentra en el Administrador de tareas. Incluye el nombre del archivo, no su carpeta.
+  recuperándose), su memoria y su CPU. Con ese PID se lo encuentra en el Administrador de tareas. Incluye el nombre del archivo, no su carpeta. El tiempo que tardó
+  en escribir una contraseña, o que una pestaña estuvo abierta sin mirarse, aparece aparte y no se suma a la apertura.
 - Herramientas › Medir rendimiento y Proteger › Seguridad y autoprueba › Copiar informe sirven para reportar problemas (no
   incluyen el contenido de sus documentos). Reportes: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

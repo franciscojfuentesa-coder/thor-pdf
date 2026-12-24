@@ -97,8 +97,8 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - **Covering is not removing:** a black rectangle or highlight only covers the data. To remove it, use Apply redaction.
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.
-- **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document
-  without them, and THOR tells you, also in Process several files.
+- **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document,
+  and THOR tells you first what it would lose: attachments, form, hidden layers, internal links or bookmarks. Also in Process several files.
 
 - **When saving**, THOR writes a separate file, checks the result and only then replaces the previous one.
 
@@ -113,6 +113,7 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - In these messages, Enter activates the highlighted button and Esc cancels. You can select and copy the file path.
 - If a document stops responding, “Reopen document” appears: the rest of THOR keeps working.
 - **Tools › Measure performance** shows, for each open document, the process number (PID) of its engine, its state (active, resting, stopped or
-  recovering), its memory and its CPU. Use that PID to find it in Task Manager. It includes the file name, not its folder.
+  recovering), its memory and its CPU. Use that PID to find it in Task Manager. It includes the file name, not its folder. The time spent
+  typing a password, or that a tab was open without being looked at, is shown apart and not added to the opening time.
 - Tools › Measure performance and Protect › Security and self-test › Copy report help you report problems (they do not
   include the content of your documents). Reports: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

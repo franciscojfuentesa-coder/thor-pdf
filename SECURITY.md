@@ -61,6 +61,10 @@ el informe final dice lo que se quitó, lo que se conservó y **lo que no se pud
 ejemplo, el contenido visible de las páginas, formularios XFA o errores de estructura reparados). THOR no afirma que un
 documento quedó completamente limpio.
 
+Desde la 1.3.6-beta.3 la limpieza recorre todos los objetos del archivo, hasta 1.000.000. Antes no quitaba los adjuntos enlazados solo por `/AF` (por
+ejemplo, los de una factura electrónica) ni los metadatos de las imágenes, y el informe no lo decía. Aplicar ocultación no quita adjuntos, capas ni
+metadatos: su informe avisa si quedan.
+
 **Firmas digitales:** limpiar, ocultar, proteger, editar texto u organizar invalidan la firma en la copia, y THOR lo advierte antes. Los
 comentarios se agregan detrás de lo firmado, sin tocarlo: la firma sigue siendo válida y el verificador señala que hubo cambios posteriores. Si no
 se pueden agregar así, o el autor certificó el documento y no los permite, THOR pregunta antes de guardar.
