@@ -13,12 +13,14 @@ namespace ThorPdf.Worker;
 internal sealed partial class PdfEngine
 {
     /// <summary>Hay al menos una firma digital puesta. Un campo de firma todavía vacío no cuenta.</summary>
-    private unsafe bool HasSignature()
+    private bool HasSignature() => HasSignature(_document);
+
+    private static unsafe bool HasSignature(IntPtr document)
     {
-        int count = Math.Min(FPDF_GetSignatureCount(_document), 1_000);
+        int count = Math.Min(FPDF_GetSignatureCount(document), 1_000);
         for (int i = 0; i < count; i++)
         {
-            if (FPDFSignatureObj_GetByteRange(FPDF_GetSignatureObject(_document, i), null, 0) > 0) return true;
+            if (FPDFSignatureObj_GetByteRange(FPDF_GetSignatureObject(document, i), null, 0) > 0) return true;
         }
         return false;
     }
@@ -57,6 +59,7 @@ internal sealed partial class PdfEngine
                 "El autor certificó este documento y no permite cambiarlo así: si se guarda, los lectores mostrarán la firma como no válida.");
         }
         PurgeAnnotations();
+        OwnObjects();
         if (request.QuarterTurns == 0) return SaveCurrent(signed, request.AllowSignatureLoss);
 
         int turned = 0;
@@ -96,7 +99,7 @@ internal sealed partial class PdfEngine
             }
             Marshal.FreeHGlobal(buffer);
         }
-        catch (EngineException)
+        catch (EngineException ex) when (ex.Code != WorkerErrorCode.PageError)
         {
             // No se pudo, o crecía demasiado.
         }

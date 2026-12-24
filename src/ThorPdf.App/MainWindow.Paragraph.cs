@@ -148,7 +148,12 @@ public partial class MainWindow
         try
         {
             await Dispatcher.Yield(); // WPF no deja cerrar la ventana mientras atiende este mismo cierre
-            if (!await FinishNoteAsync() || !await FinishParagraphAsync(discard: false) || !ConfirmExit()) return;
+            if (!await FinishNoteAsync()) return;
+            foreach (var doc in _documents.Where(d => d.HasPendingReply).ToList())
+            {
+                if (!await SendPanelReplyAsync(doc)) return;
+            }
+            if (!await FinishParagraphAsync(discard: false) || !ConfirmExit()) return;
             _exitConfirmed = true;
         }
         finally

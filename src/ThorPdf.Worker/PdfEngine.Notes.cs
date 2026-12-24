@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
 using static ThorPdf.Worker.PdfiumNative;
 
 namespace ThorPdf.Worker;
@@ -77,15 +78,8 @@ internal sealed partial class PdfEngine
                 foreach (int index in set.OrderDescending())
                 {
                     IntPtr annot = FPDFPage_GetAnnot(page, index);
-                    if (annot != IntPtr.Zero)
-                    {
-                        // PDFium puede escribir el objeto aunque ya no esté en la página: que no lleve el texto.
-                        foreach (string key in (string[])["Contents", "RC", "T", "Subj"])
-                        {
-                            if (FPDFAnnot_HasKey(annot, key) != 0) FPDFAnnot_SetStringValue(annot, key, "");
-                        }
-                        FPDFPage_CloseAnnot(annot);
-                    }
+                    if (annot != IntPtr.Zero) FPDFPage_CloseAnnot(annot);
+                    Forget(page, index);
                     if (FPDFPage_RemoveAnnot(page, index) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo borrar el comentario.");
                     total++;
                 }
@@ -100,8 +94,23 @@ internal sealed partial class PdfEngine
         return total;
     }
 
+    /// <summary>PDFium puede escribir el objeto aunque ya no esté en la página: que no lleve el texto.</summary>
+    private void Forget(IntPtr page, int index)
+    {
+        IntPtr annot = FPDFPage_GetAnnot(page, index);
+        if (annot == IntPtr.Zero) return;
+        foreach (string key in (string[])["Contents", "RC", "T", "Subj"])
+        {
+            if (FPDFAnnot_HasKey(annot, key) != 0) FPDFAnnot_SetStringValue(annot, key, "");
+        }
+        if (int.TryParse(ReadText(annot, ReplyLinks.ChildKey, 16, out _), out int reply)) _forgottenReplies.Add(reply);
+        FPDFPage_CloseAnnot(annot);
+    }
+
     private void ForgetNotes()
     {
+        _touched.Clear();
+        _forgottenReplies.Clear();
         _deleted.Clear();
         _commented = false;
         _annotUndo.Clear(); // el historial de deshacer pertenece al documento que se cierra
@@ -128,7 +137,7 @@ internal sealed partial class PdfEngine
             Created = ReadText(annot, "CreationDate", 64, out _),
             State = ReadText(annot, "State", 64, out _),
             StateModel = ReadText(annot, "StateModel", 64, out _),
-            ReplyTo = LinkedIndex(page, annot, "IRT"),
+            ReplyTo = ParentOf(page, annot),
             Grouped = relation == "Group",
             Flags = FPDFAnnot_GetFlags(annot),
             HasFormat = HasFormat(ReadText(annot, "RC", Limits.MaxNoteChars, out _)),
@@ -393,6 +402,7 @@ internal sealed partial class PdfEngine
             FPDFPage_CloseAnnot(target);
             if ((flags & LockedFlags) != 0) throw new EngineException(WorkerErrorCode.InvalidRequest, LockedMessage);
 
+            _linkedIds = null;
             int count = FPDFPage_GetAnnotCount(page);
             var parents = new int[count];
             for (int i = 0; i < count; i++)
@@ -401,6 +411,7 @@ internal sealed partial class PdfEngine
                 IntPtr annot = FPDFPage_GetAnnot(page, i);
                 if (annot == IntPtr.Zero) continue;
                 parents[i] = LinkedIndex(page, annot, FPDFAnnot_GetSubtype(annot) == 16 ? "Parent" : "IRT");
+                if (parents[i] < 0) parents[i] = ParentOf(page, annot);
                 FPDFPage_CloseAnnot(annot);
             }
             var family = new HashSet<int> { request.Index };

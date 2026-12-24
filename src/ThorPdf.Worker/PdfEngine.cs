@@ -85,7 +85,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         RequireDocument();
         RequirePage(request.PageIndex);
-        return Render(_document, request, _form);
+        return Render(_document, request, _form, request.Comments == CommentView.AsInFile ? null : this);
     }
 
     private static byte[]? s_spare;
@@ -119,7 +119,7 @@ internal sealed partial class PdfEngine : IDisposable
     /// Dibuja una página. Con <paramref name="form"/> los campos de formulario se dibujan con el motor de formularios
     /// (muestra los valores actuales); sin él, con su apariencia guardada.
     /// </summary>
-    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default)
+    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default, PdfEngine? viewer = null)
     {
         // Con 90/270 grados el resultado tiene ancho y alto intercambiados.
         bool swapped = request.Rotation % 2 == 1;
@@ -134,6 +134,7 @@ internal sealed partial class PdfEngine : IDisposable
 
         IntPtr bitmap = IntPtr.Zero;
         DrawNotes(page); // antes que nada: PDFium les pone su dibujo amarillo al preparar el formulario
+        var threads = viewer?.HideReplies(page, request);
         if (form != IntPtr.Zero) FORM_OnAfterLoadPage(page, form);
         try
         {
@@ -160,12 +161,14 @@ internal sealed partial class PdfEngine : IDisposable
                 {
                     ApplyReadingMode(page, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation, request.Mode);
                 }
+                if (threads is not null) DrawResolved(page, threads.Resolved, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation);
             }
             return payload;
         }
         finally
         {
             if (bitmap != IntPtr.Zero) FPDFBitmap_Destroy(bitmap);
+            if (threads is not null) ShowAgain(page, threads.Hidden);
             if (form != IntPtr.Zero) FORM_OnBeforeClosePage(page, form);
             FPDF_ClosePage(page);
         }
@@ -876,7 +879,8 @@ internal sealed partial class PdfEngine : IDisposable
             ReleaseSources();
             throw;
         }
-        return new SourceInfo(_sources.Count, count, PageSizes(document, count));
+        return new SourceInfo(_sources.Count, count, PageSizes(document, count),
+            FPDF_GetSecurityHandlerRevision(document) != -1, HasSignature(document), FPDF_GetFormType(document) != 0);
     }
 
     /// <summary>
@@ -901,6 +905,7 @@ internal sealed partial class PdfEngine : IDisposable
             RequireDocument();
             RequireAssemblyAllowed(_document);
             PurgeAnnotations();
+            OwnObjects();
             foreach (var pick in request.Pages)
             {
                 int pages = pick.Source == 0 ? _pageCount
@@ -1145,6 +1150,7 @@ internal sealed partial class PdfEngine : IDisposable
             {
                 throw new EngineException(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente para la copia de deshacer.");
             }
+            WriteLinks(new Span<byte>((void*)s_nativeTarget, checked((int)s_nativeLength)));
             var result = (s_nativeTarget, (nuint)s_nativeLength);
             s_nativeTarget = IntPtr.Zero;
             return result;
@@ -1199,6 +1205,7 @@ internal sealed partial class PdfEngine : IDisposable
                     : new EngineException(WorkerErrorCode.Unknown, "PDFium no pudo guardar el documento.");
             }
             var target = s_saveTarget;
+            WriteLinks(target.GetBuffer().AsSpan(0, checked((int)target.Length)));
             // Si el tamaño previsto fue exacto, se entrega el mismo búfer sin copiarlo.
             return target.Length == target.Capacity && target.TryGetBuffer(out var whole) && whole.Offset == 0 && whole.Count == whole.Array!.Length
                 ? whole.Array

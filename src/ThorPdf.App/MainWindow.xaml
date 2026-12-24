@@ -120,6 +120,21 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- El comentario elegido en el panel -->
+                            <Canvas DataContext="{Binding CommentFocus}">
+                                <Rectangle Canvas.Left="{Binding X}" Canvas.Top="{Binding Y}" Width="{Binding W}" Height="{Binding H}" RadiusX="5" RadiusY="5"
+                                           Stroke="{DynamicResource Thor.Accent}" StrokeThickness="2.5">
+                                    <Rectangle.Style>
+                                        <Style TargetType="Rectangle">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Rectangle.Style>
+                                </Rectangle>
+                            </Canvas>
                             <ItemsControl ItemsSource="{Binding SelectionRects}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -1068,7 +1083,7 @@
                                                      VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{local:T 'Traducción'}" />
                                         </DockPanel>
                                     </TabItem>
-                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8BD;" ToolTip="{local:T 'Comentarios'}" AutomationProperties.Name="{local:T 'Comentarios'}" Selector.Selected="CommentsTab_Selected">
+                                    <TabItem Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE8BD;" ToolTip="{local:T 'Comentarios'}" AutomationProperties.Name="{local:T 'Comentarios'}" Selector.Selected="CommentsTab_Selected" Selector.Unselected="CommentsTab_Unselected">
                                         <DockPanel>
                                             <Grid DockPanel.Dock="Top" Margin="4,6,4,0">
                                                 <TextBox Text="{Binding CommentQuery, UpdateSourceTrigger=PropertyChanged}" MaxLength="256" VerticalContentAlignment="Center"
@@ -1078,47 +1093,128 @@
                                                            Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis"
                                                            Visibility="{Binding Text.IsEmpty, ElementName=CommentSearch, Converter={StaticResource BoolToVisibility}}" />
                                             </Grid>
-                                            <DockPanel DockPanel.Dock="Top" Margin="4,6,4,4">
-                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE72C;" Margin="4,0,0,0" Click="CommentsRefresh_Click"
+                                            <Border DockPanel.Dock="Top" CornerRadius="8" Background="{DynamicResource Thor.Field}" Padding="3" Margin="4,6,4,0">
+                                                <ListBox x:Name="CommentFilters" Style="{StaticResource Thor.StripList}" ItemContainerStyle="{StaticResource Thor.CountSegment}"
+                                                         SelectedIndex="{Binding CommentFilter, Converter={StaticResource EnumIndex}}" AutomationProperties.Name="{local:T 'Qué comentarios mostrar'}">
+                                                    <ListBox.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <UniformGrid Columns="3" />
+                                                        </ItemsPanelTemplate>
+                                                    </ListBox.ItemsPanel>
+                                                    <ListBoxItem AutomationProperties.Name="{local:T 'Todos'}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding AllComments}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{local:T 'Todos'}" FontSize="11.5" HorizontalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </ListBoxItem>
+                                                    <ListBoxItem AutomationProperties.Name="{local:T 'Pendientes'}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding PendingComments}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{local:T 'Pendientes'}" FontSize="11.5" HorizontalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </ListBoxItem>
+                                                    <ListBoxItem AutomationProperties.Name="{local:T 'Resueltos'}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding ResolvedComments}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                            <TextBlock Text="{local:T 'Resueltos'}" FontSize="11.5" HorizontalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </ListBoxItem>
+                                                </ListBox>
+                                            </Border>
+                                            <DockPanel DockPanel.Dock="Top" Margin="6,6,4,4">
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE72C;" Click="CommentsRefresh_Click"
                                                         ToolTip="{local:T 'Actualizar lista'}" AutomationProperties.Name="{local:T 'Actualizar lista'}" />
-                                                <ComboBox SelectedIndex="{Binding CommentFilter, Converter={StaticResource EnumIndex}}" AutomationProperties.Name="{local:T 'Qué comentarios mostrar'}">
-                                                    <ComboBoxItem Content="{local:T 'Todos'}" />
-                                                    <ComboBoxItem Content="{local:T 'Pendientes'}" />
-                                                    <ComboBoxItem Content="{local:T 'Resueltos'}" />
-                                                </ComboBox>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70D;" Click="NextPending_Click" IsEnabled="{Binding HasPendingComments}"
+                                                        ToolTip="{local:T 'Siguiente comentario pendiente'}" AutomationProperties.Name="{local:T 'Siguiente comentario pendiente'}" />
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70E;" Click="PreviousPending_Click" IsEnabled="{Binding HasPendingComments}"
+                                                        ToolTip="{local:T 'Comentario pendiente anterior'}" AutomationProperties.Name="{local:T 'Comentario pendiente anterior'}" />
+                                                <CheckBox Content="{local:T 'Ocultar resueltos'}" IsChecked="{Binding HideResolved}" FontSize="12.5" VerticalAlignment="Center"
+                                                          ToolTip="{local:T 'No se ven en la página ni en la lista. No se eliminan y el PDF no cambia.'}" />
                                             </DockPanel>
-                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding CommentsStatus}" Margin="8,4" TextWrapping="Wrap" Opacity="0.7" AutomationProperties.LiveSetting="Polite" />
-                                            <ListBox ItemsSource="{Binding Comments}" BorderThickness="0"
+                                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding CommentsStatus}" Margin="8,4" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Thor.SubText}"
+                                                       AutomationProperties.LiveSetting="Polite" />
+                                            <!-- Responder sin salir del panel -->
+                                            <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0" Padding="6,8" PreviewKeyDown="PanelReply_KeyDown"
+                                                    Visibility="{Binding IsReplying, Converter={StaticResource BoolToVisibility}}">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding ReplyTitle}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,4" />
+                                                    <TextBox x:Name="PanelReplyBox" Text="{Binding ReplyText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
+                                                             MaxHeight="140" MaxLength="100000" VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top"
+                                                             IsVisibleChanged="PanelReplyBox_IsVisibleChanged" AutomationProperties.Name="{Binding ReplyTitle}" />
+                                                    <DockPanel Margin="0,6,0,0" LastChildFill="False">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.PrimaryButton}" Height="32" Padding="12,0" Content="{local:T 'Responder'}"
+                                                                Click="PanelReplySend_Click" ToolTip="{local:T 'Responder (Ctrl+Enter)'}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Cancelar'}" Click="PanelReplyCancel_Click" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <ListBox x:Name="CommentList" ItemsSource="{Binding Comments}" SelectedItem="{Binding SelectedComment}" BorderThickness="0" Padding="2,0"
                                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
-                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource Thor.CommentItem}"
                                                      SelectionChanged="CommentList_SelectionChanged" PreviewKeyDown="CommentList_KeyDown" MouseLeftButtonUp="CommentList_MouseUp"
                                                      AutomationProperties.Name="{local:T 'Comentarios del documento'}">
-                                                <ListBox.ItemContainerStyle>
-                                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
-                                                    </Style>
-                                                </ListBox.ItemContainerStyle>
                                                 <ListBox.ItemTemplate>
                                                     <DataTemplate>
-                                                        <DockPanel Margin="{Binding Indent}" Background="Transparent" ToolTip="{local:T 'Clic o Enter: abrir · Supr: eliminar'}">
-                                                            <Border DockPanel.Dock="Left" Width="12" Height="12" Margin="0,3,6,0" VerticalAlignment="Top"
-                                                                    Background="{Binding ColorBrush}" BorderBrush="#77000000" BorderThickness="1" />
-                                                            <Button DockPanel.Dock="Right" Content="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                                                    Padding="4,2" VerticalAlignment="Top" Click="CommentDelete_Click" Tag="{Binding}"
-                                                                    ToolTip="{local:T 'Eliminar este comentario'}" AutomationProperties.Name="{local:T 'Eliminar comentario'}" />
-                                                            <StackPanel>
-                                                                <TextBlock Text="{Binding Header}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                                <TextBlock Text="{Binding Byline}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis"
-                                                                           Visibility="{Binding HasByline, Converter={StaticResource BoolToVisibility}}" />
-                                                                <Border Background="{DynamicResource Thor.OkSoft}" CornerRadius="8" Padding="7,1,7,2" Margin="0,2,0,1" HorizontalAlignment="Left"
-                                                                        Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding StatusToolTip}">
-                                                                    <TextBlock Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Thor.Ok}" />
+                                                        <Border Margin="{Binding Indent}" BorderThickness="{Binding ReplyLine}" BorderBrush="{DynamicResource Thor.Border}" Background="Transparent"
+                                                                ToolTip="{local:T 'Clic o Enter: abrir · Supr: eliminar'}">
+                                                            <Grid Margin="4,0,0,0">
+                                                                <StackPanel>
+                                                                    <DockPanel Margin="0,1,0,0">
+                                                                        <Border x:Name="Swatch" DockPanel.Dock="Left" Width="12" Height="12" CornerRadius="3" Margin="0,2,6,0" VerticalAlignment="Top"
+                                                                                Background="{Binding ColorBrush}" BorderBrush="#77000000" BorderThickness="1" />
+                                                                        <TextBlock x:Name="Title" Text="{Binding Header}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                    </DockPanel>
+                                                                    <TextBlock Text="{Binding Byline}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" TextTrimming="CharacterEllipsis"
+                                                                               Visibility="{Binding HasByline, Converter={StaticResource BoolToVisibility}}" />
+                                                                    <Border x:Name="Pill" Background="{DynamicResource Thor.Field}" CornerRadius="8" Padding="7,1,7,2" Margin="0,2,0,1" HorizontalAlignment="Left"
+                                                                            Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}" ToolTip="{Binding StatusToolTip}">
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <TextBlock x:Name="Tick" Text="&#xE73E;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                                                       Foreground="{DynamicResource Thor.Ok}" Visibility="Collapsed" />
+                                                                            <TextBlock x:Name="PillText" Text="{Binding StatusText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Thor.SubText}" />
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="66" FontSize="12"
+                                                                               Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}" />
+                                                                    <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="{Binding ExpandGlyph}" Content="{Binding RepliesText}" FontSize="11.5" HorizontalAlignment="Left"
+                                                                            Margin="-4,1,0,0" Click="ThreadToggle_Click" Tag="{Binding}" ToolTip="{Binding ExpandToolTip}"
+                                                                            Visibility="{Binding HasReplies, Converter={StaticResource BoolToVisibility}}" />
+                                                                </StackPanel>
+                                                                <!-- Aparecen al pasar por encima, al elegirlo o al llegar con el teclado -->
+                                                                <Border x:Name="Actions" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="6" Opacity="0">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="{Binding ResolveGlyph}" Click="CommentResolve_Click" Tag="{Binding}"
+                                                                                ToolTip="{Binding ResolveText}" AutomationProperties.Name="{Binding ResolveText}" Visibility="{Binding IsRoot, Converter={StaticResource BoolToVisibility}}" />
+                                                                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE97A;" Click="CommentReply_Click" Tag="{Binding}"
+                                                                                ToolTip="{local:T 'Responder'}" AutomationProperties.Name="{local:T 'Responder'}" />
+                                                                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE74D;" Click="CommentDelete_Click" Tag="{Binding}"
+                                                                                ToolTip="{local:T 'Eliminar este comentario'}" AutomationProperties.Name="{local:T 'Eliminar comentario'}" />
+                                                                    </StackPanel>
                                                                 </Border>
-                                                                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="66" FontSize="12" Opacity="0.85"
-                                                                           Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}" />
-                                                            </StackPanel>
-                                                        </DockPanel>
+                                                            </Grid>
+                                                        </Border>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsReply}" Value="True">
+                                                                <Setter TargetName="Swatch" Property="Visibility" Value="Collapsed" />
+                                                                <Setter TargetName="Title" Property="FontSize" Value="12" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsResolved}" Value="True">
+                                                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Thor.OkSoft}" />
+                                                                <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource Thor.Ok}" />
+                                                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter TargetName="Actions" Property="Opacity" Value="1" />
+                                                                <Setter TargetName="Actions" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter TargetName="Actions" Property="Opacity" Value="1" />
+                                                                <Setter TargetName="Actions" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                                                            </DataTrigger>
+                                                            <Trigger SourceName="Actions" Property="IsKeyboardFocusWithin" Value="True">
+                                                                <Setter TargetName="Actions" Property="Opacity" Value="1" />
+                                                            </Trigger>
+                                                        </DataTemplate.Triggers>
                                                     </DataTemplate>
                                                 </ListBox.ItemTemplate>
                                             </ListBox>
@@ -1346,8 +1442,8 @@
                 </StackPanel>
             </Border>
 
-            <!-- Una nota abierta, junto a su lugar en la página -->
-            <Border x:Name="NoteCard" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Width="340" Padding="14,12"
+            <!-- Una nota abierta, junto a su lugar en la página. Las acciones quedan siempre a la vista; lo demás se desplaza. -->
+            <Border x:Name="NoteCard" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" Width="340" Padding="14,10,10,10"
                     CornerRadius="12" Background="{DynamicResource Thor.Surface}" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="1"
                     PreviewKeyDown="NoteCard_PreviewKeyDown" KeyboardNavigation.TabNavigation="Cycle" AutomationProperties.Name="{local:T 'Nota abierta'}">
                 <Border.Effect>
@@ -1355,6 +1451,9 @@
                 </Border.Effect>
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top">
+                        <Button x:Name="NoteClose" DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE711;" VerticalAlignment="Top" Click="NoteClose_Click"
+                                ToolTip="{local:T 'Cerrar la tarjeta: lo escrito se aplica y el comentario queda en el estado que tenía'}" AutomationProperties.Name="{local:T 'Cerrar la tarjeta'}" />
+                        <Button x:Name="NoteWiden" DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE740;" VerticalAlignment="Top" Click="NoteWiden_Click" />
                         <Border x:Name="NoteColor" DockPanel.Dock="Left" Width="14" Height="14" CornerRadius="3" Margin="0,3,8,0" VerticalAlignment="Top"
                                 BorderBrush="#77000000" BorderThickness="1" />
                         <StackPanel>
@@ -1362,39 +1461,72 @@
                             <TextBlock x:Name="NoteByline" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
                         </StackPanel>
                     </DockPanel>
-                    <Border x:Name="NoteStateBox" DockPanel.Dock="Top" Background="{DynamicResource Thor.OkSoft}" CornerRadius="9" Padding="9,2,9,3" Margin="0,8,0,0" HorizontalAlignment="Left">
-                        <TextBlock x:Name="NoteState" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Thor.Ok}" TextWrapping="Wrap" />
-                    </Border>
-                    <Border x:Name="NoteNoticeBox" DockPanel.Dock="Top" BorderBrush="#E08A1E" BorderThickness="1.5" CornerRadius="7" Padding="9,6" Margin="0,8,0,0">
-                        <TextBlock x:Name="NoteNotice" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" AutomationProperties.LiveSetting="Assertive" />
-                    </Border>
-                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" LastChildFill="False">
-                        <Button x:Name="NoteApply" DockPanel.Dock="Right" Style="{StaticResource Thor.PrimaryButton}" Content="{local:T 'Aplicar'}" Click="NoteApply_Click"
-                                ToolTip="{local:T 'Aplicar (Ctrl+Enter)'}" Margin="6,0,0,0" Height="34" Padding="12,0" />
-                        <Button x:Name="NoteCancel" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Click="NoteCancel_Click"
-                                ToolTip="{local:T 'Cerrar sin aplicar lo escrito (Esc)'}" />
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,4,0" LastChildFill="False">
                         <Button x:Name="NoteDelete" DockPanel.Dock="Left" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE74D;" Click="NoteDelete_Click"
                                 ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="{local:T 'Eliminar nota'}" />
+                        <Button x:Name="NoteReplyButton" DockPanel.Dock="Left" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE97A;" Content="{local:T 'Responder'}" Click="NoteReply_Click"
+                                ToolTipService.ShowOnDisabled="True" />
+                        <Button x:Name="NoteResolve" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Click="NoteResolve_Click" ToolTipService.ShowOnDisabled="True" />
                     </DockPanel>
-                    <Border x:Name="NoteRepliesBox" DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,10,0,0">
-                        <DockPanel>
-                            <TextBlock x:Name="NoteRepliesTitle" DockPanel.Dock="Top" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
-                            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                    <DockPanel x:Name="NotePendingBar" DockPanel.Dock="Bottom" Margin="0,8,4,0" LastChildFill="False">
+                        <Button x:Name="NoteApply" DockPanel.Dock="Right" Style="{StaticResource Thor.PrimaryButton}" Content="{local:T 'Aplicar'}" Click="NoteApply_Click"
+                                ToolTip="{local:T 'Aplicar (Ctrl+Enter)'}" Margin="6,0,0,0" Height="34" Padding="12,0" />
+                        <Button x:Name="NoteCancel" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" Content="{local:T 'Cancelar'}" Click="NoteCancel_Click"
+                                ToolTip="{local:T 'Cerrar sin aplicar lo escrito (Esc)'}" />
+                    </DockPanel>
+                    <ScrollViewer x:Name="NoteBody" VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,8,0,0">
+                        <StackPanel Margin="0,0,4,0">
+                            <DockPanel x:Name="NoteStateRow" Margin="0,0,0,8" LastChildFill="False">
+                                <Border x:Name="NoteStateBox" CornerRadius="9" Padding="9,2,9,3" MaxWidth="280">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="NoteStateTick" Text="&#xE73E;" FontFamily="{StaticResource Thor.IconFont}" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Thor.Ok}" />
+                                        <TextBlock x:Name="NoteState" FontSize="12" FontWeight="SemiBold" MaxWidth="235" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="NoteHistoryButton" Style="{StaticResource Thor.MiniButton}" Click="NoteHistory_Click" Margin="4,0,0,0" FontSize="12" />
+                            </DockPanel>
+                            <ItemsControl x:Name="NoteHistory" Focusable="False" Visibility="Collapsed" Margin="2,0,0,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" Margin="0,0,0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border x:Name="NoteNoticeBox" BorderBrush="#E08A1E" BorderThickness="1.5" CornerRadius="7" Padding="9,6" Margin="0,0,0,8">
+                                <TextBlock x:Name="NoteNotice" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Thor.Text}" AutomationProperties.LiveSetting="Assertive" />
+                            </Border>
+                            <TextBox x:Name="NoteText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="72" MaxHeight="220"
+                                     VerticalContentAlignment="Top" SpellCheck.IsEnabled="False" MaxLength="100000" TextChanged="NoteText_TextChanged" />
+                            <Button x:Name="NoteBack" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE72B;" Content="{local:T 'Ver la conversación'}" HorizontalAlignment="Left" Margin="-4,6,0,0"
+                                    FontSize="12" Click="NoteBack_Click" />
+                            <StackPanel x:Name="NoteRepliesBox" Margin="0,10,0,0">
+                                <TextBlock x:Name="NoteRepliesTitle" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,2" />
                                 <ItemsControl x:Name="NoteReplies" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <StackPanel Margin="0,0,0,8">
-                                                <TextBlock Text="{Binding Byline}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Info.Contents}" FontSize="12.5" TextWrapping="Wrap" />
-                                            </StackPanel>
+                                            <Border BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0" Padding="0,5,0,7">
+                                                <DockPanel>
+                                                    <DockPanel DockPanel.Dock="Top">
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE74D;" Tag="{Binding}" Click="ReplyDelete_Click"
+                                                                IsEnabled="{Binding CanDelete}" ToolTip="{local:T 'Eliminar esta respuesta'}" AutomationProperties.Name="{local:T 'Eliminar esta respuesta'}" />
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE70F;" Tag="{Binding}" Click="ReplyEdit_Click"
+                                                                IsEnabled="{Binding CanEdit}" ToolTip="{local:T 'Cambiar esta respuesta'}" AutomationProperties.Name="{local:T 'Cambiar esta respuesta'}" />
+                                                        <TextBlock Text="{Binding Byline}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding Info.Contents}" FontSize="12.5" TextWrapping="Wrap" />
+                                                </DockPanel>
+                                            </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                            </ScrollViewer>
-                        </DockPanel>
-                    </Border>
-                    <TextBox x:Name="NoteText" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="96" MaxHeight="300" Margin="0,10,0,0"
-                             VerticalContentAlignment="Top" SpellCheck.IsEnabled="False" MaxLength="100000" TextChanged="NoteText_TextChanged" />
+                            </StackPanel>
+                            <StackPanel x:Name="NoteReplyBox" Margin="0,10,0,0" Visibility="Collapsed">
+                                <TextBlock Text="{local:T 'Su respuesta'}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <TextBox x:Name="NoteReply" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="60" MaxHeight="160"
+                                         VerticalContentAlignment="Top" MaxLength="100000" TextChanged="NoteText_TextChanged" AutomationProperties.Name="{local:T 'Su respuesta'}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
                 </DockPanel>
             </Border>
         </Grid>

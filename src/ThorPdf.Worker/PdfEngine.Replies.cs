@@ -1,0 +1,281 @@
+using System.Globalization;
+using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
+using static ThorPdf.Worker.PdfiumNative;
+
+namespace ThorPdf.Worker;
+
+/// <summary>
+/// Conversaciones: responder a un comentario y ponerle estados (resuelto, reabierto), como notas estándar que apuntan a él, y
+/// mostrarlas en la página como un solo ícono con una marca verde cuando están resueltas.
+/// </summary>
+internal sealed partial class PdfEngine
+{
+    private int _lastLinkId;
+
+    /// <summary>Respuestas deshechas o eliminadas: PDFium puede escribirlas igual, sin su comentario.</summary>
+    private readonly HashSet<int> _forgottenReplies = [];
+
+    /// <summary>Páginas con anotaciones nuevas o cambiadas.</summary>
+    private readonly HashSet<int> _touched = [];
+
+    // Mientras se leen los comentarios de una página: el índice de cada uno al que THOR le agregó respuestas.
+    private Dictionary<string, int>? _linkedIds;
+
+    // Las que rigen al generar un archivo (guardar es de a uno y en un solo hilo).
+    private static IReadOnlySet<int> s_forgotten = new HashSet<int>();
+
+    /// <summary>El comentario al que responde: por su enlace, o por la marca que lleva hasta que se guarde.</summary>
+    private int ParentOf(IntPtr page, IntPtr annot)
+    {
+        int linked = LinkedIndex(page, annot, "IRT");
+        if (linked >= 0 || FPDFAnnot_HasKey(annot, ReplyLinks.LinkKey) == 0) return linked;
+        if (_linkedIds is null)
+        {
+            _linkedIds = [];
+            for (int i = 0, count = FPDFPage_GetAnnotCount(page); i < count; i++)
+            {
+                IntPtr other = FPDFPage_GetAnnot(page, i);
+                if (other == IntPtr.Zero) continue;
+                if (FPDFAnnot_HasKey(other, ReplyLinks.IdKey) != 0) _linkedIds[ReadText(other, ReplyLinks.IdKey, 16, out _)] = i;
+                FPDFPage_CloseAnnot(other);
+            }
+        }
+        return _linkedIds.GetValueOrDefault(ReadText(annot, ReplyLinks.LinkKey, 16, out _), -1);
+    }
+
+    public void AddReply(AddReplyRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            IntPtr target = OpenAnnotation(page, request.PageIndex, request.Index, request.Subtype, request.Check);
+            FS_RECTF rect;
+            try
+            {
+                if ((FPDFAnnot_GetFlags(target) & 64) != 0) throw new EngineException(WorkerErrorCode.InvalidRequest, LockedMessage);
+                if (FPDFAnnot_GetRect(target, out rect) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo leer el comentario.");
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(target);
+            }
+
+            int parent = request.State.Length == 0 ? request.Index : LastStateBy(page, request) ?? request.Index;
+            int id = LinkId(page, parent), reply = ++_lastLinkId;
+            IntPtr annot = FPDFPage_CreateAnnot(page, FPDF_ANNOT_TEXT);
+            if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear la nota.");
+            try
+            {
+                FPDFAnnot_SetRect(annot, ref rect);
+                FPDFAnnot_SetStringValue(annot, "Contents", request.Text);
+                Sign(annot, request.Mark);
+                int flags = FPDF_ANNOT_FLAG_PRINT | FPDF_ANNOT_FLAG_NOZOOM | FPDF_ANNOT_FLAG_NOROTATE;
+                if (request.State.Length > 0)
+                {
+                    FPDFAnnot_SetStringValue(annot, "StateModel", "Review");
+                    FPDFAnnot_SetStringValue(annot, "State", request.State);
+                    flags |= FPDF_ANNOT_FLAG_HIDDEN;
+                }
+                FPDFAnnot_SetFlags(annot, flags);
+                // Sin dibujo propio, muchos lectores pondrían otro ícono justo encima del comentario.
+                FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, "q Q");
+                FPDFAnnot_SetStringValue(annot, ReplyLinks.ChildMark(id, reply), ReplyLinks.Filler);
+                FPDFAnnot_SetStringValue(annot, ReplyLinks.LinkKey, id.ToString(CultureInfo.InvariantCulture));
+                FPDFAnnot_SetStringValue(annot, ReplyLinks.ChildKey, reply.ToString(CultureInfo.InvariantCulture));
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(annot);
+            }
+            PushUndo(request.PageIndex, 1, []);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>
+    /// El PDF pide que cada cambio de estado de una misma persona responda a su cambio anterior, y el primero al comentario.
+    /// </summary>
+    private int? LastStateBy(IntPtr page, AddReplyRequest request)
+    {
+        var items = new List<AnnotationInfo>();
+        _listedChars = 0;
+        CollectAnnotations(page, request.PageIndex, items);
+        var node = CommentTree.Build(items).SelectMany(t => t.Replies.Prepend(t.Root)).FirstOrDefault(n => n.Info.Index == request.Index);
+        string author = request.Mark?.Author ?? "";
+        return node?.History.LastOrDefault(s => s.Author == author && s.StateModel is "Review" or "" && s.State is not ("Marked" or "Unmarked"))?.Index;
+    }
+
+    /// <summary>El número con que se enlaza un comentario; se lo pone si no tiene.</summary>
+    private int LinkId(IntPtr page, int index)
+    {
+        IntPtr annot = FPDFPage_GetAnnot(page, index);
+        try
+        {
+            if (int.TryParse(ReadText(annot, ReplyLinks.IdKey, 16, out _), NumberStyles.None, CultureInfo.InvariantCulture, out int known)) return known;
+            int id = ++_lastLinkId;
+            FPDFAnnot_SetStringValue(annot, ReplyLinks.IdKey, id.ToString(CultureInfo.InvariantCulture));
+            if (FPDFAnnot_SetStringValue(annot, ReplyLinks.ParentMark(id), ReplyLinks.Filler) == 0)
+            {
+                throw new EngineException(WorkerErrorCode.PageError, "No se pudo enlazar la respuesta.");
+            }
+            return id;
+        }
+        finally
+        {
+            FPDFPage_CloseAnnot(annot);
+        }
+    }
+
+    /// <summary>
+    /// PDFium guarda una anotación nueva dentro de su página hasta que la dibuja; así no se le puede responder, y MuPDF ni la ve. Antes
+    /// de generar un archivo, cada una pasa a su propio objeto, como en cualquier PDF.
+    /// </summary>
+    private void OwnObjects()
+    {
+        s_forgotten = _forgottenReplies;
+        foreach (int index in _touched)
+        {
+            IntPtr page = FPDF_LoadPage(_document, index);
+            if (page == IntPtr.Zero) continue;
+            DrawNotes(page);
+            if (_form != IntPtr.Zero)
+            {
+                FORM_OnAfterLoadPage(page, _form);
+                FORM_OnBeforeClosePage(page, _form);
+            }
+            FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>En el archivo ya generado: los enlaces de las respuestas, en lugar de las marcas.</summary>
+    private static void WriteLinks(Span<byte> pdf)
+    {
+        try
+        {
+            ReplyLinks.Write(pdf, s_forgotten);
+        }
+        catch (FormatException)
+        {
+            throw new EngineException(WorkerErrorCode.PageError, "No se guardó: las respuestas no se pudieron enlazar con sus comentarios de forma segura.");
+        }
+    }
+
+    // ---------------------------------------------------------------- En pantalla
+
+    private sealed record Threads(List<(int Index, int Flags)> Hidden, List<FS_RECTF> Resolved);
+
+    /// <summary>
+    /// Antes de mostrar la página: las respuestas no se dibujan encima de su comentario y, si se pidió, los resueltos tampoco. Solo
+    /// mientras se dibuja: <see cref="ShowAgain"/> lo deja como estaba. Null si la página no tiene conversaciones.
+    /// </summary>
+    private Threads? HideReplies(IntPtr page, RenderPageRequest request)
+    {
+        bool any = false;
+        for (int i = 0, count = FPDFPage_GetAnnotCount(page); i < count && !any; i++)
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, i);
+            if (annot == IntPtr.Zero) continue;
+            any = FPDFAnnot_HasKey(annot, "IRT") != 0 || FPDFAnnot_HasKey(annot, ReplyLinks.LinkKey) != 0;
+            FPDFPage_CloseAnnot(annot);
+        }
+        if (!any) return null;
+
+        var items = new List<AnnotationInfo>();
+        _listedChars = Core.Limits.MaxListedNoteChars + 1L; // el texto entero no hace falta
+        CollectAnnotations(page, request.PageIndex, items);
+        var hide = new HashSet<int>();
+        var resolved = new List<FS_RECTF>();
+        foreach (var tree in CommentTree.Build(items))
+        {
+            hide.UnionWith(tree.Replies.Where(r => r.Info.Subtype == FPDF_ANNOT_TEXT).Select(r => r.Info.Index));
+            if (!tree.Root.IsResolved || tree.Root.Info.IsHidden) continue;
+            if (request.Comments == CommentView.HideResolved)
+            {
+                hide.Add(tree.Root.Info.Index);
+                hide.UnionWith(items.Where(a => a.Grouped && a.ReplyTo == tree.Root.Info.Index).Select(a => a.Index));
+                continue;
+            }
+            IntPtr annot = FPDFPage_GetAnnot(page, tree.Root.Info.Index);
+            if (annot == IntPtr.Zero) continue;
+            if (FPDFAnnot_GetRect(annot, out var rect) != 0) resolved.Add(rect);
+            FPDFPage_CloseAnnot(annot);
+        }
+        var hidden = new List<(int, int)>();
+        foreach (int index in hide)
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, index);
+            if (annot == IntPtr.Zero) continue;
+            int flags = FPDFAnnot_GetFlags(annot);
+            if ((flags & FPDF_ANNOT_FLAG_HIDDEN) == 0 && FPDFAnnot_SetFlags(annot, flags | FPDF_ANNOT_FLAG_HIDDEN) != 0) hidden.Add((index, flags));
+            FPDFPage_CloseAnnot(annot);
+        }
+        return new Threads(hidden, resolved);
+    }
+
+    private static void ShowAgain(IntPtr page, List<(int Index, int Flags)> hidden)
+    {
+        foreach (var (index, flags) in hidden)
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, index);
+            if (annot == IntPtr.Zero) continue;
+            FPDFAnnot_SetFlags(annot, flags);
+            FPDFPage_CloseAnnot(annot);
+        }
+    }
+
+    /// <summary>
+    /// Un círculo verde con un visto bueno en la esquina de cada comentario resuelto. Es solo de la pantalla: no se imprime, no se
+    /// exporta y no se guarda en el PDF.
+    /// </summary>
+    private static unsafe void DrawResolved(IntPtr page, List<FS_RECTF> rects, uint* pixels, int width, int height, int rotation)
+    {
+        if (rects.Count == 0 || FPDF_GetPageBoundingBox(page, out var box) == 0) return;
+        double points = Math.Max(1, Math.Max(box.Right - box.Left, box.Top - box.Bottom)), scale = Math.Max(width, height) / points;
+        double radius = Math.Clamp(6.5 * scale, 3.5, 40);
+        foreach (var rect in rects)
+        {
+            FPDF_PageToDevice(page, 0, 0, width, height, rotation, rect.Left, rect.Top, out int x1, out int y1);
+            FPDF_PageToDevice(page, 0, 0, width, height, rotation, rect.Right, rect.Bottom, out int x2, out int y2);
+            double cx = Math.Clamp(Math.Max(x1, x2) - radius * 0.2, radius, Math.Max(radius, width - radius));
+            double cy = Math.Clamp(Math.Max(y1, y2) - radius * 0.2, radius, Math.Max(radius, height - radius));
+            int left = Math.Max(0, (int)(cx - radius - 1)), right = Math.Min(width - 1, (int)(cx + radius + 1));
+            int top = Math.Max(0, (int)(cy - radius - 1)), bottom = Math.Min(height - 1, (int)(cy + radius + 1));
+            for (int y = top; y <= bottom; y++)
+            {
+                for (int x = left; x <= right; x++)
+                {
+                    double dx = (x + 0.5 - cx) / radius, dy = (y + 0.5 - cy) / radius, edge = 1 / radius;
+                    double r = Math.Sqrt(dx * dx + dy * dy);
+                    double disc = Cover((1 - r) / edge), green = Cover((0.86 - r) / edge);
+                    if (disc <= 0) continue;
+                    double line = Math.Min(Distance(dx, dy, -0.42, 0.02, -0.12, 0.34), Distance(dx, dy, -0.12, 0.34, 0.44, -0.3));
+                    double tick = Cover((0.12 - line) / edge) * green;
+                    uint* pixel = pixels + (long)y * width + x;
+                    uint under = *pixel, result = 0xFF000000;
+                    for (int shift = 0; shift <= 16; shift += 8)
+                    {
+                        double tone = (0x1E8E4E >> shift) & 0xFF, c = (under >> shift) & 0xFF;
+                        c += (255 - c) * disc;
+                        c += (tone - c) * green;
+                        c += (255 - c) * tick;
+                        result |= (uint)Math.Clamp((int)Math.Round(c), 0, 255) << shift;
+                    }
+                    *pixel = result;
+                }
+            }
+        }
+
+        static double Cover(double distance) => Math.Clamp(distance + 0.5, 0, 1);
+
+        static double Distance(double x, double y, double ax, double ay, double bx, double by)
+        {
+            double vx = bx - ax, vy = by - ay, t = Math.Clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy), 0, 1);
+            double px = x - ax - vx * t, py = y - ay - vy * t;
+            return Math.Sqrt(px * px + py * py);
+        }
+    }
+}

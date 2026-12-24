@@ -139,7 +139,7 @@ public partial class MainWindow
     /// <returns>Falso si hay algo que se perdería.</returns>
     internal bool AllowSessionEnd()
     {
-        var unsaved = _documents.Where(d => d.HasUnsavedChanges || (ParagraphPending && _textDoc == d) || (NotePending && _noteDoc == d)).ToList();
+        var unsaved = _documents.Where(d => d.HasUnsavedChanges || (ParagraphPending && _textDoc == d) || (NotePending && _noteDoc == d) || d.HasPendingReply).ToList();
         var handle = new WindowInteropHelper(this).Handle;
         if (handle != 0) ShutdownBlockReasonDestroy(handle);
         if (unsaved.Count == 0) return true;

@@ -37,6 +37,7 @@ public partial class MainWindow
             await CommitFormAsync(field, FormFieldAction.SetText); // escrito en el panel, sin haber salido todavía de la casilla
         }
         if (_noteDoc == doc && !await FinishNoteAsync()) return false;
+        if (!await SendPanelReplyAsync(doc)) return false;
         // Quien guarda espera que quede también el párrafo que está escribiendo.
         return _textDoc != doc || await FinishParagraphAsync(discard: true);
     }
@@ -138,13 +139,23 @@ public partial class MainWindow
     /// <returns>Falso si se prefirió no seguir.</returns>
     private bool AcceptPlainResult(DocumentViewModel doc, Window owner)
     {
+        string text = PlainResultText(doc.IsEncrypted || _sources.Any(s => s.IsEncrypted), doc.IsSigned || _sources.Any(s => s.IsSigned),
+            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0);
+        return text.Length == 0 || (AskPlainResult?.Invoke(text) ?? MessageBox.Show(owner, text, L.T("Crear un documento nuevo"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+    }
+
+    /// <summary>Los otros PDF que se cargaron para combinar o insertar en el documento nuevo.</summary>
+    private readonly List<SourceInfo> _sources = [];
+
+    /// <summary>Qué no conservará un documento armado con páginas de otros. Vacío si no se pierde nada.</summary>
+    internal static string PlainResultText(bool encrypted, bool signed, bool form, bool several)
+    {
         var lost = new List<string>();
-        if (doc.IsEncrypted) lost.Add(L.T("• La contraseña y las restricciones de permisos: el documento nuevo se abrirá sin ellas."));
-        if (doc.IsSigned) lost.Add(L.T("• La firma digital."));
-        if (doc.FormKind != FormKind.None) lost.Add(L.T("• El formulario: sus datos se verán, pero no se podrán rellenar."));
-        if (lost.Count == 0) return true;
-        string text = L.T("Se creará un documento nuevo con las páginas elegidas. No conservará:") + "\n\n" + string.Join("\n", lost) + "\n\n" +
-                      L.T("El original no cambia. ¿Continuar?");
-        return AskPlainResult?.Invoke(text) ?? MessageBox.Show(owner, text, L.T("Crear un documento nuevo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        if (encrypted) lost.Add(L.T("• La contraseña y las restricciones de permisos: el documento nuevo se abrirá sin ellas."));
+        if (signed) lost.Add(L.T("• La firma digital."));
+        if (form) lost.Add(L.T("• El formulario: sus datos se verán, pero no se podrán rellenar."));
+        return lost.Count == 0 ? "" : (several ? L.T("Se creará un documento nuevo con páginas de varios archivos. No conservará:") : L.T("Se creará un documento nuevo con las páginas elegidas. No conservará:")) +
+            "\n\n" + string.Join("\n", lost) + "\n\n" + L.T("El original no cambia. ¿Continuar?");
     }
 }

@@ -295,6 +295,97 @@
         </Setter>
     </Style>
 
+    <!-- Filtro del panel Comentarios: la cantidad arriba y el nombre debajo -->
+    <Style x:Key="Thor.CountSegment" TargetType="ListBoxItem" BasedOn="{StaticResource Thor.Segment}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd" Padding="2,3,2,4" CornerRadius="6" Background="Transparent" BorderThickness="1.5" BorderBrush="Transparent">
+                        <ContentPresenter HorizontalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.AccentText}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Comentario del panel: el elegido lleva una barra y un fondo suave del color de acento -->
+    <Style x:Key="Thor.CommentItem" TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="Bd" Margin="2,1" CornerRadius="6" Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
+                        <DockPanel>
+                            <Border x:Name="Bar" DockPanel.Dock="Left" Width="3" CornerRadius="2" Margin="0,6" Background="Transparent" />
+                            <ContentPresenter Margin="4,3,4,4" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Hover}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                            <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Botón pequeño con ícono, para las acciones de un comentario -->
+    <Style x:Key="Thor.MiniButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" MinWidth="24" Height="24" CornerRadius="6" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="4,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource Thor.IconFont}" FontSize="12" VerticalAlignment="Center" Text="{TemplateBinding local:Ui.Glyph}" />
+                            <ContentPresenter VerticalAlignment="Center" Margin="4,0,0,0" x:Name="Label" />
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Pressed}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Miniatura del panel Páginas: marco Azul Thor suave en la página actual, sin bloque de color completo -->
     <Style x:Key="Thor.ThumbItem" TargetType="ListBoxItem">
         <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />

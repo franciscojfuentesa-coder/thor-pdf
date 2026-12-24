@@ -83,6 +83,11 @@ public sealed class NoteCardTests : IDisposable
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>",
             Annot("Widget", "60 380 300 400", "/FT /Tx /T (nombre) /V (Valor original) /DA (/F1 12 Tf 0 g) /P 3 0 R /F 4"),
         ];
+        return Raw(objects);
+    }
+
+    private static byte[] Raw(string[] objects)
+    {
         using var ms = new MemoryStream();
         void W(string s) => ms.Write(Encoding.Latin1.GetBytes(s));
         W("%PDF-1.7\n");
@@ -242,7 +247,7 @@ public sealed class NoteCardTests : IDisposable
         Assert.Contains("bloqueó", Named<TextBlock>(w, "NoteNotice").Text, StringComparison.Ordinal);
         Assert.False(Named<Button>(w, "NoteDelete").IsEnabled);
         Assert.False(Named<Button>(w, "NoteApply").IsVisible);
-        Press(w, "NoteCancel");
+        Press(w, "NoteClose");
         Mouse(w, doc, 6, new Vector(60, 40));
         Assert.Equal(before[5], Read(doc)[5]);
 
@@ -302,6 +307,12 @@ public sealed class NoteCardTests : IDisposable
     {
         var before = Read(doc);
         Click(w, doc, 0);
+        int? asked = null;
+        w.AskDeleteThread = replies => { asked = replies; return replies == 1 && doc.HasUnsavedChanges; }; // la primera vez, no
+        Press(w, "NoteDelete");
+        Assert.Equal(1, asked);
+        Assert.Equal(before, Read(doc));
+        w.AskDeleteThread = _ => true;
         Press(w, "NoteDelete");
         WpfThread.PumpUntil(() => doc.HasUnsavedChanges);
         Assert.Equal([4, 5, 6], Read(doc).Select(a => a.Index)); // con su respuesta y su estado
@@ -387,6 +398,291 @@ public sealed class NoteCardTests : IDisposable
         PressKey(list, Key.Delete);
         WpfThread.PumpUntil(() => doc.Comments.Count == 4);
     });
+
+    // ------------------------------------------------------------ Conversaciones
+
+    [Fact]
+    public void ReplyingAndResolving_FromTheCard() => WithSample((w, doc) =>
+    {
+        Preferences.NoteAuthor = "Francisca";
+        OpenComments(w, doc);
+        Click(w, doc, 4);
+        Assert.False(Named<StackPanel>(w, "NoteReplyBox").IsVisible);
+        Press(w, "NoteReplyButton");
+        Assert.True(Named<StackPanel>(w, "NoteReplyBox").IsVisible);
+        Assert.False(Named<DockPanel>(w, "NotePendingBar").IsVisible); // todavía no hay nada que aplicar
+        Named<TextBox>(w, "NoteReply").Text = "Los revisé: coinciden.";
+        Assert.Equal("Responder", Named<Button>(w, "NoteApply").Content);
+        // Resolver aplica antes la respuesta escrita, y no cierra la tarjeta.
+        Press(w, "NoteResolve");
+        WpfThread.PumpUntil(() => Equals(Named<Button>(w, "NoteResolve").Content, "Reabrir"));
+        Assert.True(Card(w).IsVisible);
+        Assert.Contains("Completado por Francisca", Named<TextBlock>(w, "NoteState").Text, StringComparison.Ordinal);
+        Assert.True(Named<TextBlock>(w, "NoteStateTick").IsVisible);
+        Assert.Contains(All<TextBlock>(Card(w)), t => t.IsVisible && t.Text == "Los revisé: coinciden.");
+        WpfThread.PumpUntil(() => doc.ResolvedComments == 2);
+        Assert.Equal((4, 2, 2), (doc.AllComments, doc.PendingComments, doc.ResolvedComments));
+        Press(w, "NoteResolve");
+        WpfThread.PumpUntil(() => Equals(Named<Button>(w, "NoteResolve").Content, "Resolver"));
+        Assert.Contains("Reabierto por Francisca", Named<TextBlock>(w, "NoteState").Text, StringComparison.Ordinal);
+        Press(w, "NoteHistoryButton");
+        Assert.Equal(["Completado", "Reabierto"], Named<ItemsControl>(w, "NoteHistory").Items.Cast<string>().Select(h => h.Split(" · ")[0]));
+        Assert.All(Named<ItemsControl>(w, "NoteHistory").Items.Cast<string>(), h => Assert.Equal(3, h.Split(" · ").Length)); // estado, autor y fecha
+
+        // Cerrar no cambia el estado.
+        int changes = doc.Changes.Steps.Length;
+        Press(w, "NoteClose");
+        Assert.False(Card(w).IsVisible);
+        Assert.Equal(changes, doc.Changes.Steps.Length);
+
+        // Cambiar y eliminar la respuesta, y deshacer todo hasta el principio.
+        Click(w, doc, 4);
+        var reply = Named<ItemsControl>(w, "NoteReplies").Items.Cast<CommentEntry>().Single();
+        Assert.True(reply.CanEdit && reply.CanDelete);
+        Call(w, "ReplyEdit_Click", new Button { Tag = reply }, new RoutedEventArgs());
+        WpfThread.PumpUntil(() => Text(w).Text == "Los revisé: coinciden.");
+        Text(w).Text = "Los revisé dos veces: coinciden.";
+        Press(w, "NoteBack");
+        WpfThread.PumpUntil(() => Text(w).Text.StartsWith("Revisar el cuadro", StringComparison.Ordinal));
+        reply = Named<ItemsControl>(w, "NoteReplies").Items.Cast<CommentEntry>().Single();
+        Assert.Equal(("Los revisé dos veces: coinciden.", "Francisca"), (reply.Info.Contents, reply.Info.Author));
+        Call(w, "ReplyDelete_Click", new Button { Tag = reply }, new RoutedEventArgs());
+        WpfThread.PumpUntil(() => !Named<StackPanel>(w, "NoteRepliesBox").IsVisible);
+        Assert.True(Card(w).IsVisible);
+        while (doc.CanUndoAnnotation) WpfThread.Wait(doc.UndoAnnotationAsync());
+        Assert.False(doc.HasUnsavedChanges);
+        Assert.Equal([0, 2, 3, 4, 5, 6], Read(doc).Select(a => a.Index));
+    });
+
+    [Fact]
+    public void ConversationsSurviveSavingAndACrash() => WithSample((w, doc) =>
+    {
+        Preferences.NoteAuthor = "Francisca";
+        var note = Read(doc)[3];
+        WpfThread.Wait(doc.ReplyAsync(note, "Primera"));
+        WpfThread.Wait(doc.SetResolvedAsync(note, true));
+        WpfThread.Wait(doc.AddNoteAsync(doc.Pages[1], 0.5, 0.5, "Nota nueva", 0xFFE600));
+        WpfThread.Wait(doc.ReplyAsync(Read(doc, 1).Single(), "Respuesta a la nueva"));
+        var expected = (Read(doc), Read(doc, 1));
+        OpenComments(w, doc);
+        Call(w, "CommentReply_Click", new Button { Tag = doc.Comments.First(c => c.Info.Index == 4) }, new RoutedEventArgs());
+        doc.ReplyText = "Escrita en el panel durante la caída";
+        using (var engine = Process.GetProcessById(doc.EngineProcessId!.Value)) { engine.Kill(); engine.WaitForExit(); }
+        WpfThread.Wait((Task)Call(w, "SendPanelReplyAsync", doc)!);
+        WpfThread.PumpUntil(() => doc.EngineStopped);
+        Assert.True(doc.HasPendingReply);
+        WpfThread.Wait(w.ReopenDocumentAsync(doc));
+        WpfThread.Pump();
+        Assert.Equal(expected.Item1, Read(doc));
+        Assert.Equal(expected.Item2, Read(doc, 1));
+
+        // Guardar incluye la respuesta que seguía escrita en el panel; al reabrir está todo, con su historial.
+        string target = Path.Combine(_dir, "Conversación.pdf");
+        w.ChooseTarget = _ => target;
+        ApplicationCommands.Save.Execute(null, Named<Grid>(w, "RootGrid"));
+        WpfThread.PumpUntil(() => File.Exists(target) && !doc.HasUnsavedChanges);
+        Assert.False(doc.HasPendingReply);
+        WpfThread.Wait(doc.SetResolvedAsync(Read(doc)[3], false)); // y se sigue trabajando sobre lo guardado
+        var all = Read(doc);
+        w.ChooseTarget = _ => target + "2.pdf";
+        WpfThread.Wait(w.SaveCopyAsync(doc));
+        WpfThread.Wait(w.OpenFileAsync(target + "2.pdf"));
+        var again = Documents(w).Single(d => d.FilePath == target + "2.pdf");
+        Assert.Equal(all, Read(again));
+        var thread = CommentThread.Build(Read(again)).Single(t => t.Root.Info.Index == 4);
+        Assert.Equal(["Primera", "Escrita en el panel durante la caída"], thread.Replies.Select(r => r.Info.Contents));
+        Assert.Equal(["Completed", "None"], thread.Root.History.Select(h => h.State));
+        Assert.Equal(("Reabierto", false), (thread.Root.StatusText, thread.Root.IsResolved));
+        Assert.Equal("Respuesta a la nueva", CommentThread.Build(Read(again, 1)).Single().Replies.Single().Info.Contents);
+    });
+
+    [Fact]
+    public void ThePanel_CollapsesHidesAndStepsThroughPending_InSyncWithThePage() => WithSample((w, doc) =>
+    {
+        OpenComments(w, doc);
+        Assert.Equal((4, 3, 1), (doc.AllComments, doc.PendingComments, doc.ResolvedComments));
+        // Contraer y volver a mostrar.
+        Assert.True(doc.Comments[0].Expanded);
+        doc.ToggleThread(doc.Comments[0]);
+        Assert.Equal(4, doc.Comments.Count);
+        doc.CommentQuery = "correcta"; // la búsqueda abre la conversación donde está lo que se busca
+        WpfThread.PumpUntil(() => doc.Comments.Count == 2);
+        doc.CommentQuery = "";
+        WpfThread.PumpUntil(() => doc.Comments.Count == 4);
+        doc.ToggleThread(doc.Comments[0]);
+
+        // Página → panel.
+        var list = All<ListBox>(w).Single(l => l.ItemsSource == doc.Comments);
+        Click(w, doc, 4);
+        Assert.Equal(4, ((CommentEntry)list.SelectedItem).Info.Index);
+        Assert.NotNull(doc.Pages[0].CommentFocus);
+        Press(w, "NoteClose");
+        // Panel → página: el siguiente pendiente, el anterior, y la vuelta.
+        Call(w, "NextPending_Click", w, new RoutedEventArgs());
+        Assert.Equal(5, doc.SelectedComment!.Info.Index);
+        Call(w, "NextPending_Click", w, new RoutedEventArgs());
+        Call(w, "NextPending_Click", w, new RoutedEventArgs()); // el 0 está resuelto: se salta
+        Assert.Equal(4, doc.SelectedComment!.Info.Index);
+        Call(w, "PreviousPending_Click", w, new RoutedEventArgs());
+        Assert.Equal(6, doc.SelectedComment!.Info.Index);
+
+        // Ocultar los resueltos: ni en la lista ni bajo el cursor. El documento no cambia.
+        doc.HideResolved = true;
+        Assert.Equal([4, 5, 6], doc.Comments.Select(c => c.Info.Index));
+        Assert.Equal(1, doc.ResolvedComments);
+        WpfThread.PumpUntil(() => doc.PageAnnotations(doc.Pages[0]) is not null);
+        Assert.Equal([0], doc.HiddenNotes(doc.PageAnnotations(doc.Pages[0])!));
+        Assert.False(doc.HasUnsavedChanges);
+        doc.CommentFilter = CommentFilter.Resolved; // si se piden, se ven
+        Assert.Equal([0, 2], doc.Comments.Select(c => c.Info.Index));
+        doc.CommentFilter = CommentFilter.All;
+        doc.HideResolved = false;
+
+        // Responder y resolver sin salir del panel.
+        Call(w, "CommentReply_Click", new Button { Tag = doc.Comments.First(c => c.Info.Index == 5) }, new RoutedEventArgs());
+        Assert.Equal("Responder a Carla", doc.ReplyTitle);
+        Assert.True(((TextBox)All<TextBox>(w).Single(t => t.Name == "PanelReplyBox")).IsVisible);
+        doc.ReplyText = "Sí, la agrego";
+        WpfThread.Wait((Task)Call(w, "SendPanelReplyAsync", doc)!);
+        WpfThread.PumpUntil(() => doc.Comments.Any(c => c.IsReply && c.Text == "Sí, la agrego"));
+        Assert.False(doc.IsReplying);
+        Call(w, "CommentResolve_Click", new Button { Tag = doc.Comments.First(c => c.Info.Index == 5) }, new RoutedEventArgs());
+        WpfThread.PumpUntil(() => doc.ResolvedComments == 2);
+
+        // Con el panel cerrado no queda nada en memoria ni se relee al cambiar algo.
+        Call(w, "SetSidePanel", false);
+        Assert.Empty(doc.Comments);
+        Assert.False(doc.HasCommentList);
+        WpfThread.Wait(doc.AddNoteAsync(doc.Pages[1], 0.5, 0.5, "Con el panel cerrado", 0xFFE600));
+        WpfThread.Pump();
+        Assert.Empty(doc.Comments);
+        Call(w, "SetSidePanel", true);
+        WpfThread.PumpUntil(() => doc.AllComments == 5);
+    });
+
+    [Fact]
+    public void TheCard_NeverCoversThePageBar_AndFitsInSmallWindows() => WithSample((w, doc) =>
+    {
+        foreach (var (width, height) in new[] { (1280, 860), (900, 560), (1700, 900) })
+        {
+            (w.Width, w.Height) = (width, height);
+            WpfThread.Pump();
+            foreach (int index in new[] { 0, 4, 6 })
+            {
+                w.GoToPage(1, 0.4);
+                WpfThread.Pump();
+                foreach (bool wide in new[] { false, true })
+                {
+                    WpfThread.Wait(w.OpenNoteAsync(doc, Read(doc).Single(a => a.Index == index)));
+                    WpfThread.Pump();
+                    if (wide) Press(w, "NoteWiden");
+                    WpfThread.Pump();
+                    Rect In(FrameworkElement f) => f.TransformToAncestor(w).TransformBounds(new Rect(f.RenderSize));
+                    var (card, bar, area) = (In(Card(w)), In(Named<Border>(w, "PagePill")), In(Named<Grid>(w, "ViewerArea")));
+                    Assert.False(card.IntersectsWith(bar), $"{width}x{height}, nota {index}: la tarjeta tapa la barra ({card} y {bar}).");
+                    Assert.True(area.Contains(card), $"{width}x{height}, nota {index}: la tarjeta se sale ({card} de {area}).");
+                    var reply = In(Named<Button>(w, "NoteReplyButton"));
+                    Assert.True(card.Contains(reply), "Responder quedó fuera de la vista.");
+                    if (wide) Press(w, "NoteWiden");
+                }
+            }
+        }
+    });
+
+    [Fact]
+    public void MergingInBatch_WarnsWhatIsLost() => WithSample((w, doc) =>
+    {
+        var pdf = doc.Client!.ProtectAsync(new ProtectRequest("", "permisos", true, true, true, true, true, true), CancellationToken.None);
+        WpfThread.Wait(pdf);
+        string plain = Path.Combine(_dir, "Simple.pdf"), secret = Path.Combine(_dir, "Protegido.pdf");
+        EngineMemoryExperiment.WriteIllustrated(plain, 1, withText: true);
+        File.WriteAllBytes(secret, pdf.Result);
+        var batch = new BatchWindow([plain, secret]);
+        string outDir = Path.Combine(_dir, "salida");
+        Directory.CreateDirectory(outDir);
+        T Get<T>(string field) => (T)typeof(BatchWindow).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(batch)!;
+        void Run() => WpfThread.Wait((Task)typeof(BatchWindow).GetMethod("RunAsync", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(batch, null)!);
+        Get<TextBox>("_output").Text = outDir;
+        var operation = Get<ComboBox>("_operation");
+        var asked = new List<string>();
+        bool answer = false;
+        batch.AskLosses = text => { asked.Add(text); return answer; };
+        void Choose(string op)
+        {
+            for (int i = 0; ; i++)
+            {
+                operation.SelectedIndex = i;
+                if (typeof(BatchWindow).GetProperty("SelectedOperation", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(batch)!.ToString() == op) return;
+            }
+        }
+        Choose("Merge");
+        Run();
+        Assert.Empty(Directory.GetFiles(outDir));
+        Assert.Contains("contraseña", asked.Single(), StringComparison.Ordinal);
+        Assert.Contains("formulario", asked.Single(), StringComparison.Ordinal);
+        answer = true;
+        Run();
+        Assert.Single(Directory.GetFiles(outDir));
+        // Girar ya no pierde nada, así que no pregunta.
+        asked.Clear();
+        Choose("Rotate");
+        Run();
+        Assert.Empty(asked);
+        WpfThread.Wait(w.OpenFileAsync(Directory.GetFiles(outDir, "Protegido*").Single()));
+        var turned = Documents(w).Last();
+        Assert.True(turned.IsEncrypted);
+        Assert.Equal((FormKind.AcroForm, 842f), (turned.FormKind, turned.Pages[0].WidthPt));
+        batch.Close();
+    });
+
+    /// <summary>Memoria de la ventana con miles de conversaciones, con el panel a la vista y cerrado.</summary>
+    [Fact]
+    public void ThousandsOfConversations_OnlyUseMemoryWhileThePanelIsOpen()
+    {
+        const int Pages = 2_000;
+        var sb = new List<string> { "<< /Type /Catalog /Pages 2 0 R >>", $"<< /Type /Pages /Count {Pages} /Kids [{string.Join(' ', Enumerable.Range(0, Pages).Select(i => $"{3 + i * 6} 0 R"))}] >>" };
+        for (int p = 0; p < Pages; p++)
+        {
+            int n = 3 + p * 6;
+            sb.Add($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [{string.Join(' ', Enumerable.Range(1, 5).Select(i => $"{n + i} 0 R"))}] >>");
+            sb.Add(Annot("Text", "100 700 120 720", $"/Contents (Comentario {p}. {LongText.Replace("á", "a", StringComparison.Ordinal)}) /T (Ana) /C [1 0.8 0] /M (D:20260101120000Z) /F 28"));
+            sb.Add(Annot("Text", "100 700 120 720", $"/Contents (Primera respuesta a {p}) /T (Luis) /IRT {n + 1} 0 R /M (D:20260102120000Z) /F 28"));
+            sb.Add(Annot("Text", "100 700 120 720", $"/Contents (Segunda respuesta a {p}) /T (Ana) /IRT {n + 1} 0 R /M (D:20260103120000Z) /F 28"));
+            sb.Add(Annot("Text", "100 700 120 720", $"/Contents (Completado) /T (Luis) /IRT {n + 1} 0 R /State ({(p % 2 == 0 ? "Completed" : "Accepted")}) /StateModel (Review) /M (D:20260104120000Z) /F 30"));
+            sb.Add(Annot("Text", "200 700 220 720", $"/Contents (Otro comentario {p}) /T (Eva) /C [0.4 0.8 1] /M (D:20260105120000Z) /F 28"));
+        }
+        WithSample((w, doc) =>
+        {
+            static double Managed() { for (int i = 0; i < 3; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); } return GC.GetTotalMemory(true) / 1048576.0; }
+            static double Private() { using var me = Process.GetCurrentProcess(); return me.PrivateMemorySize64 / 1048576.0; }
+            var (m0, p0) = (Managed(), Private());
+            var clock = Stopwatch.StartNew();
+            OpenComments(w, doc);
+            WpfThread.Pump();
+            long open = clock.ElapsedMilliseconds;
+            Assert.Equal((4_000, 3_000, 1_000), (doc.AllComments, doc.PendingComments, doc.ResolvedComments));
+            var (m1, p1) = (Managed(), Private());
+            clock.Restart();
+            doc.CommentFilter = CommentFilter.Resolved;
+            WpfThread.Pump();
+            long filter = clock.ElapsedMilliseconds;
+            doc.CommentFilter = CommentFilter.All;
+            clock.Restart();
+            WpfThread.Wait(doc.ReplyAsync(doc.Comments[0].Info, "Nueva"));
+            WpfThread.PumpUntil(() => doc.Comments.Any(c => c.Text == "Nueva"));
+            long reply = clock.ElapsedMilliseconds;
+            clock.Restart();
+            for (int i = 0; i < 20; i++) Call(w, "NextPending_Click", w, new RoutedEventArgs());
+            WpfThread.Pump();
+            long step = clock.ElapsedMilliseconds / 20;
+            Call(w, "SetSidePanel", false);
+            WpfThread.Pump();
+            var (m2, p2) = (Managed(), Private());
+            Record($"10.000 notas en 2.000 páginas: abrir el panel {open} ms; filtrar {filter} ms; responder {reply} ms; saltar al siguiente pendiente {step} ms.");
+            Record($"Memoria administrada de la ventana: panel cerrado {m0:N1} MB; abierto {m1:N1} MB; cerrado otra vez {m2:N1} MB. Privada: {p0:N0} / {p1:N0} / {p2:N0} MB.");
+            Assert.True(m2 < m0 + (m1 - m0) * 0.35 + 1, $"La lista sigue en memoria: {m0:N1} → {m1:N1} → {m2:N1} MB.");
+        }, Raw([.. sb]), minutes: 5);
+    }
 
     [Fact]
     public void ADocumentThatForbidsComments_CanStillBeRead() => WithSample((w, doc) =>
@@ -558,29 +854,57 @@ public sealed class NoteCardTests : IDisposable
                 OpenComments(w, doc);
                 Click(w, doc, 0);
                 WpfThread.Pump();
-                LookTests.Save(w, $"beta4-{name}-nota");
+                LookTests.Save(w, $"beta5-{name}-nota");
                 Text(w).Text += " (corregida)";
                 Click(w, doc, 4);
                 Text(w).Text = "Los totales ya coinciden. " + Text(w).Text;
                 WpfThread.Pump();
-                LookTests.Save(w, $"beta4-{name}-larga");
+                LookTests.Save(w, $"beta5-{name}-larga");
                 Press(w, "NoteCancel");
-                Click(w, doc, 6);
-                doc.CommentFilter = CommentFilter.Resolved;
+                Preferences.NoteAuthor = "Francisca";
+                Click(w, doc, 4);
+                Press(w, "NoteReplyButton");
+                Named<TextBox>(w, "NoteReply").Text = "Los revisé con Luis y ya coinciden.";
                 WpfThread.Pump();
-                LookTests.Save(w, $"beta4-{name}-bloqueada-filtro");
-                Press(w, "NoteCancel");
+                LookTests.Save(w, $"beta5-{name}-responder");
+                Press(w, "NoteResolve");
+                WpfThread.PumpUntil(() => doc.ResolvedComments == 2);
+                Press(w, "NoteResolve");
+                WpfThread.PumpUntil(() => doc.ResolvedComments == 1);
+                Press(w, "NoteResolve");
+                WpfThread.PumpUntil(() => doc.ResolvedComments == 2);
+                Press(w, "NoteHistoryButton");
+                WpfThread.PumpUntil(() => doc.Pages[0].Image is not null);
+                LookTests.Save(w, $"beta5-{name}-resuelta-historial");
+                Press(w, "NoteWiden");
+                WpfThread.Pump();
+                LookTests.Save(w, $"beta5-{name}-ampliada");
+                Press(w, "NoteWiden");
+                Press(w, "NoteClose");
+                Call(w, "CommentReply_Click", new Button { Tag = doc.Comments.First(c => c.Info.Index == 5) }, new RoutedEventArgs());
+                doc.ReplyText = "Sí, la agrego en la próxima versión.";
+                WpfThread.Pump();
+                LookTests.Save(w, $"beta5-{name}-panel-responder");
+                doc.ReplyTarget = null;
+                doc.HideResolved = true;
+                WpfThread.Pump();
+                Thread.Sleep(400);
+                WpfThread.Pump();
+                LookTests.Save(w, $"beta5-{name}-resueltos-ocultos");
+                doc.HideResolved = false;
+                Click(w, doc, 6);
+                Press(w, "NoteClose");
                 var tip = new Border { Padding = new Thickness(10), Child = MainWindow.NotePreview(Read(doc)[3]) };
                 tip.SetResourceReference(Border.BackgroundProperty, "Thor.Surface");
                 tip.SetResourceReference(TextBlock.ForegroundProperty, "Thor.Text");
                 tip.Measure(new Size(360, 400));
                 tip.Arrange(new Rect(tip.DesiredSize));
                 tip.UpdateLayout();
-                LookTests.Save(tip, $"beta4-{name}-vista-previa");
+                LookTests.Save(tip, $"beta5-{name}-vista-previa");
                 var preferences = new PreferencesWindow { Owner = w };
                 preferences.Show();
                 WpfThread.Pump();
-                LookTests.Save((FrameworkElement)preferences.Content, $"beta4-{name}-preferencias");
+                LookTests.Save((FrameworkElement)preferences.Content, $"beta5-{name}-preferencias");
                 preferences.Close();
             });
         }

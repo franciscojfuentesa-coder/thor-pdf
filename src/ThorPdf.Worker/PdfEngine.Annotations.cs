@@ -16,7 +16,8 @@ internal sealed partial class PdfEngine
     private const int MaxUndo = 200;
 
     /// <summary>Datos de un resaltado reemplazado, para poder restaurarlo al deshacer.</summary>
-    private sealed record HighlightSnapshot(int Subtype, uint R, uint G, uint B, uint A, FS_QUADPOINTSF[] Quads, int Flags, string Contents);
+    private sealed record HighlightSnapshot(int Subtype, uint R, uint G, uint B, uint A, FS_QUADPOINTSF[] Quads, int Flags, string Contents,
+        AnnotationMark? Mark = null, string Modified = "");
 
     /// <summary>Resaltado, subrayado, subrayado ondulado y tachado.</summary>
     private static bool IsTextMarkup(int subtype) => subtype is 9 or 10 or 11 or 12;
@@ -43,6 +44,7 @@ internal sealed partial class PdfEngine
     private void PushUndo(UndoEntry entry)
     {
         _commented = true;
+        _touched.Add(entry.Page);
         _annotUndo.AddLast(entry);
         if (_annotUndo.Count > MaxUndo) _annotUndo.RemoveFirst();
     }
@@ -117,7 +119,7 @@ internal sealed partial class PdfEngine
                 return;
             }
             Create(page, (int)request.Kind, new HighlightSnapshot((int)request.Kind, (request.Rgb >> 16) & 0xFF, (request.Rgb >> 8) & 0xFF, request.Rgb & 0xFF, 255,
-                quads, FPDF_ANNOT_FLAG_PRINT, ""));
+                quads, FPDF_ANNOT_FLAG_PRINT, "", request.Mark));
             PushUndo(request.PageIndex, pieces.Count + 1, removed);
         }
         finally
@@ -175,7 +177,9 @@ internal sealed partial class PdfEngine
             (r, g, b, a) = ((uint)(rgb >> 16) & 0xFF, (uint)(rgb >> 8) & 0xFF, (uint)rgb & 0xFF, 255u);
         }
         string contents = ReadUtf16((buf, len) => FPDFAnnot_GetStringValue(annot, "Contents", buf, len));
-        return new HighlightSnapshot(subtype, r, g, b, a, [.. quads], FPDFAnnot_GetFlags(annot), contents);
+        // Lo que queda de un resaltado ajeno sigue siendo de quien lo hizo.
+        var mark = new AnnotationMark(ReadText(annot, "T", Limits.MaxAuthorChars, out _), ReadText(annot, "CreationDate", 64, out _), "");
+        return new HighlightSnapshot(subtype, r, g, b, a, [.. quads], FPDFAnnot_GetFlags(annot), contents, mark, ReadText(annot, "M", 64, out _));
     }
 
     private static void Create(IntPtr page, int subtype, HighlightSnapshot data)
@@ -200,6 +204,7 @@ internal sealed partial class PdfEngine
             FPDFAnnot_SetRect(annot, ref rect);
             FPDFAnnot_SetFlags(annot, data.Flags);
             if (data.Contents.Length > 0) FPDFAnnot_SetStringValue(annot, "Contents", data.Contents);
+            Sign(annot, data.Mark, data.Modified);
         }
         finally
         {
@@ -225,13 +230,7 @@ internal sealed partial class PdfEngine
                 FPDFAnnot_SetRect(annot, ref rect);
                 FPDFAnnot_SetColor(annot, FPDFANNOT_COLORTYPE_Color, (request.Rgb >> 16) & 0xFF, (request.Rgb >> 8) & 0xFF, request.Rgb & 0xFF, 255);
                 FPDFAnnot_SetStringValue(annot, "Contents", request.Text);
-                if (request.Author.Length > 0) FPDFAnnot_SetStringValue(annot, "T", request.Author);
-                if (request.Id.Length > 0) FPDFAnnot_SetStringValue(annot, "NM", request.Id);
-                if (request.When.Length > 0)
-                {
-                    FPDFAnnot_SetStringValue(annot, "CreationDate", request.When);
-                    FPDFAnnot_SetStringValue(annot, "M", request.When);
-                }
+                Sign(annot, new AnnotationMark(request.Author, request.When, request.Id));
                 FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT | FPDF_ANNOT_FLAG_NOZOOM | FPDF_ANNOT_FLAG_NOROTATE);
                 DrawNote(annot, (int)request.Rgb);
             }
@@ -258,12 +257,24 @@ internal sealed partial class PdfEngine
         return page != IntPtr.Zero ? page : throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
     }
 
-    private static IntPtr NewAnnot(IntPtr page, int subtype, uint rgb)
+    /// <summary>Autor, fechas e identificador, si vienen.</summary>
+    private static void Sign(IntPtr annot, AnnotationMark? mark, string modified = "")
+    {
+        if (mark is null) return;
+        if (mark.Author.Length > 0) FPDFAnnot_SetStringValue(annot, "T", mark.Author);
+        if (mark.Id.Length > 0) FPDFAnnot_SetStringValue(annot, "NM", mark.Id);
+        if (mark.When.Length > 0) FPDFAnnot_SetStringValue(annot, "CreationDate", mark.When);
+        if (modified.Length == 0) modified = mark.When;
+        if (modified.Length > 0) FPDFAnnot_SetStringValue(annot, "M", modified);
+    }
+
+    private static IntPtr NewAnnot(IntPtr page, int subtype, uint rgb, AnnotationMark? mark)
     {
         IntPtr annot = FPDFPage_CreateAnnot(page, subtype);
         if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear el comentario.");
         FPDFAnnot_SetColor(annot, FPDFANNOT_COLORTYPE_Color, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
         FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
+        Sign(annot, mark);
         return annot;
     }
 
@@ -299,7 +310,7 @@ internal sealed partial class PdfEngine
             var strokes = request.Strokes
                 .Select(s => s.Select(p => { var (x, y) = ToPage(page, p.X, p.Y); return new FS_POINTF { X = x, Y = y }; }).ToArray())
                 .ToList();
-            IntPtr annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb);
+            IntPtr annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb, request.Mark);
             try
             {
                 AddStrokes(annot, strokes);
@@ -331,7 +342,7 @@ internal sealed partial class PdfEngine
             if (request.Kind is ShapeKind.Rectangle or ShapeKind.Ellipse)
             {
                 if (Math.Abs(x2 - x1) < 2 || Math.Abs(y2 - y1) < 2) throw new EngineException(WorkerErrorCode.InvalidRequest, "La forma es demasiado pequeña.");
-                annot = NewAnnot(page, request.Kind == ShapeKind.Rectangle ? FPDF_ANNOT_SQUARE : FPDF_ANNOT_CIRCLE, request.Rgb);
+                annot = NewAnnot(page, request.Kind == ShapeKind.Rectangle ? FPDF_ANNOT_SQUARE : FPDF_ANNOT_CIRCLE, request.Rgb, request.Mark);
                 try
                 {
                     FPDFAnnot_SetBorder(annot, 0, 0, request.Width);
@@ -357,7 +368,7 @@ internal sealed partial class PdfEngine
                     var right = new FS_POINTF { X = x2 - head * (ux * Cos + uy * Sin), Y = y2 - head * (uy * Cos - ux * Sin) };
                     strokes.Add([left, b, right]);
                 }
-                annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb);
+                annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb, request.Mark);
                 try
                 {
                     AddStrokes(annot, strokes);
@@ -445,6 +456,7 @@ internal sealed partial class PdfEngine
                 if (FPDFAnnot_AppendObject(annot, frame) == 0) FPDFPageObj_Destroy(frame);
                 if (FPDFAnnot_AppendObject(annot, textObj) == 0) FPDFPageObj_Destroy(textObj);
                 FPDFAnnot_SetStringValue(annot, "Contents", StampText(request.Kind, request.English));
+                Sign(annot, request.Mark);
             }
             finally
             {
@@ -504,6 +516,7 @@ internal sealed partial class PdfEngine
                     SetRectAround(annot, all, request.Width);
                     FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
                     FPDFAnnot_SetStringValue(annot, "Contents", "Firma");
+                    Sign(annot, request.Mark);
                     for (int i = 0; i < paths.Count; i++)
                     {
                         if (FPDFAnnot_AppendObject(annot, paths[i]) == 0) FPDFPageObj_Destroy(paths[i]);
@@ -556,10 +569,22 @@ internal sealed partial class PdfEngine
     /// <summary>Agrega los comentarios de la página a la lista. Devuelve true si se alcanzó el máximo.</summary>
     private bool CollectAnnotations(int p, List<AnnotationInfo> items)
     {
+        IntPtr page = FPDF_LoadPage(_document, p);
+        if (page == IntPtr.Zero) return false;
+        try
         {
-            IntPtr page = FPDF_LoadPage(_document, p);
-            if (page == IntPtr.Zero) return false;
-            try
+            return CollectAnnotations(page, p, items);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    private bool CollectAnnotations(IntPtr page, int p, List<AnnotationInfo> items)
+    {
+        _linkedIds = null;
+        {
             {
                 int count = FPDFPage_GetAnnotCount(page);
                 for (int i = 0; i < count; i++)
@@ -583,10 +608,6 @@ internal sealed partial class PdfEngine
                         FPDFPage_CloseAnnot(annot);
                     }
                 }
-            }
-            finally
-            {
-                FPDF_ClosePage(page);
             }
         }
         return false;
@@ -673,6 +694,7 @@ internal sealed partial class PdfEngine
             {
                 int count = FPDFPage_GetAnnotCount(page);
                 if (count <= 0) break;
+                Forget(page, count - 1);
                 FPDFPage_RemoveAnnot(page, count - 1);
             }
             foreach (var (index, flags) in entry.Removed) Restore(page, pageIndex, index, flags);

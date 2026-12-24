@@ -156,6 +156,7 @@ public partial class MainWindow
     {
         if (Preferences.SidePanelOpen != open) Preferences.SidePanelOpen = open;
         foreach (var doc in _documents) doc.IsSidePanelOpen = open;
+        ShowCommentsPanel();
     }
 
     public static readonly DependencyProperty SidePanelWidthProperty =

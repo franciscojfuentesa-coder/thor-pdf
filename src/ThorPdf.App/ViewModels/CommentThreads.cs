@@ -16,9 +16,30 @@ public sealed record CommentEntry(AnnotationInfo Info)
     /// <summary>El último estado que le puso alguien (null: ninguno).</summary>
     public AnnotationInfo? Status { get; init; }
 
+    /// <summary>Todos los estados que tuvo, del más antiguo al más reciente.</summary>
+    public IReadOnlyList<AnnotationInfo> History { get; init; } = [];
+
+    /// <summary>Completado, rechazado o cancelado: ya no hay nada pendiente.</summary>
+    public bool IsResolved { get; init; }
+
     public bool IsReply { get; init; }
 
-    /// <summary>Cuántas respuestas tiene.</summary>
+    /// <summary>Se puede cambiar o eliminar: lo permiten el documento y su autor.</summary>
+    public bool CanEdit { get; init; }
+    public bool CanDelete { get; init; }
+
+    /// <summary>En el panel, sus respuestas están a la vista.</summary>
+    public bool Expanded { get; init; }
+
+    public bool HasReplies => !IsReply && Replies > 0;
+    public string ExpandGlyph => Expanded ? "\uE70D" : "\uE76C";
+    public string RepliesText => L.F($"{Replies} respuestas");
+    public string ExpandToolTip => Expanded ? L.T("Contraer la conversación") : L.T("Mostrar las respuestas");
+    public bool IsRoot => !IsReply;
+    public string ResolveText => IsResolved ? L.T("Reabrir") : L.T("Marcar como resuelto");
+    public string ResolveGlyph => IsResolved ? "\uE7A7" : "\uE73E";
+
+    /// <summary>Cuántas respuestas tiene (o dependen de ella).</summary>
     public int Replies { get; init; }
 
     public string Kind => IsReply ? L.T("Respuesta") : Info.Subtype switch
@@ -72,12 +93,6 @@ public sealed record CommentEntry(AnnotationInfo Info)
 
     public string StatusToolTip => Status is null ? "" : Describe(Status) is { Length: > 0 } by ? L.F($"{StatusText} por {by}") : StatusText;
 
-    /// <summary>
-    /// Ya no hay nada pendiente: alguien lo dio por completado, rechazado o cancelado. «Aceptado» no lo cierra: falta hacerlo;
-    /// «Marcado» es una señal personal de quien revisa.
-    /// </summary>
-    public bool IsResolved => Status?.State is "Completed" or "Rejected" or "Cancelled";
-
     internal static string StateName(string state) => state switch
     {
         "Completed" => L.T("Completado"),
@@ -85,10 +100,14 @@ public sealed record CommentEntry(AnnotationInfo Info)
         "Rejected" => L.T("Rechazado"),
         "Cancelled" => L.T("Cancelado"),
         "Marked" => L.T("Marcado"),
+        "None" => L.T("Reabierto"),
         _ => "",
     };
 
-    public Thickness Indent => new(IsReply ? 20 : 2, 3, 2, 3);
+    public Thickness Indent => new(IsReply ? 18 : 2, 3, 2, 3);
+
+    /// <summary>La línea fina que une las respuestas con su comentario.</summary>
+    public Thickness ReplyLine => new(IsReply ? 1 : 0, 0, 0, 0);
 
     public System.Windows.Media.Brush ColorBrush => Info.Rgb < 0
         ? System.Windows.Media.Brushes.Transparent
@@ -97,74 +116,27 @@ public sealed record CommentEntry(AnnotationInfo Info)
     public string AccessibleName => string.Join(". ", new[] { Header, Byline, StatusText, HasText ? Text : "" }.Where(t => t.Length > 0));
 }
 
-/// <summary>
-/// Un comentario con sus respuestas. En el PDF, una respuesta es otra nota que apunta a la primera (IRT), y un estado también:
-/// una nota oculta con State y StateModel. Es lo que escriben Acrobat y los demás lectores.
-/// </summary>
+/// <summary>Un comentario con sus respuestas, para el panel y la tarjeta (los arma <see cref="CommentTree"/>).</summary>
 public sealed record CommentThread(CommentEntry Root, IReadOnlyList<CommentEntry> Replies)
 {
     /// <summary>Arma los hilos de una página a partir de sus comentarios, en el orden del PDF.</summary>
-    public static List<CommentThread> Build(IReadOnlyList<AnnotationInfo> page)
+    public static List<CommentThread> Build(IReadOnlyList<AnnotationInfo> page) =>
+    [
+        .. CommentTree.Build(page).Select(t => new CommentThread(
+            new CommentEntry(t.Root.Info) { Status = t.Root.Status, History = t.Root.History, IsResolved = t.Root.IsResolved, Replies = t.Replies.Count },
+            [.. t.Replies.Select(r => new CommentEntry(r.Info) { IsReply = true, Status = r.Status, History = r.History, IsResolved = r.IsResolved, Replies = Below(r.Info.Index, t.Replies) })])),
+    ];
+
+    /// <summary>Cuántas respuestas dependen de esa respuesta: se eliminan con ella.</summary>
+    private static int Below(int index, IReadOnlyList<CommentNode> replies)
     {
-        var byIndex = page.ToDictionary(a => a.Index);
-        var replies = new Dictionary<int, List<AnnotationInfo>>();
-        var states = new Dictionary<(int Index, bool Mark), AnnotationInfo>();
-        var roots = new List<AnnotationInfo>();
-        foreach (var item in page)
+        var family = new HashSet<int> { index };
+        for (bool grew = true; grew;)
         {
-            bool isState = item.State.Length > 0;
-            if (item.ReplyTo < 0 || item.Grouped)
-            {
-                if (!isState) roots.Add(item);
-                continue;
-            }
-            if (Target(item, byIndex) is not { } target)
-            {
-                if (!isState) roots.Add(item); // responde a algo que ya no está: se muestra suelto
-                continue;
-            }
-            if (isState)
-            {
-                // Vale el último, lo haya puesto quien lo haya puesto. «Ninguno» y «sin marcar» lo quitan. La marca va aparte de la revisión.
-                var key = (target.Index, item.State is "Marked" or "Unmarked");
-                if (!states.TryGetValue(key, out var last) || When(item) >= When(last)) states[key] = item;
-                continue;
-            }
-            int root = First(target, byIndex);
-            if (!replies.TryGetValue(root, out var list)) replies[root] = list = [];
-            list.Add(item);
+            grew = false;
+            foreach (var r in replies) grew |= family.Contains(r.Info.ReplyTo) && family.Add(r.Info.Index);
         }
-        return [.. roots.Select(r =>
-        {
-            var answers = replies.GetValueOrDefault(r.Index, []).OrderBy(When).Select(a => new CommentEntry(a) { IsReply = true, Status = Status(a.Index) }).ToList();
-            return new CommentThread(new CommentEntry(r) { Status = Status(r.Index), Replies = answers.Count }, answers);
-        })];
-
-        AnnotationInfo? Status(int index) =>
-            states.TryGetValue((index, false), out var review) && review.State != "None" ? review
-            : states.TryGetValue((index, true), out var mark) && mark.State == "Marked" ? mark : null;
-    }
-
-    private static DateTimeOffset When(AnnotationInfo a) => PdfDate.Parse(a.Modified) ?? PdfDate.Parse(a.Created) ?? DateTimeOffset.MinValue;
-
-    /// <summary>A qué comentario se refiere: un estado puede apuntar al estado anterior y no al comentario.</summary>
-    private static AnnotationInfo? Target(AnnotationInfo item, Dictionary<int, AnnotationInfo> all)
-    {
-        var at = item;
-        for (int steps = 0; steps <= all.Count; steps++) // con un límite: un PDF dañado puede tener un círculo
-        {
-            if (at.ReplyTo < 0 || at.ReplyTo == item.Index || !all.TryGetValue(at.ReplyTo, out var next)) return null;
-            if (next.State.Length == 0) return next;
-            at = next;
-        }
-        return null;
-    }
-
-    private static int First(AnnotationInfo item, Dictionary<int, AnnotationInfo> all)
-    {
-        var at = item;
-        for (int steps = 0; steps <= all.Count && at.ReplyTo >= 0 && !at.Grouped && all.TryGetValue(at.ReplyTo, out var next); steps++) at = next;
-        return at.Index;
+        return family.Count - 1;
     }
 
     public bool Matches(CommentFilter filter, string query)
@@ -172,6 +144,8 @@ public sealed record CommentThread(CommentEntry Root, IReadOnlyList<CommentEntry
         if (filter != CommentFilter.All && Root.IsResolved != (filter == CommentFilter.Resolved)) return false;
         return query.Length == 0 || Has(Root.Info, query) || Replies.Any(r => Has(r.Info, query));
     }
+
+    public bool RepliesMatch(string query) => query.Length > 0 && Replies.Any(r => Has(r.Info, query));
 
     /// <summary>Busca en el texto y el autor, sin distinguir mayúsculas ni tildes.</summary>
     private static bool Has(AnnotationInfo info, string query)

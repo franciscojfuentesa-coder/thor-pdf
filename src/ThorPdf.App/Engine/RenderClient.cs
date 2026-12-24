@@ -238,6 +238,9 @@ public sealed class RenderClient : IAsyncDisposable
     public Task EditAnnotationAsync(EditAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.EditAnnotation, MessageCodec.Encode(request), ct);
 
+    public Task AddReplyAsync(AddReplyRequest request, CancellationToken ct) =>
+        SendOkAsync(MessageType.AddReply, MessageCodec.Encode(request), ct);
+
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.DeleteAnnotation, MessageCodec.Encode(request), ct);
 

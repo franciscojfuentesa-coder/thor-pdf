@@ -102,6 +102,8 @@ public enum MessageType : byte
     /// <summary>Quita de verdad los comentarios eliminados que todavía se podían recuperar. Respuesta: cuántos eran.</summary>
     PurgeAnnotations = 142,
     AnnotationsPurged = 143,
+    /// <summary>Responde a un comentario o le pone un estado. Respuesta: Ok.</summary>
+    AddReply = 144,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

@@ -22,6 +22,9 @@ public sealed record HighlightRect(double X, double Y, double W, double H, bool 
 /// <summary>Rectángulo de selección de texto (lienzo 1000 x 1000).</summary>
 public sealed record SelectionRect(double X, double Y, double W, double H);
 
+/// <summary>Marco del comentario elegido (lienzo 1000 x 1000); <paramref name="Bounds"/>: su lugar en la página sin girar.</summary>
+public sealed record CommentFocus(double X, double Y, double W, double H, HitRect Bounds);
+
 /// <summary>Zona activa de un enlace (lienzo 1000 x 1000).</summary>
 public sealed record LinkOverlay(double X, double Y, double W, double H, PageLink Link)
 {
@@ -101,6 +104,10 @@ public sealed class PageViewModel : ObservableObject
     public double ThumbWidth { get => _thumbWidth; private set => Set(ref _thumbWidth, value); }
     public double ThumbHeight { get => _thumbHeight; private set => Set(ref _thumbHeight, value); }
 
+    /// <summary>El comentario elegido en el panel, marcado sobre la página (null: ninguno de esta).</summary>
+    public CommentFocus? CommentFocus { get => _commentFocus; set => Set(ref _commentFocus, value); }
+    private CommentFocus? _commentFocus;
+
     public ImageSource? Image { get => _image; set => Set(ref _image, value); }
     public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }
 
@@ -123,6 +130,7 @@ public sealed class PageViewModel : ObservableObject
     public double RenderedZoom { get; set; }
     public int RenderedRotation { get; set; }
     public ReadingMode RenderedMode { get; set; }
+    public CommentView RenderedComments { get; set; }
 
     public bool IsRendering { get; set; }
     public bool IsThumbRendering { get; set; }
@@ -196,6 +204,15 @@ public sealed class PageViewModel : ObservableObject
         2 => (1 - u, 1 - v),
         3 => (1 - v, u),
         _ => (u, v),
+    };
+
+    /// <summary>Convierte un punto relativo de la página sin rotar a la vista rotada (lo contrario de <see cref="Unrotate"/>).</summary>
+    public static (double U, double V) Rotate(double x, double y, int rotation) => (((rotation % 4) + 4) % 4) switch
+    {
+        1 => (1 - y, x),
+        2 => (1 - x, 1 - y),
+        3 => (y, 1 - x),
+        _ => (x, y),
     };
 
     /// <summary>Puntos PDF (1/72") a DIP de WPF (1/96") con el zoom y la rotación (cuartos de vuelta) indicados.</summary>

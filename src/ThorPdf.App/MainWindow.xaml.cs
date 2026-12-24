@@ -198,6 +198,7 @@ public partial class MainWindow : Window
                 doc.FirstPagePixels = (w, h);
             };
             doc.Load(client, opened);
+            ShowCommentsPanel(); // si el panel Comentarios ya estaba a la vista
             if (file is not null && password is null)
             {
                 doc.KeepSource(file); // la pestaña conserva el archivo para poder dormir y despertar su motor
@@ -298,6 +299,7 @@ public partial class MainWindow : Window
         // Lo escrito se conserva hasta que de verdad se cierre: todavía se puede cancelar en la pregunta de guardar.
         if (_textDoc == doc && !await FinishParagraphAsync(discard: false)) return false;
         if (_noteDoc == doc && !await FinishNoteAsync()) return false;
+        if (!await SendPanelReplyAsync(doc)) return false;
         if (_reviewDoc == doc) ExitFormReview();
         if (_imageDoc == doc) EndImageEdit();
         if (doc.HasUnsavedChanges)
@@ -362,6 +364,7 @@ public partial class MainWindow : Window
             if (_lastCurrent is { } previous && previous != Current) previous.InactiveSince = DateTime.UtcNow;
             _lastCurrent = Current;
             RenderCache.ActiveOwner = Current;
+            ShowCommentsPanel();
             if (Current is { IsHibernated: true } sleeping) _ = WakeAsync(sleeping);
             Dispatcher.InvokeAsync(() => RenderCache.TrimInactive(8L << 20), DispatcherPriority.Background);
         }
@@ -376,7 +379,7 @@ public partial class MainWindow : Window
                 e.Cancel = true; // ya hay una pregunta en pantalla
                 return;
             }
-            if (ParagraphPending || NotePending)
+            if (ParagraphPending || NotePending || _documents.Any(d => d.HasPendingReply))
             {
                 // Aplicar el párrafo o la nota lleva un momento: la ventana espera y se cierra después.
                 e.Cancel = true;
@@ -782,6 +785,7 @@ public partial class MainWindow : Window
         }
         if (sender is not Border { DataContext: PageViewModel { Owner: { } doc } } border) return;
         doc.ClearSelection();
+        doc.SelectComment(null);
         _dragBorder = border;
         _dragStart = e.GetPosition(border);
         // El teclado pasa al visor: si se quedara en otro control (p. ej. el número de página),
@@ -1959,6 +1963,7 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
+            _sources.Clear();
             var picks = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
             foreach (string file in files)
             {
@@ -1981,6 +1986,7 @@ public partial class MainWindow : Window
         finally
         {
             _organizing = false;
+            _sources.Clear();
         }
     }
 
@@ -2011,6 +2017,7 @@ public partial class MainWindow : Window
                 try
                 {
                     var source = await client.LoadSourceAsync(data, password, CancellationToken.None);
+                    _sources.Add(source);
                     StatusText.Text = L.F($"«{info.Name}» listo ({source.PageCount} páginas).");
                     return (source, info.Name);
                 }
@@ -2039,7 +2046,7 @@ public partial class MainWindow : Window
     private async void Compress_Click(object sender, RoutedEventArgs e)
     {
         if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        if (CompressDialog.Ask(this, doc.Title) is not { } level) return;
+        if (!AcceptPlainResult(doc, this) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
 
         _organizing = true;
         try
@@ -2343,10 +2350,11 @@ public partial class MainWindow : Window
         if (_tool != AnnotTool.None || doc.Rotation % 4 != 0 || border.ActualWidth <= 0) return null;
         if (doc.PageAnnotations(page) is not { } annots) return null;
         double w = border.ActualWidth, h = border.ActualHeight;
+        var hidden = doc.HiddenNotes(annots);
         for (int i = annots.Length - 1; i >= 0; i--)
         {
             var a = annots[i];
-            if (!IsMovableSubtype(a.Subtype) || !IsShown(a)) continue;
+            if (!IsMovableSubtype(a.Subtype) || !IsShown(a) || hidden.Contains(a.Index)) continue;
             var r = new Rect(a.Bounds.X * w, a.Bounds.Y * h, a.Bounds.Width * w, a.Bounds.Height * h);
             if (!r.Contains(at)) continue;
             corner = a.Subtype != 1 && (r.BottomRight - at).Length <= Math.Max(10, Math.Min(r.Width, r.Height) / 4);
@@ -3029,7 +3037,7 @@ public partial class MainWindow : Window
     private async void UndoAnnotation_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (NotePending) return; // se está escribiendo: Ctrl+Z es del cuadro
-        if (NoteOpen) HideNoteCard();
+        bool noteOpen = NoteOpen;
         if (Current is { CanUndoTextEdit: true } textDoc)
         {
             await UndoTextEditAsync(textDoc);
@@ -3040,6 +3048,7 @@ public partial class MainWindow : Window
         {
             await doc.UndoAnnotationAsync();
             StatusText.Text = L.T("Comentario deshecho.");
+            if (noteOpen) await ReloadNoteAsync(); // la tarjeta muestra cómo quedó, o se cierra si ya no existe
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
         {
@@ -3206,6 +3215,7 @@ public partial class MainWindow : Window
     private async void OrganizerView_Click(object sender, RoutedEventArgs e)
     {
         if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        _sources.Clear();
         var window = new OrganizerWindow(doc,
             (owner, picks) => BuildAndSaveAsync(doc, picks, L.T(" - organizado"), L.T("Documento organizado"), owner),
             async owner =>

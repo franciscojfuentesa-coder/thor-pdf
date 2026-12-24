@@ -1238,7 +1238,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             var (x, y) = PageViewModel.Unrotate(Math.Clamp(p.U, 0, 1), Math.Clamp(p.V, 0, 1), _rotation);
             return new RelPoint((float)x, (float)y);
         }).ToArray();
-        await client.AddInkAsync(new AddInkRequest(page.Index, rgb, width, [stroke]), _lifetime.Token);
+        await client.AddInkAsync(new AddInkRequest(page.Index, rgb, width, [stroke], NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1247,7 +1247,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         if (_client is not { } client) return;
         var (x1, y1) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
         var (x2, y2) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
-        await client.AddShapeAsync(new AddShapeRequest(page.Index, kind, rgb, width, (float)x1, (float)y1, (float)x2, (float)y2), _lifetime.Token);
+        await client.AddShapeAsync(new AddShapeRequest(page.Index, kind, rgb, width, (float)x1, (float)y1, (float)x2, (float)y2, NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1259,7 +1259,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         var (bx, by) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
         var request = new AddSignatureRequest(page.Index, rgb, width,
             (float)Math.Min(ax, bx), (float)Math.Min(ay, by), (float)Math.Max(ax, bx), (float)Math.Max(ay, by),
-            [.. strokes.Take(Limits.MaxSignatureStrokes).Select(s => s.Select(p => new RelPoint((float)Math.Clamp(p.X, 0, 1), (float)Math.Clamp(p.Y, 0, 1))).ToArray())]);
+            [.. strokes.Take(Limits.MaxSignatureStrokes).Select(s => s.Select(p => new RelPoint((float)Math.Clamp(p.X, 0, 1), (float)Math.Clamp(p.Y, 0, 1))).ToArray())], NewMark());
         await client.AddSignatureAsync(request, _lifetime.Token);
         AnnotationAdded(page);
     }
@@ -1268,7 +1268,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     {
         if (_client is not { } client) return;
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
-        await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y, L.IsTranslated), _lifetime.Token);
+        await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y, L.IsTranslated, NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1279,7 +1279,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     {
         if (_client is not { } client || _selectionPoints is not { } sel) return;
         await client.AddMarkupAsync(new AddMarkupRequest(sel.Page.Index, kind, rgb,
-            (float)sel.X1, (float)sel.Y1, (float)sel.X2, (float)sel.Y2), _lifetime.Token);
+            (float)sel.X1, (float)sel.Y1, (float)sel.X2, (float)sel.Y2, NewMark()), _lifetime.Token);
         ClearSelection();
         AnnotationAdded(sel.Page);
     }
@@ -1303,7 +1303,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         if (_client is not { } client || old.Subtype != 3) return;
         float width = Math.Clamp(old.Bounds.Width, 0.05f, 1f - Math.Clamp(old.Bounds.X, 0f, 0.95f));
         await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, Math.Clamp(old.Bounds.X, 0f, 0.98f), Math.Clamp(old.Bounds.Y, 0f, 0.98f),
-            Math.Max(0.02f, width), fontSize, rgb, text), _lifetime.Token);
+            Math.Max(0.02f, width), fontSize, rgb, text, new AnnotationMark(old.Author, old.Created, "")), _lifetime.Token);
         await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(page.Index, old.Index, old.Subtype), _lifetime.Token);
         _undoDepth = 0; // al quitar un comentario el motor vacía el historial de deshacer
         _unsavedAnnotations++;
@@ -1318,7 +1318,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 0.98), Math.Clamp(v, 0, 0.98), _rotation);
         // Con la vista girada el ancho se mide sobre la página sin girar: se usa el mismo 40 % por simplicidad.
         double width = _rotation % 4 == 0 ? Math.Clamp(0.98 - x, 0.05, 0.4) : 0.4;
-        await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, (float)x, (float)y, (float)width, fontSize, rgb, text), _lifetime.Token);
+        await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, (float)x, (float)y, (float)width, fontSize, rgb, text, NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1606,6 +1606,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             p.Thumb = null;
             if (p.SearchHits is not null) p.RefreshHighlights(_rotation, p.Index == currentPage ? current : -1);
             if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
+            if (p.CommentFocus is not null) p.CommentFocus = FocusRect(p.CommentFocus.Bounds);
             if (p.RedactionHits.Count > 0) p.RefreshRedactions(_rotation);
             if (p.RawLinks is not null) p.RefreshLinks(_rotation);
             if (p.IsRealized) RequestRender(p);
@@ -1678,13 +1679,15 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.RenderedZoom = _zoom;
         page.RenderedRotation = _rotation;
         page.RenderedMode = Reading;
+        page.RenderedComments = CommentsOnPage;
         return true;
     }
 
     private void ClearImageCache() => RenderCache.Invalidate(this);
 
     private bool IsCurrentImage(PageViewModel page) =>
-        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading;
+        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
+        page.RenderedComments == CommentsOnPage;
 
     private async Task RenderLoopAsync(PageViewModel page)
     {
@@ -1702,22 +1705,24 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     double zoom = _zoom;
                     int rotation = _rotation;
                     var mode = Reading;
+                    var view = CommentsOnPage;
                     var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
                     var timer = Stopwatch.StartNew();
                     LastRender = DateTime.UtcNow;
-                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode), _lifetime.Token);
+                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode, view), _lifetime.Token);
                     var image = ToBitmapSource(bitmap);
                     if (!page.IsRealized)
                     {
                         // La página salió de pantalla mientras se dibujaba (por ejemplo, al saltar lejos): la imagen
                         // va a la caché limitada. Antes quedaba colgada de la página y nunca se soltaba.
-                        if (mode == Reading) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
+                        if (mode == Reading && view == CommentsOnPage) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
                         break;
                     }
                     page.Image = image;
                     page.RenderedZoom = zoom;
                     page.RenderedRotation = rotation;
                     page.RenderedMode = mode;
+                    page.RenderedComments = view;
                     page.Error = null;
                     RenderCount++;
                     _totalRenderMs += timer.Elapsed.TotalMilliseconds;
@@ -1783,9 +1788,10 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                 double s = PageViewModel.ThumbBox * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
                 var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
                 var mode = Reading;
-                var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation, mode), _lifetime.Token);
+                var view = CommentsOnPage;
+                var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation, mode, view), _lifetime.Token);
                 var thumb = ToBitmapSource(bitmap);
-                if (mode != Reading)
+                if (mode != Reading || view != CommentsOnPage)
                 {
                     again = true; // cambió el modo de lectura mientras se dibujaba
                     return;

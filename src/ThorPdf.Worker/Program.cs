@@ -231,6 +231,10 @@ while (true)
                 engine.EditAnnotation(MessageCodec.DecodeEditAnnotation(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.AddReply:
+                engine.AddReply(MessageCodec.DecodeAddReply(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.PurgeAnnotations:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationsPurged, MessageCodec.EncodeIndex(engine.PurgeAnnotations()), ct);

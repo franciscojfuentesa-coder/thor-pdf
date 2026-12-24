@@ -22,6 +22,7 @@ internal sealed partial class PdfEngine
     private byte[] SaveDecrypted()
     {
         PurgeAnnotations();
+        OwnObjects();
         return IsEncrypted ? Save(_document, FPDF_REMOVE_SECURITY) : Save(_document);
     }
 
@@ -76,6 +77,7 @@ internal sealed partial class PdfEngine
         if (!IsEncrypted) throw new EngineException(WorkerErrorCode.InvalidRequest, "Este documento no está protegido.");
         RequireFullPermissions();
         PurgeAnnotations();
+        OwnObjects();
         return Save(_document, FPDF_REMOVE_SECURITY);
     }
 

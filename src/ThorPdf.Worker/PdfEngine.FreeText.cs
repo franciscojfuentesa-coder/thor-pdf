@@ -87,6 +87,7 @@ internal sealed partial class PdfEngine
                 FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
                 _ = FPDFAnnot_SetBorder(annot, 0, 0, 0);
                 FPDFAnnot_SetStringValue(annot, "Contents", request.Text);
+                Sign(annot, request.Mark);
                 FPDFAnnot_SetStringValue(annot, "DA",
                     $"/Helv {Num(size)} Tf {Num(r / 255f)} {Num(g / 255f)} {Num(b / 255f)} rg");
                 if (FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, ops.ToString()) == 0)
