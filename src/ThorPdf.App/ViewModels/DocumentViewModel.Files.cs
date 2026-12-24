@@ -15,13 +15,14 @@ public sealed partial class DocumentViewModel
     internal void Remember(string path, FileStamp stamp) => _known[Path.GetFullPath(path)] = stamp;
 
     /// <summary>
-    /// Se puede reemplazar sin perder nada de otro programa: no es un archivo de este documento (entonces ya decidió el usuario) o
-    /// sigue como estaba. Si lo sustituyeron por una copia idéntica (una carpeta sincronizada lo hace), también.
+    /// El archivo sigue como THOR lo vio la última vez, y se puede reemplazar sin perder nada de otro programa. Si lo sustituyeron por
+    /// una copia idéntica (una carpeta sincronizada lo hace), también.
     /// </summary>
-    internal async Task<bool> IsAsKnownAsync(string path, SafeFileHandle now)
+    /// <returns>Null si no es un archivo de este documento: entonces ya decidió el usuario.</returns>
+    internal async Task<bool?> IsAsKnownAsync(string path, SafeFileHandle now)
     {
         path = Path.GetFullPath(path);
-        if (!_known.TryGetValue(path, out var before)) return true;
+        if (!_known.TryGetValue(path, out var before)) return null;
         var stamp = FileStamp.Of(now);
         if (stamp == before) return true;
         // Es otro archivo en el mismo lugar. THOR todavía tiene abierto el anterior: solo en este caso, raro, se comparan enteros.

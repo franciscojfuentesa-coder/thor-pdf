@@ -1758,6 +1758,7 @@
  "Ya no corresponde. Queda resuelto.": "No longer applies. It becomes resolved.",
  "Elegir otro estado: aceptado, rechazado o cancelado": "Choose another state: accepted, rejected or cancelled",
  "Estado del comentario: {0}. Ctrl+Z para deshacer, Ctrl+S para guardar.": "Comment state: {0}. Ctrl+Z to undo, Ctrl+S to save.",
+ "Otro programa cambió ese archivo mientras se guardaba. No se reemplazó, para no perder esos cambios.": "Another program changed that file while it was being saved. It was not replaced, so those changes are not lost.",
  "Otro programa cambió este archivo desde que se abrió en THOR. No se reemplazó, para no perder esos cambios.": "Another program changed this file after it was opened in THOR. It was not replaced, so those changes are not lost.",
  "No se pudo terminar el reemplazo. El archivo anterior está completo, con otro nombre, en:\n{0}": "The replacement could not be completed. The previous file is intact, under another name, at:\n{0}",
  "Guardado: {0}. Lo que cambió mientras se guardaba sigue pendiente.": "Saved: {0}. What changed while saving is still pending.",

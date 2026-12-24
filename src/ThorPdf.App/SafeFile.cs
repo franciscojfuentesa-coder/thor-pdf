@@ -4,7 +4,9 @@ using Microsoft.Win32.SafeHandles;
 namespace ThorPdf.App;
 
 /// <summary>El archivo de destino ya no es el que THOR abrió o guardó: otro programa lo cambió.</summary>
-public sealed class ChangedOutsideException() : IOException(L.T("Otro programa cambió este archivo desde que se abrió en THOR. No se reemplazó, para no perder esos cambios."));
+public sealed class ChangedOutsideException(bool whileSaving = false) : IOException(whileSaving
+    ? L.T("Otro programa cambió ese archivo mientras se guardaba. No se reemplazó, para no perder esos cambios.")
+    : L.T("Otro programa cambió este archivo desde que se abrió en THOR. No se reemplazó, para no perder esos cambios."));
 
 /// <summary>El reemplazo quedó a medias y no se pudo deshacer: el archivo anterior está completo, pero con otro nombre.</summary>
 public sealed class OriginalMovedException(string where, Exception inner)
@@ -18,18 +20,20 @@ internal static class SafeFile
 {
     internal const string TempSuffix = ".thor-tmp", OldSuffix = ".thor-old";
 
-    /// <summary>Punto de paso de la escritura, para simular fallos en las pruebas: «escribir», «escrito», «reemplazar».</summary>
+    /// <summary>Punto de paso de la escritura, para simular fallos en las pruebas: «escribir», «escrito», «reemplazar», «reintentar», «apartado».</summary>
     internal static Action<string, string>? Reached { get; set; }
 
     /// <param name="write">Escribe el contenido en el temporal.</param>
     /// <param name="check">Comprueba el temporal ya cerrado; si lanza, no se reemplaza nada.</param>
-    /// <param name="known">Cómo era el destino la última vez que THOR lo vio, si lo conoce: si cambió, no se reemplaza.</param>
+    /// <param name="known">Si el destino sigue como THOR lo vio la última vez; null si no lo conoce. Entonces basta con que no cambie
+    /// mientras se guarda.</param>
     /// <returns>Cómo quedó el archivo.</returns>
     public static async Task<FileStamp> WriteAsync(string target, Func<FileStream, Task> write, Func<SafeFileHandle, long, Task>? check = null,
-        Func<SafeFileHandle, Task<bool>>? known = null)
+        Func<SafeFileHandle, Task<bool?>>? known = null)
     {
         target = Path.GetFullPath(target);
         string temp = Beside(target, TempSuffix);
+        var destination = new Destination(target, known);
         try
         {
             Reached?.Invoke("escribir", temp);
@@ -46,14 +50,7 @@ internal static class SafeFile
                 if (check is not null) await check(file, written.Length);
             }
             Reached?.Invoke("reemplazar", target);
-            // Lo último antes de reemplazar es mirar el destino otra vez. Mientras se reemplaza queda abierto sin permitir escribir en él.
-            using (var guard = known is null ? null : OpenExisting(target))
-            {
-                if (guard is not null && !await known!(guard)) throw new ChangedOutsideException();
-                // Windows deja cambiarle el nombre a un archivo de solo lectura: sin esto se reemplazaría igual.
-                if (File.Exists(target) && File.GetAttributes(target).HasFlag(FileAttributes.ReadOnly)) throw new UnauthorizedAccessException();
-                await ReplaceAsync(temp, target);
-            }
+            await ReplaceAsync(temp, destination);
             RemoveLeftovers(target);
             return written;
         }
@@ -79,18 +76,77 @@ internal static class SafeFile
     private static string Beside(string target, string suffix) =>
         Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}{suffix}");
 
-    /// <summary>Un antivirus o el indizador pueden retener un instante el archivo recién escrito: se insiste un poco.</summary>
-    private static async Task ReplaceAsync(string temp, string target)
+    /// <summary>El archivo que se va a reemplazar, y cómo era al empezar a guardar.</summary>
+    private sealed class Destination
+    {
+        private readonly Func<SafeFileHandle, Task<bool?>>? _known;
+        private FileStamp? _first;
+        private bool _seen;
+
+        public string Path { get; }
+
+        public Destination(string path, Func<SafeFileHandle, Task<bool?>>? known)
+        {
+            (Path, _known) = (path, known);
+            try
+            {
+                using var now = OpenExisting(path);
+                _first = now is null ? null : FileStamp.Of(now);
+                _seen = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // En uso o sin permiso: se verá, y se explicará, al reemplazarlo.
+            }
+        }
+
+        /// <summary>
+        /// Abre el archivo y comprueba que se pueda reemplazar sin perder nada ajeno. Mientras siga abierto nadie puede escribir en él,
+        /// pero sí poner otro en su lugar: hay que llamarlo antes de cada intento. No lee el contenido.
+        /// </summary>
+        /// <returns>El archivo abierto, o null si no hay ninguno.</returns>
+        public async Task<SafeFileHandle?> CheckAsync()
+        {
+            var guard = OpenExisting(Path);
+            try
+            {
+                FileStamp? now = guard is null ? null : FileStamp.Of(guard);
+                bool? same = guard is null || _known is null ? null : await _known(guard);
+                if (same == false) throw new ChangedOutsideException();
+                if (same is null && now is not null && _seen && now != _first) throw new ChangedOutsideException(whileSaving: true);
+                if (!_seen) (_first, _seen) = (now, true);
+                // Windows deja cambiarle el nombre a un archivo de solo lectura: sin esto se reemplazaría igual.
+                if (IsReadOnly) throw new UnauthorizedAccessException();
+                return guard;
+            }
+            catch
+            {
+                guard?.Dispose();
+                throw;
+            }
+        }
+
+        public bool IsReadOnly => File.Exists(Path) && File.GetAttributes(Path).HasFlag(FileAttributes.ReadOnly);
+    }
+
+    /// <summary>
+    /// Un antivirus o el indizador pueden retener un instante el archivo recién escrito: se insiste un poco. En cada intento se mira
+    /// otra vez el destino, porque durante la espera otro programa pudo cambiarlo.
+    /// </summary>
+    private static async Task ReplaceAsync(string temp, Destination destination)
     {
         for (int wait = 100; ; wait *= 2)
         {
             try
             {
-                ReplaceWith(temp, target);
+                using var guard = await destination.CheckAsync();
+                ReplaceWith(temp, destination.Path, guard);
                 return;
             }
-            catch (Exception ex) when (wait <= 400 && ex is IOException or UnauthorizedAccessException && ex is not OriginalMovedException && SaveProblem.IsLocked(ex))
+            catch (Exception ex) when (wait <= 400 && ex is IOException or UnauthorizedAccessException && ex is not OriginalMovedException && SaveProblem.IsLocked(ex) &&
+                !destination.IsReadOnly)
             {
+                Reached?.Invoke("reintentar", destination.Path);
                 await Task.Delay(wait);
             }
         }
@@ -101,8 +157,21 @@ internal static class SafeFile
     /// algunos equipos Windows no deja reemplazarlo directamente: entonces se renombra el anterior y se borra (el
     /// motor sigue leyendo esa versión hasta cerrar la pestaña, y Windows la elimina entonces).
     /// </summary>
-    private static void ReplaceWith(string temp, string target)
+    /// <param name="guard">El archivo que se comprobó. Si no había ninguno, nunca se reemplaza uno que aparezca después.</param>
+    private static void ReplaceWith(string temp, string target, SafeFileHandle? guard)
     {
+        if (guard is null)
+        {
+            try
+            {
+                File.Move(temp, target);
+                return;
+            }
+            catch (IOException) when (File.Exists(target) && File.Exists(temp))
+            {
+                throw new ChangedOutsideException(whileSaving: true);
+            }
+        }
         try
         {
             File.Move(temp, target, overwrite: true);
@@ -114,8 +183,10 @@ internal static class SafeFile
         }
         string old = Beside(target, OldSuffix);
         File.Move(target, old);
+        Reached?.Invoke("apartado", old);
         try
         {
+            if (!IsSame(old, guard)) throw new ChangedOutsideException(whileSaving: true); // se apartó uno que nadie comprobó
             File.Move(temp, target);
         }
         catch (Exception ex)
@@ -131,6 +202,13 @@ internal static class SafeFile
             throw;
         }
         Discard(old);
+    }
+
+    /// <summary>Son el mismo archivo ahora. Se preguntan los dos a la vez: en FAT la identidad cambia con el nombre.</summary>
+    private static bool IsSame(string path, SafeFileHandle guard)
+    {
+        using var file = OpenExisting(path);
+        return file is not null && FileStamp.Of(file).SameFile(FileStamp.Of(guard));
     }
 
     /// <summary>

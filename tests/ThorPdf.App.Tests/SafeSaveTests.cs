@@ -288,6 +288,47 @@ public sealed class SafeSaveTests : IDisposable
         Assert.Empty(s.Problems);
     });
 
+    /// <summary>
+    /// Con contraseña, tras una caída nadie más lee el archivo hasta que se vuelve a escribir la contraseña. THOR lo mantiene abierto:
+    /// así no se le puede cambiar el contenido conservando identidad, tamaño y fecha, que no se notaría.
+    /// </summary>
+    [Fact]
+    public void WithAPassword_TheFileStaysProtected_EvenIfTheEngineStops() => WithWindow(s =>
+    {
+        const string password = "Clave de prueba";
+        string path = Path.Combine(_dir, "Con contraseña.pdf");
+        var plain = s.Open(Document());
+        var locked = plain.Client!.ProtectAsync(new ProtectRequest(password, "", true, true, true, true, true, true), CancellationToken.None);
+        WpfThread.Wait(locked);
+        File.WriteAllBytes(path, locked.Result);
+        var typist = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Normal, (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<PasswordDialog>().FirstOrDefault(d => d.IsLoaded) is not { } dialog) return;
+            ((System.Windows.Controls.PasswordBox)typeof(PasswordDialog).GetField("_box", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(dialog)!).Password = password;
+            dialog.DialogResult = true;
+        }, Dispatcher.CurrentDispatcher);
+        try
+        {
+            var doc = s.Open(path);
+            Note(doc, "Mi nota");
+            using (var engine = Process.GetProcessById(doc.EngineProcessId!.Value))
+            {
+                engine.Kill();
+                engine.WaitForExit();
+            }
+            WpfThread.PumpUntil(() => doc.EngineStopped);
+            Assert.ThrowsAny<IOException>(() => File.WriteAllBytes(path, locked.Result));
+            Assert.True(s.Save(doc, path));
+            Assert.False(doc.HasUnsavedChanges);
+            Assert.Equal(["Mi nota"], Notes(s.Open(path)));
+            Assert.Empty(s.Problems);
+        }
+        finally
+        {
+            typist.Stop();
+        }
+    });
+
     // ---------------------------------------------------------------- No se puede escribir
 
     [Fact]

@@ -202,9 +202,9 @@ public partial class MainWindow : Window
             };
             doc.Load(client, opened);
             ShowCommentsPanel(); // si el panel Comentarios ya estaba a la vista
-            if (file is not null && password is null)
+            if (file is not null)
             {
-                doc.KeepSource(file); // la pestaña conserva el archivo para poder dormir y despertar su motor
+                doc.KeepSource(file); // para dormir y despertar su motor, y para que nadie lo cambie si el motor se detiene
                 file = null;
             }
             if (!_memoryTestOpen) RecentFiles.Add(fullPath);
