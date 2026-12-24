@@ -200,7 +200,7 @@ public sealed class SafeFileTests : IDisposable
     [InlineData(1L, 0L, 0.0, 0.1, 0.1)]
     [InlineData(1048577L, 1048576L, 1.0, 1.1, 0.1)]
     public void TheMissingSpace_AddsUp(long needed, long available, double free, double total, double missing) =>
-        Assert.Equal($"Disponible: {free:N1} MB  ·  Necesario: {total:N1} MB  ·  Falta liberar: {missing:N1} MB", SaveProblem.Space(needed, available));
+        Assert.Equal($"Disponible: {free:N1} MB  ·  Necesario: {total:N1} MB\nFalta liberar: {missing:N1} MB", SaveProblem.Space(needed, available));
 
     /// <summary>El disco dice que no cabe, pero hay espacio de sobra: otra causa, o alguien lo liberó. No se inventan cifras.</summary>
     [Fact]

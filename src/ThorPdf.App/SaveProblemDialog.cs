@@ -99,7 +99,7 @@ internal sealed class SaveProblemDialog : Window
             IsReadOnly = true,
             TextWrapping = TextWrapping.Wrap,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            MaxLines = 3,
+            MaxHeight = 54, // tres líneas; MaxLines no tiene efecto con una plantilla propia
             FontSize = 13,
             MinHeight = 0,
             Padding = new Thickness(0),

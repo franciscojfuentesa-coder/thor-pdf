@@ -1816,6 +1816,6 @@
  " - para revisar": " - for review",
  "Copia para revisión guardada: {0}. No pasó la comprobación: sus cambios siguen pendientes en el documento.": "Copy for review saved: {0}. It did not pass the check: your changes are still pending in the document.",
  "Ya existe un archivo con ese nombre. La copia para revisión no reemplaza archivos: elija otro nombre.": "A file with that name already exists. The copy for review does not replace files: choose another name.",
- "Disponible: {0} MB  ·  Necesario: {1} MB  ·  Falta liberar: {2} MB": "Available: {0} MB  ·  Needed: {1} MB  ·  Still to free up: {2} MB",
+ "Disponible: {0} MB  ·  Necesario: {1} MB\nFalta liberar: {2} MB": "Available: {0} MB  ·  Needed: {1} MB\nStill to free up: {2} MB",
  "Ruta del archivo": "File path"
 }

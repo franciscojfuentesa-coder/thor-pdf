@@ -65,7 +65,7 @@ internal sealed record SaveProblem(string Title, string Advice, bool CanRetry, b
     {
         const double Tenth = 1024 * 1024 / 10.0;
         double free = Math.Floor(available / Tenth) / 10, total = Math.Ceiling(needed / Tenth) / 10;
-        return L.F($"Disponible: {free:N1} MB  ·  Necesario: {total:N1} MB  ·  Falta liberar: {total - free:N1} MB");
+        return L.F($"Disponible: {free:N1} MB  ·  Necesario: {total:N1} MB\nFalta liberar: {total - free:N1} MB");
     }
 
     /// <summary>El motivo del motor, sin la introducción que ya dice el título.</summary>
