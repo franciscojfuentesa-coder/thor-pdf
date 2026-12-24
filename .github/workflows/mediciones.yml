@@ -55,3 +55,4 @@ jobs:
             for ($k = 0; $k -lt $b64.Length; $k += 4000) { Write-Host "[VISTA] $($_.Name) $($b64.Substring($k, [Math]::Min(4000, $b64.Length - $k)))" }
           }
           exit $code
+# tercera pasada
