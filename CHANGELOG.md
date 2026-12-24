@@ -2,6 +2,20 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.5] — 2026-12-24
+
+Resumen de la versión. Se probó con el número 1.3.1; el detalle de cada beta está más abajo:
+
+- **Comentarios:** abrir, cambiar, responder, resolver, aceptar, rechazar, cancelar y reabrir, con historial. Panel con búsqueda, filtros y
+  contadores. Todo queda en el PDF en el formato estándar.
+- **Recuperación:** si el motor se detiene, «Reabrir documento» repite los cambios sin guardar. THOR también avisa al apagar Windows.
+- **Lectura:** manejo con el teclado, panel lateral que se contrae, barra de página que se oculta sola, mejor pantalla completa y pestañas.
+- **Guardar una copia** conserva contraseña, permisos, firma y formulario. THOR avisa antes de cualquier operación que los pierda o que invalide
+  una firma.
+- **Archivos correctos:** los PDF modernos guardados con THOR ya no quedan con la tabla interna mal escrita, y los que tienen imágenes ya no
+  duplican su tamaño.
+- **Seguridad:** Tesseract 5.5.6.
+
 ## [1.3.1-beta.5] — 2026-12-24
 
 ### Añadido
