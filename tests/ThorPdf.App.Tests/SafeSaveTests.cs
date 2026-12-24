@@ -176,8 +176,9 @@ public sealed class SafeSaveTests : IDisposable
         string aside = path + ".otro";
         File.WriteAllBytes(aside, content);
         if (written is { } when) File.SetLastWriteTimeUtc(aside, when);
-        File.Delete(path);
+        File.Move(path, path + ".anterior");
         File.Move(aside, path);
+        File.Delete(path + ".anterior");
     }
 
     // ---------------------------------------------------------------- Otro programa cambia el archivo
@@ -485,8 +486,8 @@ public sealed class SafeSaveTests : IDisposable
     [DllImport("gdi32.dll")]
     private static extern nint SelectObject(nint dc, nint item);
 
-    [DllImport("gdi32.dll")]
-    private static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, uint how);
+    [DllImport("user32.dll")]
+    private static extern bool PrintWindow(nint window, nint dc, uint how);
 
     [DllImport("gdi32.dll")]
     private static extern bool DeleteObject(nint item);
@@ -494,13 +495,13 @@ public sealed class SafeSaveTests : IDisposable
     [DllImport("gdi32.dll")]
     private static extern bool DeleteDC(nint dc);
 
-    /// <summary>Copia lo que se ve en la pantalla en el lugar de esa ventana.</summary>
+    /// <summary>La ventana tal como la dibuja Windows, aunque otra la tape.</summary>
     private static void Picture(nint window, string name)
     {
         if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace || !GetWindowRect(window, out var c)) return;
         int width = c.Width - c.X, height = c.Height - c.Y; // GetWindowRect entrega las cuatro esquinas, no el tamaño
         nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, width, height), old = SelectObject(memory, bitmap);
-        BitBlt(memory, 0, 0, width, height, screen, c.X, c.Y, 0x00CC0020);
+        PrintWindow(window, memory, 2);
         SelectObject(memory, old);
         var image = Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
         string dir = Directory.CreateDirectory(Path.Combine(workspace, "artifacts", "mediciones", "vistas")).FullName;

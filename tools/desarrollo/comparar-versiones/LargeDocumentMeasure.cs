@@ -26,9 +26,9 @@ public sealed class LargeDocumentMeasure
     public void Generate()
     {
         if (Environment.GetEnvironmentVariable("THOR_GENERAR") is not { Length: > 0 } dir) return;
-        foreach (int megabytes in new[] { 100, 200, 300, 400, 450, 500 }) Write(Path.Combine(dir, $"imagenes-{megabytes}.pdf"), (long)megabytes << 20, images: true);
-        Write(Path.Combine(dir, "texto-100.pdf"), 100L << 20, images: false);
-        Write(Path.Combine(dir, "limite-511.pdf"), 511L << 20, images: true);
+        // «imagenes-300», «texto-100», «limite-511»…: el número es el peso en MB.
+        string name = Environment.GetEnvironmentVariable("THOR_DOCUMENTO")!;
+        Write(Path.Combine(dir, name + ".pdf"), long.Parse(name.Split('-')[1], CultureInfo.InvariantCulture) << 20, images: !name.StartsWith("texto", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -157,7 +157,7 @@ public sealed class LargeDocumentMeasure
         var clock = Stopwatch.StartNew();
         while (!done())
         {
-            if (clock.Elapsed > TimeSpan.FromMinutes(4)) throw new TimeoutException();
+            if (clock.Elapsed > TimeSpan.FromMinutes(2)) throw new TimeoutException();
             WpfThread.Pump();
             Thread.Sleep(1);
         }
@@ -286,16 +286,28 @@ public sealed class LargeDocumentMeasure
     public void OverTheLimit()
     {
         if (Environment.GetEnvironmentVariable("THOR_LIMITE") is not { Length: > 0 } path || Output is not { Length: > 0 }) return;
-        string result = "";
+        // El paso se anota antes de empezarlo: si algo no termina, se sabe cuál fue.
+        void Step(string text) => File.WriteAllText(Output, "No terminó: " + text);
+        string result = "", notice = "";
         WpfThread.Run(() =>
         {
             Localization.Install();
             var w = new MainWindow { ShowActivated = false };
             w.Show();
+            var closer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            closer.Tick += (_, _) =>
+            {
+                if (Application.Current.Windows.OfType<Window>().FirstOrDefault(x => x != w && x.IsVisible) is not { } other) return;
+                notice += $" Aviso «{other.Title}»: {string.Join(" | ", LogicalTexts(other)).ReplaceLineEndings(" ")}";
+                other.Close();
+            };
+            closer.Start();
+            Step("abrir");
             var documents = (IList)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
             _ = w.OpenFileAsync(path);
             WaitLong(() => documents.Count > 0 && ((DocumentViewModel)documents[0]!).IsLoaded);
             var doc = (DocumentViewModel)documents[0]!;
+            Step("agregar la imagen." + notice);
             byte[] pixels = new byte[1200 * 1200 * 3];
             new Random(1).NextBytes(pixels);
             var bitmap = System.Windows.Media.Imaging.BitmapSource.Create(1200, 1200, 96, 96, System.Windows.Media.PixelFormats.Rgb24, null, pixels, 3600);
@@ -305,14 +317,26 @@ public sealed class LargeDocumentMeasure
             var add = doc.AddImageAsync(doc.Pages[1], 0.1f, 0.1f, 0.3f, png.ToArray(), false);
             WaitLong(() => add.IsCompleted);
             add.GetAwaiter().GetResult();
+            Step("guardar." + notice);
             var save = doc.SaveWithChangesAsync();
             WaitLong(() => save.IsCompleted);
             string outcome = save.Exception is { } ex ? ex.InnerException!.GetType().Name + ": " + ex.InnerException.Message : $"se guardó con {save.Result.Length >> 20} MB";
-            result = $"Documento de {new FileInfo(path).Length / 1048576.0:0.0} MB más una imagen de {png.Length / 1048576.0:0.0} MB: {outcome}. Motor detenido: {doc.EngineStopped}. Cambios pendientes: {doc.HasUnsavedChanges}.";
+            result = $"Documento de {new FileInfo(path).Length / 1048576.0:0.0} MB más una imagen de {png.Length / 1048576.0:0.0} MB: {outcome}. Motor detenido: {doc.EngineStopped}. Cambios pendientes: {doc.HasUnsavedChanges}.{notice}";
+            closer.Stop();
             var close = doc.DisposeAsync().AsTask();
             WaitLong(() => close.IsCompleted);
             w.Close();
         }, minutes: 10);
         File.WriteAllText(Output, result);
+    }
+
+    private static IEnumerable<string> LogicalTexts(DependencyObject root)
+    {
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+        {
+            if (child is System.Windows.Controls.TextBlock { Text.Length: > 0 } block) yield return block.Text;
+            if (child is System.Windows.Controls.TextBox { Text.Length: > 0 } box) yield return box.Text;
+            foreach (string text in LogicalTexts(child)) yield return text;
+        }
     }
 }

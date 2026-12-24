@@ -12,7 +12,11 @@ permissions:
 jobs:
   comparar:
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: # un documento por máquina; las dos versiones, siempre en la misma
+        documento: [imagenes-100, imagenes-200, imagenes-300, imagenes-400, imagenes-450, imagenes-500, texto-100, limite-511]
     env:
       CI: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
@@ -40,9 +44,9 @@ jobs:
           }
       - name: Medir
         shell: pwsh
-        run: ./candidata/tools/desarrollo/comparar-versiones/comparar.ps1 -Reference referencia -Candidate candidata -Work "$env:RUNNER_TEMP/medir" -Out resultados.csv
+        run: ./candidata/tools/desarrollo/comparar-versiones/comparar.ps1 -Reference referencia -Candidate candidata -Work "$env:RUNNER_TEMP/medir" -Document ${{ matrix.documento }} -Out resultados.csv
       - name: Resumen
-        if: always()
+        if: ${{ !startsWith(matrix.documento, 'limite') }}
         shell: pwsh
         run: |
           Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
