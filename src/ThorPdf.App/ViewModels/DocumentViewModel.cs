@@ -111,6 +111,15 @@ public sealed class FormFieldEntry : ObservableObject
     }
 }
 
+internal enum DocumentEngine
+{
+    Opening,
+    Active,
+    Resting,
+    Stopped,
+    Recovering,
+}
+
 public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 {
     /// <summary>El PDF no le puso nombre: el texto es de la interfaz.</summary>
@@ -437,6 +446,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     /// <summary>Proceso del motor de esta pestaña (null si está en reposo).</summary>
     public int? EngineProcessId => _client?.ProcessId;
+
+    /// <summary>Cómo está el motor de este documento en este momento.</summary>
+    internal DocumentEngine EngineState =>
+        (EngineStopped || IsHibernated) && _transition.CurrentCount == 0 ? DocumentEngine.Recovering
+        : EngineStopped ? DocumentEngine.Stopped
+        : IsHibernated ? DocumentEngine.Resting
+        : _client is null ? DocumentEngine.Opening : DocumentEngine.Active;
 
     /// <summary>La pestaña está en reposo: sin motor hasta que se vuelva a mirar.</summary>
     public bool IsHibernated { get; private set; }

@@ -262,6 +262,9 @@ public sealed class SafeSaveTests : IDisposable
         Note(doc, "Uno");
         if (renamed) File.Move(path, moved);
         else File.Delete(path);
+        // Reemplazar el original se pregunta solo si hay algo que reemplazar: antes salían dos avisos seguidos y contradictorios.
+        int questions = 0;
+        s.Window.AskReplace = _ => ++questions > 0;
 
         // Cancelar: no aparece ningún archivo y nada se pierde.
         bool wrote = false;
@@ -287,9 +290,13 @@ public sealed class SafeSaveTests : IDisposable
         s.Answers.Enqueue(() => SaveChoice.Recreate);
         Assert.True(s.Save(doc, path));
         AssertHas(s, path, "Uno", "Dos");
+        Assert.Equal(0, questions);
         Note(doc, "Tres");
         Assert.True(s.Save(doc, path));
+        Assert.Equal(1, questions); // ya existe otra vez
         AssertHas(s, path, "Uno", "Dos", "Tres");
+        s.Window.AskReplace = _ => false;
+        Assert.False(s.Save(doc, path));
         Assert.Equal(3, s.Problems.Count);
         if (renamed) Assert.Equal(original, File.ReadAllBytes(moved));
         Assert.Null(s.Error);

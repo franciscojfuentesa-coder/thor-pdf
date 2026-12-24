@@ -1815,7 +1815,7 @@ public partial class MainWindow : Window
     private string? AskTarget(DocumentViewModel doc, string suffix, string title, Window? owner = null)
     {
         string baseName = Path.GetFileNameWithoutExtension(doc.FilePath);
-        if (ChooseTarget is { } choose) return choose(baseName + suffix);
+        if (ChooseTarget is { } choose) return choose(baseName + suffix) is { } chosen && MayReplace(doc, chosen, this) ? chosen : null;
         var dialog = new SaveFileDialog
         {
             FileName = SafeFileName(baseName + suffix) + ".pdf",
@@ -1829,22 +1829,26 @@ public partial class MainWindow : Window
         owner ??= this;
         if (dialog.ShowDialog(owner) != true) return null;
         string target = Path.GetFullPath(dialog.FileName);
-        if (IsOpenElsewhere(target, out bool isThisDocument))
-        {
-            var answer = MessageBox.Show(owner,
-                isThisDocument
-                    ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
-                    : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?"),
-                L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return null;
-        }
-        return target;
+        return MayReplace(doc, target, owner) ? target : null;
+    }
 
-        bool IsOpenElsewhere(string path, out bool same)
-        {
-            same = string.Equals(path, Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
-            return same || _documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), path, StringComparison.OrdinalIgnoreCase));
-        }
+    /// <summary>Pregunta si reemplazar un archivo que está abierto; recibe la pregunta (las pruebas la reemplazan).</summary>
+    internal Func<string, bool>? AskReplace { get; set; }
+
+    /// <summary>Si ese archivo está abierto, pregunta antes de reemplazarlo.</summary>
+    private bool MayReplace(DocumentViewModel doc, string target, Window owner)
+    {
+        bool same = string.Equals(target, Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
+        // El original ya no está ahí (se movió o cambió de nombre): no hay nada que reemplazar, y de eso avisa el propio guardado. Preguntar aquí
+        // si reemplazarlo era decir dos cosas distintas de lo mismo. Si volviera a aparecer mientras tanto, guardar lo detecta y no lo pisa.
+        if (same && doc.HasLost(target)) return true;
+        if (!same && !_documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), target, StringComparison.OrdinalIgnoreCase))) return true;
+        string question = same
+            ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
+            : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?");
+        if (AskReplace is { } ask) return ask(question);
+        if (ChooseTarget is not null) return true; // en las pruebas que no miran esto, elegir el archivo ya es decidir
+        return MessageBox.Show(owner, question, L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
     private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)

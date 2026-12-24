@@ -280,7 +280,7 @@ public sealed class SaveProblemDialogTests : IDisposable
     private static extern bool DeleteDC(nint dc);
 
     /// <summary>La ventana tal como la dibuja Windows, aunque otra la tape.</summary>
-    private static void Picture(Window shown, string name)
+    internal static void Picture(Window shown, string name)
     {
         nint window = new WindowInteropHelper(shown).Handle;
         if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace || !GetWindowRect(window, out var c)) return;
