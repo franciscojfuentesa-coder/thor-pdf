@@ -94,7 +94,7 @@ public sealed class PerformanceWindow : Window
         foreach (var d in _documents)
         {
             if (d.EngineProcessId is { } id && engines.Remove(id, out var own)) processes.Add((L.F($"«{d.Title}» · motor PID {id} · {StateName(d.EngineState)}"), own));
-            else without.Add(L.F($"«{d.Title}» · sin motor · {StateName(d.EngineState)}"));
+            else without.Add(L.F($"«{d.Title}» · sin motor · {StateName(d.EngineState == DocumentEngine.Active ? DocumentEngine.Stopped : d.EngineState)}")); // se cayó y todavía nadie le pidió nada
         }
         int documentEngines = processes.Count - 1;
         foreach (var (id, other) in engines.OrderBy(e => e.Key)) processes.Add((L.F($"Otro motor (OCR, traductor u otra ventana de THOR) · PID {id}"), other));

@@ -62,8 +62,7 @@ public sealed class PerformanceReportTests : IDisposable
             WpfThread.PumpUntil(() => documents[1].CanHibernate);
             WpfThread.Wait(documents[1].HibernateAsync());
             using (var engine = Process.GetProcessById(documents[2].EngineProcessId!.Value)) { engine.Kill(); engine.WaitForExit(); }
-            WpfThread.PumpUntil(() => documents[2].EngineStopped);
-            Assert.Equal([DocumentEngine.Active, DocumentEngine.Resting, DocumentEngine.Stopped, DocumentEngine.Active], documents.Select(d => d.EngineState));
+            Assert.Equal([DocumentEngine.Active, DocumentEngine.Resting, DocumentEngine.Active], new[] { 0, 1, 3 }.Select(i => documents[i].EngineState));
 
             foreach (var (language, theme) in new[] { (AppLanguage.Spanish, AppTheme.Light), (AppLanguage.English, AppTheme.Dark) })
             {
@@ -90,6 +89,10 @@ public sealed class PerformanceReportTests : IDisposable
                 Assert.DoesNotContain(_dir, report, StringComparison.OrdinalIgnoreCase); // nombres sí, rutas no
                 SaveProblemDialogTests.Picture(window, $"rendimiento-{(spanish ? "es-claro" : "en-oscuro")}{(SystemParameters.HighContrast ? "-contraste" : "")}");
                 window.Close();
+                if (!spanish) continue;
+                WpfThread.Wait(documents[2].LoadCommentsAsync()); // cualquier pedido descubre la caída; el informe ya lo decía antes
+                WpfThread.PumpUntil(() => documents[2].EngineStopped);
+                Assert.Equal(DocumentEngine.Stopped, documents[2].EngineState);
             }
         }
         finally

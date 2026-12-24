@@ -258,6 +258,7 @@ public sealed class SafeSaveTests : IDisposable
         Note(doc, "Antes de la caída");
         int first = doc.EngineProcessId!.Value;
         using (var engine = System.Diagnostics.Process.GetProcessById(first)) { engine.Kill(); engine.WaitForExit(); }
+        WpfThread.Wait(doc.LoadCommentsAsync()); // cualquier pedido descubre la caída
         WpfThread.PumpUntil(() => doc.EngineStopped);
         var reopen = s.Window.ReopenDocumentAsync(doc);
         WpfThread.Wait(reopen);
