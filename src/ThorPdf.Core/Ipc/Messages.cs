@@ -155,28 +155,94 @@ public enum StampKind
 }
 
 /// <summary>Dibujo a mano alzada: trazos con puntos relativos (0–1, página sin girar).</summary>
-public sealed record AddInkRequest(int PageIndex, uint Rgb, float Width, RelPoint[][] Strokes);
+public sealed record AddInkRequest(int PageIndex, uint Rgb, float Width, RelPoint[][] Strokes, AnnotationMark? Mark = null);
 
 public readonly record struct RelPoint(float X, float Y);
 
 /// <summary>Forma entre dos puntos relativos (para la flecha, de (X1,Y1) a la punta (X2,Y2)).</summary>
-public sealed record AddShapeRequest(int PageIndex, ShapeKind Kind, uint Rgb, float Width, float X1, float Y1, float X2, float Y2);
+public sealed record AddShapeRequest(int PageIndex, ShapeKind Kind, uint Rgb, float Width, float X1, float Y1, float X2, float Y2, AnnotationMark? Mark = null);
 
 /// <summary>
 /// Firma manuscrita (imagen vectorial de trazos) dentro del recuadro (X1,Y1)-(X2,Y2) relativo a la página sin girar.
 /// Los puntos de los trazos van de 0 a 1 dentro del recuadro (origen arriba a la izquierda). No es una firma digital.
 /// </summary>
-public sealed record AddSignatureRequest(int PageIndex, uint Rgb, float Width, float X1, float Y1, float X2, float Y2, RelPoint[][] Strokes);
+public sealed record AddSignatureRequest(int PageIndex, uint Rgb, float Width, float X1, float Y1, float X2, float Y2, RelPoint[][] Strokes, AnnotationMark? Mark = null);
 
 /// <summary>Sello centrado en el punto relativo (X, Y).</summary>
-public sealed record AddStampRequest(int PageIndex, StampKind Kind, uint Rgb, float X, float Y, bool English = false);
+public sealed record AddStampRequest(int PageIndex, StampKind Kind, uint Rgb, float X, float Y, bool English = false, AnnotationMark? Mark = null);
 
 /// <summary>Un comentario del documento. Rgb = -1 si no tiene color propio. Bounds relativos a la página sin girar.</summary>
-public sealed record AnnotationInfo(int PageIndex, int Index, int Subtype, int Rgb, string Contents, HitRect Bounds);
+public sealed record AnnotationInfo(int PageIndex, int Index, int Subtype, int Rgb, string Contents, HitRect Bounds)
+{
+    public string Author { get; init; } = "";
+
+    /// <summary>Fechas tal como están en el PDF (D:AAAAMMDDHHmmSS±HH'mm').</summary>
+    public string Modified { get; init; } = "";
+    public string Created { get; init; } = "";
+
+    /// <summary>Estado que otra nota le pone a la que responde (Completed, Accepted, Marked…); vacío si no es un estado.</summary>
+    public string State { get; init; } = "";
+    public string StateModel { get; init; } = "";
+
+    /// <summary>Número del comentario de la misma página al que responde (-1: a ninguno).</summary>
+    public int ReplyTo { get; init; } = -1;
+
+    /// <summary>No es una respuesta: forma parte del mismo comentario (por ejemplo, tachado y texto que lo reemplaza).</summary>
+    public bool Grouped { get; init; }
+
+    /// <summary>Marcas del PDF: 2 oculta, 64 solo lectura, 128 bloqueada, 512 contenido bloqueado.</summary>
+    public int Flags { get; init; }
+
+    /// <summary>El texto tiene formato propio (negritas, colores…) de otro lector: al cambiarlo se pierde.</summary>
+    public bool HasFormat { get; init; }
+
+    /// <summary>Solo viene el principio del texto.</summary>
+    public bool Incomplete { get; init; }
+
+    public bool IsHidden => (Flags & 2) != 0;
+
+    /// <summary>Su autor no permite moverlo ni eliminarlo.</summary>
+    public bool IsLocked => (Flags & (64 | 128)) != 0;
+
+    /// <summary>Su autor no permite cambiar el texto.</summary>
+    public bool IsTextLocked => (Flags & (64 | 512)) != 0;
+
+    /// <summary>Huella del texto: el motor comprueba con ella que el pedido es para este comentario y no para otro.</summary>
+    public uint Check => TextCheck(Contents);
+
+    public static uint TextCheck(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        uint hash = 2166136261;
+        foreach (char c in text.AsSpan(0, Math.Min(text.Length, 400))) hash = unchecked((hash ^ c) * 16777619);
+        return hash | 1; // 0 significa «sin comprobar»
+    }
+}
 
 public sealed record AnnotationListResult(AnnotationInfo[] Items, bool Truncated);
 
-public sealed record DeleteAnnotationRequest(int PageIndex, int Index, int Subtype);
+public sealed record DeleteAnnotationRequest(int PageIndex, int Index, int Subtype, uint Check = 0);
+
+/// <summary>Quién hizo una anotación, cuándo (fecha de PDF) y su identificador. Los tres pueden ir vacíos.</summary>
+public sealed record AnnotationMark(string Author, string When, string Id);
+
+/// <summary>
+/// Respuesta al comentario <paramref name="Index"/> o, si <paramref name="State"/> no va vacío, un estado que se le pone: Completed,
+/// Accepted, Rejected, Cancelled o None (reabierto).
+/// </summary>
+public sealed record AddReplyRequest(int PageIndex, int Index, int Subtype, uint Check, string Text, string State, AnnotationMark? Mark = null)
+{
+    public static bool IsState(string state) => state is "Completed" or "Accepted" or "Rejected" or "Cancelled" or "None";
+}
+
+/// <summary>Texto nuevo de una nota (u otro comentario con texto propio). <paramref name="When"/>: fecha del cambio, en formato PDF.</summary>
+public sealed record EditAnnotationRequest(int PageIndex, int Index, int Subtype, uint Check, string Text, string When = "");
+
+/// <summary>
+/// Guardar. <paramref name="AllowSignatureLoss"/>: el usuario aceptó que la firma digital deje de ser válida si no hay otra forma.
+/// <paramref name="QuarterTurns"/>: giro que se aplica a todas las páginas solo en lo guardado (el documento abierto no cambia).
+/// </summary>
+public sealed record SaveDocumentRequest(bool AllowSignatureLoss = false, int QuarterTurns = 0);
 
 /// <summary>Datos ocultos encontrados: campos de información con valor (nombre: valor), adjuntos, scripts, comentarios, índice.</summary>
 public sealed record HiddenDataReport(string[] InfoFields, int Attachments, int Scripts, int Comments, int OutlineItems, bool HasForm)
@@ -231,10 +297,10 @@ public readonly record struct RelRect(float X, float Y, float Width, float Heigh
 /// Marcado del texto entre dos puntos relativos (0–1, página sin girar), los mismos de la selección por arrastre.
 /// El motor calcula los rectángulos ajustados al texto.
 /// </summary>
-public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, float X1, float Y1, float X2, float Y2);
+public sealed record AddMarkupRequest(int PageIndex, MarkupKind Kind, uint Rgb, float X1, float Y1, float X2, float Y2, AnnotationMark? Mark = null);
 
 /// <summary>Nota adhesiva en el punto (X, Y) relativo de la página sin girar.</summary>
-public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text);
+public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, string Text, string Author = "", string Id = "", string When = "");
 
 /// <summary>
 /// OCR de una página. Languages: códigos de Tesseract unidos por «+» (spa, eng). SkipIfText: no tocar páginas que
@@ -279,10 +345,23 @@ public sealed record RedactRequest(RedactArea[] Areas);
 /// Cuadro de texto libre. X, Y: esquina superior izquierda (0..1 de la página sin girar). Width: ancho máximo de las
 /// líneas como fracción del ancho de la página; el texto se reparte en líneas que caben en ese ancho.
 /// </summary>
-public sealed record AddFreeTextRequest(int PageIndex, float X, float Y, float Width, float FontSize, uint Rgb, string Text);
+public sealed record AddFreeTextRequest(int PageIndex, float X, float Y, float Width, float FontSize, uint Rgb, string Text, AnnotationMark? Mark = null);
 
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
-public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation, ReadingMode Mode = ReadingMode.Original);
+public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation, ReadingMode Mode = ReadingMode.Original,
+    CommentView Comments = CommentView.AsInFile);
+
+/// <summary>Cómo se ven los comentarios. Solo lo pide el visor: al imprimir, exportar o guardar van como están en el archivo.</summary>
+public enum CommentView
+{
+    AsInFile = 0,
+
+    /// <summary>Una conversación es un solo ícono, con una marca verde si está resuelta.</summary>
+    Threads = 1,
+
+    /// <summary>Igual, pero sin los comentarios resueltos.</summary>
+    HideResolved = 2,
+}
 
 /// <summary>Aspecto de las páginas en pantalla. Solo lo pide el visor: nunca al imprimir, exportar, reconocer texto ni guardar.</summary>
 public enum ReadingMode
@@ -320,6 +399,8 @@ public enum WorkerErrorCode
     OutOfMemory = 7,
     /// <summary>El autor del PDF no permite modificarlo ni reorganizar sus páginas.</summary>
     AssemblyNotAllowed = 8,
+    /// <summary>Guardar así invalidaría la firma digital: hace falta que el usuario lo acepte.</summary>
+    SignatureAtRisk = 9,
 }
 
 /// <summary>Entrada del índice. PageIndex = -1 si no apunta a una página del documento.</summary>
@@ -363,7 +444,7 @@ public sealed record AttachmentInfo(int Index, string Name, long Size);
 public sealed record AttachmentList(AttachmentInfo[] Items);
 
 /// <summary>Documento adicional cargado en el trabajador para combinar. SourceId empieza en 1 (0 es el documento abierto).</summary>
-public sealed record SourceInfo(int SourceId, int PageCount, PageSize[] Pages);
+public sealed record SourceInfo(int SourceId, int PageCount, PageSize[] Pages, bool IsEncrypted = false, bool IsSigned = false, bool HasForm = false);
 
 /// <summary>Compresión: resolución máxima de las imágenes (ppp) y calidad JPEG (20–95).</summary>
 public sealed record CompressRequest(int MaxDpi, int Quality);
@@ -435,6 +516,7 @@ public static class MessageCodec
             w.Write(m.PixelHeight);
             w.Write(m.Rotation);
             w.Write((int)m.Mode);
+            w.Write((int)m.Comments);
         });
     }
 
@@ -887,6 +969,9 @@ public static class MessageCodec
     {
         w.Write(m.SourceId);
         w.Write(m.PageCount);
+        w.Write(m.IsEncrypted);
+        w.Write(m.IsSigned);
+        w.Write(m.HasForm);
         foreach (var p in m.Pages)
         {
             w.Write(p.WidthPt);
@@ -909,12 +994,13 @@ public static class MessageCodec
         w.Write(m.Y1);
         w.Write(m.X2);
         w.Write(m.Y2);
+        WriteMark(w, m.Mark);
     });
 
     public static AddMarkupRequest DecodeAddMarkup(byte[] payload) => Read(payload, r =>
     {
         var m = new AddMarkupRequest(r.ReadInt32(), (MarkupKind)r.ReadInt32(), r.ReadUInt32(),
-            r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), ReadMark(r));
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(Enum.IsDefined(m.Kind), "Tipo de marcado desconocido.");
         Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
@@ -929,6 +1015,9 @@ public static class MessageCodec
         w.Write(m.Y);
         w.Write(m.Rgb);
         WriteString(w, m.Text);
+        WriteString(w, m.Author);
+        WriteString(w, m.Id);
+        WriteString(w, m.When);
     });
 
     /// <summary>Idiomas de OCR incluidos en THOR PDF.</summary>
@@ -1085,12 +1174,13 @@ public static class MessageCodec
         w.Write(m.FontSize);
         w.Write(m.Rgb);
         WriteString(w, m.Text);
+        WriteMark(w, m.Mark);
     });
 
     public static AddFreeTextRequest DecodeAddFreeText(byte[] payload) => Read(payload, r =>
     {
         var m = new AddFreeTextRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadUInt32(),
-            ReadString(r, Limits.MaxFreeTextChars));
+            ReadString(r, Limits.MaxFreeTextChars), ReadMark(r));
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(IsUnit(m.X) && IsUnit(m.Y), "Posición fuera de la página.");
         Require(float.IsFinite(m.Width) && m.Width >= 0.02f && m.Width <= 1, "Ancho inválido.");
@@ -1102,10 +1192,12 @@ public static class MessageCodec
 
     public static AddNoteRequest DecodeAddNote(byte[] payload) => Read(payload, r =>
     {
-        var m = new AddNoteRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadUInt32(), ReadString(r, Limits.MaxNoteChars));
+        var m = new AddNoteRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadUInt32(), ReadString(r, Limits.MaxNoteChars),
+            ReadString(r, Limits.MaxAuthorChars), ReadString(r, MaxDateChars), ReadString(r, MaxDateChars));
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(IsUnit(m.X) && IsUnit(m.Y), "Posición fuera de la página.");
         Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
+        Require(!m.Text.Contains('\0') && !m.Author.Contains('\0') && !m.Id.Contains('\0') && !m.When.Contains('\0'), "Texto inválido.");
         return m;
     });
 
@@ -1127,6 +1219,7 @@ public static class MessageCodec
                     w.Write(p.Y);
                 }
             }
+            WriteMark(w, m.Mark);
         });
     }
 
@@ -1155,7 +1248,7 @@ public static class MessageCodec
             }
             result[s] = points;
         }
-        return new AddInkRequest(page, rgb, width, result);
+        return new AddInkRequest(page, rgb, width, result, ReadMark(r));
     });
 
     public static byte[] Encode(AddSignatureRequest m)
@@ -1180,6 +1273,7 @@ public static class MessageCodec
                     w.Write(p.Y);
                 }
             }
+            WriteMark(w, m.Mark);
         });
     }
 
@@ -1212,7 +1306,7 @@ public static class MessageCodec
             }
             result[s] = points;
         }
-        return new AddSignatureRequest(page, rgb, width, x1, y1, x2, y2, result);
+        return new AddSignatureRequest(page, rgb, width, x1, y1, x2, y2, result, ReadMark(r));
     });
 
     public static byte[] Encode(AddShapeRequest m) => Write(w =>
@@ -1225,12 +1319,13 @@ public static class MessageCodec
         w.Write(m.Y1);
         w.Write(m.X2);
         w.Write(m.Y2);
+        WriteMark(w, m.Mark);
     });
 
     public static AddShapeRequest DecodeAddShape(byte[] payload) => Read(payload, r =>
     {
         var m = new AddShapeRequest(r.ReadInt32(), (ShapeKind)r.ReadInt32(), r.ReadUInt32(), r.ReadSingle(),
-            r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), ReadMark(r));
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(Enum.IsDefined(m.Kind), "Forma desconocida.");
         Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
@@ -1247,11 +1342,12 @@ public static class MessageCodec
         w.Write(m.X);
         w.Write(m.Y);
         w.Write(m.English);
+        WriteMark(w, m.Mark);
     });
 
     public static AddStampRequest DecodeAddStamp(byte[] payload) => Read(payload, r =>
     {
-        var m = new AddStampRequest(r.ReadInt32(), (StampKind)r.ReadInt32(), r.ReadUInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean());
+        var m = new AddStampRequest(r.ReadInt32(), (StampKind)r.ReadInt32(), r.ReadUInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean(), ReadMark(r));
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(Enum.IsDefined(m.Kind), "Sello desconocido.");
         Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
@@ -1272,14 +1368,27 @@ public static class MessageCodec
                 w.Write(a.Index);
                 w.Write(a.Subtype);
                 w.Write(a.Rgb);
-                WriteString(w, Truncate(a.Contents, Limits.MaxMessageChars));
+                WriteString(w, Truncate(a.Contents, Limits.MaxNoteChars));
                 w.Write(a.Bounds.X);
                 w.Write(a.Bounds.Y);
                 w.Write(a.Bounds.Width);
                 w.Write(a.Bounds.Height);
+                WriteString(w, Truncate(a.Author, Limits.MaxAuthorChars));
+                WriteString(w, Truncate(a.Modified, MaxDateChars));
+                WriteString(w, Truncate(a.Created, MaxDateChars));
+                WriteString(w, Truncate(a.State, MaxDateChars));
+                WriteString(w, Truncate(a.StateModel, MaxDateChars));
+                w.Write(a.ReplyTo);
+                w.Write(a.Grouped);
+                w.Write(a.Flags);
+                w.Write(a.HasFormat);
+                w.Write(a.Incomplete || a.Contents.Length > Limits.MaxNoteChars);
             }
         });
     }
+
+    /// <summary>Fechas, identificadores y nombres de estado de los comentarios.</summary>
+    private const int MaxDateChars = 64;
 
     public static AnnotationListResult DecodeAnnotationList(byte[] payload) => Read(payload, r =>
     {
@@ -1290,12 +1399,25 @@ public static class MessageCodec
         for (int i = 0; i < count; i++)
         {
             int page = r.ReadInt32(), index = r.ReadInt32(), subtype = r.ReadInt32(), rgb = r.ReadInt32();
-            string contents = ReadString(r, Limits.MaxMessageChars);
+            string contents = ReadString(r, Limits.MaxNoteChars);
             var b = new HitRect(0, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             Require(page >= 0 && page < Limits.MaxPages && index >= 0 && subtype >= 0 && subtype < 64 && rgb >= -1 && rgb <= 0xFFFFFF,
                 "Comentario con datos fuera de rango.");
             Require(float.IsFinite(b.X) && float.IsFinite(b.Y) && float.IsFinite(b.Width) && float.IsFinite(b.Height), "Posición inválida.");
-            items[i] = new AnnotationInfo(page, index, subtype, rgb, contents, b);
+            items[i] = new AnnotationInfo(page, index, subtype, rgb, contents, b)
+            {
+                Author = ReadString(r, Limits.MaxAuthorChars),
+                Modified = ReadString(r, MaxDateChars),
+                Created = ReadString(r, MaxDateChars),
+                State = ReadString(r, MaxDateChars),
+                StateModel = ReadString(r, MaxDateChars),
+                ReplyTo = r.ReadInt32(),
+                Grouped = r.ReadBoolean(),
+                Flags = r.ReadInt32(),
+                HasFormat = r.ReadBoolean(),
+                Incomplete = r.ReadBoolean(),
+            };
+            Require(items[i].ReplyTo >= -1, "Comentario con datos fuera de rango.");
         }
         return new AnnotationListResult(items, truncated);
     });
@@ -1520,11 +1642,78 @@ public static class MessageCodec
         w.Write(m.PageIndex);
         w.Write(m.Index);
         w.Write(m.Subtype);
+        w.Write(m.Check);
+    });
+
+    private static void WriteMark(BinaryWriter w, AnnotationMark? mark)
+    {
+        WriteString(w, mark?.Author ?? "");
+        WriteString(w, mark?.When ?? "");
+        WriteString(w, mark?.Id ?? "");
+    }
+
+    private static AnnotationMark? ReadMark(BinaryReader r)
+    {
+        var mark = new AnnotationMark(ReadString(r, Limits.MaxAuthorChars), ReadString(r, MaxDateChars), ReadString(r, MaxDateChars));
+        Require(!mark.Author.Contains('\0') && !mark.When.Contains('\0') && !mark.Id.Contains('\0'), "Texto inválido.");
+        return mark is { Author: "", When: "", Id: "" } ? null : mark;
+    }
+
+    public static byte[] Encode(AddReplyRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Index);
+        w.Write(m.Subtype);
+        w.Write(m.Check);
+        WriteString(w, m.Text);
+        WriteString(w, m.State);
+        WriteMark(w, m.Mark);
+    });
+
+    public static AddReplyRequest DecodeAddReply(byte[] payload) => Read(payload, r =>
+    {
+        var m = new AddReplyRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadUInt32(), ReadString(r, Limits.MaxNoteChars), ReadString(r, MaxDateChars), ReadMark(r));
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000 && m.Subtype >= 0 && m.Subtype < 64,
+            "Comentario fuera de rango.");
+        Require(!m.Text.Contains('\0') && (m.State.Length == 0 ? m.Text.Trim().Length > 0 : AddReplyRequest.IsState(m.State)), "Respuesta inválida.");
+        return m;
+    });
+
+    public static byte[] Encode(EditAnnotationRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Index);
+        w.Write(m.Subtype);
+        w.Write(m.Check);
+        WriteString(w, m.Text);
+        WriteString(w, m.When);
+    });
+
+    public static EditAnnotationRequest DecodeEditAnnotation(byte[] payload) => Read(payload, r =>
+    {
+        var m = new EditAnnotationRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadUInt32(), ReadString(r, Limits.MaxNoteChars), ReadString(r, MaxDateChars));
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000 && m.Subtype >= 0 && m.Subtype < 64,
+            "Comentario fuera de rango.");
+        Require(!m.Text.Contains('\0') && !m.When.Contains('\0'), "Texto inválido.");
+        return m;
+    });
+
+    public static byte[] Encode(SaveDocumentRequest m) => Write(w =>
+    {
+        w.Write(m.AllowSignatureLoss);
+        w.Write(m.QuarterTurns);
+    });
+
+    public static SaveDocumentRequest DecodeSaveDocument(byte[] payload) => Read(payload, r =>
+    {
+        var m = new SaveDocumentRequest(r.ReadBoolean(), r.ReadInt32());
+        Require(m.QuarterTurns is >= 0 and <= 3, "Giro inválido.");
+        return m;
     });
 
     public static DeleteAnnotationRequest DecodeDeleteAnnotation(byte[] payload) => Read(payload, r =>
     {
-        var m = new DeleteAnnotationRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+        var m = new DeleteAnnotationRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadUInt32());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000 && m.Subtype >= 0 && m.Subtype < 64,
             "Comentario fuera de rango.");
         return m;
@@ -1567,7 +1756,7 @@ public static class MessageCodec
     public static SourceRenderRequest DecodeSourceRender(byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        Require(payload.Length == 4 + 20, "Solicitud de miniatura con tamaño incorrecto.");
+        Require(payload.Length == 4 + 24, "Solicitud de miniatura con tamaño incorrecto.");
         int source = BinaryPrimitives.ReadInt32LittleEndian(payload);
         Require(source >= 1 && source <= Limits.MaxSources, "Documento de origen fuera de rango.");
         return new SourceRenderRequest(source, DecodeRenderPage(payload[4..]));
@@ -1592,10 +1781,11 @@ public static class MessageCodec
     {
         int id = r.ReadInt32();
         int count = r.ReadInt32();
+        bool encrypted = r.ReadBoolean(), signed = r.ReadBoolean(), form = r.ReadBoolean();
         Require(id >= 1 && id <= Limits.MaxSources, "Identificador de documento fuera de rango.");
         Require(count >= 1 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
         Require((long)count * 8 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
-        return new SourceInfo(id, count, ReadPageSizes(r, count));
+        return new SourceInfo(id, count, ReadPageSizes(r, count), encrypted, signed, form);
     });
 
     public static BuildDocumentRequest DecodeBuildDocument(byte[] payload) => Read(payload, r =>
@@ -1673,11 +1863,12 @@ public static class MessageCodec
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>
     {
-        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (ReadingMode)r.ReadInt32());
+        var m = new RenderPageRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), (ReadingMode)r.ReadInt32(), (CommentView)r.ReadInt32());
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Índice de página fuera de rango.");
         Require(IsValidBitmapSize(m.PixelWidth, m.PixelHeight), "Tamaño de mapa de bits fuera de rango.");
         Require(m.Rotation is >= 0 and <= 3, "Rotación inválida.");
         Require(Enum.IsDefined(m.Mode), "Modo de lectura desconocido.");
+        Require(Enum.IsDefined(m.Comments), "Vista de comentarios desconocida.");
         return m;
     });
 

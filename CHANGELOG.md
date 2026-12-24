@@ -2,6 +2,167 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.5] — 2026-12-24
+
+Resumen de la versión. Se probó con el número 1.3.1; el detalle de cada beta está más abajo:
+
+- **Comentarios:** abrir, cambiar, responder, resolver, aceptar, rechazar, cancelar y reabrir, con historial. Panel con búsqueda, filtros y
+  contadores. Todo queda en el PDF en el formato estándar.
+- **Recuperación:** si el motor se detiene, «Reabrir documento» repite los cambios sin guardar. THOR también avisa al apagar Windows.
+- **Lectura:** manejo con el teclado, panel lateral que se contrae, barra de página que se oculta sola, mejor pantalla completa y pestañas.
+- **Guardar una copia** conserva contraseña, permisos, firma y formulario. THOR avisa antes de cualquier operación que los pierda o que invalide
+  una firma.
+- **Archivos correctos:** los PDF modernos guardados con THOR ya no quedan con la tabla interna mal escrita, y los que tienen imágenes ya no
+  duplican su tamaño.
+- **Seguridad:** Tesseract 5.5.6.
+
+## [1.3.1-beta.5] — 2026-12-24
+
+### Añadido
+
+- **Responder comentarios** desde la tarjeta o el panel. Las respuestas quedan agrupadas, con autor y fecha, y se pueden cambiar, eliminar y
+  contraer.
+- **Resolver y reabrir**, con el historial de quién y cuándo. El comentario conserva su color y lleva una marca verde, solo en pantalla.
+- **Aceptar, rechazar o cancelar** un comentario, desde la flecha junto a Resolver o con clic derecho en el panel. Los dos últimos llevan una
+  marca gris.
+- **Panel Comentarios:** contadores de todos, pendientes y resueltos; ocultar los resueltos; saltar al pendiente anterior o siguiente. Lo
+  elegido se marca a la vez en el panel y en la página. Un comentario reabierto o aceptado cuenta como pendiente.
+- **Tarjeta:** se puede ampliar, deja siempre a la vista sus acciones y ya no tapa la barra de página.
+- El nombre de Preferencias va también en respuestas, resaltados, dibujos, textos, sellos y firmas manuscritas. Los autores originales no
+  cambian, tampoco al borrar parte de un resaltado.
+- Antes de eliminar un comentario con respuestas, THOR dice cuántas son.
+
+### Corregido
+
+- **Procesar varios archivos** avisa qué se pierde al combinar documentos con contraseña, firma o formulario. Girar ya no pierde nada.
+- Las respuestas de otros lectores ya no se dibujan encima de su comentario.
+- Con el panel Comentarios cerrado, la lista ya no queda en memoria ni se relee en cada cambio.
+
+## [1.3.1-beta.4] — 2026-12-23
+
+### Añadido
+
+- **Notas que se abren:** un clic muestra la nota completa en una tarjeta para leerla, cambiarla o eliminarla; arrastrar la mueve, y al
+  pasar el cursor se ve una vista previa. También desde el panel Comentarios, incluidos los textos de resaltados y dibujos.
+- Al cambiar una nota se conservan autor, color, lugar, fecha de creación y lo que haya puesto otro lector. Si tenía negritas o
+  colores, THOR lo avisa antes.
+- **Eliminar un comentario se deshace con Ctrl+Z** y lo devuelve idéntico, con sus respuestas.
+- **Panel Comentarios:** búsqueda por texto y autor (sin distinguir mayúsculas ni tildes) y filtro por pendientes y resueltos. Muestra
+  autor, fecha, estados y respuestas puestos con otros lectores.
+- Nombre opcional para las notas nuevas, en Preferencias. Vacío al principio.
+- Las notas aceptan hasta 100.000 caracteres (antes 10.000, y el panel cortaba a 160).
+
+### Corregido
+
+- **Guardar una copia** quitaba la contraseña, los permisos, la firma y el formulario rellenable. Ahora conserva todo; sin cambios
+  pendientes, la copia es idéntica al original.
+- **Firma digital:** si para guardar hay que reescribir lo firmado, o si el autor certificó el documento y no permite ese cambio, THOR
+  pregunta antes. En la rc.1 podía romperse sin aviso.
+- **PDF modernos (1.5 o posterior):** al guardar, la tabla interna quedaba mal escrita. Edge y Chrome los abrían, pero otros programas
+  los daban por dañados. Los guardados con versiones anteriores se corrigen al guardarlos otra vez.
+- Extraer, eliminar, ordenar, dividir o combinar páginas avisa qué no conservará el documento nuevo.
+- Todas las formas de guardar, exportar y proteger terminan antes lo que se esté escribiendo: párrafo, nota o campo.
+- El color de los comentarios se perdía en el panel después de mostrar la página, y las notas se veían siempre amarillas.
+- Los comentarios que su autor bloqueó ya no se pueden mover ni eliminar.
+- Un campo de firma vacío ya no cuenta como documento firmado.
+
+## [1.3.1-rc.1] — 2026-12-23
+
+### Seguridad
+
+- **Tesseract 5.5.6** (antes 5.5.3): cierra los tres avisos pendientes y corrige fallos de memoria con imágenes preparadas.
+
+### Añadido
+
+- Aviso cuando un documento acumula más cambios sin guardar de los que THOR puede conservar para recuperarlos, con el botón Guardar.
+- Límite de 256 MB para los cambios sin guardar de todos los documentos juntos, además de los 64 MB de cada uno.
+
+### Corregido
+
+- **El archivo guardado pesaba el doble** después de editar texto o aplicar OCR en un PDF con imágenes, y uno de
+  288 MB no se podía guardar: el motor volvía a escribir todas las imágenes. Con firma digital se sigue conservando el original intacto.
+- **OCR de documentos grandes:** quedaban sin protección al terminar. Ahora solo se conserva en memoria lo que cambió.
+- Las ediciones de texto llenaban el límite antes de tiempo: la fuente que comparten se contaba en cada una.
+- **Formularios:** se perdía el valor que se estaba escribiendo cuando el motor se detenía.
+- Un campo con largo máximo que recortaba el texto no se contaba como cambio sin guardar.
+
+## [1.3.1-beta.3] — 2026-12-23
+
+### Añadido
+
+- **Recuperación tras una caída del motor:** «Reabrir documento» sigue en la misma pestaña y repite los cambios sin guardar
+  (comentarios, texto, imágenes, giros, formularios, OCR). El párrafo a medio escribir queda en su cuadro y también se puede copiar. Todo
+  se conserva solo en memoria, hasta 64 MB por documento; si no se pudo recuperar algo, THOR lo dice.
+- **Apagar o reiniciar Windows** con cambios sin guardar: THOR pide esperar y Windows muestra el motivo. Antes se cerraba igual.
+- **Guardar** con una flecha para Guardar como y Guardar una copia.
+- **Menú «Más»:** las herramientas ocupan siempre una fila y las que no caben pasan a ese menú.
+- **Ayuda en las herramientas apagadas:** dice qué falta para usarlas. Todas tienen descripción y la herramienta en uso queda marcada.
+
+### Cambiado
+
+- En Inicio, sin un documento, solo quedan activas las herramientas que funcionan sin él.
+- Proteger separa lo **definitivo** (aplicar ocultación y limpiar datos ocultos). Convertir separa exportar de crear un PDF. Algunos
+  nombres son más cortos.
+- Los nombres de pestañas que empiezan igual conservan la parte que los distingue.
+- Los tiempos de apertura y de la primera página están en Herramientas › Medir rendimiento, no en la barra de estado.
+
+### Corregido
+
+- «1 páginas» ahora es «1 página».
+
+## [1.3.1-beta.2.1] — 2026-12-23
+
+### Corregido
+
+- **Un párrafo a medio escribir ya no se pierde al salir de él.** Al cambiar de pestaña, volver a Inicio, abrir otro PDF, cerrar las
+  otras pestañas o cerrar THOR (con la X o Alt+F4) se descartaba sin preguntar. Ahora THOR pregunta si aplicarlo: «Cancelar» deja el
+  texto y el cursor como estaban, y si el motor no puede aplicarlo, el texto tampoco se pierde.
+- Guardar y reconocer texto (OCR) también preguntan por ese párrafo, y «Terminar edición» permite cancelar.
+- Ctrl+Z fuera del cuadro ya no descarta el párrafo que se está escribiendo.
+
+## [1.3.1-beta.2] — 2026-12-23
+
+### Añadido
+
+- **Barra de página:** se centra sobre las páginas (sin contar el panel lateral), se oculta tras 3 segundos sin usarla y vuelve al
+  acercar el mouse a la parte de abajo o al llegar a ella con el teclado. Se puede fijar: queda debajo del documento, sin taparlo, y
+  se recuerda. Mostrarla u ocultarla no mueve el documento.
+- **Panel lateral:** la miniatura de la página actual queda marcada con el color de acento y la lista la sigue al cambiar de página,
+  sin quitarle el lugar a quien la recorre a mano. El ancho se cambia arrastrando el borde (o con ← → al llegar con Tab); doble
+  clic lo restablece.
+- **Pestañas:** se reparten el espacio y muestran el nombre completo cuando cabe; los cambios sin guardar se ven como un punto antes
+  del nombre; se cierran con el botón central del mouse. Con el botón derecho: cerrar, cerrar las otras, cerrar todas, copiar la ruta
+  y abrir la ubicación. Siempre se pregunta por los cambios sin guardar y «Cancelar» detiene el cierre.
+- **Inicio:** las acciones rápidas van antes de los recientes; buscador de recientes por nombre y carpeta (no distingue tildes y lo que
+  se escribe no se guarda); dos columnas en pantallas grandes.
+- **Barra de estado:** página, total, zoom y modo de vista, siempre a la vista.
+- **Ctrl+G** para ir a una página y ventana de **atajos de teclado** (Ctrl+F1 o Herramientas).
+- Con el alto contraste de Windows, THOR usa los colores elegidos en Windows.
+
+### Corregido
+
+- El mensaje de Inicio seguía en la barra de estado al volver a un documento abierto, y el de un documento cerrado, en Inicio.
+- Cerrar una pestaña con un párrafo a medio editar lo descartaba sin preguntar.
+- Los avisos de cierre hablaban solo de «comentarios»: ahora dicen «cambios sin guardar».
+
+## [1.3.1-beta.1] — 2026-12-23
+
+### Añadido
+
+- **Leer con el teclado**, sin tener que hacer clic antes en la página: ↑ ↓ desplazan; ← → cambian de página (si la página
+  ampliada no cabe a lo ancho, primero la recorren); RePág, AvPág, Espacio y Mayús+Espacio avanzan o retroceden una pantalla;
+  Inicio y Fin van a la primera y a la última página; Ctrl+Tab y Ctrl+Mayús+Tab cambian de pestaña. Al escribir y en listas y
+  menús, esas teclas siguen haciendo lo de siempre.
+- **Panel lateral:** botón para contraerlo en su esquina superior derecha. Contraído quedan sus íconos: al pulsar uno se
+  despliega en esa sección. El estado vale para todas las pestañas y se recuerda al volver a abrir THOR.
+- **Pantalla completa:** aviso breve al entrar, salida con Esc y botón para salir al acercar el mouse al borde superior, que se
+  oculta solo.
+
+### Corregido
+
+- En pantalla completa, la franja superior seguía actuando como barra de título: un doble clic allí cambiaba el tamaño de la ventana.
+- Después de pulsar un botón de la barra, elegir la vista o ir a un número de página, las flechas se quedaban en ese control.
+
 ## [1.3.0] — 2026-12-22
 
 Resumen de la versión (el detalle de cada beta está más abajo):

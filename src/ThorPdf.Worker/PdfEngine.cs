@@ -56,7 +56,7 @@ internal sealed partial class PdfEngine : IDisposable
         int formType = FPDF_GetFormType(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
-            FormsAllowed(_document), form, IsEncrypted, FPDF_GetSignatureCount(_document) > 0);
+            FormsAllowed(_document), form, IsEncrypted, HasSignature());
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -85,7 +85,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         RequireDocument();
         RequirePage(request.PageIndex);
-        return Render(_document, request, _form);
+        return Render(_document, request, _form, request.Comments == CommentView.AsInFile ? null : this);
     }
 
     private static byte[]? s_spare;
@@ -119,7 +119,7 @@ internal sealed partial class PdfEngine : IDisposable
     /// Dibuja una página. Con <paramref name="form"/> los campos de formulario se dibujan con el motor de formularios
     /// (muestra los valores actuales); sin él, con su apariencia guardada.
     /// </summary>
-    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default)
+    private static unsafe byte[] Render(IntPtr document, RenderPageRequest request, IntPtr form = default, PdfEngine? viewer = null)
     {
         // Con 90/270 grados el resultado tiene ancho y alto intercambiados.
         bool swapped = request.Rotation % 2 == 1;
@@ -133,6 +133,8 @@ internal sealed partial class PdfEngine : IDisposable
         }
 
         IntPtr bitmap = IntPtr.Zero;
+        DrawNotes(page); // antes que nada: PDFium les pone su dibujo amarillo al preparar el formulario
+        var threads = viewer?.HideReplies(page, request);
         if (form != IntPtr.Zero) FORM_OnAfterLoadPage(page, form);
         try
         {
@@ -159,12 +161,14 @@ internal sealed partial class PdfEngine : IDisposable
                 {
                     ApplyReadingMode(page, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation, request.Mode);
                 }
+                if (threads is not null) DrawResolved(page, threads.Resolved, (uint*)(p + MessageCodec.PageBitmapHeaderSize), width, height, request.Rotation);
             }
             return payload;
         }
         finally
         {
             if (bitmap != IntPtr.Zero) FPDFBitmap_Destroy(bitmap);
+            if (threads is not null) ShowAgain(page, threads.Hidden);
             if (form != IntPtr.Zero) FORM_OnBeforeClosePage(page, form);
             FPDF_ClosePage(page);
         }
@@ -875,7 +879,8 @@ internal sealed partial class PdfEngine : IDisposable
             ReleaseSources();
             throw;
         }
-        return new SourceInfo(_sources.Count, count, PageSizes(document, count));
+        return new SourceInfo(_sources.Count, count, PageSizes(document, count),
+            FPDF_GetSecurityHandlerRevision(document) != -1, HasSignature(document), FPDF_GetFormType(document) != 0);
     }
 
     /// <summary>
@@ -899,6 +904,8 @@ internal sealed partial class PdfEngine : IDisposable
         {
             RequireDocument();
             RequireAssemblyAllowed(_document);
+            PurgeAnnotations();
+            OwnObjects();
             foreach (var pick in request.Pages)
             {
                 int pages = pick.Source == 0 ? _pageCount
@@ -1118,6 +1125,9 @@ internal sealed partial class PdfEngine : IDisposable
     private static MemoryStream? s_saveTarget;
     private static bool s_saveOverflow;
 
+    // Máximo del guardado en curso: el del documento o, en el incremental, uno menor (IncrementalLimit).
+    private static long s_saveLimit = Limits.MaxDocumentBytes;
+
     // Guardado directo a memoria nativa (copias para deshacer): sin pasar por el montón administrado ni duplicar el
     // búfer al final, que con PDF de cientos de MB superaba la memoria del motor.
     private static IntPtr s_nativeTarget;
@@ -1125,8 +1135,9 @@ internal sealed partial class PdfEngine : IDisposable
     private static long s_nativeCapacity;
     private static bool s_nativeFailed;
 
-    private static unsafe (IntPtr Buffer, nuint Length) SaveNative(IntPtr document, uint flags, long capacityHint)
+    private static unsafe (IntPtr Buffer, nuint Length) SaveNative(IntPtr document, uint flags, long capacityHint, long limit = Limits.MaxDocumentBytes)
     {
+        s_saveLimit = limit;
         long capacity = Math.Clamp(capacityHint, 1024 * 1024, Limits.MaxDocumentBytes);
         s_nativeTarget = Marshal.AllocHGlobal((nint)capacity);
         s_nativeLength = 0;
@@ -1139,6 +1150,7 @@ internal sealed partial class PdfEngine : IDisposable
             {
                 throw new EngineException(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente para la copia de deshacer.");
             }
+            WriteLinks(new Span<byte>((void*)s_nativeTarget, checked((int)s_nativeLength)));
             var result = (s_nativeTarget, (nuint)s_nativeLength);
             s_nativeTarget = IntPtr.Zero;
             return result;
@@ -1155,7 +1167,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         if (s_nativeTarget == IntPtr.Zero || s_nativeFailed) return 0;
         long needed = s_nativeLength + size;
-        if (needed > Limits.MaxDocumentBytes) { s_nativeFailed = true; return 0; }
+        if (needed > s_saveLimit) { s_nativeFailed = true; return 0; }
         if (needed > s_nativeCapacity)
         {
             long grown = Math.Min(Limits.MaxDocumentBytes, Math.Max(needed, s_nativeCapacity + s_nativeCapacity / 8));
@@ -1175,8 +1187,9 @@ internal sealed partial class PdfEngine : IDisposable
         return 1;
     }
 
-    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL, long capacityHint = 0)
+    private static unsafe byte[] Save(IntPtr document, uint flags = FPDF_NO_INCREMENTAL, long capacityHint = 0, long limit = Limits.MaxDocumentBytes)
     {
+        s_saveLimit = limit;
         // Con un tamaño previsto se evita que el búfer se duplique varias veces (con PDF de cientos de MB eso llegaba
         // al límite de memoria del motor y lo cerraba).
         int capacity = (int)Math.Clamp(capacityHint, 0, Limits.MaxDocumentBytes);
@@ -1192,6 +1205,7 @@ internal sealed partial class PdfEngine : IDisposable
                     : new EngineException(WorkerErrorCode.Unknown, "PDFium no pudo guardar el documento.");
             }
             var target = s_saveTarget;
+            WriteLinks(target.GetBuffer().AsSpan(0, checked((int)target.Length)));
             // Si el tamaño previsto fue exacto, se entrega el mismo búfer sin copiarlo.
             return target.Length == target.Capacity && target.TryGetBuffer(out var whole) && whole.Offset == 0 && whole.Count == whole.Array!.Length
                 ? whole.Array
@@ -1208,7 +1222,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         var target = s_saveTarget;
         if (target is null) return 0;
-        if (target.Length + size > Limits.MaxDocumentBytes)
+        if (target.Length + size > s_saveLimit)
         {
             s_saveOverflow = true;
             return 0;
@@ -1247,7 +1261,7 @@ internal sealed partial class PdfEngine : IDisposable
         _bufferLength = 0;
         _ownerUnlocked = false;
         _pageCount = 0;
-        _annotUndo.Clear(); // el historial de deshacer pertenece al documento que se cierra
+        ForgetNotes();
     }
 
     public void Dispose()

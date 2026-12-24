@@ -111,47 +111,6 @@ public sealed class FormFieldEntry : ObservableObject
     }
 }
 
-/// <summary>Un comentario en el panel lateral.</summary>
-public sealed record CommentEntry(AnnotationInfo Info)
-{
-    public string Kind => Info.Subtype switch
-    {
-        1 => L.T("Nota"),
-        3 => L.T("Cuadro de texto"),
-        4 => L.T("Línea"),
-        5 => L.T("Rectángulo"),
-        6 => L.T("Elipse"),
-        7 => L.T("Polígono"),
-        8 => L.T("Polilínea"),
-        9 => L.T("Resaltado"),
-        10 => L.T("Subrayado"),
-        11 => L.T("Subrayado ondulado"),
-        12 => L.T("Tachado"),
-        13 => Info.Contents == "Firma" ? L.T("Firma") : L.T("Sello"),
-        14 => L.T("Marca de inserción"),
-        15 => L.T("Dibujo"),
-        17 => L.T("Archivo adjunto"),
-        18 => L.T("Sonido"),
-        19 => L.T("Película"),
-        22 => L.T("Marca de impresora"),
-        25 => L.T("Marca de agua"),
-        28 => L.T("Redacción"),
-        _ => L.T("Comentario"),
-    };
-
-    public string Header => L.F($"{Kind} · pág. {Info.PageIndex + 1}");
-
-    public string Text => Info.Contents.Length > 160 ? Info.Contents[..160] + "…" : Info.Contents;
-
-    public bool HasText => Info.Contents.Trim().Length > 0;
-
-    public System.Windows.Media.Brush ColorBrush => Info.Rgb < 0
-        ? System.Windows.Media.Brushes.Transparent
-        : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(Info.Rgb >> 16), (byte)(Info.Rgb >> 8), (byte)Info.Rgb));
-
-    public string AccessibleName => HasText ? $"{Header}: {Text}" : Header;
-}
-
 public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 {
     /// <summary>El PDF no le puso nombre: el texto es de la interfaz.</summary>
@@ -162,7 +121,7 @@ public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 }
 
 /// <summary>Un documento abierto en una pestaña, con su propio motor aislado.</summary>
-public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
+public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposable
 {
     public static readonly double[] ZoomSteps = [0.25, 0.33, 0.5, 0.67, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0];
     public const double MinZoom = 0.1;
@@ -188,7 +147,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     private string _status = L.T("Abriendo…");
     private string? _error;
     private bool _isLoaded;
-    private bool _isSidePanelOpen = true;
+    private bool _isSidePanelOpen = Preferences.SidePanelOpen;
     private bool _isSearchOpen;
     private bool _matchCase;
     private string _searchStatus = "";
@@ -199,6 +158,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         FilePath = filePath;
         FileSize = fileSize;
         Title = Path.GetFileName(filePath);
+        Changes.ProtectionLost += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => OnPropertyChanged(nameof(ShowsRecoveryLost)));
     }
 
     public string FilePath { get; }
@@ -207,7 +167,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<PageViewModel> Pages { get; } = [];
     public ObservableCollection<OutlineEntry> Outline { get; } = [];
     public ObservableCollection<AttachmentEntry> Attachments { get; } = [];
-    public ObservableCollection<CommentEntry> Comments { get; } = [];
     public ObservableCollection<FormFieldEntry> FormFields { get; } = [];
 
     private string _formStatus = "";
@@ -230,12 +189,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Sin formulario: el panel «Formulario» ofrece identificar campos a partir de los cuadros dibujados.</summary>
     public bool ShowIdentifyForms => _formKind == FormKind.None;
-
-    private bool _commentsPanelOpen;
-    private string _commentsStatus = "";
-
-    /// <summary>Texto bajo la lista de comentarios (vacía, truncada…).</summary>
-    public string CommentsStatus { get => _commentsStatus; private set => Set(ref _commentsStatus, value); }
 
     // Panel «Traducir» (el estado es por documento; el traductor es uno solo para toda la aplicación).
     private int _translateDirection;
@@ -350,7 +303,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Rotación de la vista en cuartos de vuelta horarios. No modifica el documento.</summary>
     public int Rotation => _rotation;
 
-    public int CurrentPage { get => _currentPage; set => Set(ref _currentPage, Math.Clamp(value, 1, Math.Max(1, PageCount))); }
+    public int CurrentPage
+    {
+        get => _currentPage;
+        set { if (Set(ref _currentPage, Math.Clamp(value, 1, Math.Max(1, PageCount)))) OnPropertyChanged(nameof(CurrentPageItem)); }
+    }
+
+    /// <summary>La página actual: su miniatura queda marcada en el panel lateral.</summary>
+    public PageViewModel? CurrentPageItem => _currentPage <= Pages.Count ? Pages[_currentPage - 1] : null;
 
     public string Status { get => _status; set => Set(ref _status, value); }
 
@@ -363,7 +323,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public bool HasError => _error is not null;
 
     /// <summary>El motor aislado de este documento se detuvo (fallo, tiempo excedido o respuesta inválida).</summary>
-    public bool EngineStopped { get => _engineStopped; private set => Set(ref _engineStopped, value); }
+    public bool EngineStopped
+    {
+        get => _engineStopped;
+        private set
+        {
+            if (!Set(ref _engineStopped, value)) return;
+            OnPropertyChanged(nameof(ShowsRecoveryLost));
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
     private bool _engineStopped;
 
     /// <summary>Marca el motor como detenido y explica cómo seguir. La pestaña ofrece reabrir el documento.</summary>
@@ -371,10 +341,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (EngineStopped) return;
         EngineStopped = true;
-        Error = reason + (HasUnsavedChanges
-            ? L.T(" Los comentarios sin guardar de esta pestaña se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo.")
-            : L.T(" Pulse «Reabrir documento» para seguir con un motor nuevo."));
+        Error = reason + (!HasUnsavedChanges ? L.T(" Pulse «Reabrir documento» para seguir con un motor nuevo.")
+            : CanRecoverChanges ? L.T(" Los cambios sin guardar siguen en la memoria de THOR: pulse «Reabrir documento» para recuperarlos.")
+            : L.T(" Los cambios sin guardar ocupaban demasiado para conservarlos en memoria y se perdieron. Pulse «Reabrir documento» para seguir con un motor nuevo."));
     }
+
+    /// <summary>Se está escribiendo un párrafo que el documento todavía no tiene (para ofrecer copiarlo si el motor se detiene).</summary>
+    public bool HasOpenParagraph { get => _hasOpenParagraph; set => Set(ref _hasOpenParagraph, value); }
+    private bool _hasOpenParagraph;
 
     public RenderClient? Client => _client;
 
@@ -384,6 +358,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Tiempos medidos al abrir (ms, -1 = sin medir), para Ayuda → Medir rendimiento.</summary>
     public long OpenMilliseconds { get; set; } = -1;
     public long FirstPageMilliseconds { get; set; } = -1;
+    public (long Read, long Engine, long Parse) OpenDetail { get; set; }
+    public (int Width, int Height) FirstPagePixels { get; set; }
 
     /// <summary>Estadísticas de render: cantidad y tiempo medio por página, para diagnosticar rendimiento.</summary>
     public int RenderCount { get; private set; }
@@ -406,8 +382,22 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public bool HasUnsavedChanges => _unsavedAnnotations > 0;
     public bool CanUndoAnnotation => _undoDepth > 0;
 
-    /// <summary>Título de la pestaña: con «•» si hay comentarios sin guardar.</summary>
-    public string TabTitle => HasUnsavedChanges ? Title + " •" : Title;
+    /// <summary>Letras del principio del nombre que se repiten en otra pestaña (0: ninguna se parece).</summary>
+    public int SharedTitleStart { get => _sharedTitleStart; set => Set(ref _sharedTitleStart, value); }
+    private int _sharedTitleStart;
+
+    /// <summary>Nombre de la pestaña para los lectores de pantalla: dice si hay cambios sin guardar (en pantalla, un punto).</summary>
+    public string TabTitle => HasUnsavedChanges ? Title + L.T(", con cambios sin guardar") : Title;
+
+    public string TabToolTip => HasUnsavedChanges ? FilePath + Environment.NewLine + L.T("Tiene cambios sin guardar") : FilePath ?? "";
+
+    private void UnsavedChanged()
+    {
+        OnPropertyChanged(nameof(HasUnsavedChanges));
+        OnPropertyChanged(nameof(TabTitle));
+        OnPropertyChanged(nameof(TabToolTip));
+        OnPropertyChanged(nameof(ShowsRecoveryLost));
+    }
 
     public void Load(RenderClient client, DocumentInfo info)
     {
@@ -415,12 +405,18 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         ApplyInfo(info);
         Status = L.F($"{info.PageCount} páginas");
         IsLoaded = true;
+        OnPropertyChanged(nameof(CurrentPageItem));
         _sinceLoad.Restart();
     }
 
     private void AttachClient(RenderClient client)
     {
         _client = client;
+        client.Changed += Changes.Add;
+        client.AnnotationsPurged += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            if (_client == client) NotesRenumbered();
+        }, System.Windows.Threading.DispatcherPriority.Send);
         client.Faulted += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
         {
             if (_client == client) MarkEngineStopped(L.T("El motor aislado de este documento se detuvo (por un fallo, un tiempo excedido o una respuesta inválida). " +
@@ -461,11 +457,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// <summary>La pestaña se queda con el archivo abierto (solo lectura) para poder despertar su motor más tarde.</summary>
     public void KeepSource(FileStream file)
     {
+        KeepFile(file);
+        _contentIsSource = true;
+        Changes.Clear();
+    }
+
+    private void KeepFile(FileStream file)
+    {
         if (_sourceFile != file) _sourceFile?.Dispose();
         _sourceFile = file;
         _sourceLength = file.Length;
         _sourceWritten = File.GetLastWriteTimeUtc(file.SafeFileHandle);
-        _contentIsSource = true;
     }
 
     /// <summary>
@@ -587,6 +589,159 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>Los cambios sin guardar, en memoria, por si el motor se detiene.</summary>
+    internal ChangeLog Changes { get; } = new();
+
+    /// <summary>Los cambios sin guardar se pueden repetir en un motor nuevo.</summary>
+    public bool CanRecoverChanges => !Changes.IsIncomplete;
+
+    /// <summary>
+    /// Hay cambios sin guardar que THOR ya no podría recuperar si el motor se detiene (ocupan demasiado): se recomienda guardar.
+    /// </summary>
+    public bool ShowsRecoveryLost => HasUnsavedChanges && Changes.IsIncomplete && !_recoveryLostHidden && !EngineStopped;
+    private bool _recoveryLostHidden;
+
+    public void HideRecoveryLost()
+    {
+        _recoveryLostHidden = true;
+        OnPropertyChanged(nameof(ShowsRecoveryLost));
+    }
+
+    /// <summary>Tras una caída del motor: cuántos cambios había y cuántos se repitieron en el nuevo.</summary>
+    public sealed record Recovery(int Applied, int Total);
+
+    /// <summary>
+    /// Vuelve a abrir el documento con un motor nuevo, en esta misma pestaña, y repite los cambios sin guardar. Las páginas, la
+    /// posición, el zoom y el párrafo que se esté escribiendo siguen donde estaban. Si un cambio no se puede repetir, se detiene
+    /// ahí: lo anterior queda aplicado. Lanza si no se pudo abrir (la pestaña sigue detenida y los cambios, en memoria).
+    /// </summary>
+    /// <param name="password">Pide la contraseña de un documento protegido (no se guarda); null si se prefirió no seguir.</param>
+    /// <returns>Null si se canceló la contraseña.</returns>
+    public async Task<Recovery?> ReviveAsync(Func<bool, string?> password)
+    {
+        await _transition.WaitAsync(_lifetime.Token);
+        try
+        {
+            if (_client is { IsFaulted: false }) return new Recovery(0, 0);
+            var steps = Changes.Steps;
+            int usable = steps.Length;
+            while (true)
+            {
+                RenderClient? client = null;
+                try
+                {
+                    client = await RenderClient.StartAsync(probeDirectory: null, _lifetime.Token);
+                    if (await OpenAgainAsync(client, password) is not { } info) return null;
+                    if (info.PageCount != Pages.Count) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+                    var sizes = info.Pages.ToArray();
+                    int applied = 0;
+                    try
+                    {
+                        for (; applied < usable; applied++)
+                        {
+                            if (await client.ReplayAsync(steps[applied], _lifetime.Token) is { } turned) sizes[turned.Page] = turned.Size;
+                        }
+                    }
+                    catch (EngineErrorException)
+                    {
+                        // El motor rechazó este cambio y sigue bien: queda lo anterior.
+                    }
+                    catch (EngineFaultedException) when (applied < usable)
+                    {
+                        // Justo este cambio lo detiene: otro motor, solo con los anteriores.
+                        usable = applied;
+                        continue;
+                    }
+                    _lifetime.Token.ThrowIfCancellationRequested();
+                    Adopt(client, sizes, new Recovery(applied, steps.Length));
+                    var adopted = client;
+                    client = null;
+                    await RepeatFieldsAsync(adopted);
+                    return new Recovery(applied, steps.Length);
+                }
+                finally
+                {
+                    if (client is not null) await client.DisposeAsync();
+                }
+            }
+        }
+        finally
+        {
+            _transition.Release();
+        }
+    }
+
+    private async Task<DocumentInfo?> OpenAgainAsync(RenderClient client, Func<bool, string?> password)
+    {
+        if (Changes.Content is { } whole) return await client.OpenAsync(whole, null, _lifetime.Token);
+        if (_sourceFile is not { } file || file.SafeFileHandle.IsClosed)
+        {
+            if (FilePath is null) throw new IOException(L.T("El archivo ya no está disponible."));
+            KeepFile(new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None));
+            file = _sourceFile!;
+            if (file.Length != FileSize) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+        }
+        if (file.Length != _sourceLength || File.GetLastWriteTimeUtc(file.SafeFileHandle) != _sourceWritten)
+        {
+            throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+        }
+        if (Changes.Delta is { } delta) return await client.OpenAsync(await delta.RestoreAsync(file.SafeFileHandle, _lifetime.Token), null, _lifetime.Token);
+        string? typed = null;
+        while (true)
+        {
+            try
+            {
+                return await client.OpenFileAsync(file.SafeFileHandle, file.Length, typed, _lifetime.Token);
+            }
+            catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
+            {
+                typed = password(typed is not null);
+                if (string.IsNullOrEmpty(typed)) return null;
+            }
+        }
+    }
+
+    /// <summary>El motor nuevo pasa a ser el de esta pestaña.</summary>
+    private void Adopt(RenderClient client, PageSize[] sizes, Recovery recovery)
+    {
+        AttachClient(client);
+        IsHibernated = false;
+        LastWake = LastRender = DateTime.UtcNow;
+        if (recovery.Applied < recovery.Total)
+        {
+            Changes.KeepFirst(recovery.Applied);
+            _undoDepth = _textUndoDepth = 0;
+            _unsavedAnnotations = recovery.Applied + (Changes.IsRebased ? 1 : 0);
+        }
+        else if (Changes.IsIncomplete)
+        {
+            _undoDepth = _textUndoDepth = _unsavedAnnotations = 0;
+            _contentIsSource = true; // el motor volvió a abrir el archivo tal como está
+            Changes.Clear();
+        }
+        EngineStopped = false;
+        Error = null;
+        _textBlocks.Clear();
+        _pageAnnotations.Clear();
+        ClearImageCache();
+        foreach (var page in Pages)
+        {
+            if (page.WidthPt != sizes[page.Index].WidthPt || page.HeightPt != sizes[page.Index].HeightPt)
+            {
+                page.ReplaceSize(sizes[page.Index].WidthPt, sizes[page.Index].HeightPt);
+                page.ApplyZoom(_zoom, _rotation);
+            }
+            page.RenderedZoom = -1;
+            if (page.IsRealized) RequestRender(page);
+            page.Thumb = null;
+            if (page.IsThumbRealized) RequestThumbnail(page);
+        }
+        UnsavedChanged();
+        OnPropertyChanged(nameof(CanUndoAnnotation));
+        OnPropertyChanged(nameof(CanUndoTextEdit));
+        if (_commentsPanelOpen) _ = LoadCommentsAsync();
+    }
+
     private async Task StartEngineAgainAsync()
     {
         var clock = Stopwatch.StartNew();
@@ -611,6 +766,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 EngineStopped = false;
                 Error = null;
             }
+            Changes.Clear();
             WakeTimes.Add(clock.Elapsed.TotalMilliseconds);
             foreach (var p in Pages)
             {
@@ -650,13 +806,17 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     public async Task ReplaceContentAsync(byte[] pdf)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        // Para recuperarlo si el motor cae basta con la diferencia con el archivo. Antes de abrirlo: después ya puede haber cambios.
+        var file = _sourceFile is { SafeFileHandle.IsClosed: false } source ? source.SafeFileHandle : null;
+        var delta = file is null || pdf.Length < 1 << 20 ? null : await Task.Run(() => FileDelta.Create(pdf, file));
         var info = await client.OpenAsync(pdf, null, _lifetime.Token);
+        Changes.Rebase(pdf, delta);
         _contentIsSource = false; // el motor ya no tiene el archivo de disco, sino esta versión
         ReloadFrom(info);
         _unsavedAnnotations++;
         _textUndoDepth = 0; // el motor descartó las copias para deshacer texto
         OnPropertyChanged(nameof(CanUndoTextEdit));
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
     }
 
     /// <summary>
@@ -665,6 +825,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     /// </summary>
     public void RefreshLanguage(Func<string, string> convert)
     {
+        UnsavedChanged();
         Status = convert(Status);
         FormStatus = convert(FormStatus);
         CommentsStatus = convert(CommentsStatus);
@@ -673,7 +834,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (Error is { } error) Error = convert(error);
         foreach (var p in Pages) p.RefreshLanguage(_rotation, convert);
         foreach (var f in FormFields) f.RefreshLanguage();
-        for (int i = 0; i < Comments.Count; i++) Comments[i] = Comments[i] with { };
+        if (_threads.Count > 0) ShowComments();
         for (int i = 0; i < Attachments.Count; i++) Attachments[i] = Attachments[i] with { };
         for (int i = 0; i < Outline.Count; i++) Outline[i] = Outline[i] with { Title = Outline[i].Untitled ? L.T("(sin título)") : Outline[i].Title };
     }
@@ -693,6 +854,8 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _ = LoadOutlineAsync();
         _ = LoadAttachmentsAsync();
         _ = LoadFormFieldsAsync();
+        _pageAnnotations.Clear();
+        if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
 
     /// <summary>Carga el índice. Un fallo aquí no impide leer el documento.</summary>
@@ -951,11 +1114,82 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 new SetFormFieldRequest((target = entry.Widgets[entry.SelectedIndex]).PageIndex, target.Index, FormFieldAction.SetChecked, "", true, -1),
             _ => new SetFormFieldRequest(target.PageIndex, target.Index, FormFieldAction.SelectOption, "", false, entry.SelectedIndex),
         };
-        await client.SetFormFieldAsync(request, _lifetime.Token);
+        try
+        {
+            await client.SetFormFieldAsync(request, _lifetime.Token);
+        }
+        catch (EngineFaultedException)
+        {
+            _fieldsToRepeat[(request.PageIndex, request.Index)] = request; // el motor cayó antes: se repite al reabrir
+            throw;
+        }
+        catch (EngineErrorException ex) when (action == FormFieldAction.SetText && ex.Code == WorkerErrorCode.InvalidRequest)
+        {
+            await KeepAcceptedTextAsync(client, entry, request);
+            throw;
+        }
         if (action == FormFieldAction.SetText) entry.Info = entry.Info with { Value = entry.Text };
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         if (target.PageIndex < Pages.Count) RefreshPage(Pages[target.PageIndex]);
+    }
+
+    /// <summary>Valores que se dieron justo cuando el motor cayó (o ya caído): el documento todavía no los tiene.</summary>
+    private readonly Dictionary<(int Page, int Index), SetFormFieldRequest> _fieldsToRepeat = [];
+
+    /// <summary>
+    /// El campo no aceptó todo el texto, pero pudo quedar con una parte (largo máximo): eso también es un cambio sin guardar, y
+    /// la lista tiene que mostrar lo que quedó.
+    /// </summary>
+    private async Task KeepAcceptedTextAsync(RenderClient client, FormFieldEntry entry, SetFormFieldRequest request)
+    {
+        try
+        {
+            var list = await client.ListFormFieldsAsync(_lifetime.Token);
+            if (list.Items.FirstOrDefault(f => f.PageIndex == request.PageIndex && f.Index == request.Index) is not { } now || now.Value == entry.Info.Value) return;
+            await client.SetFormFieldAsync(request with { Text = now.Value }, _lifetime.Token); // el mismo valor: así queda anotado
+            entry.Info = entry.Info with { Value = now.Value };
+            entry.Text = now.Value;
+            _unsavedAnnotations++;
+            UnsavedChanged();
+            if (request.PageIndex < Pages.Count) RefreshPage(Pages[request.PageIndex]);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            // Se informa el error original.
+        }
+    }
+
+    /// <summary>Con el motor nuevo: vuelve a dar los valores que no llegaron a aplicarse y lee otra vez el formulario.</summary>
+    private async Task RepeatFieldsAsync(RenderClient client)
+    {
+        // También lo escrito en un campo del que todavía no se había salido.
+        foreach (var entry in FormFields.Where(f => f.IsText && f.IsEditable && f.Text != f.Info.Value))
+        {
+            _fieldsToRepeat.TryAdd((entry.Info.PageIndex, entry.Info.Index),
+                new SetFormFieldRequest(entry.Info.PageIndex, entry.Info.Index, FormFieldAction.SetText, entry.Text, false, -1));
+        }
+        var requests = _fieldsToRepeat.Values.ToList();
+        _fieldsToRepeat.Clear(); // si uno de ellos es el que detiene al motor, no se insiste
+        foreach (var request in requests)
+        {
+            try
+            {
+                await client.SetFormFieldAsync(request, _lifetime.Token);
+                _unsavedAnnotations++;
+                if (request.PageIndex < Pages.Count) RefreshPage(Pages[request.PageIndex]);
+            }
+            catch (EngineErrorException)
+            {
+                // El campo no lo acepta: queda como estaba.
+            }
+            catch (Exception ex) when (ex is EngineFaultedException or OperationCanceledException)
+            {
+                return;
+            }
+        }
+        if (requests.Count > 0) UnsavedChanged();
+        if (FormFieldsLoaded) await LoadFormFieldsAsync();
     }
 
     // Comentarios por página, para moverlos y ajustarlos sobre la página (se cargan al pasar el ratón).
@@ -996,37 +1230,6 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         AnnotationAdded(page);
     }
 
-    /// <summary>Carga la lista de comentarios de todo el documento (al abrir el panel y tras cada cambio).</summary>
-    public async Task LoadCommentsAsync()
-    {
-        _commentsPanelOpen = true;
-        if (_client is not { IsFaulted: false } client) return;
-        try
-        {
-            var list = await client.ListAnnotationsAsync(_lifetime.Token);
-            Comments.Clear();
-            foreach (var item in list.Items) Comments.Add(new CommentEntry(item));
-            CommentsStatus = list.Items.Length == 0 ? L.T("Este documento no tiene comentarios.")
-                : list.Truncated ? L.F($"Se muestran los primeros {list.Items.Length} comentarios.")
-                : L.F($"{list.Items.Length} comentarios.");
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
-        {
-            CommentsStatus = L.T("No se pudo leer la lista de comentarios.");
-        }
-    }
-
-    public async Task DeleteCommentAsync(CommentEntry entry)
-    {
-        if (_client is not { } client) return;
-        await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(entry.Info.PageIndex, entry.Info.Index, entry.Info.Subtype), _lifetime.Token);
-        _undoDepth = 0; // el motor vacía el historial: la numeración de los comentarios cambió
-        _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
-        if (entry.Info.PageIndex < Pages.Count) RefreshPage(Pages[entry.Info.PageIndex]);
-        await LoadCommentsAsync();
-    }
-
     public async Task AddInkAsync(PageViewModel page, IReadOnlyList<(double U, double V)> points, uint rgb, float width)
     {
         if (_client is not { } client || points.Count < 2) return;
@@ -1035,7 +1238,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             var (x, y) = PageViewModel.Unrotate(Math.Clamp(p.U, 0, 1), Math.Clamp(p.V, 0, 1), _rotation);
             return new RelPoint((float)x, (float)y);
         }).ToArray();
-        await client.AddInkAsync(new AddInkRequest(page.Index, rgb, width, [stroke]), _lifetime.Token);
+        await client.AddInkAsync(new AddInkRequest(page.Index, rgb, width, [stroke], NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1044,7 +1247,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (_client is not { } client) return;
         var (x1, y1) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
         var (x2, y2) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
-        await client.AddShapeAsync(new AddShapeRequest(page.Index, kind, rgb, width, (float)x1, (float)y1, (float)x2, (float)y2), _lifetime.Token);
+        await client.AddShapeAsync(new AddShapeRequest(page.Index, kind, rgb, width, (float)x1, (float)y1, (float)x2, (float)y2, NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1056,7 +1259,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         var (bx, by) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
         var request = new AddSignatureRequest(page.Index, rgb, width,
             (float)Math.Min(ax, bx), (float)Math.Min(ay, by), (float)Math.Max(ax, bx), (float)Math.Max(ay, by),
-            [.. strokes.Take(Limits.MaxSignatureStrokes).Select(s => s.Select(p => new RelPoint((float)Math.Clamp(p.X, 0, 1), (float)Math.Clamp(p.Y, 0, 1))).ToArray())]);
+            [.. strokes.Take(Limits.MaxSignatureStrokes).Select(s => s.Select(p => new RelPoint((float)Math.Clamp(p.X, 0, 1), (float)Math.Clamp(p.Y, 0, 1))).ToArray())], NewMark());
         await client.AddSignatureAsync(request, _lifetime.Token);
         AnnotationAdded(page);
     }
@@ -1065,7 +1268,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) return;
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
-        await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y, L.IsTranslated), _lifetime.Token);
+        await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y, L.IsTranslated, NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1076,7 +1279,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client || _selectionPoints is not { } sel) return;
         await client.AddMarkupAsync(new AddMarkupRequest(sel.Page.Index, kind, rgb,
-            (float)sel.X1, (float)sel.Y1, (float)sel.X2, (float)sel.Y2), _lifetime.Token);
+            (float)sel.X1, (float)sel.Y1, (float)sel.X2, (float)sel.Y2, NewMark()), _lifetime.Token);
         ClearSelection();
         AnnotationAdded(sel.Page);
     }
@@ -1086,7 +1289,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
     {
         if (_client is not { } client) return;
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
-        await client.AddNoteAsync(new AddNoteRequest(page.Index, (float)x, (float)y, rgb, text), _lifetime.Token);
+        await client.AddNoteAsync(new AddNoteRequest(page.Index, (float)x, (float)y, rgb, text, Preferences.NoteAuthor, Guid.NewGuid().ToString(), Now), _lifetime.Token);
         AnnotationAdded(page);
     }
 
@@ -1100,13 +1303,13 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         if (_client is not { } client || old.Subtype != 3) return;
         float width = Math.Clamp(old.Bounds.Width, 0.05f, 1f - Math.Clamp(old.Bounds.X, 0f, 0.95f));
         await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, Math.Clamp(old.Bounds.X, 0f, 0.98f), Math.Clamp(old.Bounds.Y, 0f, 0.98f),
-            Math.Max(0.02f, width), fontSize, rgb, text), _lifetime.Token);
+            Math.Max(0.02f, width), fontSize, rgb, text, new AnnotationMark(old.Author, old.Created, "")), _lifetime.Token);
         await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(page.Index, old.Index, old.Subtype), _lifetime.Token);
         _undoDepth = 0; // al quitar un comentario el motor vacía el historial de deshacer
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         RefreshPage(page);
-        await LoadCommentsAsync();
+        await RefreshCommentsAsync(page.Index);
     }
 
     public async Task AddFreeTextAsync(PageViewModel page, double u, double v, string text, float fontSize, uint rgb)
@@ -1115,25 +1318,52 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 0.98), Math.Clamp(v, 0, 0.98), _rotation);
         // Con la vista girada el ancho se mide sobre la página sin girar: se usa el mismo 40 % por simplicidad.
         double width = _rotation % 4 == 0 ? Math.Clamp(0.98 - x, 0.05, 0.4) : 0.4;
-        await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, (float)x, (float)y, (float)width, fontSize, rgb, text), _lifetime.Token);
+        await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, (float)x, (float)y, (float)width, fontSize, rgb, text, NewMark()), _lifetime.Token);
         AnnotationAdded(page);
     }
 
     public async Task UndoAnnotationAsync()
     {
         if (_client is not { } client || _undoDepth == 0) return;
-        int index = await client.UndoAnnotationAsync(_lifetime.Token);
+        int index;
+        try
+        {
+            index = await client.UndoAnnotationAsync(_lifetime.Token);
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
+        {
+            _undoDepth = 0; // el motor ya no tiene nada que deshacer
+            throw;
+        }
         _undoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         if (index >= 0 && index < Pages.Count) RefreshPage(Pages[index]);
-        if (_commentsPanelOpen) _ = LoadCommentsAsync();
+        _ = RefreshCommentsAsync(index);
     }
 
-    public async Task<byte[]> SaveWithChangesAsync()
+    public Task<byte[]> SaveWithChangesAsync() => SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true));
+
+    /// <summary>
+    /// El documento tal como quedaría guardado. Sin cambios pendientes ni giro es exactamente el mismo archivo, byte por byte: así
+    /// conserva contraseña, firma, formularios y todo lo demás.
+    /// </summary>
+    public async Task<byte[]> SaveWithChangesAsync(SaveDocumentRequest request)
     {
+        if (request.QuarterTurns == 0 && !HasUnsavedChanges && _contentIsSource && _sourceFile is { SafeFileHandle.IsClosed: false } file &&
+            file.Length == _sourceLength && file.Length <= Limits.MaxDocumentBytes && File.GetLastWriteTimeUtc(file.SafeFileHandle) == _sourceWritten)
+        {
+            var copy = GC.AllocateUninitializedArray<byte>((int)file.Length);
+            for (int read = 0; read < copy.Length;)
+            {
+                int n = await RandomAccess.ReadAsync(file.SafeFileHandle, copy.AsMemory(read), read, _lifetime.Token);
+                if (n == 0) throw new IOException(L.T("El archivo cambió desde que se abrió."));
+                read += n;
+            }
+            return copy;
+        }
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
-        return await client.SaveWithChangesAsync(_lifetime.Token);
+        return await client.SaveWithChangesAsync(request, _lifetime.Token);
     }
 
     /// <summary>Los comentarios ya quedaron guardados en un archivo: dejan de contar como pendientes.</summary>
@@ -1152,17 +1382,18 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             }
         }
         _unsavedAnnotations = 0;
+        _recoveryLostHidden = false;
         _undoDepth = 0; // lo guardado ya no se deshace desde aquí
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
     }
 
     private void AnnotationAdded(PageViewModel page)
     {
         _undoDepth = Math.Min(_undoDepth + 1, 200); // el motor guarda las últimas 200 operaciones
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         RefreshPage(page);
-        if (_commentsPanelOpen) _ = LoadCommentsAsync();
+        _ = RefreshCommentsAsync(page.Index);
     }
 
     /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>
@@ -1225,11 +1456,14 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _unsavedAnnotations++;
         _textUndoDepth = Math.Clamp(result.UndoDepth, 0, 30);
         _textEditMark = _unsavedAnnotations;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         OnPropertyChanged(nameof(CanUndoTextEdit));
         RefreshPage(page);
         return result;
     }
+
+    // Los cambios sin guardar conservan la fuente que se envió: que todos compartan la misma copia.
+    private static readonly Dictionary<string, WeakReference<byte[]>> SharedFonts = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Lee una fuente de Windows parecida (la ventana la lee: el motor aislado no tiene acceso a archivos).</summary>
     private async Task<(string Name, byte[]? Data)> LoadFallbackFontAsync(string fontName, bool bold, bool italic)
@@ -1240,7 +1474,10 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             {
                 string path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), file);
                 if (!System.IO.File.Exists(path) || new System.IO.FileInfo(path).Length > Limits.MaxFontBytes) continue;
-                return (name, await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token));
+                if (SharedFonts.TryGetValue(path, out var shared) && shared.TryGetTarget(out byte[]? known)) return (name, known);
+                byte[] data = await System.IO.File.ReadAllBytesAsync(path, _lifetime.Token);
+                SharedFonts[path] = new WeakReference<byte[]>(data);
+                return (name, data);
             }
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
@@ -1320,7 +1557,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _unsavedAnnotations++;
         _textUndoDepth = Math.Clamp(undoDepth, 0, 30); // el motor dice cuántos pasos se pueden deshacer
         _textEditMark = _unsavedAnnotations;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         OnPropertyChanged(nameof(CanUndoTextEdit));
         RefreshPage(page);
     }
@@ -1336,7 +1573,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         _textUndoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
         _textEditMark = _unsavedAnnotations;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         OnPropertyChanged(nameof(CanUndoTextEdit));
     }
 
@@ -1351,7 +1588,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         page.ReplaceSize(size.WidthPt, size.HeightPt);
         page.ApplyZoom(_zoom, _rotation);
         _unsavedAnnotations++;
-        OnPropertyChanged(nameof(TabTitle));
+        UnsavedChanged();
         if (page.IsRealized) RequestRender(page);
         if (page.IsThumbRealized) RequestThumbnail(page);
     }
@@ -1369,6 +1606,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             p.Thumb = null;
             if (p.SearchHits is not null) p.RefreshHighlights(_rotation, p.Index == currentPage ? current : -1);
             if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
+            if (p.CommentFocus is not null) p.CommentFocus = FocusRect(p.CommentFocus.Bounds);
             if (p.RedactionHits.Count > 0) p.RefreshRedactions(_rotation);
             if (p.RawLinks is not null) p.RefreshLinks(_rotation);
             if (p.IsRealized) RequestRender(p);
@@ -1441,13 +1679,15 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
         page.RenderedZoom = _zoom;
         page.RenderedRotation = _rotation;
         page.RenderedMode = Reading;
+        page.RenderedComments = CommentsOnPage;
         return true;
     }
 
     private void ClearImageCache() => RenderCache.Invalidate(this);
 
     private bool IsCurrentImage(PageViewModel page) =>
-        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading;
+        page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
+        page.RenderedComments == CommentsOnPage;
 
     private async Task RenderLoopAsync(PageViewModel page)
     {
@@ -1465,22 +1705,24 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                     double zoom = _zoom;
                     int rotation = _rotation;
                     var mode = Reading;
+                    var view = CommentsOnPage;
                     var (w, h) = PixelSize(page, page.WidthPt * 96.0 / 72.0 * zoom * DpiScale, page.HeightPt * 96.0 / 72.0 * zoom * DpiScale);
                     var timer = Stopwatch.StartNew();
                     LastRender = DateTime.UtcNow;
-                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode), _lifetime.Token);
+                    var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, mode, view), _lifetime.Token);
                     var image = ToBitmapSource(bitmap);
                     if (!page.IsRealized)
                     {
                         // La página salió de pantalla mientras se dibujaba (por ejemplo, al saltar lejos): la imagen
                         // va a la caché limitada. Antes quedaba colgada de la página y nunca se soltaba.
-                        if (mode == Reading) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
+                        if (mode == Reading && view == CommentsOnPage) RenderCache.Put(this, false, page.Index, zoom, rotation, image);
                         break;
                     }
                     page.Image = image;
                     page.RenderedZoom = zoom;
                     page.RenderedRotation = rotation;
                     page.RenderedMode = mode;
+                    page.RenderedComments = view;
                     page.Error = null;
                     RenderCount++;
                     _totalRenderMs += timer.Elapsed.TotalMilliseconds;
@@ -1546,9 +1788,10 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
                 double s = PageViewModel.ThumbBox * DpiScale / Math.Max(page.WidthPt, page.HeightPt);
                 var (w, h) = PixelSize(page, page.WidthPt * s, page.HeightPt * s);
                 var mode = Reading;
-                var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation, mode), _lifetime.Token);
+                var view = CommentsOnPage;
+                var bitmap = await client.RenderAsync(new RenderPageRequest(page.Index, w, h, _rotation, mode, view), _lifetime.Token);
                 var thumb = ToBitmapSource(bitmap);
-                if (mode != Reading)
+                if (mode != Reading || view != CommentsOnPage)
                 {
                     again = true; // cambió el modo de lectura mientras se dibujaba
                     return;
@@ -1757,6 +2000,7 @@ public sealed class DocumentViewModel : ObservableObject, IAsyncDisposable
             await client.DisposeAsync();
         }
         ClearImageCache();
+        Changes.Clear();
         _sourceFile?.Dispose();
         _sourceFile = null;
         foreach (var p in Pages)

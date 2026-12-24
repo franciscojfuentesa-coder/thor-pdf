@@ -21,6 +21,12 @@ public partial class MainWindow
 
     private bool InTextEdit => _textDoc is not null;
 
+    private void SetEditingBlock(TextBlockOverlay? block)
+    {
+        _editingBlock = block;
+        if (_textDoc is { } doc) doc.HasOpenParagraph = block is not null;
+    }
+
     private void EditText_Click(object sender, RoutedEventArgs e)
     {
         if (InTextEdit) { EndTextEdit(); return; }
@@ -129,7 +135,7 @@ public partial class MainWindow
         }
         var page = doc.Pages.ElementAtOrDefault(block.PageIndex);
         if (page is null) return;
-        _editingBlock = block;
+        SetEditingBlock(block);
         _editingPage = page;
         block.EditText = block.Info.Text;
         block.IsEditing = true;
@@ -157,7 +163,7 @@ public partial class MainWindow
     {
         if (e.Key == Key.Escape)
         {
-            CancelTextEdit();
+            if (!_applyingText) CancelTextEdit();
             e.Handled = true;
         }
         else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
@@ -169,13 +175,21 @@ public partial class MainWindow
 
     private void TextApply_Click(object sender, RoutedEventArgs e) => _ = ApplyTextEditAsync();
 
-    private void TextCancel_Click(object sender, RoutedEventArgs e) => CancelTextEdit();
+    private void TextCancel_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_applyingText) CancelTextEdit();
+    }
 
     private void EndTextEdit_Click(object sender, RoutedEventArgs e) => EndTextEdit();
 
     /// <summary>Ctrl+Z: deshace la última edición de texto (el motor vuelve a la copia anterior).</summary>
     private async Task UndoTextEditAsync(DocumentViewModel doc)
     {
+        if (ParagraphPending)
+        {
+            StatusText.Text = L.T("Termine primero de editar el párrafo: Ctrl+Enter para aplicar o Esc para cancelar.");
+            return;
+        }
         if (_editingBlock is not null) CancelTextEdit();
         try
         {
@@ -205,13 +219,16 @@ public partial class MainWindow
             block.EditText = block.Info.Text;
             if (block.IsNew) _editingPage?.TextBlocks.Remove(block);
         }
-        _editingBlock = null;
+        SetEditingBlock(null);
         _editingPage = null;
         if (InTextEdit) ShowTextEditIdle();
         StatusText.Text = L.T("Edición del párrafo cancelada: el documento no cambió.");
     }
 
-    private async Task ApplyTextEditAsync()
+    /// <summary>Aplica el párrafo; si ya se está aplicando, devuelve esa misma operación.</summary>
+    private Task ApplyTextEditAsync() => _applyingText ? _applying : _applying = ApplyTextEditCoreAsync();
+
+    private async Task ApplyTextEditCoreAsync()
     {
         if (_editingBlock is not { } block || _editingPage is not { } page || _textDoc is not { } doc || _applyingText) return;
         if (block.IsNew)
@@ -233,7 +250,7 @@ public partial class MainWindow
         {
             var result = await doc.ReplaceTextAsync(page, block.Info, newText, PushBelowCheck.IsChecked == true);
             block.IsEditing = false;
-            _editingBlock = null;
+            SetEditingBlock(null);
             _editingPage = null;
             if (InTextEdit)
             {
@@ -267,7 +284,7 @@ public partial class MainWindow
             StatusText.Text = string.Join(" ", notes);
             if (result.NoRoom && _editingBlock is null) TextEditInfo.Text = notes[^1]; // también arriba, donde se está mirando
         }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException or InvalidOperationException)
         {
             ErrorDialog.Show(this, L.T("No se pudo cambiar el texto del párrafo."), ex);
         }
@@ -280,19 +297,12 @@ public partial class MainWindow
 
     private void EndTextEdit(bool askToApply = true)
     {
-        if (_editingBlock is not null)
+        if (askToApply && ParagraphPending)
         {
-            if (askToApply && _editingBlock.EditText.TrimEnd() != _editingBlock.Info.Text &&
-                MessageBox.Show(this, L.T("¿Aplicar los cambios del párrafo que está editando?"), L.T("Editar texto"),
-                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) == MessageBoxResult.Yes)
-            {
-                var doc = _textDoc;
-                _ = ApplyTextEditAsync().ContinueWith(_ => Dispatcher.InvokeAsync(() => { if (_textDoc == doc) EndTextEdit(); }),
-                    TaskScheduler.Default);
-                return;
-            }
-            CancelTextEdit();
+            _ = LeaveTextEditAsync();
+            return;
         }
+        if (_editingBlock is not null) CancelTextEdit();
         if (_textDoc is { } d)
         {
             foreach (var page in d.Pages) page.TextBlocks.Clear();
@@ -468,7 +478,7 @@ public partial class MainWindow
         overlay.Layout(dw, dh, page.WidthPt > 0 ? dw / page.WidthPt : 1);
         overlay.EditText = "";
         page.TextBlocks.Add(overlay);
-        _editingBlock = overlay;
+        SetEditingBlock(overlay);
         _editingPage = page;
         overlay.IsEditing = true;
         SetAddTextArmed(false);
@@ -499,7 +509,7 @@ public partial class MainWindow
             var result = await doc.AddTextAsync(page, info.X, info.Y, info.W, text, _newTextStyle, PushBelowCheck.IsChecked == true);
             block.IsEditing = false;
             page.TextBlocks.Remove(block);
-            _editingBlock = null;
+            SetEditingBlock(null);
             _editingPage = null;
             if (InTextEdit)
             {
@@ -508,7 +518,7 @@ public partial class MainWindow
             }
             StatusText.Text = PlaceNotes(L.T("Texto agregado"), result);
         }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException or InvalidOperationException)
         {
             ErrorDialog.Show(this, L.T("No se pudo agregar el texto."), ex);
         }

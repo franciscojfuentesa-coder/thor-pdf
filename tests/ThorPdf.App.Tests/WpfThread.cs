@@ -12,7 +12,7 @@ internal static class WpfThread
 {
     private static readonly Lazy<Dispatcher> Ui = new(Start);
 
-    public static void Run(Action action)
+    public static void Run(Action action, double minutes = 3)
     {
         Exception? failure = null;
         var operation = Ui.Value.BeginInvoke(() =>
@@ -20,7 +20,7 @@ internal static class WpfThread
             try { action(); }
             catch (Exception ex) { failure = ex; }
         });
-        if (operation.Wait(TimeSpan.FromMinutes(3)) != DispatcherOperationStatus.Completed) throw new TimeoutException("La ventana no terminó.");
+        if (operation.Wait(TimeSpan.FromMinutes(minutes)) != DispatcherOperationStatus.Completed) throw new TimeoutException("La ventana no terminó.");
         if (failure is not null) throw new InvalidOperationException(failure.ToString());
     }
 
@@ -37,9 +37,10 @@ internal static class WpfThread
             // porque cada prueba crea lo que necesita.
             DispatcherHookEventHandler skipStartup = (_, e) => e.Operation.Abort();
             dispatcher.Hooks.OperationPosted += skipStartup;
-            var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var app = new App();
             dispatcher.Hooks.OperationPosted -= skipStartup;
             app.InitializeComponent();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown; // después: App.xaml pone el suyo, que termina al cerrar la primera ventana
             ResponsiveWindows.Register();
             ready.Set();
             Dispatcher.Run();

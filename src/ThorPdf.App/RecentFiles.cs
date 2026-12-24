@@ -45,6 +45,19 @@ internal static class RecentFiles
         }
     }
 
+    /// <summary>Todos los que se recuerdan, para buscar entre ellos (también los que no se muestran).</summary>
+    public static IReadOnlyList<RecentEntry> All
+    {
+        get
+        {
+            lock (Gate)
+            {
+                var data = Load();
+                return data.Enabled ? data.Items.Select(i => new RecentEntry(i.Path, i.Opened)).ToList() : [];
+            }
+        }
+    }
+
     public static void Add(string path)
     {
         lock (Gate)
@@ -168,6 +181,15 @@ internal sealed class RecentEntry(string path, DateTime opened) : System.Compone
     public string Path { get; } = path;
     public string Name => System.IO.Path.GetFileName(Path);
     public string Folder => FriendlyFolder(System.IO.Path.GetDirectoryName(Path) ?? "");
+
+    /// <summary>Cada palabra buscada está en el nombre o en la carpeta, sin distinguir mayúsculas ni tildes.</summary>
+    public bool Matches(string query)
+    {
+        var compare = CultureInfo.InvariantCulture.CompareInfo;
+        string where = Name + "\n" + Folder + "\n" + System.IO.Path.GetDirectoryName(Path);
+        return query.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .All(word => compare.IndexOf(where, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
+    }
 
     public string When
     {

@@ -227,6 +227,18 @@ while (true)
                 engine.DeleteAnnotation(MessageCodec.DecodeDeleteAnnotation(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.EditAnnotation:
+                engine.EditAnnotation(MessageCodec.DecodeEditAnnotation(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.AddReply:
+                engine.AddReply(MessageCodec.DecodeAddReply(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.PurgeAnnotations:
+                MessageCodec.RequireEmpty(payload);
+                await FrameIO.WriteAsync(output, MessageType.AnnotationsPurged, MessageCodec.EncodeIndex(engine.PurgeAnnotations()), ct);
+                break;
             case MessageType.ListFormFields:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.FormFields, MessageCodec.Encode(engine.ListFormFields()), ct);
@@ -290,9 +302,9 @@ while (true)
                 break;
             case MessageType.SaveDocument:
             {
-                MessageCodec.RequireEmpty(payload);
+                var saveRequest = MessageCodec.DecodeSaveDocument(payload);
                 // Directo desde memoria nativa: con PDF de cientos de MB, una copia más superaba la memoria del motor.
-                using var saved = engine.SaveNativeWithChanges();
+                using var saved = engine.SaveNativeWithChanges(saveRequest);
                 await FrameIO.WriteAsync(output, MessageType.SavedDocument, saved.Memory, ct);
                 break;
             }

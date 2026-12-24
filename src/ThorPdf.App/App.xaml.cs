@@ -64,6 +64,13 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Windows se apaga o se reinicia: con cambios sin guardar, se le pide esperar.</summary>
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        base.OnSessionEnding(e);
+        foreach (var window in Windows.OfType<MainWindow>().ToList()) e.Cancel |= !window.AllowSessionEnd();
+    }
+
     private SingleInstance? _single;
 
     protected override void OnExit(ExitEventArgs e)

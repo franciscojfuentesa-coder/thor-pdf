@@ -25,8 +25,8 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 # - Store: el cuarto número es de uso de la Store y debe ser 0 (si no, la Store rechaza el paquete): 1.0.0 → 1.0.0.0.
 #   Las versiones de la Store suben con los tres primeros números (1.0.0 → 1.0.1 …); las candidatas no se envían.
 # - Pruebas (instalación local con certificado de prueba): 1.0.0-rc.3 → 1.0.0.3; 1.0.0 → 1.0.0.100, para que la
-#   final quede por encima de sus candidatas al probar la actualización.
-if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.?(\d+))?$') { throw "Versión no reconocida: $Version" }
+#   final quede por encima de sus candidatas al probar la actualización. Una corrección (beta.2.1) usa el número de su beta.
+if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.?(\d+)(?:\.\d+)?)?$') { throw "Versión no reconocida: $Version" }
 $storeVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
 $revision = if ($Matches[4]) { [int]$Matches[4] } else { 100 }
 $msixVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$revision"

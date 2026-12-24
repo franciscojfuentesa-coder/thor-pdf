@@ -241,6 +241,7 @@ public sealed class BatchWindow : Window
         _run.IsEnabled = false;
         _close.Content = L.T("Detener");
         _report.Clear();
+        _acceptedLosses.Clear();
         var files = _files.ToList();
         _progress.Maximum = files.Count;
         _progress.Value = 0;
@@ -280,6 +281,20 @@ public sealed class BatchWindow : Window
             _run.IsEnabled = true;
             _close.Content = L.T("Cerrar");
         }
+    }
+
+    /// <summary>Pregunta si seguir aunque el resultado pierda algo; recibe qué (las pruebas la reemplazan).</summary>
+    internal Func<string, bool>? AskLosses { get; set; }
+
+    // Se pregunta una vez por cada combinación de pérdidas, no por cada archivo.
+    private readonly Dictionary<string, bool> _acceptedLosses = [];
+
+    private bool AcceptLosses(string text)
+    {
+        if (_acceptedLosses.TryGetValue(text, out bool known)) return known;
+        return _acceptedLosses[text] = AskLosses?.Invoke(text) ?? MessageBox.Show(this,
+            text + (SelectedOperation == BatchOperation.Merge ? "" : "\n\n" + L.T("La respuesta vale para los demás archivos de esta lista a los que les pase lo mismo.")),
+            L.T("Procesar varios archivos"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
     private void Report(string line)
@@ -334,6 +349,18 @@ public sealed class BatchWindow : Window
             if (!info.CanAssemble) return L.T("su autor no permite modificarlo ni reorganizar sus páginas.");
             int count = info.PageCount;
             string stem = Path.GetFileNameWithoutExtension(file);
+
+            if (op == BatchOperation.Rotate)
+            {
+                // Girar todas las páginas no necesita un documento nuevo: conserva contraseña, formulario y todo lo demás.
+                if (info.IsSigned && !AcceptLosses(MainWindow.PlainResultText(false, true, false, several: false))) return L.T("se omitió: perdería su firma digital.");
+                string turned = UniquePath(outDir, MainWindow.SafeFileName(stem + suffix));
+                await MainWindow.WriteAtomicAsync(turned, await client.SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true, turns), CancellationToken.None));
+                Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(turned)}");
+                return null;
+            }
+            string losses = MainWindow.PlainResultText(info.IsEncrypted, info.IsSigned, info.Form != FormKind.None, several: false);
+            if (losses.Length > 0 && !AcceptLosses(losses)) return L.T("se omitió: el resultado perdería su contraseña, firma o formulario.");
 
             PagePick[] All(int t) => [.. Enumerable.Range(0, count).Select(i => new PagePick(0, i, t))];
 
@@ -439,6 +466,7 @@ public sealed class BatchWindow : Window
                 return false;
             }
 
+            bool encrypted = info.IsEncrypted, signed = info.IsSigned, form = info.Form != FormKind.None;
             var picks = Enumerable.Range(0, info.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
             Report(L.F($"✓ {Path.GetFileName(files[0])} ({info.PageCount} páginas)"));
             _progress.Value++;
@@ -459,6 +487,7 @@ public sealed class BatchWindow : Window
                     try
                     {
                         var source = await client.LoadSourceAsync(data, null, CancellationToken.None);
+                        (encrypted, signed, form) = (encrypted | source.IsEncrypted, signed | source.IsSigned, form | source.HasForm);
                         picks.AddRange(Enumerable.Range(0, source.PageCount).Select(i => new PagePick(source.SourceId, i, 0)));
                         Report(L.F($"✓ {Path.GetFileName(file)} ({source.PageCount} páginas)"));
                     }
@@ -474,6 +503,12 @@ public sealed class BatchWindow : Window
                 _progress.Value++;
             }
 
+            string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true);
+            if (losses.Length > 0 && !AcceptLosses(losses))
+            {
+                Report(L.T("No se combinó: prefirió no perder la contraseña, la firma o el formulario."));
+                return false;
+            }
             string target = await SaveAsync(client, [.. picks], outDir, Path.GetFileNameWithoutExtension(files[0]) + suffix);
             Report(L.F($"→ {Path.GetFileName(target)} ({picks.Count} páginas)"));
             return true;

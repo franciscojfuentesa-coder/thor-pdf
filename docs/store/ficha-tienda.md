@@ -28,6 +28,7 @@ ni cuentas.
 
 • Leer, buscar, organizar, girar, unir y comprimir páginas
 • Resaltar, comentar, dibujar, agregar texto y firmar con su firma manuscrita
+• Responder y resolver comentarios, con historial, búsqueda y filtros
 • Rellenar formularios
 • Proteger con contraseña (AES-256) y controlar permisos
 • Limpiar datos ocultos antes de compartir: metadatos, adjuntos, scripts, formularios y capas ocultas, con informe
@@ -40,13 +41,14 @@ ni cuentas.
 
 Código fuente, licencias de terceros y lista de componentes (SBOM): github.com/franciscojfuentesa-coder/thor-pdf
 
-## Novedades de la versión (1.3.0)
+## Novedades de la versión (1.3.5)
 
-• Preferencias: idioma, tema claro u oscuro, color de acento y archivos recientes
-• THOR PDF ahora también en inglés, con cambio de idioma sin reiniciar
-• Modos de lectura: sepia, oscuro y gris suave, sin modificar el PDF ni la impresión
-• Usa menos memoria con varios PDF abiertos
-• Correcciones al editar texto y al volver a pestañas en reposo
+• Comentarios: ábralos con un clic, responda, resuelva, acepte o rechace, con historial de autor y fecha
+• Panel Comentarios con búsqueda, filtros, contadores y salto al siguiente pendiente
+• Si el motor se detiene, THOR recupera los cambios sin guardar
+• Lectura con el teclado, panel lateral que se contrae y mejor pantalla completa
+• Guardar una copia conserva contraseña, permisos, firma digital y formulario
+• Correcciones al guardar PDF modernos o con muchas imágenes
 
 ## Palabras clave (hasta 7)
 
@@ -68,6 +70,7 @@ Windows engine with no access to the internet or to your files, and the app has 
 • Read, search, organize, rotate, merge and compress pages
 • Edit text and images, and turn blank forms into fillable ones
 • Highlight, comment, draw, add text and sign with your handwritten signature
+• Reply to and resolve comments, with history, search and filters
 • Fill in forms
 • Protect with a password (AES-256) and control permissions
 • Clean hidden data before sharing: metadata, attachments, scripts, forms and hidden layers, with a report
@@ -79,13 +82,14 @@ Windows engine with no access to the internet or to your files, and the app has 
 
 Source code, third-party licenses and component list (SBOM): github.com/franciscojfuentesa-coder/thor-pdf
 
-## What's new in this version (1.3.0)
+## What's new in this version (1.3.5)
 
-• THOR PDF is now available in English, and you can switch languages without restarting
-• Preferences: language, light or dark theme, accent color and recent files
-• Reading modes: sepia, dark and soft gray, without changing the PDF or how it prints
-• Uses less memory with several PDFs open
-• Fixes when editing text and when returning to idle tabs
+• Comments: open them with a click, reply, resolve, accept or reject, with a history of authors and dates
+• Comments panel with search, filters, counters and a jump to the next pending one
+• If the engine stops, THOR recovers your unsaved changes
+• Read with the keyboard, a side panel that collapses, and a better full screen
+• Save a copy keeps the password, permissions, digital signature and form
+• Fixes when saving modern PDFs or PDFs with many images
 
 ## Keywords (up to 7)
 

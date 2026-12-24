@@ -21,6 +21,7 @@ internal sealed partial class PdfEngine
     public HiddenDataReport InspectHidden()
     {
         RequireDocument();
+        PurgeAnnotations();
         var fields = new List<string>();
         foreach (var (tag, label) in InfoTags)
         {
@@ -85,6 +86,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequireAssemblyAllowed(_document);
+        PurgeAnnotations();
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         byte[] plain = SaveDecrypted();
         byte[]? prepared = null;

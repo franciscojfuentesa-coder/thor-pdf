@@ -17,6 +17,9 @@
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="Lectores\*.pdf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ThorPdf.Worker\ThorPdf.Worker.csproj" />
     <ProjectReference Include="..\..\src\ThorPdf.Core\ThorPdf.Core.csproj" />
   </ItemGroup>

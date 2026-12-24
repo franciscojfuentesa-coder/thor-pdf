@@ -110,6 +110,9 @@ public partial class MainWindow
                 handled = true;
                 ToggleMaximize();
                 break;
+            case WM_ENDSESSION:
+                SessionEndMessage(hwnd, ending: wParam != IntPtr.Zero);
+                break;
             case WM_NCMOUSELEAVE:
                 MaximizeButton.Tag = null;
                 break;

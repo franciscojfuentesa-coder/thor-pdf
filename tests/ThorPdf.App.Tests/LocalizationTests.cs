@@ -126,6 +126,21 @@ public sealed partial class LocalizationTests : IDisposable
         Assert.Equal(spanish, english.Select(toSpanish));
     }
 
+    /// <summary>«1 página», no «1 páginas»: en los dos idiomas y al cambiar de idioma con la ventana abierta.</summary>
+    [Fact]
+    public void OnePage_IsSingular()
+    {
+        L.Use(null);
+        string name = "Notas de 1 páginas.pdf";
+        Assert.Equal("Notas de 1 páginas.pdf: 1 página", L.F($"{name}: {1} páginas"));
+        Assert.Equal("Notas de 1 páginas.pdf: 21 páginas", L.F($"{name}: {21} páginas"));
+        var toEnglish = L.Use(_english);
+        Assert.Equal("1 page", L.F($"{1} páginas"));
+        Assert.Equal("Informe.pdf: 1 page", toEnglish("Informe.pdf: 1 página"));
+        var toSpanish = L.Use(null);
+        Assert.Equal("Informe.pdf: 1 página", toSpanish("Informe.pdf: 1 page"));
+    }
+
     /// <summary>Un mensaje hostil del motor no puede bloquear la ventana buscando su traducción.</summary>
     [Fact]
     public void HostileEngineMessage_IsQuick()

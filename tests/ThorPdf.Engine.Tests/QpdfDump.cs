@@ -36,14 +36,15 @@ internal static class QpdfDump
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] private static extern UIntPtr qpdf_get_buffer_length(IntPtr q);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr qpdf_get_buffer(IntPtr q);
 
-    public static byte[] Uncompressed(byte[] pdf, string? password = null)
+    public static byte[] Uncompressed(byte[] pdf, string? password = null, bool strict = false)
     {
         IntPtr q = qpdf_init();
         try
         {
             qpdf_silence_errors(q);
             byte[]? pw = password is null ? null : [.. Encoding.UTF8.GetBytes(password), 0];
-            if ((qpdf_read_memory(q, "t\0"u8.ToArray(), pdf, (ulong)pdf.Length, pw) & 2) != 0) throw new InvalidOperationException("qpdf no pudo leer.");
+            // Estricto: tampoco un aviso (1), que es lo que da si tuvo que reparar el archivo.
+            if ((qpdf_read_memory(q, "t\0"u8.ToArray(), pdf, (ulong)pdf.Length, pw) & (strict ? 3 : 2)) != 0) throw new InvalidOperationException("qpdf no pudo leer.");
             if ((qpdf_init_write_memory(q) & 2) != 0) throw new InvalidOperationException("qpdf no pudo preparar la escritura.");
             qpdf_set_preserve_encryption(q, 0);
             qpdf_set_object_stream_mode(q, 0);   // qpdf_o_disable

@@ -80,6 +80,7 @@ internal sealed class PreferencesWindow : Window
                 top,
                 Card(new TExtension("Lectura del documento"), ReadingChoices(), Hint(new TExtension("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten."))),
                 Card(new TExtension("Color de acento"), AccentChoices(), Preview()),
+                Card(new TExtension("Comentarios"), AuthorPanel()),
                 Card(new TExtension("Archivos recientes"), RecentPanel()),
                 Hint(new TExtension("Las preferencias se guardan solo en este equipo.")),
             },
@@ -353,6 +354,26 @@ internal sealed class PreferencesWindow : Window
                 },
             },
         };
+    }
+
+    private StackPanel AuthorPanel()
+    {
+        var name = new TextBox { Text = Preferences.NoteAuthor, MaxLength = 100, VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(name, "autor");
+        name.SetBinding(AutomationProperties.NameProperty, new TExtension("Su nombre en los comentarios nuevos (opcional)"));
+        void Keep()
+        {
+            if (name.Text == Preferences.NoteAuthor) return;
+            Preferences.NoteAuthor = name.Text;
+            name.Text = Preferences.NoteAuthor;
+        }
+        name.LostKeyboardFocus += (_, _) => Keep();
+        Closing += (_, _) => Keep();
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        label.SetBinding(TextBlock.TextProperty, new TExtension("Su nombre en los comentarios nuevos (opcional)"));
+        DockPanel.SetDock(label, Dock.Left);
+        var row = new DockPanel { Children = { label, name } };
+        return new StackPanel { Children = { row, Hint(new TExtension("Queda escrito dentro del PDF, en notas, respuestas, resaltados y dibujos, y lo verá quien lo abra. Vacío: van sin nombre.")) } };
     }
 
     private StackPanel RecentPanel()

@@ -20,9 +20,6 @@ namespace ThorPdf.App;
 public partial class MainWindow : Window
 {
     private readonly ObservableCollection<DocumentViewModel> _documents = [];
-    private WindowState _stateBeforeFullScreen;
-    private WindowStyle _styleBeforeFullScreen;
-    private bool _fullScreen;
 
     public MainWindow()
     {
@@ -32,10 +29,13 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
         _documents.CollectionChanged += (_, _) =>
         {
+            UpdateTabNames();
             UpdateHomeVisibility();
             UpdateToolbar();
         };
+        InitTools();
         InitRecent();
+        InitPageBar();
         StartMemoryCare();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
         ContentRendered += (_, _) =>
@@ -89,7 +89,7 @@ public partial class MainWindow : Window
         var existing = _memoryTestOpen ? null : _documents.FirstOrDefault(d => string.Equals(d.FilePath, fullPath, StringComparison.OrdinalIgnoreCase));
         if (existing is not null)
         {
-            Tabs.SelectedItem = existing;
+            GoToTab(existing);
             return;
         }
 
@@ -131,7 +131,7 @@ public partial class MainWindow : Window
         long readMs = openTimer.ElapsedMilliseconds;
         var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
         _documents.Add(doc);
-        Tabs.SelectedItem = doc;
+        GoToTab(doc);
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
 
         RenderClient? client = null;
@@ -182,21 +182,23 @@ public partial class MainWindow : Window
             }
 
             long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
-            string openSummary = L.F($"{doc.Title}: {opened.PageCount} páginas · abierto en {openTimer.ElapsedMilliseconds} ms " +
-                                 $"(lectura {readMs} · motor {engineMs} · análisis {parseMs})") +
+            string openSummary = L.F($"{doc.Title}: {opened.PageCount} páginas") +
                                  opened.Form switch
                                  {
                                      FormKind.AcroForm => L.T(" · tiene formulario: rellénelo en la pestaña «Formulario»"),
                                      FormKind.Xfa => L.T(" · formulario dinámico (XFA): no se puede rellenar"),
                                      _ => "",
                                  };
+            // Los tiempos, en Herramientas → Medir rendimiento.
+            doc.OpenDetail = (readMs, engineMs, parseMs);
             doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
                 doc.FirstPageMilliseconds = ms;
-                if (Current == doc) StatusText.Text = L.F($"{openSummary} · primera página visible en {ms} ms ({w}×{h} px)");
+                doc.FirstPagePixels = (w, h);
             };
             doc.Load(client, opened);
+            ShowCommentsPanel(); // si el panel Comentarios ya estaba a la vista
             if (file is not null && password is null)
             {
                 doc.KeepSource(file); // la pestaña conserva el archivo para poder dormir y despertar su motor
@@ -291,50 +293,30 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Pestañas
 
-    // Reaperturas recientes por archivo: si el motor vuelve a caer enseguida, el documento probablemente lo provoca.
-    private readonly Dictionary<string, DateTime> _recentReopens = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Recuperación tras una caída del motor: cierra la pestaña (su motor ya no responde) y abre el mismo archivo con
-    /// un motor nuevo, volviendo a la página en que estaba. Lo que no se había guardado ya se perdió con el motor.
-    /// </summary>
-    private async void ReopenDocument_Click(object sender, RoutedEventArgs e)
+    /// <returns>Falso si el usuario prefirió no cerrar.</returns>
+    internal async Task<bool> CloseDocumentAsync(DocumentViewModel doc)
     {
-        if ((sender as FrameworkElement)?.DataContext is not DocumentViewModel { FilePath: { } path } doc) return;
-        int page = doc.CurrentPage;
-        if (_recentReopens.TryGetValue(path, out var last) && DateTime.UtcNow - last < TimeSpan.FromMinutes(2) &&
-            MessageBox.Show(this, L.T("El motor volvió a detenerse con este documento hace poco. Puede que el archivo esté dañado o que " +
-                "use algo que el motor no soporta; el aislamiento evitó que afectara al resto de THOR.\n\n¿Reabrirlo de todos modos?"),
-                L.T("Reabrir documento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-        {
-            return;
-        }
-        _recentReopens[path] = DateTime.UtcNow;
-        await RemoveDocumentAsync(doc);
-        await OpenFileAsync(path);
-        if (Current is { FilePath: { } p } reopened && string.Equals(p, path, StringComparison.OrdinalIgnoreCase) && reopened.IsLoaded)
-        {
-            GoToPage(Math.Min(page, reopened.PageCount));
-            StatusText.Text = L.T("Documento reabierto con un motor nuevo.");
-        }
-    }
-
-    private async Task CloseDocumentAsync(DocumentViewModel doc)
-    {
+        // Lo escrito se conserva hasta que de verdad se cierre: todavía se puede cancelar en la pregunta de guardar.
+        if (_textDoc == doc && !await FinishParagraphAsync(discard: false)) return false;
+        if (_noteDoc == doc && !await FinishNoteAsync()) return false;
+        if (!await SendPanelReplyAsync(doc)) return false;
         if (_reviewDoc == doc) ExitFormReview();
-        if (_textDoc == doc) EndTextEdit(askToApply: false);
         if (_imageDoc == doc) EndImageEdit();
         if (doc.HasUnsavedChanges)
         {
-            var answer = MessageBox.Show(this, L.F($"«{doc.Title}» tiene comentarios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
-                L.T("Comentarios sin guardar"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
-            if (answer == MessageBoxResult.Cancel) return;
-            if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return;
+            if (!ParagraphPending) Tabs.SelectedItem = doc; // que se vea de cuál se pregunta (salvo si se está escribiendo en otro)
+            var answer = AskBeforeClosing?.Invoke(doc) ??
+                MessageBox.Show(this, L.F($"«{doc.Title}» tiene cambios sin guardar.\n\n¿Desea guardarlos antes de cerrar?"),
+                    L.T("Cambios sin guardar"), MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes);
+            if (answer == MessageBoxResult.Cancel) return false;
+            if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return false;
         }
+        if (_textDoc == doc) EndTextEdit(askToApply: false);
         await RemoveDocumentAsync(doc);
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
         if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
         ScheduleCollect(returnToWindows: _documents.Count == 0);
+        return true;
     }
 
     /// <summary>Quita la pestaña y cierra su motor y su archivo, sin preguntar.</summary>
@@ -361,16 +343,28 @@ public partial class MainWindow : Window
     {
         if (Tabs is not null && e.OriginalSource == Tabs)
         {
+            if (_returningToParagraph) return;
+            if (ParagraphPending && _textDoc is { } editing && Current != editing && _documents.Contains(editing))
+            {
+                ReturnToParagraph(editing);
+                return;
+            }
             // Cambiar de documento cierra la revisión de campos (no se crea nada).
+            if (NoteOpen && Current != _noteDoc) _ = FinishNoteAsync();
+            HideNoteTip();
             if (_reviewDoc is not null && Current != _reviewDoc) ExitFormReview();
             if (_textDoc is not null && Current != _textDoc) EndTextEdit(askToApply: false);
             if (_imageDoc is not null && Current != _imageDoc) EndImageEdit();
             UpdateHomeVisibility();
             UpdateToolbar();
+            UpdateContextStatus();
+            FocusViewerAfterSwitch();
+            if (Current is not null) ShowPageBar();
             // Las pestañas que no se miran guardan pocas páginas dibujadas (cuando ya se descargaron de pantalla).
             if (_lastCurrent is { } previous && previous != Current) previous.InactiveSince = DateTime.UtcNow;
             _lastCurrent = Current;
             RenderCache.ActiveOwner = Current;
+            ShowCommentsPanel();
             if (Current is { IsHibernated: true } sleeping) _ = WakeAsync(sleeping);
             Dispatcher.InvokeAsync(() => RenderCache.TrimInactive(8L << 20), DispatcherPriority.Background);
         }
@@ -378,15 +372,25 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        int unsaved = _documents.Count(d => d.HasUnsavedChanges);
-        if (unsaved > 0 && MessageBox.Show(this,
-                unsaved == 1
-                    ? L.T("Hay un documento con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?")
-                    : L.F($"Hay {unsaved} documentos con comentarios sin guardar. Si sale ahora, se perderán.\n\n¿Desea salir de todos modos?"),
-                L.T("Comentarios sin guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (!_exitConfirmed)
         {
-            e.Cancel = true;
-            return;
+            if (_exiting || _askingParagraph)
+            {
+                e.Cancel = true; // ya hay una pregunta en pantalla
+                return;
+            }
+            if (ParagraphPending || NotePending || _documents.Any(d => d.HasPendingReply))
+            {
+                // Aplicar el párrafo o la nota lleva un momento: la ventana espera y se cierra después.
+                e.Cancel = true;
+                _ = ExitAfterParagraphAsync();
+                return;
+            }
+            if (!ConfirmExit())
+            {
+                e.Cancel = true;
+                return;
+            }
         }
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
         foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();
@@ -451,6 +455,8 @@ public partial class MainWindow : Window
     private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller) return;
+        HideNoteTip();
+        PlaceNoteCard();
         // Cambió el área visible (ventana, panel lateral): en «Una página» y «Dos páginas» se vuelve a encajar.
         // Se mira el tamaño del visor (no el área útil), para no oscilar cuando aparecen o desaparecen las barras.
         var size = new Size(Math.Round(scroller.ActualWidth), Math.Round(scroller.ActualHeight));
@@ -515,7 +521,7 @@ public partial class MainWindow : Window
         doc.SetMode((ViewMode)Math.Clamp(ViewModeBox.SelectedIndex, 0, 3));
         StatusText.Text = doc.Mode switch
         {
-            ViewMode.SinglePage => L.T("Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con Ctrl+AvPág / Ctrl+RePág."),
+            ViewMode.SinglePage => L.T("Vista de una página: cambie de página con la rueda del ratón al llegar al borde, con ◀ ▶ o con las flechas ← →."),
             ViewMode.TwoPage => L.T("Vista de dos páginas."),
             ViewMode.Book => L.T("Vista de libro: la portada sola y después las páginas de a dos, como un libro abierto (2-3, 4-5…)."),
             _ => L.T("Vista continua."),
@@ -650,16 +656,6 @@ public partial class MainWindow : Window
     private void FirstPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(1);
     private void LastPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(Current?.PageCount ?? 1);
 
-    private void PageBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Enter) return;
-        if (int.TryParse(PageBox.Text.Trim(), out int n)) GoToPage(n);
-        else UpdatePageBox();
-        e.Handled = true;
-    }
-
-    private void PageBox_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) => PageBox.SelectAll();
-
     // ---------------------------------------------------------------- Zoom
 
     private void ZoomIn_Executed(object sender, ExecutedRoutedEventArgs e) => SetZoom(d => d.NextZoomStep(true));
@@ -732,27 +728,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FullScreen_Executed(object sender, ExecutedRoutedEventArgs e)
-    {
-        if (!_fullScreen)
-        {
-            _stateBeforeFullScreen = WindowState;
-            _styleBeforeFullScreen = WindowStyle;
-            WindowStyle = WindowStyle.None;
-            WindowState = WindowState.Normal; // necesario para cubrir la barra de tareas
-            WindowState = WindowState.Maximized;
-            ToolBars.Visibility = StatusBarArea.Visibility = TitleBar.Visibility = Visibility.Collapsed;
-            StatusText.Text = L.T("Pantalla completa: F11 para salir.");
-        }
-        else
-        {
-            WindowStyle = _styleBeforeFullScreen;
-            WindowState = _stateBeforeFullScreen;
-            ToolBars.Visibility = StatusBarArea.Visibility = TitleBar.Visibility = Visibility.Visible;
-        }
-        _fullScreen = !_fullScreen;
-    }
-
     private void Security_Executed(object sender, ExecutedRoutedEventArgs e) => new SecurityWindow { Owner = this }.ShowDialog();
 
     private void Performance_Click(object sender, RoutedEventArgs e) =>
@@ -765,6 +740,8 @@ public partial class MainWindow : Window
 
     private void Page_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        HideNoteTip();
+        if (NoteOpen) _ = FinishNoteAsync(); // clic fuera de la tarjeta: lo escrito se aplica
         if (_tool != AnnotTool.None && sender is Border { DataContext: PageViewModel { Owner: { } toolDoc } toolPage } toolBorder &&
             toolBorder.ActualWidth > 0 && toolBorder.ActualHeight > 0)
         {
@@ -787,7 +764,7 @@ public partial class MainWindow : Window
         }
         CloseFieldEditor(commit: true);
         if (sender is Border { DataContext: PageViewModel { Owner: { } moveDoc } movePage } moveBorder &&
-            MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out bool onCorner) is { } movable)
+            (NoteAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder)) ?? MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out _)) is { } movable)
         {
             e.Handled = true;
             if (e.ClickCount == 2 && movable.Subtype == 3) // doble clic en un cuadro de texto: editar su texto
@@ -795,7 +772,8 @@ public partial class MainWindow : Window
                 _ = EditFreeTextAsync(moveDoc, movePage, movable);
                 return;
             }
-            MoveStart(moveDoc, movePage, moveBorder, movable, e.GetPosition(moveBorder), onCorner);
+            _ = MovableAt(moveDoc, movePage, moveBorder, e.GetPosition(moveBorder), out bool onCorner);
+            MoveStart(moveDoc, movePage, moveBorder, movable, e.GetPosition(moveBorder), onCorner && movable.Subtype != 1);
             return;
         }
         if (sender is Border { DataContext: PageViewModel { Owner: { } formDoc } formPage } formBorder &&
@@ -807,6 +785,7 @@ public partial class MainWindow : Window
         }
         if (sender is not Border { DataContext: PageViewModel { Owner: { } doc } } border) return;
         doc.ClearSelection();
+        doc.SelectComment(null);
         _dragBorder = border;
         _dragStart = e.GetPosition(border);
         // El teclado pasa al visor: si se quedara en otro control (p. ej. el número de página),
@@ -831,9 +810,13 @@ public partial class MainWindow : Window
         if (_tool == AnnotTool.None && _dragBorder is null && sender is Border { DataContext: PageViewModel { Owner: { } hoverDoc } hoverPage } hoverBorder)
         {
             // Sobre una firma, sello, forma, dibujo o nota: el cursor indica que se puede mover (o ajustar en la esquina).
-            var hit = MovableAt(hoverDoc, hoverPage, hoverBorder, e.GetPosition(hoverBorder), out bool corner);
+            var note = NoteAt(hoverDoc, hoverPage, hoverBorder, e.GetPosition(hoverBorder));
+            HoverNote(hoverDoc, hoverBorder, note);
+            bool corner = false;
+            var hit = note ?? MovableAt(hoverDoc, hoverPage, hoverBorder, e.GetPosition(hoverBorder), out corner);
             var field = hit is null ? FieldAt(hoverDoc, hoverPage, hoverBorder, e.GetPosition(hoverBorder)) : null;
-            hoverBorder.Cursor = hit is not null ? (corner ? Cursors.SizeNWSE : Cursors.SizeAll)
+            hoverBorder.Cursor = note is not null ? Cursors.Hand
+                : hit is not null ? (corner ? Cursors.SizeNWSE : Cursors.SizeAll)
                 : field is { Entry.IsText: true } ? Cursors.IBeam
                 : field is not null ? Cursors.Hand
                 : Cursors.IBeam;
@@ -904,15 +887,22 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Z || Keyboard.Modifiers != ModifierKeys.Control || !(InTextEdit || InImageEdit)) return;
-        if (Keyboard.FocusedElement is TextBox { DataContext: TextBlockOverlay }) return;
-        e.Handled = true;
-        if (Current is not { CanUndoTextEdit: true } doc)
+        if (HandleNavigationKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
         {
-            StatusText.Text = L.T("No hay cambios para deshacer.");
+            e.Handled = true;
             return;
         }
-        _ = UndoTextEditAsync(doc);
+        if (HandleUndoKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement)) e.Handled = true;
+    }
+
+    /// <summary>Ctrl+Z en Editar texto o Imágenes. Dentro del cuadro donde se escribe, deshace lo escrito (lo hace el propio cuadro).</summary>
+    internal bool HandleUndoKey(Key key, ModifierKeys modifiers, IInputElement? focus)
+    {
+        if (key != Key.Z || modifiers != ModifierKeys.Control || !(InTextEdit || InImageEdit)) return false;
+        if (focus is TextBox { DataContext: TextBlockOverlay }) return false;
+        if (Current is { CanUndoTextEdit: true } doc) _ = UndoTextEditAsync(doc);
+        else StatusText.Text = L.T("No hay cambios para deshacer.");
+        return true;
     }
 
     private void Window_KeyDown(object sender, KeyEventArgs e)
@@ -973,6 +963,12 @@ public partial class MainWindow : Window
         {
             doc.ClearSelection();
             StatusText.Text = L.T("Selección quitada.");
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Escape && IsFullScreen)
+        {
+            SetFullScreen(false);
             e.Handled = true;
         }
     }
@@ -1089,6 +1085,7 @@ public partial class MainWindow : Window
 
     private void Preferences_Executed(object sender, ExecutedRoutedEventArgs e) => new PreferencesWindow(ApplyLanguage, ApplyReading) { Owner = this }.ShowDialog();
 
+    private void Shortcuts_Executed(object sender, ExecutedRoutedEventArgs e) => new ShortcutsWindow { Owner = this }.ShowDialog();
     private void About_Executed(object sender, ExecutedRoutedEventArgs e) => new AboutWindow { Owner = this }.ShowDialog();
 
     // ---------------------------------------------------------------- Organizar páginas (fase 2)
@@ -1119,15 +1116,20 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Exportar y convertir (fase 4)
 
-    private void Ocr_Click(object sender, RoutedEventArgs e)
+    private async void Ocr_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true, Client: not null } doc || _organizing) return;
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "ocr", "libtesseract-5.dll")))
         {
             MessageBox.Show(this, L.T("No se encontró el motor de OCR (carpeta «ocr» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo."),
                 L.T("Reconocer texto (OCR)"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        // El texto reconocido reemplaza las páginas abiertas, y con ellas lo que se estuviera escribiendo.
+        if (!await ReadyToSaveAsync(doc) || Current != doc || doc.Client is not { } client) return;
+        if (doc.IsSigned && !doc.IsEncrypted &&
+            !(AskSignatureLoss?.Invoke("OCR") ?? MessageBox.Show(this, L.T("El documento tiene firma digital. Si guarda el texto reconocido, la firma dejará de ser válida en el archivo guardado.\n\n¿Continuar?"),
+                L.T("Reconocer texto (OCR)"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)) return;
         var window = new OcrWindow(doc.Title, doc.PageCount,
             async () =>
             {
@@ -1380,7 +1382,7 @@ public partial class MainWindow : Window
 
     private async void ExportWord_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true } doc || _organizing) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc)) return;
         // Sin Word, o con un PDF protegido (que Word no abre), se usa la conversión integrada: Office es opcional.
         if (!OfficeConverter.IsInstalled(OfficeApp.Word) || doc.IsEncrypted)
         {
@@ -1602,7 +1604,7 @@ public partial class MainWindow : Window
     /// <summary>Exporta el texto de todas las páginas a un .txt (UTF-8), con un separador por página.</summary>
     private async void ExportText_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Title = L.T("Exportar texto"),
@@ -1676,7 +1678,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async void SaveAs_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         string baseName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title));
         var dialog = new SaveFileDialog
         {
@@ -1731,30 +1733,8 @@ public partial class MainWindow : Window
                 break;
             }
             default:
-                await SaveAsPdfAsync(doc, target);
+                await SaveToAsync(doc, target);
                 break;
-        }
-    }
-
-    private async Task SaveAsPdfAsync(DocumentViewModel doc, string target)
-    {
-        try
-        {
-            Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf = await doc.SaveWithChangesAsync();
-            await WriteAtomicAsync(target, pdf);
-            Mouse.OverrideCursor = null;
-            doc.MarkSaved(target);
-            StatusText.Text = L.F($"Guardado: {target}");
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
-        {
-            Mouse.OverrideCursor = null;
-            ErrorDialog.Show(this, L.T("No se pudo guardar el documento."), ex);
-        }
-        finally
-        {
-            Mouse.OverrideCursor = null;
         }
     }
 
@@ -1792,24 +1772,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SaveCopy_Click(object sender, RoutedEventArgs e)
-    {
-        if (OrganizableDocument() is not { } doc) return;
-        int turns = ((doc.Rotation % 4) + 4) % 4;
-        var picks = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, turns)).ToArray();
-        string suffix = turns == 0 ? L.T(" - copia") : L.T(" - girado");
-        _ = BuildAndSaveAsync(doc, picks, suffix,
-            turns == 0 ? L.T("Copia guardada") : L.F($"Copia guardada con el giro de la vista aplicado ({turns * 90}°)"));
-    }
-
     private void Organize_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Extract);
     private void OrganizeDelete_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Delete);
     private void OrganizeRotate_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Rotate);
     private void OrganizeSplit_Click(object sender, RoutedEventArgs e) => Organize(OrganizeOperation.Split);
 
-    private void Organize(OrganizeOperation initial)
+    private async void Organize(OrganizeOperation initial)
     {
-        if (OrganizableDocument() is not { } doc) return;
+        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc)) return;
         if (OrganizeDialog.Ask(this, doc.Title, doc.PageCount, doc.CurrentPage, initial) is not { } choice) return;
 
         switch (choice.Operation)
@@ -1856,6 +1826,7 @@ public partial class MainWindow : Window
     private string? AskTarget(DocumentViewModel doc, string suffix, string title, Window? owner = null)
     {
         string baseName = Path.GetFileNameWithoutExtension(doc.FilePath);
+        if (ChooseTarget is { } choose) return choose(baseName + suffix);
         var dialog = new SaveFileDialog
         {
             FileName = SafeFileName(baseName + suffix) + ".pdf",
@@ -1890,7 +1861,7 @@ public partial class MainWindow : Window
     private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)
     {
         owner ??= this;
-        if (doc.Client is not { } client || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
+        if (doc.Client is not { } client || !AcceptPlainResult(doc, owner) || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
         _organizing = true;
         try
         {
@@ -1926,7 +1897,7 @@ public partial class MainWindow : Window
 
     private async Task SplitAsync(DocumentViewModel doc, int every)
     {
-        if (doc.Client is not { } client || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
+        if (doc.Client is not { } client || !AcceptPlainResult(doc, this) || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
         string dir = Path.GetDirectoryName(baseTarget)!;
         string stem = Path.GetFileNameWithoutExtension(baseTarget);
         int parts = (doc.PageCount + every - 1) / every;
@@ -1974,7 +1945,7 @@ public partial class MainWindow : Window
 
     private async void Merge_Click(object sender, RoutedEventArgs e)
     {
-        if (OrganizableDocument() is not { Client: { } client } doc) return;
+        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         var dialog = new OpenFileDialog
         {
             Filter = L.T("Documentos PDF (*.pdf)|*.pdf"),
@@ -1992,6 +1963,7 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
+            _sources.Clear();
             var picks = Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
             foreach (string file in files)
             {
@@ -2014,6 +1986,7 @@ public partial class MainWindow : Window
         finally
         {
             _organizing = false;
+            _sources.Clear();
         }
     }
 
@@ -2044,6 +2017,7 @@ public partial class MainWindow : Window
                 try
                 {
                     var source = await client.LoadSourceAsync(data, password, CancellationToken.None);
+                    _sources.Add(source);
                     StatusText.Text = L.F($"«{info.Name}» listo ({source.PageCount} páginas).");
                     return (source, info.Name);
                 }
@@ -2071,8 +2045,8 @@ public partial class MainWindow : Window
 
     private async void Compress_Click(object sender, RoutedEventArgs e)
     {
-        if (OrganizableDocument() is not { Client: { } client } doc) return;
-        if (CompressDialog.Ask(this, doc.Title) is not { } level) return;
+        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        if (!AcceptPlainResult(doc, this) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
 
         _organizing = true;
         try
@@ -2206,7 +2180,7 @@ public partial class MainWindow : Window
         StatusText.Text = tool switch
         {
             AnnotTool.Note => L.T("Haga clic en la página donde quiere poner la nota (Esc para cancelar)."),
-            AnnotTool.Redact => L.T("Arrastre sobre lo que quiere ocultar; puede marcar varias zonas. Esc para terminar. Se aplica con Proteger → Aplicar y guardar como."),
+            AnnotTool.Redact => L.T("Arrastre sobre lo que quiere ocultar; puede marcar varias zonas. Esc para terminar. Se aplica con Proteger → Aplicar ocultación."),
             AnnotTool.FreeText => L.T("Haga clic donde debe empezar el texto (esquina superior izquierda). Esc para cancelar."),
             AnnotTool.Ink => L.T("Dibuje sobre la página con el botón izquierdo. Esc o el mismo botón para terminar."),
             AnnotTool.Rectangle => L.T("Arrastre sobre la página para dibujar un rectángulo (Esc para terminar)."),
@@ -2216,8 +2190,10 @@ public partial class MainWindow : Window
             AnnotTool.Stamp => L.T("Haga clic en la página donde quiere poner el sello (Esc para cancelar)."),
             AnnotTool.Signature => L.T("Haga clic donde quiere la firma, o arrastre un recuadro para darle el tamaño exacto (Esc para cancelar)."),
             AnnotTool.FormField => L.T("Arrastre sobre la página un recuadro para el campo nuevo (Esc para cancelar)."),
-            _ => L.T("Listo."),
+            _ => "",
         };
+        if (tool == AnnotTool.None) UpdateContextStatus();
+        UpdateTools();
     }
 
     // Dibujo en curso: página, puntos en píxeles del borde de la página y figura de vista previa.
@@ -2340,7 +2316,7 @@ public partial class MainWindow : Window
         if (tool == AnnotTool.Redact)
         {
             doc.AddRedaction(page, u1, v1, u2, v2);
-            StatusText.Text = L.F($"{doc.RedactionCount} zona(s) marcada(s). Siga marcando o aplique con Proteger → Aplicar y guardar como.");
+            StatusText.Text = L.F($"{doc.RedactionCount} zona(s) marcada(s). Siga marcando o aplique con Proteger → Aplicar ocultación.");
             return;
         }
         Func<Task> action = tool switch
@@ -2374,10 +2350,11 @@ public partial class MainWindow : Window
         if (_tool != AnnotTool.None || doc.Rotation % 4 != 0 || border.ActualWidth <= 0) return null;
         if (doc.PageAnnotations(page) is not { } annots) return null;
         double w = border.ActualWidth, h = border.ActualHeight;
+        var hidden = doc.HiddenNotes(annots);
         for (int i = annots.Length - 1; i >= 0; i--)
         {
             var a = annots[i];
-            if (!IsMovableSubtype(a.Subtype)) continue;
+            if (!IsMovableSubtype(a.Subtype) || !IsShown(a) || hidden.Contains(a.Index)) continue;
             var r = new Rect(a.Bounds.X * w, a.Bounds.Y * h, a.Bounds.Width * w, a.Bounds.Height * h);
             if (!r.Contains(at)) continue;
             corner = a.Subtype != 1 && (r.BottomRight - at).Length <= Math.Max(10, Math.Min(r.Width, r.Height) / 4);
@@ -2388,10 +2365,13 @@ public partial class MainWindow : Window
 
     private void MoveStart(DocumentViewModel doc, PageViewModel page, Border border, AnnotationInfo info, Point at, bool resize)
     {
-        if (border.Child is not Panel panel) return;
-        if (!doc.CanAnnotate)
+        if (border.Child is not Panel) return;
+        // Una nota siempre se puede abrir para leerla, aunque no se pueda mover.
+        _moveAllowed = doc.CanAnnotate && !info.IsLocked && doc.Rotation % 4 == 0;
+        if (!_moveAllowed && info.Subtype != 1)
         {
-            StatusText.Text = L.T("El autor de este PDF no permite modificar comentarios.");
+            StatusText.Text = doc.CanAnnotate ? L.T("Su autor bloqueó este comentario: se puede leer, pero no cambiar.")
+                : L.T("El autor de este PDF no permite modificar comentarios.");
             return;
         }
         double w = border.ActualWidth, h = border.ActualHeight;
@@ -2402,6 +2382,17 @@ public partial class MainWindow : Window
         _moveInfo = info;
         _moveStart = at;
         _moveResize = resize;
+        border.CaptureMouse();
+    }
+
+    // Se empezó a arrastrar de verdad: un clic con un temblor de la mano no mueve nada.
+    private bool _moveDragging;
+    private bool _moveAllowed;
+
+    private void MoveBegin()
+    {
+        if (_moveBorder?.Child is not Panel panel) return;
+        _moveDragging = true;
         _movePreview = new System.Windows.Shapes.Rectangle
         {
             Stroke = SystemColors.HighlightBrush,
@@ -2414,8 +2405,7 @@ public partial class MainWindow : Window
         };
         panel.Children.Add(_movePreview);
         SetPreviewRect(_moveOriginal);
-        border.CaptureMouse();
-        StatusText.Text = resize ? L.T("Arrastre para cambiar el tamaño.") : L.T("Arrastre para mover. Suelte para dejarlo ahí.");
+        StatusText.Text = _moveResize ? L.T("Arrastre para cambiar el tamaño.") : L.T("Arrastre para mover. Suelte para dejarlo ahí.");
     }
 
     private void SetPreviewRect(Rect r)
@@ -2447,13 +2437,24 @@ public partial class MainWindow : Window
         return r;
     }
 
-    private void MoveDrag(Point at) => SetPreviewRect(MoveTarget(at));
+    private void MoveDrag(Point at)
+    {
+        if (!_moveDragging)
+        {
+            var d = at - _moveStart;
+            double step = Math.Max(4, SystemParameters.MinimumHorizontalDragDistance); // hay equipos que tienen 1: cualquier temblor movería la nota
+            if (!_moveAllowed || (Math.Abs(d.X) < step && Math.Abs(d.Y) < step)) return;
+            MoveBegin();
+        }
+        SetPreviewRect(MoveTarget(at));
+    }
 
     private void MoveEnd(Point at)
     {
         if (_moveBorder is not { } border || _moveDoc is not { } doc || _movePage is not { } page || _moveInfo is not { } info) return;
         var target = MoveTarget(at);
-        bool changed = (at - _moveStart).Length >= 2;
+        bool changed = _moveDragging;
+        _moveDragging = false;
         if (_movePreview is { Parent: Panel panel }) panel.Children.Remove(_movePreview);
         border.ReleaseMouseCapture();
         _movePreview = null;
@@ -2461,6 +2462,11 @@ public partial class MainWindow : Window
         _moveDoc = null;
         _movePage = null;
         _moveInfo = null;
+        if (!changed && info.Subtype == 1)
+        {
+            _ = OpenNoteAsync(doc, info);
+            return;
+        }
         if (!changed)
         {
             StatusText.Text = L.T("Arrastre el comentario para moverlo; desde la esquina inferior derecha, para cambiar su tamaño.");
@@ -2668,7 +2674,7 @@ public partial class MainWindow : Window
         if (RedactableDocument() is not { } doc) return;
         int added = doc.AddRedactionFromSelection();
         StatusText.Text = added > 0
-            ? L.F($"Texto marcado para ocultar ({doc.RedactionCount} zona(s) en total). Aplique con Proteger → Aplicar y guardar como.")
+            ? L.F($"Texto marcado para ocultar ({doc.RedactionCount} zona(s) en total). Aplique con Proteger → Aplicar ocultación.")
             : L.T("Primero seleccione el texto que quiere ocultar (arrastrando sobre él).");
     }
 
@@ -2687,11 +2693,11 @@ public partial class MainWindow : Window
 
     private async void RedactApply_Click(object sender, RoutedEventArgs e)
     {
-        if (RedactableDocument() is not { Client: { } client } doc) return;
+        if (RedactableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         if (_tool == AnnotTool.Redact) SetTool(AnnotTool.None);
         if (doc.RedactionCount == 0)
         {
-            MessageBox.Show(this, L.T("No hay zonas marcadas. Use «Marcar zonas a ocultar» o «Marcar el texto seleccionado» primero."),
+            MessageBox.Show(this, L.T("No hay zonas marcadas. Use «Marcar zonas» o «Marcar texto» primero."),
                 L.T("Ocultar información"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -2917,52 +2923,6 @@ public partial class MainWindow : Window
         GetPagesHost()?.Focus();
     }
 
-    // ---------------------------------------------------------------- Panel de comentarios
-
-    private void CommentsTab_Selected(object sender, RoutedEventArgs e)
-    {
-        if (e.OriginalSource is TabItem && Current is { IsLoaded: true } doc) _ = doc.LoadCommentsAsync();
-    }
-
-    private void CommentsRefresh_Click(object sender, RoutedEventArgs e)
-    {
-        if (Current is { IsLoaded: true } doc) _ = doc.LoadCommentsAsync();
-    }
-
-    private void CommentList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (sender is ListBox { SelectedItem: CommentEntry entry } list)
-        {
-            GoToPage(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
-            list.SelectedItem = null;
-        }
-        e.Handled = true;
-    }
-
-    private async void CommentDelete_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is not CommentEntry entry || AnnotatableDocument() is not { } doc) return;
-        if (MessageBox.Show(this, L.F($"¿Eliminar este comentario ({entry.Header})?\n\nNo se puede deshacer con Ctrl+Z, pero el archivo original no cambia hasta que guarde."),
-                L.T("Eliminar comentario"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
-        {
-            return;
-        }
-        try
-        {
-            await doc.DeleteCommentAsync(entry);
-            StatusText.Text = L.T("Comentario eliminado. Ctrl+S para guardar.");
-        }
-        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
-        {
-            StatusText.Text = ex.Message;
-            await doc.LoadCommentsAsync();
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
-        {
-            ErrorDialog.Show(this, L.T("No se pudo eliminar el comentario."), ex);
-        }
-    }
-
     private DocumentViewModel? AnnotatableDocument()
     {
         if (Current is not { IsLoaded: true, Client: not null } doc) return null;
@@ -3004,7 +2964,7 @@ public partial class MainWindow : Window
             // Un resaltado negro parece tapar el texto, pero el texto sigue ahí (se puede copiar y buscar).
             MessageBox.Show(this,
                 L.T("El resaltado negro taparía el texto a la vista, pero no lo borra: cualquiera podría copiarlo o buscarlo.\n\n" +
-                "Para ocultar información de verdad, use Proteger → Marcar zonas a ocultar. " +
+                "Para ocultar información de verdad, use Proteger → Marcar zonas. " +
                 "El negro sí sirve para subrayar, tachar, dibujar, formas y sellos."),
                 L.T("Resaltado negro"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
@@ -3076,6 +3036,8 @@ public partial class MainWindow : Window
 
     private async void UndoAnnotation_Executed(object sender, ExecutedRoutedEventArgs e)
     {
+        if (NotePending) return; // se está escribiendo: Ctrl+Z es del cuadro
+        bool noteOpen = NoteOpen;
         if (Current is { CanUndoTextEdit: true } textDoc)
         {
             await UndoTextEditAsync(textDoc);
@@ -3086,6 +3048,11 @@ public partial class MainWindow : Window
         {
             await doc.UndoAnnotationAsync();
             StatusText.Text = L.T("Comentario deshecho.");
+            if (noteOpen) await ReloadNoteAsync(); // la tarjeta muestra cómo quedó, o se cierra si ya no existe
+        }
+        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
+        {
+            StatusText.Text = L.T("No hay cambios para deshacer.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
@@ -3095,38 +3062,20 @@ public partial class MainWindow : Window
 
     private async void SaveAnnotated_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (Current is { IsLoaded: true } doc) await SaveAnnotatedAsync(doc);
+        if (Current is { IsLoaded: true } doc && await ReadyToSaveAsync(doc)) await SaveAnnotatedAsync(doc);
     }
 
     /// <summary>Guarda el documento con sus comentarios en el archivo que elija el usuario. Devuelve true si se guardó.</summary>
     private async Task<bool> SaveAnnotatedAsync(DocumentViewModel doc)
     {
-        if (AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is not { } target) return false;
-        try
-        {
-            Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf = await doc.SaveWithChangesAsync();
-            await WriteAtomicAsync(target, pdf);
-            Mouse.OverrideCursor = null;
-            doc.MarkSaved(target);
-            StatusText.Text = L.F($"Guardado: {target}");
-            return true;
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
-        {
-            Mouse.OverrideCursor = null;
-            ErrorDialog.Show(this, L.T("No se pudo guardar el documento."), ex);
-            return false;
-        }
-        finally
-        {
-            Mouse.OverrideCursor = null;
-        }
+        // Con el motor detenido no se puede guardar: antes se recuperan los cambios en uno nuevo.
+        if (doc.EngineStopped && !await ReopenDocumentAsync(doc)) return false;
+        return AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is { } target && await SaveToAsync(doc, target);
     }
 
     private async void Sanitize_Click(object sender, RoutedEventArgs e)
     {
-        if (OrganizableDocument() is not { Client: { } client } doc) return;
+        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         _organizing = true;
         try
         {
@@ -3161,7 +3110,7 @@ public partial class MainWindow : Window
 
     private async void Protect_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         if (doc.IsSigned &&
             MessageBox.Show(this, L.T("El documento tiene firma digital. Al protegerlo se crea una copia modificada y en ella la firma dejará de ser válida " +
                 "(el original no cambia).\n\n¿Continuar?"), L.T("Proteger con contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
@@ -3175,7 +3124,7 @@ public partial class MainWindow : Window
 
     private async void Unprotect_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         if (!doc.IsEncrypted)
         {
             MessageBox.Show(this, L.T("Este documento no está protegido con contraseña."), L.T("Quitar contraseña"), MessageBoxButton.OK, MessageBoxImage.Information);
@@ -3263,9 +3212,10 @@ public partial class MainWindow : Window
 
     private void OrganizerView_Executed(object sender, ExecutedRoutedEventArgs e) => OrganizerView_Click(sender, e);
 
-    private void OrganizerView_Click(object sender, RoutedEventArgs e)
+    private async void OrganizerView_Click(object sender, RoutedEventArgs e)
     {
-        if (OrganizableDocument() is not { Client: { } client } doc) return;
+        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        _sources.Clear();
         var window = new OrganizerWindow(doc,
             (owner, picks) => BuildAndSaveAsync(doc, picks, L.T(" - organizado"), L.T("Documento organizado"), owner),
             async owner =>
@@ -3371,11 +3321,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ToggleSidePanel_Executed(object sender, ExecutedRoutedEventArgs e)
-    {
-        if (Current is { } doc) doc.IsSidePanelOpen = !doc.IsSidePanelOpen;
-    }
-
     private void Thumb_Loaded(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: PageViewModel { Owner: { } doc } page } element)
@@ -3400,7 +3345,8 @@ public partial class MainWindow : Window
 
     private void ThumbList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ListBox { SelectedItem: PageViewModel page }) GoToPage(page.Number);
+        // Si ya es la página actual, la selección solo está siguiendo al documento.
+        if (sender is ListBox { SelectedItem: PageViewModel page } && page.Owner == Current && page.Number != Current?.CurrentPage) GoToPage(page.Number);
         e.Handled = true;
     }
 
@@ -3549,6 +3495,7 @@ public partial class MainWindow : Window
         PageCountText.Text = doc is { IsLoaded: true } ? L.F($"de {doc.PageCount}") : "";
         Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";
         UpdatePageBox();
+        UpdateTools();
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -3558,6 +3505,8 @@ public partial class MainWindow : Window
         {
             PageBox.Text = Current is { IsLoaded: true } d ? d.CurrentPage.ToString(System.Globalization.CultureInfo.CurrentCulture) : "";
         }
+        UpdateDocumentInfo();
+        FollowCurrentPage();
     }
 
     private ItemsControl? GetPagesHost() => FindDescendant<ItemsControl>(Tabs, "PagesHost");

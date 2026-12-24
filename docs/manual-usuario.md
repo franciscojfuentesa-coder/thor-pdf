@@ -19,13 +19,61 @@
 | Firmar con mi firma manuscrita | Comentar › Firmar |
 | Rellenar un formulario | Clic sobre el campo, o pestaña Formulario del panel lateral |
 | Reordenar, girar, borrar o unir páginas | Organizar › Organizar con miniaturas |
-| Guardar con comentarios | Ctrl+S · Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes |
-| Proteger con contraseña | Proteger › Proteger con contraseña |
+| Guardar los cambios | Ctrl+S o Inicio › Guardar. En la flecha de al lado: Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes, y Guardar una copia |
+| Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
-| Tapar información de forma permanente | Proteger › Marcar zonas a ocultar, y después Aplicar y guardar como |
+| Tapar información de forma permanente | Proteger › Marcar zonas, y después Aplicar ocultación |
 | Reconocer texto de un escaneo | Herramientas › Reconocer texto (OCR) |
 | Traducir inglés ↔ español | Pestaña Traducir del panel lateral |
-| Crear un PDF desde imágenes u Office | Convertir › Imágenes a PDF / Office a PDF |
+| Crear un PDF desde imágenes u Office | Convertir › Crear un PDF: Desde imágenes / Desde Office |
+
+## Leer con el teclado
+
+| Tecla | Qué hace |
+|---|---|
+| ↑ / ↓ | Desplazar |
+| ← / → | Página anterior o siguiente (con la página ampliada, primero la recorre a lo ancho) |
+| RePág / AvPág, o Mayús+Espacio / Espacio | Retroceder o avanzar una pantalla |
+| Inicio / Fin | Primera o última página |
+| Ctrl+rueda, Ctrl++ y Ctrl+− | Zoom |
+| Ctrl+0 / Ctrl+1 / Ctrl+2 | Ajustar a la página / tamaño real / ajustar al ancho |
+| Ctrl+Tab / Ctrl+Mayús+Tab | Pestaña siguiente o anterior |
+| Ctrl+G | Ir a una página |
+| Ctrl+W | Cerrar la pestaña (también con el botón central del mouse) |
+| Ctrl+F1 | Ver todos los atajos |
+| F4 | Contraer o desplegar el panel lateral |
+| F11 | Pantalla completa; Esc o F11 para salir |
+
+## Barra de página, panel y pestañas
+
+- **Herramientas:** siempre ocupan una fila; las que no caben están en «Más». Si una aparece apagada, deje el mouse encima para ver qué
+  falta. La que está en uso queda marcada.
+- **Barra de página:** se oculta sola después de 3 segundos. Acerque el mouse a la parte de abajo del documento para verla. El
+  botón del alfiler la deja fija debajo del documento. La página, el zoom y el modo de vista se ven siempre en la barra de estado.
+- **Panel lateral:** arrastre su borde derecho para cambiar el ancho; doble clic lo restablece.
+- **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
+  la ubicación del archivo. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
+- **Recientes:** el buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
+
+## Notas y comentarios
+
+- **Leer o cambiar un comentario:** haga clic en la nota, o elija el comentario en el panel Comentarios. Ctrl+Enter aplica, Esc cancela. Si
+  hace clic en otra parte, lo escrito también se aplica; Ctrl+Z lo deshace. La flecha doble de la tarjeta la amplía.
+- **Mover una nota:** arrástrela.
+- **Responder:** botón Responder, en la tarjeta o en el panel. Las respuestas quedan debajo del comentario y se pueden contraer, cambiar o
+  eliminar.
+- **Resolver y reabrir:** en la tarjeta o en el panel. En la página, el comentario conserva su color y lleva una marca verde (solo en
+  pantalla: no se imprime). «Historial» muestra quién cambió el estado y cuándo. Cerrar la tarjeta no lo resuelve.
+- **Aceptar, rechazar o cancelar:** en la flecha junto a Resolver, o con clic derecho en el panel. Los rechazados y cancelados llevan una marca
+  gris en vez de verde.
+- **Eliminar:** botón de la tarjeta o Supr en el panel. Si tiene respuestas, THOR dice cuántas y pregunta. Ctrl+Z lo devuelve todo.
+- **Pendientes y resueltos:** pendientes son los que no tienen estado, los aceptados y los reabiertos; resueltos, los completados, rechazados
+  y cancelados. Las flechas del panel llevan al anterior y al siguiente pendiente.
+- **Ocultar resueltos:** dejan de verse en la lista y en la página. No se eliminan, y el PDF no cambia.
+- **Buscar:** por texto o autor, también en las respuestas.
+- **Su nombre:** en Preferencias › Comentarios. Es opcional, queda escrito dentro del PDF y vale para notas, respuestas, estados, resaltados,
+  dibujos, textos, sellos y firmas manuscritas nuevos. No cambia el autor de lo que ya existe.
+- **Bloqueados:** se pueden leer y responder (salvo que sean de solo lectura), no cambiar ni eliminar. Si el PDF no permite comentar, solo se leen.
 
 ## Preferencias (Ctrl+,)
 
@@ -36,6 +84,7 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Lectura del documento:** original, sepia, oscuro o gris suave (también en Inicio › Lectura). Solo cambia la pantalla: el
   PDF, la impresión y lo que exporte no cambian. En oscuro, las fotografías no se invierten.
 - **Color de acento:** siete tonos, todos con contraste comprobado en claro y en oscuro.
+- **Comentarios:** el nombre que llevarán los nuevos (opcional).
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.
@@ -44,13 +93,20 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 
 - Todo ocurre en su equipo; THOR PDF no usa internet. Proteger › Seguridad y autoprueba muestra el aislamiento y permite
   comprobarlo.
-- **Aplicar y guardar como** (ocultar información) convierte en imagen las páginas marcadas y verifica que el texto no
+- **Aplicar ocultación** (Proteger › Definitivo) convierte en imagen las páginas marcadas y verifica que el texto no
   quede en otra parte.
 - **Limpiar** informa lo que encontró, lo que quitó y lo que no revisa (por ejemplo, el texto visible).
-- Guardar, limpiar, ocultar o proteger crea una copia modificada: las firmas digitales dejan de ser válidas en ella.
+- **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
+  guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
+- **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo sin
+  ellos, y THOR lo avisa, también en Procesar varios archivos.
 
 ## Si algo falla
 
-- Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando.
+- Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando. Los cambios sin guardar y el
+  párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento
+  y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.
+- Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
+  modos», o si se corta la luz, lo que no se guardó se pierde.
 - Herramientas › Medir rendimiento y Proteger › Seguridad y autoprueba › Copiar informe sirven para reportar problemas (no
   incluyen el contenido de sus documentos). Reportes: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 
 namespace ThorPdf.App;
@@ -17,19 +19,17 @@ public partial class MainWindow
         RefreshRecent();
     }
 
+    private List<RecentEntry> _recent = [];
+
     private void RefreshRecent()
     {
         int version = ++_recentVersion;
+        var items = _recent = [.. RecentFiles.All];
         bool enabled = RecentFiles.Enabled;
-        var items = RecentFiles.Items.ToList();
-        RecentList.ItemsSource = items;
-        RecentList.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        RecentEmptyText.Visibility = items.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-        RecentEmptyText.Text = enabled
-            ? L.T("Los PDF que abra aparecerán aquí.")
-            : L.T("THOR no está recordando los archivos que abre. Puede activarlo cuando quiera.");
-        RecentClearButton.Visibility = enabled && items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RecentClearButton.Visibility = RecentSearchBox.Visibility = enabled && items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         RecentEnableButton.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        if (items.Count == 0) RecentSearch.Clear();
+        FilterRecent();
 
         // Comprobar si siguen existiendo sin bloquear la ventana (una unidad USB o de red puede tardar).
         _ = Task.Run(() =>
@@ -41,6 +41,37 @@ public partial class MainWindow
                 for (int i = 0; i < items.Count; i++) items[i].Exists = exists[i];
             });
         });
+    }
+
+    /// <summary>Muestra los últimos, o los que coinciden con lo buscado entre todos los recordados. Lo que se escribe no se guarda.</summary>
+    private void FilterRecent()
+    {
+        string query = RecentSearch.Text.Trim();
+        var items = query.Length == 0 ? [.. _recent.Take(RecentFiles.Shown)] : _recent.Where(i => i.Matches(query)).ToList();
+        RecentList.ItemsSource = items;
+        RecentList.Visibility = items.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RecentEmptyText.Visibility = items.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        RecentEmptyText.Text = query.Length > 0 ? L.F($"Ningún archivo reciente coincide con «{query}».")
+            : RecentFiles.Enabled ? L.T("Los PDF que abra aparecerán aquí.")
+            : L.T("THOR no está recordando los archivos que abre. Puede activarlo cuando quiera.");
+        RecentSearchHint.Visibility = RecentSearch.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void RecentSearch_TextChanged(object sender, TextChangedEventArgs e) => FilterRecent();
+
+    private void RecentSearch_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || RecentSearch.Text.Length == 0) return;
+        RecentSearch.Clear();
+        e.Handled = true;
+    }
+
+    /// <summary>En pantallas grandes la página de inicio se ensancha y los recientes van en dos columnas.</summary>
+    private void EmptyState_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double width = Math.Clamp(EmptyState.ActualWidth - 160, 880, 1440);
+        HomePanel.MaxWidth = width;
+        RecentList.Tag = width >= 1080 && EmptyState.ActualWidth >= 1200 ? 2 : 1;
     }
 
     private static RecentEntry? EntryOf(object sender) => (sender as FrameworkElement)?.DataContext as RecentEntry;
@@ -66,9 +97,14 @@ public partial class MainWindow
             StatusText.Text = L.F($"«{entry.Name}» ya no está en esa ubicación.");
             return;
         }
-        // El Explorador se abre con el archivo seleccionado; la ruta va como argumento separado, sin shell.
+        RevealInExplorer(entry.Path);
+    }
+
+    /// <summary>El Explorador se abre con el archivo seleccionado; la ruta va como argumento separado, sin shell.</summary>
+    private void RevealInExplorer(string path)
+    {
         var start = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };
-        start.ArgumentList.Add("/select," + entry.Path);
+        start.ArgumentList.Add("/select," + path);
         try { Process.Start(start)?.Dispose(); }
         catch (System.ComponentModel.Win32Exception ex) { StatusText.Text = L.T("No se pudo abrir la carpeta: ") + ex.Message; }
     }
@@ -123,16 +159,20 @@ public partial class MainWindow
 
     private void ShowHome()
     {
+        if (ParagraphPending)
+        {
+            LeaveParagraphFor(null);
+            return;
+        }
         if (InFormReview) ExitFormReview();
         if (InTextEdit) EndTextEdit(askToApply: false);
         if (InImageEdit) EndImageEdit();
         Tabs.SelectedItem = null;
         UpdateHomeVisibility();
         UpdateToolbar();
+        RecentSearch.Clear();
         RefreshRecent();
-        StatusText.Text = _documents.Count > 0
-            ? L.T("Inicio: abra un reciente u otro PDF. Sus documentos siguen en las pestañas de arriba.")
-            : L.T("Listo. Abra un PDF con Ctrl+O o arrástrelo a la ventana.");
+        UpdateContextStatus();
     }
 
     /// <summary>PDF abiertos con doble clic mientras THOR ya estaba abierto: pestañas nuevas en esta ventana.</summary>

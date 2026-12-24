@@ -32,14 +32,8 @@ public class MemoryTests(ITestOutputHelper helper)
         }
     }
 
-    private static long Private()
-    {
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        using var p = Process.GetCurrentProcess();
-        return p.PrivateMemorySize64;
-    }
+    /// <summary>Sin la basura de .NET (de esta prueba y de las anteriores): lo que queda es del motor.</summary>
+    private static long Private() => AfterCollect(GCCollectionMode.Aggressive);
 
     [Fact]
     public void TwoThousandPages_FromDisk_DoesNotGrowWhileBrowsing()

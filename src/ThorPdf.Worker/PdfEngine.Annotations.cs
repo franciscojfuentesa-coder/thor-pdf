@@ -16,16 +16,18 @@ internal sealed partial class PdfEngine
     private const int MaxUndo = 200;
 
     /// <summary>Datos de un resaltado reemplazado, para poder restaurarlo al deshacer.</summary>
-    private sealed record HighlightSnapshot(int Subtype, uint R, uint G, uint B, uint A, FS_QUADPOINTSF[] Quads, int Flags, string Contents);
+    private sealed record HighlightSnapshot(int Subtype, uint R, uint G, uint B, uint A, FS_QUADPOINTSF[] Quads, int Flags, string Contents,
+        AnnotationMark? Mark = null, string Modified = "");
 
     /// <summary>Resaltado, subrayado, subrayado ondulado y tachado.</summary>
     private static bool IsTextMarkup(int subtype) => subtype is 9 or 10 or 11 or 12;
 
     /// <summary>
-    /// Cada operación: página, cuántas anotaciones añadió (al final de la lista), cuáles reemplazó y, si fue un
-    /// movimiento, qué anotación movió y su recuadro anterior.
+    /// Cada operación: página, cuántas anotaciones añadió (al final de la lista), cuáles quitó (con sus marcas anteriores), si fue
+    /// un movimiento, qué anotación movió y su recuadro anterior, y si cambió un texto, el que tenía.
     /// </summary>
-    private sealed record UndoEntry(int Page, int Added, List<HighlightSnapshot> Removed, int MovedIndex = -1, int MovedSubtype = 0, FS_RECTF OldRect = default);
+    private sealed record UndoEntry(int Page, int Added, List<(int Index, int Flags)> Removed, int MovedIndex = -1, int MovedSubtype = 0,
+        FS_RECTF OldRect = default, OldText? Text = null);
 
     private readonly LinkedList<UndoEntry> _annotUndo = new();
 
@@ -37,10 +39,12 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private void PushUndo(int page, int added, List<HighlightSnapshot> removed) => PushUndo(new UndoEntry(page, added, removed));
+    private void PushUndo(int page, int added, List<(int Index, int Flags)> removed) => PushUndo(new UndoEntry(page, added, removed));
 
     private void PushUndo(UndoEntry entry)
     {
+        _commented = true;
+        _touched.Add(entry.Page);
         _annotUndo.AddLast(entry);
         if (_annotUndo.Count > MaxUndo) _annotUndo.RemoveFirst();
     }
@@ -77,13 +81,14 @@ internal sealed partial class PdfEngine
 
             // Un resaltado nuevo reemplaza al anterior en la zona común (no se mezclan los colores):
             // los resaltados que se cruzan se rehacen sin esa parte.
-            var removed = new List<HighlightSnapshot>();
+            var removed = new List<(int Index, int Flags)>();
             var pieces = new List<HighlightSnapshot>();
             bool erase = request.Kind == MarkupKind.EraseHighlight;
             if (request.Kind is MarkupKind.Highlight or MarkupKind.EraseHighlight)
             {
                 for (int i = FPDFPage_GetAnnotCount(page) - 1; i >= 0; i--)
                 {
+                    if (IsDeleted(request.PageIndex, i)) continue;
                     IntPtr annot = FPDFPage_GetAnnot(page, i);
                     if (annot == IntPtr.Zero) continue;
                     try
@@ -93,15 +98,15 @@ internal sealed partial class PdfEngine
                         if (erase ? !IsTextMarkup(subtype) : subtype != FPDF_ANNOT_HIGHLIGHT) continue;
                         var old = Snapshot(annot, subtype);
                         if (old is null || !old.Quads.Any(q => quads.Any(n2 => Overlaps(q, n2)))) continue;
+                        if ((old.Flags & LockedFlags) != 0) continue; // su autor no permite quitarlo
                         var rest = old.Quads.SelectMany(q => Subtract(q, quads)).ToArray();
-                        removed.Add(old);
+                        removed.Add((i, MarkDeleted(request.PageIndex, i, annot)));
                         if (rest.Length > 0) pieces.Add(old with { Quads = rest });
                     }
                     finally
                     {
                         FPDFPage_CloseAnnot(annot);
                     }
-                    FPDFPage_RemoveAnnot(page, i);
                 }
             }
 
@@ -114,7 +119,7 @@ internal sealed partial class PdfEngine
                 return;
             }
             Create(page, (int)request.Kind, new HighlightSnapshot((int)request.Kind, (request.Rgb >> 16) & 0xFF, (request.Rgb >> 8) & 0xFF, request.Rgb & 0xFF, 255,
-                quads, FPDF_ANNOT_FLAG_PRINT, ""));
+                quads, FPDF_ANNOT_FLAG_PRINT, "", request.Mark));
             PushUndo(request.PageIndex, pieces.Count + 1, removed);
         }
         finally
@@ -167,10 +172,14 @@ internal sealed partial class PdfEngine
         if (quads.Count == 0) return null;
         if (FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out uint a) == 0)
         {
-            (r, g, b, a) = (255u, 230u, 0u, 255u); // sin color propio: amarillo estándar
+            int rgb = ReadColor(annot, subtype);
+            if (rgb < 0) rgb = 0xFFE600; // sin color propio: amarillo estándar
+            (r, g, b, a) = ((uint)(rgb >> 16) & 0xFF, (uint)(rgb >> 8) & 0xFF, (uint)rgb & 0xFF, 255u);
         }
         string contents = ReadUtf16((buf, len) => FPDFAnnot_GetStringValue(annot, "Contents", buf, len));
-        return new HighlightSnapshot(subtype, r, g, b, a, [.. quads], FPDFAnnot_GetFlags(annot), contents);
+        // Lo que queda de un resaltado ajeno sigue siendo de quien lo hizo.
+        var mark = new AnnotationMark(ReadText(annot, "T", Limits.MaxAuthorChars, out _), ReadText(annot, "CreationDate", 64, out _), "");
+        return new HighlightSnapshot(subtype, r, g, b, a, [.. quads], FPDFAnnot_GetFlags(annot), contents, mark, ReadText(annot, "M", 64, out _));
     }
 
     private static void Create(IntPtr page, int subtype, HighlightSnapshot data)
@@ -195,6 +204,7 @@ internal sealed partial class PdfEngine
             FPDFAnnot_SetRect(annot, ref rect);
             FPDFAnnot_SetFlags(annot, data.Flags);
             if (data.Contents.Length > 0) FPDFAnnot_SetStringValue(annot, "Contents", data.Contents);
+            Sign(annot, data.Mark, data.Modified);
         }
         finally
         {
@@ -220,7 +230,9 @@ internal sealed partial class PdfEngine
                 FPDFAnnot_SetRect(annot, ref rect);
                 FPDFAnnot_SetColor(annot, FPDFANNOT_COLORTYPE_Color, (request.Rgb >> 16) & 0xFF, (request.Rgb >> 8) & 0xFF, request.Rgb & 0xFF, 255);
                 FPDFAnnot_SetStringValue(annot, "Contents", request.Text);
+                Sign(annot, new AnnotationMark(request.Author, request.When, request.Id));
                 FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT | FPDF_ANNOT_FLAG_NOZOOM | FPDF_ANNOT_FLAG_NOROTATE);
+                DrawNote(annot, (int)request.Rgb);
             }
             finally
             {
@@ -245,12 +257,24 @@ internal sealed partial class PdfEngine
         return page != IntPtr.Zero ? page : throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
     }
 
-    private static IntPtr NewAnnot(IntPtr page, int subtype, uint rgb)
+    /// <summary>Autor, fechas e identificador, si vienen.</summary>
+    private static void Sign(IntPtr annot, AnnotationMark? mark, string modified = "")
+    {
+        if (mark is null) return;
+        if (mark.Author.Length > 0) FPDFAnnot_SetStringValue(annot, "T", mark.Author);
+        if (mark.Id.Length > 0) FPDFAnnot_SetStringValue(annot, "NM", mark.Id);
+        if (mark.When.Length > 0) FPDFAnnot_SetStringValue(annot, "CreationDate", mark.When);
+        if (modified.Length == 0) modified = mark.When;
+        if (modified.Length > 0) FPDFAnnot_SetStringValue(annot, "M", modified);
+    }
+
+    private static IntPtr NewAnnot(IntPtr page, int subtype, uint rgb, AnnotationMark? mark)
     {
         IntPtr annot = FPDFPage_CreateAnnot(page, subtype);
         if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear el comentario.");
         FPDFAnnot_SetColor(annot, FPDFANNOT_COLORTYPE_Color, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
         FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
+        Sign(annot, mark);
         return annot;
     }
 
@@ -286,7 +310,7 @@ internal sealed partial class PdfEngine
             var strokes = request.Strokes
                 .Select(s => s.Select(p => { var (x, y) = ToPage(page, p.X, p.Y); return new FS_POINTF { X = x, Y = y }; }).ToArray())
                 .ToList();
-            IntPtr annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb);
+            IntPtr annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb, request.Mark);
             try
             {
                 AddStrokes(annot, strokes);
@@ -318,7 +342,7 @@ internal sealed partial class PdfEngine
             if (request.Kind is ShapeKind.Rectangle or ShapeKind.Ellipse)
             {
                 if (Math.Abs(x2 - x1) < 2 || Math.Abs(y2 - y1) < 2) throw new EngineException(WorkerErrorCode.InvalidRequest, "La forma es demasiado pequeña.");
-                annot = NewAnnot(page, request.Kind == ShapeKind.Rectangle ? FPDF_ANNOT_SQUARE : FPDF_ANNOT_CIRCLE, request.Rgb);
+                annot = NewAnnot(page, request.Kind == ShapeKind.Rectangle ? FPDF_ANNOT_SQUARE : FPDF_ANNOT_CIRCLE, request.Rgb, request.Mark);
                 try
                 {
                     FPDFAnnot_SetBorder(annot, 0, 0, request.Width);
@@ -344,7 +368,7 @@ internal sealed partial class PdfEngine
                     var right = new FS_POINTF { X = x2 - head * (ux * Cos + uy * Sin), Y = y2 - head * (uy * Cos - ux * Sin) };
                     strokes.Add([left, b, right]);
                 }
-                annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb);
+                annot = NewAnnot(page, FPDF_ANNOT_INK, request.Rgb, request.Mark);
                 try
                 {
                     AddStrokes(annot, strokes);
@@ -432,6 +456,7 @@ internal sealed partial class PdfEngine
                 if (FPDFAnnot_AppendObject(annot, frame) == 0) FPDFPageObj_Destroy(frame);
                 if (FPDFAnnot_AppendObject(annot, textObj) == 0) FPDFPageObj_Destroy(textObj);
                 FPDFAnnot_SetStringValue(annot, "Contents", StampText(request.Kind, request.English));
+                Sign(annot, request.Mark);
             }
             finally
             {
@@ -491,6 +516,7 @@ internal sealed partial class PdfEngine
                     SetRectAround(annot, all, request.Width);
                     FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT);
                     FPDFAnnot_SetStringValue(annot, "Contents", "Firma");
+                    Sign(annot, request.Mark);
                     for (int i = 0; i < paths.Count; i++)
                     {
                         if (FPDFAnnot_AppendObject(annot, paths[i]) == 0) FPDFPageObj_Destroy(paths[i]);
@@ -523,6 +549,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         var items = new List<AnnotationInfo>();
+        _listedChars = 0;
         bool truncated = false;
         for (int p = 0; p < _pageCount && !truncated; p++) truncated = CollectAnnotations(p, items);
         return new AnnotationListResult([.. items], truncated);
@@ -534,6 +561,7 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(pageIndex);
         var items = new List<AnnotationInfo>();
+        _listedChars = 0;
         bool truncated = CollectAnnotations(pageIndex, items);
         return new AnnotationListResult([.. items], truncated);
     }
@@ -541,14 +569,27 @@ internal sealed partial class PdfEngine
     /// <summary>Agrega los comentarios de la página a la lista. Devuelve true si se alcanzó el máximo.</summary>
     private bool CollectAnnotations(int p, List<AnnotationInfo> items)
     {
+        IntPtr page = FPDF_LoadPage(_document, p);
+        if (page == IntPtr.Zero) return false;
+        try
         {
-            IntPtr page = FPDF_LoadPage(_document, p);
-            if (page == IntPtr.Zero) return false;
-            try
+            return CollectAnnotations(page, p, items);
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    private bool CollectAnnotations(IntPtr page, int p, List<AnnotationInfo> items)
+    {
+        _linkedIds = null;
+        {
             {
                 int count = FPDFPage_GetAnnotCount(page);
                 for (int i = 0; i < count; i++)
                 {
+                    if (IsDeleted(p, i)) continue;
                     IntPtr annot = FPDFPage_GetAnnot(page, i);
                     if (annot == IntPtr.Zero) continue;
                     try
@@ -556,23 +597,17 @@ internal sealed partial class PdfEngine
                         int subtype = FPDFAnnot_GetSubtype(annot);
                         if (!IsUserComment(subtype) || subtype >= 64) continue;
                         if (items.Count >= Limits.MaxListedAnnotations) return true;
-                        int rgb = FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out _) != 0
-                            ? (int)(((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)) : -1;
-                        string contents = ReadUtf16((buf, len) => FPDFAnnot_GetStringValue(annot, "Contents", buf, len));
+                        int rgb = ReadColor(annot, subtype);
                         var bounds = FPDFAnnot_GetRect(annot, out var rc) != 0
                             ? Normalize(page, rc.Left, Math.Max(rc.Top, rc.Bottom), rc.Right, Math.Min(rc.Top, rc.Bottom), 0)
                             : new HitRect(0, 0, 0, 0, 0);
-                        items.Add(new AnnotationInfo(p, i, subtype, rgb, contents, bounds));
+                        items.Add(Describe(page, annot, new AnnotationInfo(p, i, subtype, rgb, "", bounds)));
                     }
                     finally
                     {
                         FPDFPage_CloseAnnot(annot);
                     }
                 }
-            }
-            finally
-            {
-                FPDF_ClosePage(page);
             }
         }
         return false;
@@ -595,10 +630,11 @@ internal sealed partial class PdfEngine
             try
             {
                 int subtype = FPDFAnnot_GetSubtype(annot);
-                if (subtype != request.Subtype || !IsMovable(subtype))
+                if (subtype != request.Subtype || !IsMovable(subtype) || IsDeleted(request.PageIndex, request.Index))
                 {
                     throw new EngineException(WorkerErrorCode.InvalidRequest, "Ese comentario no se puede mover.");
                 }
+                if ((FPDFAnnot_GetFlags(annot) & LockedFlags) != 0) throw new EngineException(WorkerErrorCode.InvalidRequest, LockedMessage);
                 if (FPDFAnnot_GetRect(annot, out var old) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo leer el comentario.");
                 var a = ToPage(page, request.X1, request.Y1);
                 var b = ToPage(page, request.X2, request.Y2);
@@ -622,43 +658,13 @@ internal sealed partial class PdfEngine
         }
     }
 
-    /// <summary>Borra un comentario. Como cambia la numeración, se vacía el historial de deshacer.</summary>
-    public void DeleteAnnotation(DeleteAnnotationRequest request)
-    {
-        IntPtr page = LoadPageForAnnotation(request.PageIndex);
-        try
-        {
-            IntPtr annot = FPDFPage_GetAnnot(page, request.Index);
-            if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.InvalidRequest, "El comentario ya no existe; actualice la lista.");
-            int subtype;
-            try
-            {
-                subtype = FPDFAnnot_GetSubtype(annot);
-            }
-            finally
-            {
-                FPDFPage_CloseAnnot(annot);
-            }
-            if (subtype != request.Subtype || !IsUserComment(subtype))
-            {
-                throw new EngineException(WorkerErrorCode.InvalidRequest, "La lista de comentarios cambió; actualícela e inténtelo de nuevo.");
-            }
-            if (FPDFPage_RemoveAnnot(page, request.Index) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo borrar el comentario.");
-            _annotUndo.Clear();
-        }
-        finally
-        {
-            FPDF_ClosePage(page);
-        }
-    }
-
     /// <summary>Deshace la última operación: quita lo que añadió y restaura los resaltados que reemplazó. Devuelve la página.</summary>
     public int UndoAnnotation()
     {
         RequireDocument();
         if (_annotUndo.Last is not { } last) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay comentario que deshacer.");
         var entry = last.Value;
-        var (pageIndex, added, removed) = (entry.Page, entry.Added, entry.Removed);
+        var (pageIndex, added) = (entry.Page, entry.Added);
         _annotUndo.RemoveLast();
         IntPtr page = FPDF_LoadPage(_document, pageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
@@ -688,30 +694,16 @@ internal sealed partial class PdfEngine
             {
                 int count = FPDFPage_GetAnnotCount(page);
                 if (count <= 0) break;
+                Forget(page, count - 1);
                 FPDFPage_RemoveAnnot(page, count - 1);
             }
-            for (int k = removed.Count - 1; k >= 0; k--) Create(page, removed[k].Subtype, removed[k]);
+            foreach (var (index, flags) in entry.Removed) Restore(page, pageIndex, index, flags);
+            if (entry.Text is { } text) RestoreText(page, text);
         }
         finally
         {
             FPDF_ClosePage(page);
         }
         return pageIndex;
-    }
-
-    /// <summary>El documento con los comentarios añadidos, como actualización incremental (el original queda intacto al inicio).</summary>
-    public byte[] SaveWithChanges()
-    {
-        RequireDocument();
-        try
-        {
-            byte[] incremental = Save(_document, FPDF_INCREMENTAL, (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10));
-            // Defecto de PDFium con catálogos de generación ≠ 0: en ese caso se reescribe el archivo completo.
-            if (ThorPdf.Core.Pdf.PdfAppendix.RootLooksValid(incremental)) return incremental;
-        }
-        catch (EngineException ex) when (ex.Code != WorkerErrorCode.OutOfMemory)
-        {
-        }
-        return Save(_document, FPDF_NO_INCREMENTAL, (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10)); // reescrito completo (también si el guardado incremental no es posible)
     }
 }
