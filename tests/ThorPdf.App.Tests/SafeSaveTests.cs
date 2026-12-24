@@ -2,9 +2,12 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ThorPdf.App;
 using ThorPdf.App.ViewModels;
@@ -456,6 +459,90 @@ public sealed class SafeSaveTests : IDisposable
         AssertHas(s, review, "Mi nota");
     });
 
+    // ---------------------------------------------------------------- El aviso, tal como lo muestra Windows
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindow(string? kind, string title);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(nint window, uint message, nint w, nint l);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(nint window, out Int32Rect corners);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetDC(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(nint window, nint dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint CreateCompatibleDC(nint dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint CreateCompatibleBitmap(nint dc, int width, int height);
+
+    [DllImport("gdi32.dll")]
+    private static extern nint SelectObject(nint dc, nint item);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, uint how);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(nint item);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(nint dc);
+
+    /// <summary>Copia lo que se ve en la pantalla en el lugar de esa ventana.</summary>
+    private static void Picture(nint window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace || !GetWindowRect(window, out var c)) return;
+        int width = c.Width - c.X, height = c.Height - c.Y; // GetWindowRect entrega las cuatro esquinas, no el tamaño
+        nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, width, height), old = SelectObject(memory, bitmap);
+        BitBlt(memory, 0, 0, width, height, screen, c.X, c.Y, 0x00CC0020);
+        SelectObject(memory, old);
+        var image = Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+        string dir = Directory.CreateDirectory(Path.Combine(workspace, "artifacts", "mediciones", "vistas")).FullName;
+        using (var file = File.Create(Path.Combine(dir, name + ".png"))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } }.Save(file);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        _ = ReleaseDC(0, screen);
+    }
+
+    [Theory]
+    [InlineData(AppLanguage.Spanish, "No se pudo guardar")]
+    [InlineData(AppLanguage.English, "Could not save")]
+    public void TheMessage_ExplainsAndOffersChoices(AppLanguage language, string title) => WithWindow(s =>
+    {
+        Preferences.Language = language;
+        Localization.Install();
+        s.Window.AskSaveProblem = null;
+        SaveChoice Ask(SaveProblem problem, int button, string picture)
+        {
+            var press = Task.Run(() =>
+            {
+                nint box = 0;
+                for (int i = 0; i < 200 && (box = FindWindow("#32770", title)) == 0; i++) Thread.Sleep(50);
+                Thread.Sleep(700);
+                Picture(box, picture + "-" + language);
+                PostMessage(box, 0x0111, button, 0); // el botón
+            });
+            var choice = (SaveChoice)typeof(MainWindow).GetMethod("ShowSaveProblem", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(s.Window, [problem])!;
+            WpfThread.Wait(press);
+            return choice;
+        }
+        const int cancel = 2, yes = 6, no = 7;
+        var full = SaveProblem.From(new IOException("", unchecked((int)0x80070070)))!;
+        Assert.Equal(L.T("No hay espacio suficiente en el disco."), full.Text);
+        Assert.Equal(SaveChoice.Retry, Ask(full, yes, "aviso-disco-lleno"));
+        Assert.Equal(SaveChoice.Elsewhere, Ask(full, no, "aviso-disco-lleno"));
+        Assert.Equal(SaveChoice.Cancel, Ask(full, cancel, "aviso-disco-lleno"));
+        var changed = SaveProblem.From(new ChangedOutsideException())!;
+        Assert.Equal(SaveChoice.Elsewhere, Ask(changed, yes, "aviso-cambio-externo"));
+        Assert.Equal(SaveChoice.Cancel, Ask(changed, no, "aviso-cambio-externo"));
+    });
+
     // ---------------------------------------------------------------- Un disco de verdad: lleno, desconectado, con formato de memoria USB
 
     /// <summary>Disco virtual pequeño, visible en una carpeta de la prueba. Necesita permisos de administrador, como los de GitHub.</summary>
@@ -538,7 +625,7 @@ public sealed class SafeSaveTests : IDisposable
         return (long)free;
     }
 
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    [DllImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool GetDiskFreeSpaceEx(string folder, out ulong available, out ulong total, out ulong free);
 
     [Fact]
@@ -631,7 +718,6 @@ public sealed class SafeSaveTests : IDisposable
             Assert.True(s.Save(doc, path));
             Assert.Empty(s.Problems);
             AssertHas(s, path, "Uno", "Dos");
-            AssertNoLeftovers(disk.Folder);
 
             byte[] theirs = File.ReadAllBytes(Document("Otro.pdf", pages: 2));
             Note(doc, "Tres");
@@ -639,6 +725,10 @@ public sealed class SafeSaveTests : IDisposable
             Assert.False(s.Save(doc, path));
             Assert.Contains("Otro programa cambió", s.Problems.Single().Text, StringComparison.Ordinal);
             Assert.Equal(theirs, File.ReadAllBytes(path));
+
+            // Aquí Windows no quita el nombre de un archivo borrado mientras alguien lo lee: el motor aún tiene el original. Al cerrar, sí.
+            foreach (var open in Documents(s.Window).ToList()) WpfThread.Wait(open.DisposeAsync().AsTask());
+            WpfThread.PumpUntil(() => !Directory.GetFiles(disk.Folder).Any(f => f.Contains(".thor-", StringComparison.Ordinal)), "Quedaron archivos temporales.");
         });
     }
 }

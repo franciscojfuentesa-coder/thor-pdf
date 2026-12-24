@@ -389,7 +389,17 @@ public sealed class RenderClient : IAsyncDisposable
     /// </summary>
     public async Task VerifyFileAsync(Microsoft.Win32.SafeHandles.SafeFileHandle file, long length, CancellationToken ct)
     {
-        long handle = _process.ShareReadOnly(file);
+        long handle;
+        try
+        {
+            handle = _process.ShareReadOnly(file);
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            // El motor cayó después de generar el archivo: aquí es donde se descubre.
+            if (_process.TryGetExitCode(100) is not null) Fault();
+            throw new EngineFaultedException(L.T("El motor de render se cerró inesperadamente."), ex);
+        }
         var (type, _) = await RequestAsync(MessageType.VerifyFile, MessageCodec.Encode(new OpenFileHandleRequest(handle, length, null)), Limits.BuildTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.Ok);
     }
