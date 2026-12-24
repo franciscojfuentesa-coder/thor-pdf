@@ -170,7 +170,9 @@ internal sealed partial class PdfEngine
         if (quads.Count == 0) return null;
         if (FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out uint a) == 0)
         {
-            (r, g, b, a) = (255u, 230u, 0u, 255u); // sin color propio: amarillo estándar
+            int rgb = ReadColor(annot, subtype);
+            if (rgb < 0) rgb = 0xFFE600; // sin color propio: amarillo estándar
+            (r, g, b, a) = ((uint)(rgb >> 16) & 0xFF, (uint)(rgb >> 8) & 0xFF, (uint)rgb & 0xFF, 255u);
         }
         string contents = ReadUtf16((buf, len) => FPDFAnnot_GetStringValue(annot, "Contents", buf, len));
         return new HighlightSnapshot(subtype, r, g, b, a, [.. quads], FPDFAnnot_GetFlags(annot), contents);
@@ -231,6 +233,7 @@ internal sealed partial class PdfEngine
                     FPDFAnnot_SetStringValue(annot, "M", request.When);
                 }
                 FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT | FPDF_ANNOT_FLAG_NOZOOM | FPDF_ANNOT_FLAG_NOROTATE);
+                DrawNote(annot, x, y, request.Rgb);
             }
             finally
             {
@@ -569,8 +572,7 @@ internal sealed partial class PdfEngine
                         int subtype = FPDFAnnot_GetSubtype(annot);
                         if (!IsUserComment(subtype) || subtype >= 64) continue;
                         if (items.Count >= Limits.MaxListedAnnotations) return true;
-                        int rgb = FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out _) != 0
-                            ? (int)(((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)) : -1;
+                        int rgb = ReadColor(annot, subtype);
                         var bounds = FPDFAnnot_GetRect(annot, out var rc) != 0
                             ? Normalize(page, rc.Left, Math.Max(rc.Top, rc.Bottom), rc.Right, Math.Min(rc.Top, rc.Bottom), 0)
                             : new HitRect(0, 0, 0, 0, 0);

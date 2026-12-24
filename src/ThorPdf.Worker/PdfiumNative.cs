@@ -306,6 +306,9 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern uint FPDFAnnot_GetStringValue(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key, IntPtr buffer, uint length);
 
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern uint FPDFAnnot_GetAP(IntPtr annot, int appearanceMode, IntPtr buffer, uint length);
+
     /// <summary>El comentario al que apunta esa clave (IRT, Parent…); hay que cerrarlo. Cero si no hay.</summary>
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFAnnot_GetLinkedAnnot(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key);

@@ -148,6 +148,27 @@ public class NoteTests
     private static byte[] Picture(PdfEngine e) =>
         e.RenderToPayload(new RenderPageRequest(0, 595, 842, 0)).AsSpan(0, MessageCodec.PageBitmapHeaderSize + 595 * 842 * 4).ToArray();
 
+    /// <summary>PDFium deja de decir el color de un comentario en cuanto lo dibuja, y dibuja amarillas todas las notas.</summary>
+    [Fact]
+    public void ColorsSurviveDrawingThePage()
+    {
+        byte[] saved = With(FromAnotherReader(), e =>
+        {
+            e.AddNote(new AddNoteRequest(0, 0.5f, 0.5f, 0x3399FF, "Azul"));
+            var before = List(e).Select(a => a.Rgb).ToArray();
+            Assert.Equal((0xFFCC00, 0x00FF00, 0x3399FF), (before[0], before[4], before[^1]));
+            byte[] picture = Picture(e);
+            Assert.Equal(before, List(e).Select(a => a.Rgb));
+            // El ícono es azul (los puntos van en B, G, R), y al resaltar encima de lo verde lo que queda sigue verde.
+            int at = MessageCodec.PageBitmapHeaderSize + ((421 + 2) * 595 + 297 + 3) * 4;
+            Assert.True(picture[at] > 200 && picture[at + 2] < 90, $"B {picture[at]} G {picture[at + 1]} R {picture[at + 2]}");
+            e.AddMarkup(new AddMarkupRequest(0, MarkupKind.EraseHighlight, 0, 0.13f, 0.28f, 0.25f, 0.28f));
+            Assert.Equal(0x00FF00, List(e)[^1].Rgb);
+            return e.SaveWithChanges();
+        });
+        Assert.Equal([0xFFCC00, 0x3399FF, 0x00FF00], With(saved, e => { Picture(e); return List(e).Where(a => a.Contents is "Texto original" or "Azul" || a.Subtype == 9).Select(a => a.Rgb).ToArray(); }));
+    }
+
     [Fact]
     public void ALockedNote_CanBeReadButNotChanged() => With(FromAnotherReader(), e =>
     {

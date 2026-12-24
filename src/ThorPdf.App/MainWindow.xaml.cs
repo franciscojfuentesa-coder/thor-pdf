@@ -2434,7 +2434,8 @@ public partial class MainWindow : Window
         if (!_moveDragging)
         {
             var d = at - _moveStart;
-            if (!_moveAllowed || (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance)) return;
+            double step = Math.Max(4, SystemParameters.MinimumHorizontalDragDistance); // hay equipos que tienen 1: cualquier temblor movería la nota
+            if (!_moveAllowed || (Math.Abs(d.X) < step && Math.Abs(d.Y) < step)) return;
             MoveBegin();
         }
         SetPreviewRect(MoveTarget(at));

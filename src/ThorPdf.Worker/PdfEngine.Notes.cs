@@ -136,6 +136,63 @@ internal sealed partial class PdfEngine
         };
     }
 
+    // Así empieza el dibujo que PDFium le hace a una nota que no trae el suyo: siempre amarillo, tenga el color que tenga.
+    private const string PdfiumNote = "/GS gs 1 1 0 rg\n0 0 0 RG\n1 w\n";
+
+    /// <summary>
+    /// El color del comentario (-1: ninguno). PDFium solo lo dice mientras no tiene dibujo, y al mostrar la página le hace uno: por
+    /// eso el color desaparecía del panel. En una nota se quita ese dibujo (lo rehace al volver a mostrarla); en los demás, el
+    /// color se lee del dibujo mismo.
+    /// </summary>
+    private static int ReadColor(IntPtr annot, int subtype)
+    {
+        if (TryColor(annot, out int own)) return own;
+        uint bytes = FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, IntPtr.Zero, 0);
+        if (bytes <= 2 || bytes > 1024 * 1024) return -1;
+        string drawing = ReadUtf16((buf, len) => FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, buf, len));
+        if (subtype == FPDF_ANNOT_TEXT && drawing.StartsWith(PdfiumNote, StringComparison.Ordinal))
+        {
+            FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, null);
+            return TryColor(annot, out own) ? own : -1;
+        }
+        try
+        {
+            foreach (Match m in DrawingColors().Matches(drawing))
+            {
+                var c = m.Groups.Values.Skip(1).Take(3).Select(g => (int)Math.Round(Math.Clamp(double.Parse(g.Value, System.Globalization.CultureInfo.InvariantCulture), 0, 1) * 255)).ToArray();
+                bool gray = c[0] == c[1] && c[1] == c[2];
+                if (gray && subtype != FPDF_ANNOT_FREETEXT) continue; // negro, blanco y grises: bordes y sombras (en un cuadro de texto, la letra)
+                return (c[0] << 16) | (c[1] << 8) | c[2];
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // Un dibujo enorme: sin color antes que esperar.
+        }
+        return -1;
+
+        static bool TryColor(IntPtr annot, out int rgb)
+        {
+            bool ok = FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out _) != 0;
+            rgb = ok ? (int)(((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)) : -1;
+            return ok;
+        }
+    }
+
+    [GeneratedRegex(@"(?<![\w.])(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+(?:rg|RG)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex DrawingColors();
+
+    /// <summary>El ícono de una nota nueva, del color elegido: sin él, PDFium la dibujaría siempre amarilla.</summary>
+    private static void DrawNote(IntPtr annot, float left, float top, uint rgb)
+    {
+        static string N(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        string P(double x, double y) => N(left + x) + " " + N(top - y);
+        FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL,
+            $"{N(((rgb >> 16) & 0xFF) / 255.0)} {N(((rgb >> 8) & 0xFF) / 255.0)} {N((rgb & 0xFF) / 255.0)} rg\n0 0 0 RG\n1 w\n" +
+            $"{P(0.5, 0.5)} m {P(19.5, 0.5)} l {P(19.5, 15.5)} l {P(8.5, 15.5)} l {P(6.5, 19.5)} l {P(4.5, 15.5)} l {P(0.5, 15.5)} l h B\n" +
+            $"{P(2.5, 4.25)} m {P(17.5, 4.25)} l {P(2.5, 8)} m {P(17.5, 8)} l {P(2.5, 11.75)} m {P(17.5, 11.75)} l S\n");
+    }
+
     private static int LinkedIndex(IntPtr page, IntPtr annot, string key)
     {
         IntPtr linked = FPDFAnnot_GetLinkedAnnot(annot, key);
