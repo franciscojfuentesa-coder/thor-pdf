@@ -58,6 +58,7 @@ Ideas del análisis inicial, de la auditoría de la 0.4 o de las limitaciones co
 | Impresión avanzada: escala y doble cara | Sin asignar |
 | Medir la calidad de OCR y traducción con un corpus propio | Sin asignar |
 | Fuzzing del protocolo; probar LPAC; NativeAOT para activar ACG | Sin asignar |
+| Evaluar ReadyToRun: medir arranque, memoria, tamaño y bloqueos sin firma. Desactivado mientras tanto ([ADR-0005](adr/0005-firma-y-readytorun.md)) | Sin asignar |
 | Compilación reproducible verificada; compilar PDFium desde la fuente | Sin asignar |
 | Instalador `.exe` y firma del ZIP | Cuando SignPath acepte la postulación |
 

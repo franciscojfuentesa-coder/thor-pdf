@@ -88,10 +88,10 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 - [ ] Un PDF real de más de 400 MB con comentarios.
 - [ ] Respuestas y estados en Foxit y PDF-XChange.
 - [ ] Accessibility Insights y lector de pantalla.
-- [ ] ReadyToRun: medir arranque, memoria y tamaño con y sin él, y si influye en los bloqueos sin firma. Nunca se midió ([ADR-0005](adr/0005-firma-y-readytorun.md)).
-  No es urgente y requiere autorización, porque cambia la compilación.
-- [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación y fusionar.
-- [x] Permisos de GitHub desde el proyecto nuevo: subir una rama y abrir un pull request (2026-12-24).
+- [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación.
+- [x] Permisos de GitHub desde el proyecto nuevo: subir una rama, abrir un pull request y fusionarlo (#14, 2026-12-24).
+
+La evaluación de ReadyToRun, que nunca se midió, está en la [hoja de ruta](hoja-de-ruta.md) como mejora futura.
 
 ## Mantenimiento pendiente
 
