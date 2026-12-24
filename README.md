@@ -7,8 +7,9 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Estado: 1.3.5 (versión estable: comentarios con respuestas y estados, recuperación de cambios, lectura con el teclado).** Disponible
-> en la Microsoft Store (ID 9PCGN08WX336) y como ZIP portable en GitHub. Próxima: 1.4 (comparar dos PDF). Requisitos: [docs/requisitos.md](docs/requisitos.md) · Manual: [español](docs/manual-usuario.md) · [English](docs/user-manual.md).
+> **Versión estable: 1.3.5** (2026-12-24), en [GitHub](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/latest) y en la
+> [Microsoft Store](https://apps.microsoft.com/detail/9PCGN08WX336), donde cada versión llega después de su certificación. Sigue la 1.4 (comparar dos PDF).
+> [Requisitos](docs/requisitos.md) · Manual: [español](docs/manual-usuario.md) · [English](docs/user-manual.md)
 
 ## Qué hace esta versión
 
@@ -46,12 +47,18 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 - Idioma español o inglés, tema claro u oscuro, color de acento y archivos recientes, sin reiniciar.
 - Modos de lectura: original, sepia, oscuro y gris suave (el PDF y la impresión no cambian).
 
-Todavía no: firma digital con certificado, instalador.
+**Comentarios y lectura (1.3.5)**
+- Responder, resolver, aceptar, rechazar, cancelar y reabrir comentarios, con historial; panel con búsqueda, filtros y contadores.
+- Recuperar los cambios sin guardar si el motor se detiene; aviso al apagar Windows.
+- Leer con el teclado, panel lateral que se contrae, barra de página que se oculta y pantalla completa.
+- Guardar una copia sin perder contraseña, permisos, firma ni formulario.
+
+Todavía no: firma digital con certificado, instalador `.exe`, versión ARM64.
 Ver la [hoja de ruta](docs/hoja-de-ruta.md).
 
 ## Compilar en Windows 11
 
-Requisitos: Windows 10/11 x64, [SDK de .NET 10](https://dotnet.microsoft.com/download) (`winget install Microsoft.DotNet.SDK.10`) y conexión a Internet **solo durante la compilación** (paquetes NuGet y PDFium).
+Requisitos: Windows 10/11 x64, [SDK de .NET 10](https://dotnet.microsoft.com/download) (`winget install Microsoft.DotNet.SDK.10`) y PowerShell 7 y conexión a Internet **solo durante la compilación** (motores nativos y paquetes de prueba). El traductor necesita además las herramientas de C++ de Visual Studio y CMake.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
@@ -62,24 +69,25 @@ Resultado en `artifacts\`:
 - `THOR-PDF-<versión>-win-x64-portable\ThorPdf.exe` — la aplicación, lista para ejecutar.
 - `THOR-PDF-<versión>-win-x64-portable.zip` y `SHA256SUMS.txt`.
 
-La primera compilación fija la versión de PDFium en `native\pdfium\pdfium.lock.json`; confírmela en Git.
+Para continuar el desarrollo: [CLAUDE.md](CLAUDE.md), [estado actual](docs/estado-actual.md) y [entorno](docs/entorno-desarrollo.md).
 
 ## Estructura
 
 | Carpeta | Contenido |
 | --- | --- |
 | `src/ThorPdf.App` | Interfaz WPF y broker (único proceso con acceso a archivos) |
-| `src/ThorPdf.Worker` | Motor de render con PDFium, aislado |
+| `src/ThorPdf.Worker` | Motor aislado: PDFium, qpdf, Tesseract y Bergamot |
 | `src/ThorPdf.Sandbox` | Lanzamiento en AppContainer + Job Object |
-| `src/ThorPdf.Core` | Protocolo IPC y límites |
+| `src/ThorPdf.Core` | Protocolo, límites, textos y formato PDF |
 | `tests/` | Pruebas automatizadas |
 | `native/` | Descarga verificada de dependencias nativas |
 | `docs/adr/` | Decisiones de arquitectura |
-| `docs/pruebas/` | Guion de verificación manual y registros |
+| `docs/pruebas/` | Mediciones y registros de pruebas |
+| `tools/` | Empaquetado, SBOM y ayudas de desarrollo |
 
 ## Descargar
 
-- **Microsoft Store** (cuando esté publicado): instalación y actualizaciones automáticas, firmado por Microsoft.
+- **[Microsoft Store](https://apps.microsoft.com/detail/9PCGN08WX336):** instalación y actualizaciones automáticas, firmado por Microsoft.
 - **Portable:** en [Releases](https://github.com/franciscojfuentesa-coder/thor-pdf/releases) descargue el ZIP,
   descomprímalo en una carpeta suya y abra `ThorPdf.exe`. No está firmado: Windows 11 puede bloquearlo. Cada versión
   incluye `SHA256SUMS.txt`, la SBOM (`*-sbom.cdx.json`), las licencias y una atestación de procedencia
@@ -92,9 +100,8 @@ incluidas). Versión portable: cierre THOR PDF y borre su carpeta. Para quitar t
 
 ## Firma de código
 
-Por ahora las versiones se publican **sin firma digital**: Windows puede mostrar el aviso de SmartScreen («Editor desconocido»).
+La versión de la Microsoft Store la firma Microsoft. El ZIP portable se publica **sin firma digital**: Windows puede mostrar el aviso de SmartScreen («Editor desconocido»).
 Para evitarlo al probar, antes de descomprimir haga clic derecho en el ZIP › Propiedades › marque **Desbloquear**.
-La versión estable se distribuirá también por la **Microsoft Store**, donde Microsoft firma el paquete.
 Detalles: [política de firma](docs/politica-de-firma.md) y [ADR-0006](docs/adr/0006-distribucion-microsoft-store.md).
 
 ## Privacidad

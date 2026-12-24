@@ -42,7 +42,7 @@ lista en sí se libera.
 
 ## Límites
 
-- **Sin probar:** Adobe Acrobat, Foxit y PDF-XChange (no se pueden ejecutar aquí).
+- **Adobe:** Francisco comprobó el 2026-12-24 que funciona. **Sin probar:** Foxit y PDF-XChange.
 - Al reabrir, otros lectores pueden mostrar «Ninguno» en lugar de «Reabierto».
 - Si el comentario viene sin `/Type` (opcional; pypdf lo omite), las respuestas que le puso **otro** programa se ven sueltas. Con las de THOR no pasa:
   lo agrega al guardar.

@@ -1,0 +1,96 @@
+# Estado actual
+
+Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
+
+| | |
+|---|---|
+| Versión estable | **1.3.5** |
+| Rama y commit | `main`, `62e6769294246c1184c622ccdd263a366c2349e1` (etiqueta `v1.3.5`) |
+| Desarrollo | Rama `v1.3.1`, commit `d922848`, pull request #12, ya fusionada |
+| Compilación | [51500895027](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51500895027), correcta |
+| GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.5) el 2026-12-24 |
+| Microsoft Store | Actualización **en certificación** el 2026-12-24 a la 01:03. Falta confirmar que el paquete enviado sea el 1.3.5.0 y su aprobación |
+| Trabajo en curso | Ninguno. La 1.4 no ha empezado |
+
+La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
+aprobada y la 1.3.5 solo cambiaron el número y los textos.
+
+## Funciones
+
+El uso de cada una está en el [manual](manual-usuario.md).
+
+- **Leer:** pestañas, vista continua, una o dos páginas y libro, zoom, búsqueda, índice, miniaturas, adjuntos, enlaces, impresión, teclado, pantalla completa,
+  modos sepia, oscuro y gris suave.
+- **Comentar:** resaltar, subrayar, tachar, notas, dibujo, formas, sellos, cuadros de texto y firma manuscrita. Respuestas, estados con historial, panel
+  con búsqueda y filtros, autor opcional.
+- **Editar:** párrafos, texto nuevo, imágenes; deshacer.
+- **Formularios:** rellenar, y crear campos detectándolos en la página.
+- **Organizar:** ordenar, girar, extraer, eliminar, dividir, combinar, comprimir y procesar varios archivos.
+- **Proteger:** AES-256, permisos, limpieza de datos ocultos y ocultación permanente con verificación.
+- **Convertir:** a Word, Excel, PowerPoint, texto e imágenes; desde imágenes y Office.
+- **Herramientas:** OCR en español e inglés, traducción inglés ↔ español, prueba de rendimiento, autoprueba de aislamiento.
+- **Recuperación:** si el motor se detiene, se reabre con los cambios sin guardar. Aviso al apagar Windows.
+- **Aplicación:** español e inglés, claro y oscuro, siete acentos, alto contraste, recientes, una sola ventana.
+
+## Pruebas
+
+| Conjunto | Resultado (compilación de la 1.3.5) |
+|---|---|
+| `Core.Tests` | 167 de 167 |
+| `Engine.Tests` | 115 de 115 |
+| `App.Tests` | 150 de 150 |
+| Vulnerabilidades (NuGet y Grype sobre la SBOM) | 0 |
+
+- **PDF guardados, abiertos con otros programas:** qpdf, MuPDF, pypdf, Poppler y pyHanko, con archivos de varios orígenes, cifrados, firmados y certificados:
+  [comentarios](pruebas/comentarios-1.3.1-beta5.md), [notas y guardado](pruebas/notas-1.3.1-beta4.md).
+- **Francisco, en Windows 11:** aprobó la beta 5 y comprobó que las respuestas y los estados funcionan en Adobe.
+
+## Rendimiento
+
+De la compilación de la 1.3.5, en una máquina de GitHub. Varía de una ejecución a otra: comparar solo dentro de la misma.
+
+| Medida | Resultado |
+|---|---|
+| Abrir un PDF de 2.000 páginas (motor) | 28 ms |
+| Dibujar una página: mediana y p95 | 2,9 y 3,7 ms |
+| Memoria del motor: al abrir, tras 1.000 y tras 2.000 páginas | 145, 154 y 154 MB |
+| Página de 1240×1754 en modo original, sepia, oscuro y gris | 3,6 · 6,9 · 6,1 · 6,0 ms |
+| Abrir el panel con 10.000 notas en 2.000 páginas | 268 ms |
+| Lista de comentarios en memoria: cerrada, abierta, cerrada otra vez | 135,0 · 140,1 · 135,9 MB |
+| Responder y guardar 2.000 respuestas | 0,13 ms cada una; 1,1 s |
+| Guardar una copia de 133 MB | 133 MB, 2,9 s |
+| Reabrir con sus cambios un PDF de 83 MB con OCR | 0,5 s |
+| Tamaño instalado y ZIP | 257 MB y 137 MB |
+
+Más detalle: [memoria](pruebas/memoria-1.3-beta8.md), [validación](pruebas/validacion-1.3.1.md), [desplazamiento](pruebas/rendimiento-1.3.1-beta3.md).
+
+## Limitaciones conocidas
+
+- **Tamaño:** hasta 512 MB por PDF.
+- **Recuperación:** 64 MB de cambios por documento y 256 MB en total; al pasarlos, THOR avisa que guarde. No sobrevive a un cierre forzado de THOR.
+- **Comentarios:** los de solo lectura no admiten respuesta ni estado. Las respuestas no llevan estado propio. Al reabrir, otros lectores pueden mostrar
+  «Ninguno». Las respuestas que **otro** programa puso a una nota sin `/Type` se ven sueltas.
+- **Páginas:** organizar, dividir o combinar crea un documento nuevo sin contraseña, firma ni formulario. THOR lo avisa.
+- **PDF firmado o con contraseña:** editar texto puede aumentar mucho el tamaño, porque no se reescribe entero.
+- **Cuadros de texto:** no se puede cambiar el texto de uno ya puesto.
+- **Firma digital con certificado:** no se puede firmar.
+- **ZIP portable sin firma:** Windows puede bloquearlo o tardar en abrirlo. La versión de la Store no tiene ese problema.
+- **Memoria del Administrador de tareas:** no baja de inmediato al cerrar pestañas o el panel, aunque se haya liberado.
+- **Plataforma:** solo Windows 11 x64. Windows 10 no está validado.
+
+No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md).
+
+## Validaciones pendientes
+
+- [ ] La Store aprueba la 1.3.5 y muestra esa versión.
+- [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
+- [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
+- [ ] Un PDF real de más de 400 MB con comentarios.
+- [ ] Respuestas y estados en Foxit y PDF-XChange.
+- [ ] Accessibility Insights y lector de pantalla.
+
+## Mantenimiento pendiente
+
+- **Dependabot:** 7 pull requests abiertos (acciones de GitHub, `Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`). Son saltos de versión mayor: revisarlos juntos y con
+  autorización. Fusionarlos en `main` compila, pero no publica mientras la versión siga siendo una ya publicada.
+- **Ramas ya fusionadas** que se pueden borrar: `v1.3.1`, `v1.3`, `ui-1.2`, `ui-1.1`, `fix-1.2.1`. `medicion-b1` y `medicion-b2` eran de mediciones y tampoco se necesitan.

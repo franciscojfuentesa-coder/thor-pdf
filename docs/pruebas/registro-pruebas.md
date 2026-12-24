@@ -116,6 +116,9 @@
 | MSIX: OCR en la versión instalada (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | Reconocer texto (OCR) funciona con Tesseract cargado desde su carpeta |
 | MSIX: actualización (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | THORPDF.Pruebas 1.0.0.2 → 1.0.0.3, una sola instalación |
 | MSIX: desinstalación (1.0 rc 2) | 2026-12-17 | Windows Sandbox | WDAGUtilityAccount | **pasa** | Desinstalar desde Inicio; Get-AppxPackage *THORPDF* sin resultados |
+| Comentarios, respuestas y estados (1.3.1 beta 5) | 2026-12-24 | Windows 11 (equipo real) | Francisco | **pasa** | Aprobada para publicarse como 1.3.5 |
+| Respuestas y estados abiertos en Adobe (1.3.1 beta 5) | 2026-12-24 | Windows 11 (equipo real) | Francisco | **pasa** | Sin detalle de la versión de Adobe |
+| Pruebas automáticas (1.3.5) | 2026-12-24 | GitHub Actions (Windows) | CI | **pasa** | 432 de 432; Grype sin vulnerabilidades conocidas |
 | G4 Enlaces del índice (alfa 9) | 2026-12-08 | Windows Sandbox | — | **pasa** | |
 | Smart App Control (alfa 5) | 2026-12-08 | Windows 11, equipo real | Francisco | **bloqueado** | Binarios sin firma bloqueados. Decisión D4: firma con SignPath Foundation |
 | B. Aislamiento | | | | no ejecutada | |

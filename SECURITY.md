@@ -1,6 +1,6 @@
 # Seguridad de THOR PDF
 
-Estado a la versión 0.4.0-rc.1. Riesgos aceptados y su mitigación: `docs/riesgos.md`. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
+Estado a la versión 1.3.5. Riesgos aceptados y su mitigación: `docs/riesgos.md`. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
 
 ## Modelo
 
@@ -24,7 +24,7 @@ inválida o un tiempo excedido detiene ese motor sin afectar a otras pestañas. 
 los confirma, y solo con esquemas permitidos (http, https, mailto). Los adjuntos nunca se abren ni se ejecutan: solo
 se pueden guardar.
 
-**Verificación:** Ayuda → Seguridad y autoprueba del aislamiento. Desde la 0.4.0-beta.5, la autoprueba carga los
+**Verificación:** Proteger › Seguridad y autoprueba. Desde la 0.4.0-beta.5, la autoprueba carga los
 cuatro motores en el proceso aislado antes de las pruebas y muestra cuáles quedaron cargados; después intenta leer el
 perfil del usuario, leer la carpeta Documentos, escribir fuera del contenedor, conectarse a internet, crear un proceso
 y escribir en el registro. Cada intento debe quedar bloqueado (`PASA`).
@@ -61,8 +61,14 @@ el informe final dice lo que se quitó, lo que se conservó y **lo que no se pud
 ejemplo, el contenido visible de las páginas, formularios XFA o errores de estructura reparados). THOR no afirma que un
 documento quedó completamente limpio.
 
-**Firmas digitales:** cualquier modificación (limpiar, ocultar, proteger, organizar) invalida la firma en la copia.
-THOR lo advierte antes de limpiar, ocultar o proteger un documento firmado.
+**Firmas digitales:** limpiar, ocultar, proteger, editar texto u organizar invalidan la firma en la copia, y THOR lo advierte antes. Los
+comentarios se agregan detrás de lo firmado, sin tocarlo: la firma sigue siendo válida y el verificador señala que hubo cambios posteriores. Si no
+se pueden agregar así, o el autor certificó el documento y no los permite, THOR pregunta antes de guardar.
+
+## Cambios sin guardar
+
+Para recuperarlos si el motor se detiene, se conservan **solo en memoria** (64 MB por documento, 256 MB en total). No se escribe ninguna copia en
+el disco.
 
 ## Programas externos (fuera del aislamiento)
 
@@ -92,8 +98,8 @@ conexión con modelos incluidos y verificados por SHA-256. El texto traducido so
 - No se aplica ACG (prohibir código dinámico) ni el bloqueo de llamadas Win32k, porque el JIT de .NET los necesita
   (requieren NativeAOT, ADR-0003). LPAC está desactivado por defecto hasta probarlo.
 - Las contraseñas existen como cadenas de .NET que no se pueden borrar a voluntad (ver `docs/contrasenas.md`).
-- Los binarios no están firmados con Authenticode (decisión D4: SignPath Foundation, pendiente). Smart App Control los
-  bloquea y SmartScreen muestra «Editor desconocido».
+- El ZIP portable no está firmado con Authenticode: Smart App Control puede bloquearlo y SmartScreen muestra «Editor desconocido». La
+  versión de la Store la firma Microsoft.
 - La revisión automática de vulnerabilidades de las bibliotecas nativas depende de su CPE en NVD; PDFium no tiene
   versiones propias en NVD y se revisa por las notas de seguridad de Chromium (vigilancia semanal de versiones).
 - La limpieza no revisa el contenido visible; la redacción no revisa imágenes fuera de las zonas marcadas.

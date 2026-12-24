@@ -10,9 +10,8 @@ THOR PDF publica sus binarios para Windows desde su repositorio público [franci
 - Mientras tanto, las versiones del ZIP portable se publican **sin firma**. Windows puede mostrar SmartScreen y el
   Control de aplicaciones inteligentes puede bloquearlas; se recomienda probarlas en Windows Sandbox o usar
   «Desbloquear» en las propiedades del ZIP.
-- Plan: distribuir la versión estable por la Microsoft Store como paquete MSIX, que Microsoft firma tras su
-  certificación (ver [ADR-0006](adr/0006-distribucion-microsoft-store.md)).
-- **2026-12-17 (1.0):** el MSIX para la Store se genera en el CI sin firma (la Store lo firma). Cuando SignPath
+- La versión de la Microsoft Store es un MSIX que se genera en el CI sin firma y que Microsoft firma al certificarlo
+  (ver [ADR-0006](adr/0006-distribucion-microsoft-store.md)). Cuando SignPath
   Foundation apruebe una nueva postulación, los binarios llevarán: *Free code signing provided by
   [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org)*.
 

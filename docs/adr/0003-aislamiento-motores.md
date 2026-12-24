@@ -1,6 +1,6 @@
 # ADR-0003: Aislamiento de los motores documentales
 
-- Estado: aceptada, pendiente de verificación en Windows 11
+- Estado: aceptada; verificada en Windows 11 con los cuatro motores (0.4.0-beta.7 y MSIX 1.0.0-rc.2, autoprueba 6 de 6)
 
 ## Decisión
 
