@@ -1,0 +1,72 @@
+# TEMPORAL (1.3.6-beta.2): compara versiones en la misma máquina, con documentos ficticios. No publica nada: solo lee el repositorio.
+name: Mediciones
+
+on:
+  push:
+    branches: [claude/project-thread-v3rm3e]
+    paths: ['.github/workflows/mediciones.yml']
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATA: 'no'
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  VSTEST_TELEMETRY_OPTEDIN: '0'
+
+jobs:
+  medir:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        documento: [navegar-texto-100, navegar-texto-2000, navegar-escaneo-500, navegar-mixto-1000, pestanas, ciclos-imagenes-300, arranque, imagenes-100, texto-100]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, ref: v1.3.5, path: ref/v135 }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false, ref: fd4b160991f2c2599337140622bdf63212d2591a, path: ref/beta1 }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with: { global-json-file: global.json }
+      - name: Motores
+        shell: pwsh
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: |
+          foreach ($engine in 'pdfium', 'qpdf', 'tesseract') { & "./native/fetch-$engine.ps1" }
+          foreach ($root in 'v135', 'beta1') { foreach ($e in 'pdfium', 'qpdf', 'tesseract') { Copy-Item "native/$e/win-x64" "ref/$root/native/$e/win-x64" -Recurse -Force } }
+      - name: Medir
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Fuera de esta carpeta: si no, los proyectos de referencia tomarían la configuración de la candidata.
+          Move-Item ref D:\ref
+          $variants = [ordered]@{ 'v1.3.5' = 'D:\ref\v135'; 'beta.1' = 'D:\ref\beta1' }
+          if ($env:CANDIDATA -eq 'si') { $variants['beta.2'] = (Get-Location).Path }
+          $tools = './tools/desarrollo/comparar-versiones'
+          $doc = '${{ matrix.documento }}'
+          if ($doc -eq 'arranque') {
+            $published = [ordered]@{}
+            foreach ($name in $variants.Keys) {
+              $out = "D:\publicado\$name"
+              foreach ($p in 'App', 'Worker') {
+                dotnet publish (Join-Path $variants[$name] "src\ThorPdf.$p\ThorPdf.$p.csproj") -c Release -r win-x64 --self-contained true -p:DebugType=none -o $out -v quiet -clp:ErrorsOnly
+                if ($LASTEXITCODE -ne 0) { throw "No se publicó $name" }
+              }
+              $published[$name] = $out
+            }
+            dotnet build "$tools/arranque" -c Release -o D:\gancho -v quiet -clp:ErrorsOnly
+            Copy-Item "$tools/LargeDocumentMeasure.cs", "$tools/ViewerMeasure.cs" tests/ThorPdf.App.Tests/
+            $env:THOR_GENERAR = 'D:\'; $env:THOR_DOCUMENTO = 'imagenes-300'
+            dotnet test tests/ThorPdf.App.Tests -c Release --filter 'FullyQualifiedName=ThorPdf.App.Tests.LargeDocumentMeasure.Generate' | Select-Object -Last 3
+            Copy-Item D:\imagenes-300.pdf D:\otro.pdf
+            & "$tools/arranque.ps1" -Variants $published -Hook D:\gancho\arranque.dll -Pdf D:\imagenes-300.pdf -Second D:\otro.pdf -Out D:\r.csv
+          } else {
+            $rounds = if ($doc -like 'ciclos*') { 1 } else { 9 }
+            & "$tools/comparar.ps1" -Variants $variants -Work D:\medir -Document $doc -Out D:\r.csv -Rounds $rounds
+          }
+          python "$tools/resumen.py" D:\r.csv | ForEach-Object { Write-Host "[TABLA] $_" }
+          Get-Content D:\r.csv | ForEach-Object { Write-Host "[CSV] $_" }
