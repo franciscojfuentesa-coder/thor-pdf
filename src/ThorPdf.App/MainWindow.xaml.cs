@@ -73,24 +73,6 @@ public partial class MainWindow : Window
     /// <summary>Prueba de memoria: abre el archivo aunque ya esté abierto y sin anotarlo en los recientes.</summary>
     private bool _memoryTestOpen;
 
-    /// <summary>Motor aislado, todavía sin documento, que se inició junto con la ventana. Lo usa el primer archivo que se abra.</summary>
-    private static Task<RenderClient>? s_engineAhead;
-
-    internal static void StartEngineAhead() => s_engineAhead = Task.Run(() => RenderClient.StartAsync(probeDirectory: null, CancellationToken.None));
-
-    internal static async Task DiscardEngineAheadAsync()
-    {
-        if (Interlocked.Exchange(ref s_engineAhead, null) is not { } unused) return;
-        try
-        {
-            await (await unused).DisposeAsync();
-        }
-        catch (Exception ex) when (ex is EngineFaultedException or Win32Exception or IOException or UnauthorizedAccessException)
-        {
-            // No llegó a iniciar: no hay nada que cerrar. Al abrir un documento se verá, y se explicará, el motivo.
-        }
-    }
-
     /// <summary>Se completa cuando le toca agregar su pestaña al siguiente archivo que se esté abriendo.</summary>
     private Task _lastOpening = Task.CompletedTask;
 
@@ -151,7 +133,7 @@ public partial class MainWindow : Window
         }
 
         long readMs = openTimer.ElapsedMilliseconds;
-        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
+        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness };
         doc.Remember(fullPath, stamp);
         _documents.Add(doc);
         GoToTab(doc);
@@ -161,7 +143,7 @@ public partial class MainWindow : Window
         try
         {
             long beforeEngine = openTimer.ElapsedMilliseconds;
-            client = await (Interlocked.Exchange(ref s_engineAhead, null) ?? RenderClient.StartAsync(probeDirectory: null, CancellationToken.None));
+            client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
             long engineMs = openTimer.ElapsedMilliseconds - beforeEngine;
             long beforeParse = openTimer.ElapsedMilliseconds;
             IsolationText.Text = client.IsAppContainer ? L.T("Motor aislado · sin red") : L.T("⚠ Motor SIN aislamiento");
@@ -664,6 +646,17 @@ public partial class MainWindow : Window
             }
             UpdatePageBox();
         }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Orden para dibujar una página que está en pantalla o cerca: menos es antes. Null si su elemento no está a la vista del visor.</summary>
+    internal int? Nearness(PageViewModel page)
+    {
+        const int Outside = 1_000_000; // más que cualquier posición dentro del visor
+        if (!CheckAccess() || !_pageElements.TryGetValue(page, out var element) || GetScroller() is not { } scroller || TopWithin(element, scroller) is not { } top) return null;
+        double height = scroller.ViewportHeight, bottom = top + element.ActualHeight;
+        if (top >= height) return Outside + (int)Math.Min(top - height, Outside);
+        if (bottom <= 0) return Outside + (int)Math.Min(-bottom, Outside) + 1;
+        return bottom > height / 3 ? (int)Math.Max(top, 0) : (int)height; // de la que ya se fue casi entera solo queda un borde: al final de las visibles
     }
 
     private static double? TopWithin(FrameworkElement element, ScrollViewer scroller)

@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        documento: [navegar-escaneo-500, navegar-mixto-1000, pestanas, ciclos-imagenes-300, arranque, imagenes-300, texto-100]
+        documento: [navegar-escaneo-500, navegar-mixto-1000, navegar-texto-2000, arranque, imagenes-300, texto-100]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
@@ -46,6 +46,15 @@ jobs:
           Move-Item ref D:\ref
           $variants = [ordered]@{ 'v1.3.5' = 'D:\ref\v135'; 'beta.1' = 'D:\ref\beta1' }
           if ($env:CANDIDATA -eq 'si') { $variants['beta.2'] = (Get-Location).Path }
+          if ('${{ matrix.documento }}' -in 'imagenes-300', 'texto-100') {
+            # La misma beta.2 sin leer por bloques al comprobar, para saber cuánto aporta cada cambio.
+            robocopy (Get-Location).Path D:\ref\sinbloques /E /XD .git /NFL /NDL /NJH /NJS | Out-Null; $global:LASTEXITCODE = 0
+            $verify = 'D:\ref\sinbloques\src\ThorPdf.Worker\PdfEngine.Verify.cs'
+            $code = [IO.File]::ReadAllText($verify); $without = $code.Replace('s_checking = new ReadAhead(file, length);', '')
+            if ($code -eq $without) { throw 'No se pudo quitar la lectura por bloques' }
+            [IO.File]::WriteAllText($verify, $without)
+            $variants['sin-bloques'] = 'D:\ref\sinbloques'
+          }
           $tools = './tools/desarrollo/comparar-versiones'
           $doc = '${{ matrix.documento }}'
           if ($doc -eq 'arranque') {
@@ -68,5 +77,5 @@ jobs:
             $rounds = if ($doc -like 'ciclos*') { 1 } else { 9 }
             & "$tools/comparar.ps1" -Variants $variants -Work D:\medir -Document $doc -Out D:\r.csv -Rounds $rounds
           }
-          python "$tools/resumen.py" D:\r.csv 'v1.3.5,beta.1,beta.2' | ForEach-Object { Write-Host "[TABLA] $_" }
+          python "$tools/resumen.py" D:\r.csv ($variants.Keys -join ',') | ForEach-Object { Write-Host "[TABLA] $_" }
           Get-Content D:\r.csv | ForEach-Object { Write-Host "[CSV] $_" }

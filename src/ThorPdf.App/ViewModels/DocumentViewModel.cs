@@ -1674,9 +1674,16 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// <summary>Las miniaturas, después de cualquier página.</summary>
     private const int AfterPages = int.MaxValue - 1;
 
-    /// <summary>Cuánto puede esperar una página: primero la que se está leyendo, después la siguiente, la anterior y así hacia afuera.</summary>
+    /// <summary>
+    /// A qué distancia de lo que se ve está una página en este instante; null si no se sabe. Lo pone la ventana. No basta con
+    /// <see cref="CurrentPage"/>: al arrastrar la barra se actualiza después de que aparecen las páginas, y se dibujaban antes las vecinas de donde se estaba.
+    /// </summary>
+    internal Func<PageViewModel, int?>? Nearness { get; init; }
+
+    /// <summary>Cuánto puede esperar una página: primero lo que se ve, de arriba abajo; después la siguiente, la anterior y así hacia afuera.</summary>
     private int Distance(PageViewModel page)
     {
+        if (Nearness?.Invoke(page) is { } near) return near;
         int ahead = page.Number - CurrentPage;
         return ahead > 0 ? ahead * 2 - 1 : -ahead * 2;
     }
