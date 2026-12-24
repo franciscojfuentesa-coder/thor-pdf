@@ -74,8 +74,9 @@ el disco.
 
 Se escribe en un temporal de la misma carpeta y solo reemplaza al anterior si pasa la comprobación. Esta la hace el **motor aislado**: recibe un
 identificador de solo lectura del temporal, no una ruta, y nada de lo que compara sale de él. Si otro programa cambió el archivo, no se reemplaza.
-En un documento con contraseña para abrir, la contraseña no se conserva: se comprueba que el original siga intacto y que el resultado la pida, no
-los cambios uno por uno.
+El motor anota la huella SHA-256 de lo que generó y la compara con la del archivo leído del disco: cubre todos los bytes, también en un documento con
+contraseña para abrir, sin conservar la contraseña. La huella está solo en memoria. Lo que no pasa la comprobación solo se puede dejar en una copia
+aparte, con un nombre que no exista.
 
 ## Programas externos (fuera del aislamiento)
 

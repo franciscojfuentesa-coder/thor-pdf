@@ -204,9 +204,10 @@ public sealed class SaveProblemDialogTests : IDisposable
                 Assert.Equal(file, path.Text);
                 Assert.True(path.ExtentWidth <= path.ViewportWidth + 1, "La ruta se sale por el costado.");
                 if (file.Length > 250) Assert.True(path.LineCount > 3 && path.ExtentHeight > path.ViewportHeight);
-                path.ScrollToEnd();
+                Assert.Equal(path.LineCount - 1, path.GetLastVisibleLineIndex()); // se ve el nombre del archivo
+                path.ScrollToHome();
                 path.UpdateLayout();
-                Assert.Equal(path.LineCount - 1, path.GetLastVisibleLineIndex()); // se puede llegar hasta el nombre del archivo
+                Assert.Equal(0, path.GetFirstVisibleLineIndex()); // y se puede llegar hasta el principio
                 path.SelectAll();
                 Assert.Equal(file, path.SelectedText);
             });

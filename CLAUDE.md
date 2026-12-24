@@ -61,7 +61,7 @@ documento, 256 MB en total). Si un cambio nuevo no pasa por ahí, se pierde en u
 
 **Guardar.** Se agrega al final (incremental) y el original queda intacto; se reescribe entero solo cuando hace falta. Siempre se escribe en un
 temporal (`App/SafeFile`), el motor lo relee y lo compara (`PdfEngine.Verify`), se mira que nadie haya cambiado el destino (`FileStamp`) y se reemplaza de forma atómica.
-Un cambio nuevo del motor debe anotar su página en `_changedPages`, o no se comprobará. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
+Un cambio nuevo del motor debe anotar su página en `_changedPages`, o solo lo cubrirá la huella SHA-256 (`Seal`). Todo PDF que el motor entregue sale por `SendPdfAsync`, que la anota. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
 
 **Memoria.** `EngineMemoryPolicy` decide qué motores descansan o se reinician; `RenderCache` es una caché única con tope según la RAM. Una pestaña sin
 cambios pierde su motor y lo recupera al volver.

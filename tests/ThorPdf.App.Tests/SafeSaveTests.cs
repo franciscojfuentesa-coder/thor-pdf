@@ -720,10 +720,11 @@ public sealed class SafeSaveTests : IDisposable
             });
             Assert.True(s.Save(doc, path));
             Assert.Contains("No hay espacio", s.Problems.Single().Text, StringComparison.Ordinal);
-            // Las cifras salen del disco: quedaban unos 2 MB y hacía falta lo que mide el archivo que al final se guardó.
+            // Las cifras son las de ese intento: quedaban unos 2 MB y hacía falta el documento entero más lo agregado, que en cada
+            // guardado puede medir distinto (hasta 4 MB, IncrementalLimit).
             double[] megabytes = [.. System.Text.RegularExpressions.Regex.Matches(s.Problems[0].Figures!, @"[\d.,]+(?= MB)").Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.CurrentCulture))];
             Assert.InRange(megabytes[0], 1, 2.1);
-            Assert.InRange(megabytes[1] - (new FileInfo(path).Length / 1048576.0), 0, 0.11);
+            Assert.InRange(megabytes[1] - (original.Length / 1048576.0), 0, 4);
             Assert.Equal(megabytes[1] - megabytes[0], megabytes[2], 0.05);
             AssertNoLeftovers(disk.Folder);
 

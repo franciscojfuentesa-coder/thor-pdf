@@ -106,8 +106,12 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 ## Si algo falla
 
 - **Otro programa cambió el archivo** mientras lo tenía abierto: THOR no lo reemplaza y ofrece guardar sus cambios con otro nombre.
-- **No se pudo guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura): el aviso dice el motivo. Puede volver a
-  intentarlo, guardar en otro lugar o seguir sin guardar. El archivo anterior queda como estaba y sus cambios siguen en el documento.
+- **No se pudo guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura): el aviso dice el motivo y, si falta espacio, cuánto.
+  Elija «Reintentar», «Guardar como…» o «Cancelar». El archivo anterior queda como estaba y sus cambios siguen en el documento.
+- **El archivo original ya no está:** si se eliminó, se movió o cambió de nombre, THOR pregunta antes de volver a crearlo.
+- **El archivo guardado no pasó la comprobación:** el original no se toca. «Guardar copia para revisión…» deja una copia aparte, con un nombre nuevo; sus
+  cambios siguen pendientes hasta que guarde bien.
+- En los avisos, Entrar activa el botón destacado y Esc cancela. La ruta del archivo se puede seleccionar y copiar.
 - Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando. Los cambios sin guardar y el
   párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento
   y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.

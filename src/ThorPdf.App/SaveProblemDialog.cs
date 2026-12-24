@@ -91,7 +91,9 @@ internal sealed class SaveProblemDialog : Window
     /// </summary>
     private static TextBox FullPath(string file)
     {
-        var bare = new ControlTemplate(typeof(TextBox)) { VisualTree = new FrameworkElementFactory(typeof(ScrollViewer), "PART_ContentHost") };
+        var host = new FrameworkElementFactory(typeof(ScrollViewer), "PART_ContentHost");
+        host.SetValue(PaddingProperty, new Thickness(0, 0, 12, 0)); // la barra no tapa las últimas letras
+        var bare = new ControlTemplate(typeof(TextBox)) { VisualTree = host };
         var path = new TextBox
         {
             Text = file,
@@ -108,6 +110,7 @@ internal sealed class SaveProblemDialog : Window
         };
         path.SetResourceReference(ForegroundProperty, "Thor.SubText");
         AutomationProperties.SetName(path, L.T("Ruta del archivo"));
+        path.Loaded += (_, _) => path.ScrollToEnd(); // de una ruta larga, lo primero que se busca es el nombre del archivo
         return path;
     }
 

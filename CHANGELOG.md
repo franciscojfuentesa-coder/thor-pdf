@@ -10,8 +10,11 @@ Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/integridad
 
 - **Cambios hechos por otro programa:** si el archivo cambió desde que se abrió, THOR no lo reemplaza y ofrece guardar con otro nombre.
 - **Comprobación antes de reemplazar:** el archivo escrito se vuelve a leer del disco y se compara con lo esperado. Si algo falla, el original no se toca.
-- **Si no se puede guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura), el aviso dice por qué y permite reintentar o
-  guardar en otro lugar.
+- **Huella del archivo completo (SHA-256):** la comprobación cubre todas las páginas y también los documentos con contraseña.
+- **Si no se puede guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura), el aviso dice por qué, cuánto espacio falta, y tiene
+  botones que dicen lo que hacen: «Reintentar», «Guardar como…» y «Cancelar».
+- **Si el original se eliminó, se movió o cambió de nombre,** THOR pregunta antes de volver a crearlo.
+- **Guardar copia para revisión:** lo que no pasa la comprobación solo se guarda aparte, sin reemplazar nada y con los cambios pendientes.
 
 ### Cambiado
 
