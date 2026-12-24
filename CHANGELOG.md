@@ -1292,7 +1292,7 @@ Con esto se completan las funciones de lectura de la fase 1.
 
 ### Corregido
 
-- La alfa 7 no abría documentos con el Control de aplicaciones inteligentes activo: bloqueaba `ThorPdf.Sandbox.dll` (0x800711C7). Causa: la precompilación ReadyToRun genera DLL con código nativo, que Windows exige firmadas. ReadyToRun queda desactivado hasta tener firma (ADR-0005). Se mantienen las demás mejoras de rendimiento de la alfa 7.
+- La alfa 7 no abría documentos con el Control de aplicaciones inteligentes activo: bloqueaba `ThorPdf.Sandbox.dll` (0x800711C7). Causa: la precompilación ReadyToRun genera DLL con código nativo, que Windows exige firmadas. ReadyToRun queda desactivado hasta tener firma (ADR-0005). Se mantienen las demás mejoras de rendimiento de la alfa 7. *Corrección posterior: la causa era otra. La alfa 8 se bloqueó también sin ReadyToRun; el motivo es la falta de firma y de reputación (ADR-0005).*
 
 ## [0.1.0-alpha.7] — 2026-12-08
 

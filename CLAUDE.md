@@ -89,7 +89,7 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
 | Un proceso aislado por documento | Un PDF malicioso o que falla no afecta a los demás (ADR-0003) |
 | WPF y no WinUI | Menos complejidad y sin runtime aparte (ADR-0001) |
 | Store en vez de firma propia | SignPath rechazó la postulación y un certificado cuesta; Microsoft firma gratis (ADR-0006) |
-| Sin ReadyToRun | Sin firma, el Control inteligente de aplicaciones bloquea más; se revisa cuando haya firma (ADR-0005) |
+| Sin ReadyToRun | Precaución, no solución: sin firma, el Control inteligente de aplicaciones bloquea con o sin él. Su ventaja y su efecto en los bloqueos no se han medido (ADR-0005) |
 | Bergamot para traducir | Modelos pequeños, locales y con licencia compatible (ADR-0007) |
 | Redactar convierte la página en imagen | Es lo único que garantiza que el texto no quede. Un resaltado negro **no** es ocultación |
 | Modo de lectura solo en pantalla | El PDF, la impresión y lo exportado no cambian |

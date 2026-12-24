@@ -88,9 +88,15 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 - [ ] Un PDF real de más de 400 MB con comentarios.
 - [ ] Respuestas y estados en Foxit y PDF-XChange.
 - [ ] Accessibility Insights y lector de pantalla.
+- [ ] ReadyToRun: medir arranque, memoria y tamaño con y sin él, y si influye en los bloqueos sin firma. Nunca se midió ([ADR-0005](adr/0005-firma-y-readytorun.md)).
+  No es urgente y requiere autorización, porque cambia la compilación.
+- [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación y fusionar.
+- [x] Permisos de GitHub desde el proyecto nuevo: subir una rama y abrir un pull request (2026-12-24).
 
 ## Mantenimiento pendiente
 
 - **Dependabot:** 7 pull requests abiertos (acciones de GitHub, `Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`). Son saltos de versión mayor: revisarlos juntos y con
   autorización. Fusionarlos en `main` compila, pero no publica mientras la versión siga siendo una ya publicada.
+- **Comentarios de `ThorPdf.App.csproj` y `ThorPdf.Worker.csproj`:** aún dan la primera explicación sobre ReadyToRun y nombran a SignPath. Corregirlos en el próximo cambio
+  de código; no afectan al programa.
 - **Ramas ya fusionadas** que se pueden borrar: `v1.3.1`, `v1.3`, `ui-1.2`, `ui-1.1`, `fix-1.2.1`. `medicion-b1` y `medicion-b2` eran de mediciones y tampoco se necesitan.
