@@ -323,6 +323,8 @@ public sealed class LargeDocumentMeasure
             string outcome = save.Exception is { } ex ? ex.InnerException!.GetType().Name + ": " + ex.InnerException.Message : $"se guardó con {save.Result.Length >> 20} MB";
             result = $"Documento de {new FileInfo(path).Length / 1048576.0:0.0} MB más una imagen de {png.Length / 1048576.0:0.0} MB: {outcome}. Motor detenido: {doc.EngineStopped}. Cambios pendientes: {doc.HasUnsavedChanges}.{notice}";
             closer.Stop();
+            File.WriteAllText(Output, result);
+            documents.Remove(doc); // si no, al cerrar la ventana preguntaría por sus cambios
             var close = doc.DisposeAsync().AsTask();
             WaitLong(() => close.IsCompleted);
             w.Close();

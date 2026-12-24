@@ -1151,13 +1151,15 @@ internal sealed partial class PdfEngine : IDisposable
         s_nativeTarget = Marshal.AllocHGlobal((nint)capacity);
         s_nativeLength = 0;
         s_nativeCapacity = capacity;
-        s_nativeFailed = false;
+        s_nativeFailed = s_saveOverflow = false;
         try
         {
             var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &NativeWriteBlock };
             if (FPDF_SaveAsCopy(document, &writer, flags) == 0 || s_nativeFailed)
             {
-                throw new EngineException(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente para la copia de deshacer.");
+                throw new EngineException(WorkerErrorCode.OutOfMemory, s_saveOverflow
+                    ? "El documento resultante supera el tamaño máximo admitido."
+                    : "No hay memoria suficiente para generar el documento.");
             }
             WriteLinks(new Span<byte>((void*)s_nativeTarget, checked((int)s_nativeLength)));
             var result = (s_nativeTarget, (nuint)s_nativeLength);
@@ -1176,7 +1178,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         if (s_nativeTarget == IntPtr.Zero || s_nativeFailed) return 0;
         long needed = s_nativeLength + size;
-        if (needed > s_saveLimit) { s_nativeFailed = true; return 0; }
+        if (needed > s_saveLimit) { s_nativeFailed = s_saveOverflow = true; return 0; }
         if (needed > s_nativeCapacity)
         {
             long grown = Math.Min(Limits.MaxDocumentBytes, Math.Max(needed, s_nativeCapacity + s_nativeCapacity / 8));

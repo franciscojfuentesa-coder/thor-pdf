@@ -104,9 +104,12 @@ internal sealed partial class PdfEngine
     private unsafe NativeBuffer WriteCurrent(bool signed, bool allowSignatureLoss)
     {
         long hint = (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10);
+        // Agrandar el búfer exige tener el viejo y el nuevo a la vez, y aquí es frecuente llegar al límite: con uno de 300 MB eran 370 MB
+        // más. Salvo con firma o contraseña, donde el límite es el general, se pide entero desde el principio.
+        long limit = IncrementalLimit(signed);
         try
         {
-            var (buffer, length) = SaveNative(_document, FPDF_INCREMENTAL, hint, IncrementalLimit(signed));
+            var (buffer, length) = SaveNative(_document, FPDF_INCREMENTAL, signed || IsEncrypted ? hint : limit, limit);
             // Defecto de PDFium con catálogos de generación ≠ 0: el resultado no se abriría bien.
             if (PdfAppendix.RootLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
             {

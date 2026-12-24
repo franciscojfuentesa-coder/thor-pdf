@@ -1091,7 +1091,7 @@
  "No se pueden combinar más de {0} documentos a la vez.": "No more than {0} documents can be combined at once.",
  "No se pudo girar la página {0}.": "Could not rotate page {0}.",
  "El autor de este PDF no permite modificarlo ni reorganizar sus páginas.": "The author of this PDF does not allow modifying it or reorganizing its pages.",
- "No hay memoria suficiente para la copia de deshacer.": "There is not enough memory for the undo copy.",
+ "No hay memoria suficiente para generar el documento.": "There is not enough memory to generate the document.",
  "El documento resultante supera el tamaño máximo admitido.": "The resulting document exceeds the maximum supported size.",
  "PDFium no pudo guardar el documento.": "PDFium could not save the document.",
  "No hay documento abierto.": "There is no open document.",
