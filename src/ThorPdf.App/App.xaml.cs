@@ -31,10 +31,6 @@ public partial class App : Application
         ThorTheme.Install(this);
         ViewModels.DocumentViewModel.Reading = Preferences.Reading;
 
-        // Al abrir THOR con un documento, su motor arranca a la vez que la ventana, no después: es lo que más demora de abrir un PDF.
-        string[] files = memoryTest ? [] : [.. e.Args.Where(a => a.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))];
-        if (files.Length > 0) ThorPdf.App.MainWindow.StartEngineAhead();
-
         MainWindow window;
         try
         {
@@ -59,13 +55,13 @@ public partial class App : Application
             return;
         }
 
-        _ = OpenAsync(window, files);
-    }
-
-    private static async Task OpenAsync(MainWindow window, string[] files)
-    {
-        await Task.WhenAll(files.Select(window.OpenFileAsync));
-        await ThorPdf.App.MainWindow.DiscardEngineAheadAsync(); // si ninguno se pudo abrir
+        foreach (string arg in e.Args)
+        {
+            if (arg.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                _ = window.OpenFileAsync(arg);
+            }
+        }
     }
 
     /// <summary>Windows se apaga o se reinicia: con cambios sin guardar, se le pide esperar.</summary>
