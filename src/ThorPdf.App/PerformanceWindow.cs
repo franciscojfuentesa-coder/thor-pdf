@@ -30,6 +30,7 @@ public sealed class PerformanceWindow : Window
         _documents = documents;
         _memoryTest = memoryTest;
         Title = L.T("Rendimiento — THOR PDF");
+        System.Windows.Automation.AutomationProperties.SetName(_report, L.T("Informe"));
         Width = 760;
         Height = 620;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;

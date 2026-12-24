@@ -26,6 +26,7 @@ public static class ErrorDialog
             MinHeight = 60,
             Margin = new Thickness(0, 12, 0, 0),
         };
+        System.Windows.Automation.AutomationProperties.SetName(text, L.T("Detalle del error"));
         var copy = new Button { Content = L.T("Copiar detalle"), MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
         var close = new Button { Content = L.T("Cerrar"), MinWidth = 88, IsCancel = true, IsDefault = true };
 

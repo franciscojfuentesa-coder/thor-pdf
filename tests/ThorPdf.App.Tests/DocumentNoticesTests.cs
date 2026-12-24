@@ -35,6 +35,7 @@ public sealed class DocumentNoticesTests : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        Preferences.Language = AppLanguage.Spanish; // no el del Windows donde se prueba
     }
 
     public void Dispose()
@@ -72,6 +73,20 @@ public sealed class DocumentNoticesTests : IDisposable
             WpfThread.Pump();
         }
     }, minutes: 4);
+
+    private static readonly List<string> Lines = [];
+
+    /// <summary>Deja una medición en el registro de la compilación.</summary>
+    internal static void Report(string line)
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace) return;
+        string dir = Directory.CreateDirectory(Path.Combine(workspace, "artifacts", "mediciones")).FullName;
+        lock (Lines)
+        {
+            Lines.Add("DOCUMENTO " + line);
+            File.WriteAllLines(Path.Combine(dir, "documentos.txt"), Lines);
+        }
+    }
 
     private DocumentViewModel Open(MainWindow w, ObservableCollection<DocumentViewModel> documents, string name, byte[] pdf)
     {
@@ -235,7 +250,7 @@ public sealed class DocumentNoticesTests : IDisposable
         Assert.True(behind.UnwatchedMilliseconds >= Away, $"{behind.UnwatchedMilliseconds} ms");
         Assert.True(behind.FirstPageMilliseconds < Away, $"{behind.FirstPageMilliseconds} ms");
         Assert.Contains(PerformanceWindow.OpeningParts(behind), p => Regex.IsMatch(p, @"^antes estuvo \d+[,.]\d s abierto sin mirarse"));
-        Console.WriteLine($"[MEDICION] Pestaña de fondo: {string.Join(" · ", PerformanceWindow.OpeningParts(behind))}");
+        Report($"Pestaña de fondo: {string.Join(" · ", PerformanceWindow.OpeningParts(behind))}");
         // Volver a mirarla no cambia lo medido.
         var measured = (behind.FirstPageMilliseconds, behind.UnwatchedMilliseconds);
         ((TabControl)w.FindName("Tabs")).SelectedItem = front;
@@ -269,7 +284,7 @@ public sealed class DocumentNoticesTests : IDisposable
             Assert.True(doc.PasswordMilliseconds >= Typing, $"{doc.PasswordMilliseconds} ms");
             Assert.True(doc.EngineReply.Parse < Typing && doc.OpenDetail.Parse < Typing, $"{doc.OpenDetail}");
             Assert.Contains(PerformanceWindow.OpeningParts(doc), p => p.StartsWith("escribir la contraseña tomó", StringComparison.Ordinal));
-            Console.WriteLine($"[MEDICION] Con contraseña: {string.Join(" · ", PerformanceWindow.OpeningParts(doc))}");
+            Report($"Con contraseña: {string.Join(" · ", PerformanceWindow.OpeningParts(doc))}");
         }
         finally
         {
@@ -300,7 +315,7 @@ public sealed class DocumentNoticesTests : IDisposable
     [Fact]
     public void Exports_ToOffice_WithoutOffice() => WithWindow((w, documents) =>
     {
-        Console.WriteLine($"[MEDICION] Office en este Windows: Word {OfficeConverter.IsInstalled(OfficeApp.Word)}, Excel {OfficeConverter.IsInstalled(OfficeApp.Excel)}, " +
+        Report($"Office en este Windows: Word {OfficeConverter.IsInstalled(OfficeApp.Word)}, Excel {OfficeConverter.IsInstalled(OfficeApp.Excel)}, " +
                           $"PowerPoint {OfficeConverter.IsInstalled(OfficeApp.PowerPoint)}, LibreOffice {OfficeConverter.FindLibreOffice() is not null}");
         string path = Path.Combine(_dir, "Informe de ejemplo.pdf");
         EngineMemoryExperiment.WriteIllustrated(path, 3, withText: true);
@@ -319,7 +334,7 @@ public sealed class DocumentNoticesTests : IDisposable
             var task = w.ConvertBuiltInAsync(doc, doc.Client!, format, target);
             WpfThread.Wait(task);
             Assert.True(task.Result);
-            Console.WriteLine($"[MEDICION] {name}: {clock.ElapsedMilliseconds} ms, {new FileInfo(target).Length / 1024} KB, 3 páginas");
+            Report($"{name}: {clock.ElapsedMilliseconds} ms, {new FileInfo(target).Length / 1024} KB, 3 páginas");
             using var zip = ZipFile.OpenRead(target);
             Assert.Equal(parts, zip.Entries.Count(e => e.FullName.StartsWith(main, StringComparison.Ordinal)));
             foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.Ordinal) || e.FullName.EndsWith(".rels", StringComparison.Ordinal)))

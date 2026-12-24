@@ -581,7 +581,7 @@
                         ToolTip="{local:T 'Cuadro de texto: luego haga clic en la página'}" />
                 <Button local:Tool.Needs="Annotate" local:Tool.Id="dibujo" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70F;" Content="{local:T 'Dibujo'}" Command="local:AppCommands.Draw"
                         ToolTip="{local:T 'Dibujo a mano alzada (Ctrl+Mayús+D)'}" />
-                <Button local:Tool.Needs="Annotate" local:Tool.Id="formas" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE739;" Click="DropDown_Click" ToolTip="{local:T 'Rectángulo, elipse, flecha o línea'}">
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="formas" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE739;" Click="DropDown_Click" ToolTip="{local:T 'Rectángulo, elipse, flecha o línea'}" AutomationProperties.Name="{local:T 'Formas'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Formas'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -595,7 +595,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button local:Tool.Needs="Annotate" local:Tool.Id="sello" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8EC;" Click="DropDown_Click" ToolTip="{local:T 'Aprobado, revisado, confidencial, borrador, rechazado o urgente'}">
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="sello" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8EC;" Click="DropDown_Click" ToolTip="{local:T 'Aprobado, revisado, confidencial, borrador, rechazado o urgente'}" AutomationProperties.Name="{local:T 'Sello'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Sello'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -943,6 +943,11 @@
                         </Grid>
                     </ControlTemplate>
                 </TabControl.Template>
+                <TabControl.ItemContainerStyle>
+                    <Style TargetType="TabItem">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding TabTitle}" />
+                    </Style>
+                </TabControl.ItemContainerStyle>
                 <TabControl.ContentTemplate>
                     <DataTemplate>
                         <Grid>

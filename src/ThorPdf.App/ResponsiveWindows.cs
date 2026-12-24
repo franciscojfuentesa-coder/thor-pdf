@@ -16,6 +16,9 @@ internal static class ResponsiveWindows
     private static readonly DependencyProperty AppliedProperty =
         DependencyProperty.RegisterAttached("ResponsiveApplied", typeof(bool), typeof(ResponsiveWindows));
 
+    /// <summary>Solo para las pruebas: el área útil de una pantalla que no es la del equipo.</summary>
+    internal static Rect? PretendArea { get; set; }
+
     public static void Register() =>
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnLoaded));
 
@@ -26,11 +29,14 @@ internal static class ResponsiveWindows
         Apply(window);
     }
 
-    public static void Apply(Window window, Rect? area = null)
+    public static void Apply(Window window)
     {
-        Rect work = area ?? WorkArea(window);
+        Rect work = PretendArea ?? WorkArea(window);
         window.MaxWidth = Math.Max(320, work.Width - 16);
         window.MaxHeight = Math.Max(240, work.Height - 16);
+        // El mínimo de la ventana manda sobre el máximo: sin esto, una con mínimo alto queda más grande que la pantalla.
+        if (window.MinWidth > window.MaxWidth) window.MinWidth = window.MaxWidth;
+        if (window.MinHeight > window.MaxHeight) window.MinHeight = window.MaxHeight;
 
         // Diálogos armados como «contenido + fila de botones al final»: los botones se fijan abajo y el resto se desplaza.
         if (window.Content is StackPanel { Children.Count: >= 2 } stack &&
@@ -38,7 +44,7 @@ internal static class ResponsiveWindows
         {
             var margin = stack.Margin;
             stack.Children.Remove(buttons);
-            stack.Margin = new Thickness(0, 0, 4, 0);
+            stack.Margin = new Thickness(0, 0, 12, 0); // la barra de desplazamiento se dibuja encima del contenido
             window.Content = null;
             var dock = new DockPanel { Margin = margin, LastChildFill = true };
             DockPanel.SetDock(buttons, Dock.Bottom);
@@ -69,16 +75,18 @@ internal static class ResponsiveWindows
     /// La ventana principal parte con un tamaño fijo. En una pantalla Full HD al 150 % o más no cabe, y al centrarla la barra de título,
     /// con las pestañas y el botón Cerrar, quedaba por encima del borde. Solo se corrige al abrir; después manda el usuario.
     /// </summary>
-    public static void KeepOnScreen(Window window, Rect? area = null)
+    public static void KeepOnScreen(Window window)
     {
-        if (window.WindowState != WindowState.Normal) return;
-        Rect work = area ?? WorkArea(window);
-        double width = Math.Max(window.MinWidth, Math.Min(window.Width, work.Width)), height = Math.Max(window.MinHeight, Math.Min(window.Height, work.Height));
-        if (width == window.Width && height == window.Height) return;
-        window.Width = width;
-        window.Height = height;
-        window.Left = work.Left + Math.Max(0, (work.Width - width) / 2);
-        window.Top = work.Top + Math.Max(0, (work.Height - height) / 2);
+        if (window.WindowState != WindowState.Normal || Fit(new Size(window.Width, window.Height), new Size(window.MinWidth, window.MinHeight), WorkArea(window)) is not { } place) return;
+        (window.Width, window.Height, window.Left, window.Top) = (place.Width, place.Height, place.Left, place.Top);
+    }
+
+    /// <summary>Dónde poner una ventana que no cabe. Nulo si cabe: entonces no se toca.</summary>
+    internal static Rect? Fit(Size size, Size min, Rect work)
+    {
+        double width = Math.Max(min.Width, Math.Min(size.Width, work.Width)), height = Math.Max(min.Height, Math.Min(size.Height, work.Height));
+        if (width == size.Width && height == size.Height) return null;
+        return new Rect(work.Left + Math.Max(0, (work.Width - width) / 2), work.Top + Math.Max(0, (work.Height - height) / 2), width, height);
     }
 
     /// <summary>Área útil (sin la barra de tareas) del monitor donde está la ventana, en unidades de WPF.</summary>

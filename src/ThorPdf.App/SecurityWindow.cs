@@ -35,6 +35,7 @@ public sealed class SecurityWindow : Window
     public SecurityWindow()
     {
         Title = L.T("Seguridad — THOR PDF");
+        System.Windows.Automation.AutomationProperties.SetName(_report, L.T("Informe"));
         Width = 720;
         Height = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;

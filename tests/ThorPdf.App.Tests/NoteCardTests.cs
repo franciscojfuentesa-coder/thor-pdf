@@ -118,6 +118,8 @@ public sealed class NoteCardTests : IDisposable
         try
         {
             w.Show();
+            (w.Width, w.Height) = (1280, 860); // el tamaño de estas pruebas, aunque no quepa en la pantalla de la compilación
+            w.Top = (SystemParameters.WorkArea.Height - w.Height) / 2;
             WpfThread.Pump();
             string path = Path.Combine(_dir, "Informe.pdf");
             File.WriteAllBytes(path, pdf ?? Sample());

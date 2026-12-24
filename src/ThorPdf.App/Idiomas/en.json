@@ -1849,5 +1849,8 @@
  "Archivos adjuntos: {0}.": "Attached files: {0}.",
  "Los scripts y las acciones automáticas.": "Scripts and automatic actions.",
  "Comentarios: {0}.": "Comments: {0}.",
- "El índice (marcadores).": "The outline (bookmarks)."
+ "El índice (marcadores).": "The outline (bookmarks).",
+ "Operación": "Operation",
+ "Carpeta de destino": "Destination folder",
+ "Detalle del error": "Error details"
 }

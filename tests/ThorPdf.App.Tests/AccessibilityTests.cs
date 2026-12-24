@@ -32,6 +32,7 @@ public sealed class AccessibilityTests : IDisposable
         RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
         Preferences.Reset();
         RecentFiles.Reset();
+        Preferences.Language = AppLanguage.Spanish; // no el del Windows donde se prueba
     }
 
     public void Dispose()
@@ -46,8 +47,18 @@ public sealed class AccessibilityTests : IDisposable
             L.Use(null);
             LiveText.Instance.Refresh();
         });
+        ResponsiveWindows.PretendArea = null;
         Directory.Delete(_dir, recursive: true);
     }
+
+    private struct Corners
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool GetClientRect(nint window, out Corners area);
 
     private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
     {
@@ -140,50 +151,62 @@ public sealed class AccessibilityTests : IDisposable
             var bad = new List<string>();
             foreach (var (name, create) in windows)
             {
-                var window = create();
-                window.WindowStartupLocation = WindowStartupLocation.Manual;
-                (window.Left, window.Top) = (0, 0);
-                window.Show();
-                WpfThread.Pump();
-                bad.AddRange(Nameless(window, name));
-                foreach (var area in new Rect?[] { null, new Rect(0, 0, 960, 500) })
+                foreach (var area in new Rect?[] { new Rect(0, 0, 960, 500), null })
                 {
-                    if (area is not null) ResponsiveWindows.Apply(window, area);
+                    ResponsiveWindows.PretendArea = area;
+                    var window = create();
+                    window.WindowStartupLocation = WindowStartupLocation.Manual;
+                    (window.Left, window.Top) = (0, 0);
+                    window.Show();
+                    WpfThread.Pump();
+                    Thread.Sleep(150);
                     WpfThread.Pump();
                     string where = $"{name}-{language}{(area is null ? "" : "-960x500")}";
                     if (area is { } small && (window.ActualWidth > small.Width || window.ActualHeight > small.Height)) bad.Add($"{where}: mide {window.ActualWidth:0}×{window.ActualHeight:0}");
-                    var root = (FrameworkElement)window.Content;
-                    var client = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
-                    foreach (var button in All<Button>(root).Where(b => b.IsVisible && !Scrolls(b, window)))
+                    // Lo que de verdad se ve: el interior de la ventana según Windows, no según WPF.
+                    GetClientRect(new System.Windows.Interop.WindowInteropHelper(window).Handle, out var inside);
+                    var toUnits = PresentationSource.FromVisual(window)!.CompositionTarget!.TransformFromDevice;
+                    var client = toUnits.Transform(new Point(inside.Right, inside.Bottom));
+                    var buttons = All<Button>((FrameworkElement)window.Content).Where(b => b.IsVisible && !Scrolls(b, window)).ToList();
+                    foreach (var button in buttons)
                     {
-                        var at = button.TransformToAncestor(client).TransformBounds(new Rect(button.RenderSize));
-                        if (at.Left < -0.5 || at.Top < -0.5 || at.Right > client.ActualWidth + 0.5 || at.Bottom > client.ActualHeight + 0.5)
+                        var at = button.TransformToAncestor(window).TransformBounds(new Rect(button.RenderSize));
+                        if (at.Left < -0.5 || at.Top < -0.5 || at.Right > client.X + 0.5 || at.Bottom > client.Y + 0.5)
                         {
-                            bad.Add($"{where}: el botón «{UIElementAutomationPeer.CreatePeerForElement(button)?.GetName()}» queda fuera ({at} de {client.ActualWidth:0}×{client.ActualHeight:0})");
+                            bad.Add($"{where}: el botón «{UIElementAutomationPeer.CreatePeerForElement(button)?.GetName()}» queda fuera ({at} de {client.X:0}×{client.Y:0})");
                         }
                     }
-                    if (area is not null && language == AppLanguage.Spanish) SaveProblemDialogTests.Picture(window, "pequena-" + name);
-                }
-                // Tab llega a cada botón y casilla activos, y da la vuelta sin quedarse atrapado.
-                window.Activate();
-                var seen = new HashSet<object>();
-                (Keyboard.FocusedElement as UIElement ?? window).MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
-                for (int i = 0; i < 400 && Keyboard.FocusedElement is UIElement focused; i++)
-                {
-                    if (!seen.Add(focused)) break;
-                    focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
-                }
-                if (window.IsActive)
-                {
-                    foreach (var control in All<ButtonBase>(window).Where(b => b is Button or CheckBox && b.IsVisible && b.IsEnabled && b.Focusable && b.IsTabStop && KeyboardNavigation.GetTabNavigation(VisualTreeHelper.GetParent(b)) is not KeyboardNavigationMode.Once))
+                    if (buttons.Count == 0) bad.Add($"{where}: sin botones siempre a la vista");
+                    if (area is not null)
                     {
-                        if (!seen.Contains(control)) bad.Add($"{name}: Tab no llega a «{UIElementAutomationPeer.CreatePeerForElement(control)?.GetName()}»");
+                        if (language == AppLanguage.Spanish) SaveProblemDialogTests.Picture(window, "pequena-" + name);
+                        window.Close();
+                        continue;
                     }
+                    bad.AddRange(Nameless(window, name));
+                    // Tab llega a cada botón y casilla activos, y da la vuelta sin quedarse atrapado.
+                    window.Activate();
+                    var seen = new HashSet<object>();
+                    (Keyboard.FocusedElement as UIElement ?? window).MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                    for (int i = 0; i < 400 && Keyboard.FocusedElement is UIElement focused; i++)
+                    {
+                        if (!seen.Add(focused)) break;
+                        focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                    }
+                    if (window.IsActive)
+                    {
+                        foreach (var control in All<ButtonBase>(window).Where(b => b is Button or CheckBox && b.IsVisible && b.IsEnabled && b.Focusable && b.IsTabStop && KeyboardNavigation.GetTabNavigation(VisualTreeHelper.GetParent(b)) is not KeyboardNavigationMode.Once))
+                        {
+                            if (!seen.Contains(control)) bad.Add($"{name}: Tab no llega a «{UIElementAutomationPeer.CreatePeerForElement(control)?.GetName()}»");
+                        }
+                    }
+                    window.Close();
                 }
-                window.Close();
             }
             Assert.True(bad.Count == 0, string.Join(Environment.NewLine, bad.Distinct()));
         }
+
+        ResponsiveWindows.PretendArea = null;
 
         static Window Private(Type type, params object?[] arguments) =>
             (Window)type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Single().Invoke(arguments);
@@ -205,20 +228,22 @@ public sealed class AccessibilityTests : IDisposable
         w.Show();
         WpfThread.Pump();
         var screen = SystemParameters.WorkArea;
-        Console.WriteLine($"[MEDICION] Ventana principal en un área de {screen.Width:0}×{screen.Height:0}: {w.Left:0},{w.Top:0} de {w.ActualWidth:0}×{w.ActualHeight:0}");
+        DocumentNoticesTests.Report($"Ventana principal en un área de {screen.Width:0}×{screen.Height:0}: {w.Left:0},{w.Top:0} de {w.ActualWidth:0}×{w.ActualHeight:0}");
         Assert.True(w.Top >= screen.Top - 0.5 && w.Left >= screen.Left - 0.5, $"{w.Left}, {w.Top}");
         Assert.True(w.ActualWidth <= Math.Max(screen.Width, w.MinWidth) + 0.5 && w.ActualHeight <= Math.Max(screen.Height, w.MinHeight) + 0.5);
-        foreach (var (area, width, height) in new[]
+        // Los monitores que no hay aquí, con el mismo cálculo.
+        Size usual = new(1280, 840), min = new(w.MinWidth, w.MinHeight);
+        foreach (var (area, expected) in new (Rect, Rect?)[]
         {
-            (new Rect(0, 0, 1280, 672), 1280d, 672d), (new Rect(0, 0, 960, 492), 960d, 492d), (new Rect(1920, 0, 2560, 1392), 1280d, 840d), (new Rect(-1280, 0, 1280, 672), 1280d, 672d),
+            (new Rect(0, 0, 1280, 672), new Rect(0, 0, 1280, 672)),        // Full HD al 150 %
+            (new Rect(0, 0, 960, 492), new Rect(0, 0, 960, 492)),          // Full HD al 200 %
+            (new Rect(0, 0, 1536, 816), new Rect(128, 0, 1280, 816)),      // Full HD al 125 %
+            (new Rect(-1280, 0, 1280, 672), new Rect(-1280, 0, 1280, 672)), // segundo monitor a la izquierda
+            (new Rect(0, 0, 640, 400), new Rect(0, 0, 720, 480)),          // más chico que el mínimo: al menos la barra de título queda a la vista
+            (new Rect(1920, 0, 2560, 1392), null),
         })
         {
-            (w.Width, w.Height, w.Left, w.Top) = (1280, 840, area.Left + (area.Width - 1280) / 2, area.Top + (area.Height - 840) / 2);
-            var before = (w.Left, w.Top);
-            ResponsiveWindows.KeepOnScreen(w, area);
-            Assert.Equal((width, height), (w.Width, w.Height));
-            if (area.Width >= 1280 && area.Height >= 840) Assert.Equal(before, (w.Left, w.Top)); // si ya cabía, no se mueve
-            else Assert.True(w.Top >= area.Top - 0.5 && w.Left >= area.Left - 0.5, $"{w.Left}, {w.Top} en {area}");
+            Assert.Equal(expected, ResponsiveWindows.Fit(usual, min, area));
         }
         w.Close();
     });

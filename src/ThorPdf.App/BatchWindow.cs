@@ -94,6 +94,13 @@ public sealed class BatchWindow : Window
 
         var reportList = new ListBox { ItemsSource = _report, MinHeight = 120 };
         System.Windows.Automation.AutomationProperties.SetName(reportList, L.T("Informe del lote"));
+        foreach (var (control, name) in new (Control, string)[]
+        {
+            (_operation, L.T("Operación")), (_turns, L.T("Giro")), (_range, L.T("Páginas")), (_every, L.T("Páginas por archivo")), (_output, L.T("Carpeta de destino")),
+        })
+        {
+            System.Windows.Automation.AutomationProperties.SetName(control, name);
+        }
 
         _run.Click += async (_, _) => await RunAsync();
         _close.Click += (_, _) =>
@@ -130,8 +137,13 @@ public sealed class BatchWindow : Window
             },
         };
         DockPanel.SetDock(top, Dock.Top);
-        root.Children.Add(top);
-        root.Children.Add(reportList);
+        var middle = new DockPanel { Children = { top, reportList } };
+        // En una pantalla pequeña se desplaza todo menos los botones; si cabe, el informe ocupa lo que sobra y se desplaza solo.
+        var scroller = new ScrollViewer { Content = middle, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        void Fit(object sender, SizeChangedEventArgs e) => middle.Height = Math.Max(scroller.ActualHeight, top.ActualHeight + reportList.MinHeight);
+        scroller.SizeChanged += Fit;
+        top.SizeChanged += Fit;
+        root.Children.Add(scroller);
         Content = root;
         UpdateRows();
 
