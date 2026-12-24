@@ -110,5 +110,7 @@ They are stored only on your computer. “Restore defaults” goes back to the i
   changes stay pending until you save properly.
 - In these messages, Enter activates the highlighted button and Esc cancels. You can select and copy the file path.
 - If a document stops responding, “Reopen document” appears: the rest of THOR keeps working.
+- **Tools › Measure performance** shows, for each open document, the process number (PID) of its engine, its state (active, resting, stopped or
+  recovering), its memory and its CPU. Use that PID to find it in Task Manager. It includes the file name, not its folder.
 - Tools › Measure performance and Protect › Security and self-test › Copy report help you report problems (they do not
   include the content of your documents). Reports: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

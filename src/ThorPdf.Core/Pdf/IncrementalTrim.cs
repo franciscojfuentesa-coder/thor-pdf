@@ -15,9 +15,9 @@ public static class IncrementalTrim
 
     /// <summary>
     /// Con más objetos que estos solo se miran los que pesan. En un documento de miles de páginas casi todos son diccionarios de 200 bytes:
-    /// compararlos ahorraba 3 MB de 100, pero sumaba medio segundo al primer guardado.
+    /// compararlos ahorraba 3 MB de 100, pero sumaba medio segundo al primer guardado. Y si entre los que pesan no hay ni 1 MB, no se hace nada.
     /// </summary>
-    private const int FewObjects = 1_500, Heavy = 2 * 1024;
+    private const int FewObjects = 1_500, Heavy = 2 * 1024, WorthIt = 1024 * 1024;
 
     /// <summary>
     /// Compacta <paramref name="pdf"/> en su lugar. <paramref name="original"/> es el largo del documento de partida, con el que empieza.
@@ -83,13 +83,16 @@ public static class IncrementalTrim
         if (entries.Count == 0) return null;
         entries.Sort((a, b) => a.Entry.Offset.CompareTo(b.Entry.Offset));
 
+        int Length(int i) => (i + 1 < entries.Count ? entries[i + 1].Entry.Offset : start) - entries[i].Entry.Offset;
+        if (entries.Count > FewObjects && Enumerable.Range(0, entries.Count).Sum(i => Length(i) >= Heavy ? (long)Length(i) : 0) < WorthIt) return null;
+
         var moves = new List<(int From, int To, int Length)>();
         int target = entries[0].Entry.Offset;
         if (pdf[original..target].TrimStart(" \t\r\n"u8).Length > 0) return null; // hay algo más que objetos
         for (int i = 0; i < entries.Count; i++)
         {
             var (number, entry) = entries[i];
-            int from = entry.Offset, length = (i + 1 < entries.Count ? entries[i + 1].Entry.Offset : start) - from;
+            int from = entry.Offset, length = Length(i);
             if (length <= 0) return null;
             if ((entries.Count <= FewObjects || length >= Heavy) && Unchanged(pdf, original, old, added, number, entry, length)) continue;
             moves.Add((from, target, length));

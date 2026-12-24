@@ -104,9 +104,10 @@ public class IncrementalTrimTests
         long start = ms.Position;
         if (stream)
         {
-            rows.Add((90, start));
+            int table = rows.Max(r => r.Number) + 90;
+            rows.Add((table, start));
             byte[] data = [.. rows.SelectMany(r => BitConverter.GetBytes((int)r.Offset).Reverse())];
-            W($"90 0 obj\n<</Type/XRef/W[0 4 0]/Index[{string.Join(' ', rows.Select(r => $"{r.Number} 1"))}]/Length {data.Length}/Root 1 0 R /Size 91/Prev {previous}>>\nstream\n");
+            W($"{table} 0 obj\n<</Type/XRef/W[0 4 0]/Index[{string.Join(' ', rows.Select(r => $"{r.Number} 1"))}]/Length {data.Length}/Root 1 0 R /Size {table + 1}/Prev {previous}>>\nstream\n");
             ms.Write(data);
             W("\nendstream\nendobj\n");
         }
@@ -120,8 +121,8 @@ public class IncrementalTrimTests
         byte[] all = ms.ToArray(), result = [.. all];
         result = result[..IncrementalTrim.Trim(result, pdf.Length)];
         Assert.True(result.AsSpan().StartsWith(pdf));
-        string tail = latin1.GetString(result[pdf.Length..]);
-        return (result, [.. objects.Select(o => o.Number).Where(n => tail.Contains($"{n} 0 obj\r\n", StringComparison.Ordinal))]);
+        var left = System.Text.RegularExpressions.Regex.Matches(latin1.GetString(result[pdf.Length..]), @"(\d+) 0 obj\r\n").Select(m => int.Parse(m.Groups[1].Value)).ToHashSet();
+        return (result, [.. objects.Select(o => o.Number).Where(n => left.Contains(n))]);
     }
 
     private static readonly (int, string) New = (8, "<</Type/Annot/Subtype/Text>>");
@@ -163,6 +164,23 @@ public class IncrementalTrimTests
     public void WhatChangedOrIsNotUnderstood_Stays(int number, string body)
     {
         foreach (bool stream in new[] { false, true }) Assert.Equal([number, 8], Append(Base, stream, (1, "<</Pages 2 0 R /Type/Catalog>>"), (number, body), New).Kept);
+    }
+
+    /// <summary>Con miles de objetos pequeños solo se miran los pesados, y solo si hay bastante que ahorrar.</summary>
+    [Theory]
+    [InlineData(1_200_000, true)]
+    [InlineData(200_000, false)]
+    public void WithThousandsOfObjects_OnlyTheHeavyOnesAreCompared(int size, bool removed)
+    {
+        const int Small = 1_600;
+        string photo = new('x', size);
+        byte[] pdf = MiniPdf.Build([MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"), MiniPdf.Obj("<< /Type /Pages /Count 0 /Kids [] >>"), MiniPdf.Stream("", photo),
+            .. Enumerable.Range(0, Small).Select(i => MiniPdf.Obj($"<< /N {i} >>"))]);
+        var again = Enumerable.Range(0, Small).Select(i => (4 + i, $"<</N {i}>>"));
+        var (_, kept) = Append(pdf, true, [(3, $"<</Length {size}>>stream\r\n{photo}\r\nendstream"), .. again]);
+        Assert.Equal(!removed, kept.Contains(3));
+        Assert.Contains(4, kept);
+        Assert.Contains(3 + Small, kept);
     }
 
     /// <summary>Volver a dejar algo como al principio es un cambio respecto de lo último guardado.</summary>
