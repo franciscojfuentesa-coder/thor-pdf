@@ -20,11 +20,10 @@ Francisco aprobó el alcance el 2026-12-24. Cada beta empieza solo con su visto 
 | Beta | Puntos | Estado |
 |---|---|---|
 | 1 | T75, T76, T77, T78, T74: guardado, recuperación y archivos grandes | Aprobada por Francisco en Windows Sandbox |
-| 2 | T09, T68, T70, T71, T72, T73: navegación, memoria, arranque y tamaño | Programada; espera validación |
-| 3 | T44, T46, T82, T83, T84: avisos, exportación, limpieza, compatibilidad y accesibilidad | Sin empezar |
+| 2 | T09, T68, T70, T71, T72, T73: navegación, memoria, arranque y tamaño | Aprobada por Francisco en Windows Sandbox |
+| 3 | T44, T46, T82, T83, T84: avisos, exportación, limpieza, compatibilidad y accesibilidad | Programada; espera validación |
 
-De la beta 2 quedan dos decisiones de Francisco: los 0,3 s que la comprobación agrega al guardar miles de páginas no se lograron reducir (hay una alternativa, no recomendada), y se
-podrían quitar unos 8 MB de textos de .NET en idiomas que THOR no usa. Ver [resultados](pruebas/rendimiento-1.3.6-beta2.md).
+De la beta 2, Francisco decidió dos cosas: la comprobación al guardar queda como está, aunque agregue 0,3 s con miles de páginas, y no se quitan los textos de .NET en otros idiomas.
 
 Reparto **propuesto** de los 84 puntos de su revisión, que no autoriza a iniciar nada: 1.3.7 lectura, pestañas y comentarios (17); 1.3.8 organización, imágenes,
 compresión e impresión (20); 1.3.9 texto, conversiones y OCR (14); 1.4.0 comparador; después, 1.4.1 (2), 1.4.2 (3), 1.5 (7) y 1.7 (5).

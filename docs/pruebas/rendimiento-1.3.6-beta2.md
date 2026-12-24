@@ -1,7 +1,7 @@
 # 1.3.6-beta.2: navegación, memoria, arranque y tamaño
 
-Fecha: 2026-12-24. Pruebas en GitHub Actions (Windows Server, máquinas virtuales de 4 núcleos y 16 GB). **Nada de esto se ha probado todavía en un equipo físico
-ni en Windows Sandbox.** Documentos ficticios. Las cifras del equipo de Francisco están al final y no se mezclan con estas.
+Fecha: 2026-12-24. Pruebas en GitHub Actions (Windows Server, máquinas virtuales de 4 núcleos y 16 GB). Francisco la probó después en Windows Sandbox (al final);
+**falta un equipo físico.** Documentos ficticios. Las cifras del equipo de Francisco están al final y no se mezclan con estas.
 
 ## Seguimiento
 
@@ -189,6 +189,22 @@ Windows 11, 32 GB, versión 1.3.5, mediana de siete: inicio 741 ms, apertura 102
 ser el antivirus, el disco o que la ventana estuviera ocupada. Lo que sí se corrigió es la consecuencia, porque la ventana quedaba congelada mientras tanto, y ahora el informe
 dice si la demora fue del archivo o de la ventana.
 
+## Validación de Francisco en Windows Sandbox
+
+2026-12-24, 8 GB de memoria, con un PDF real de 426 MB y 200 páginas. Las 11 comprobaciones manuales fueron satisfactorias y aprobó la beta.2.
+
+| Medida | Resultado |
+|---|---|
+| Apertura y primera página | 368 ms y 143 ms |
+| Dibujo medio | 59 ms por página, en 108 dibujos |
+| Ocho documentos abiertos, ocho motores activos | 753 MB en uso, 465 privados |
+| Después del reposo, tres motores activos | 490 MB en uso, 305 privados |
+| Todos cerrados | 212 MB en uso, 66 privados, ningún motor |
+| Nota y resaltado agregados | El archivo pasó de 447.530.202 a 447.531.497 bytes: 1.295 más |
+
+También comprobó que, tras cerrar a la fuerza el motor, la nota y el resaltado se recuperan, se guardan y siguen ahí al reabrir (quedaba pendiente desde la beta.1), y que un cambio de nombre externo
+muestra un solo aviso. Dejó dos observaciones: la «primera página» de pestañas de fondo y una apertura de 3.553 ms. Se resolvieron en la [beta.3](avisos-1.3.6-beta3.md).
+
 ## Limitaciones y riesgos
 
 - **Guardar miles de páginas de texto** sigue tardando unos 0,3 s más que en la 1.3.5: es el precio de la comprobación.
@@ -200,6 +216,6 @@ dice si la demora fue del archivo o de la ventana.
 
 ## Sin probar
 
-- Equipo físico, Windows Sandbox, unidades de red, disco dormido y antivirus que demore la apertura: esto último solo se simuló en el código.
+- Equipo físico, unidades de red, disco dormido y antivirus que demore la apertura: esto último solo se simuló en el código.
 - Escaneos reales, y pantallas de más de 60 Hz.
-- La persistencia al guardar y reabrir *después* de recuperar el motor: la cubre una prueba automática nueva; falta la confirmación manual de Francisco.
+- La persistencia después de recuperar el motor la confirmó Francisco el mismo día.

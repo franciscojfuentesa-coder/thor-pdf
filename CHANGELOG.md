@@ -2,6 +2,32 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.6-beta.3] — 2026-12-24
+
+Versión de prueba, sin publicar. Detalle, mediciones y limitaciones: [docs/pruebas/avisos-1.3.6-beta3.md](docs/pruebas/avisos-1.3.6-beta3.md).
+
+### Añadido
+
+- **Al organizar, extraer, dividir, combinar o comprimir,** el aviso dice lo que esas páginas perderían de verdad: archivos adjuntos, capas ocultas (que quedarían a la
+  vista), enlaces internos e índice de los archivos agregados. Si no se pierde nada, no pregunta.
+- **Quitar la contraseña de un PDF firmado** avisa que la firma dejará de ser válida.
+- **El informe de limpieza y de ocultación** viene por partes: lo que hay que revisar, lo que se quitó, lo que se conservó, lo comprobado y lo que no se revisó.
+- **Ocultar información** avisa si la copia conserva adjuntos, capas ocultas o metadatos de imágenes, donde el dato podría repetirse.
+
+### Cambiado
+
+- «Medir rendimiento» no cuenta como demora el rato en que nadie miró una pestaña ni lo que toma escribir la contraseña: los muestra aparte. Si el análisis demora
+  más de un segundo, dice cuánto calculó el motor y cuánto esperó.
+
+### Corregido
+
+- **«Limpiar datos ocultos» podía dejar adjuntos** guardados fuera del lugar habitual (como los de una factura electrónica) y metadatos dentro de las imágenes, y aun así
+  informar que no quedaban.
+- En pantallas donde la ventana no cabe (Full HD al 125 % o más), THOR podía abrirse con la barra de título fuera del borde.
+- El lector de pantalla no decía el nombre de las tarjetas de inicio, «Formas», «Sello», los niveles de compresión, varios campos de «Procesar varios archivos» ni los informes.
+- «Procesar varios archivos» no cabía en pantallas pequeñas, y se cortaba un texto en «Comprimir».
+- El README decía que exportar a Word necesitaba Office.
+
 ## [1.3.6-beta.2] — 2026-12-24
 
 Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/rendimiento-1.3.6-beta2.md](docs/pruebas/rendimiento-1.3.6-beta2.md).

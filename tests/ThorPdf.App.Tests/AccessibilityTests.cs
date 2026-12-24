@@ -167,6 +167,7 @@ public sealed class AccessibilityTests : IDisposable
                     GetClientRect(new System.Windows.Interop.WindowInteropHelper(window).Handle, out var inside);
                     var toUnits = PresentationSource.FromVisual(window)!.CompositionTarget!.TransformFromDevice;
                     var client = toUnits.Transform(new Point(inside.Right, inside.Bottom));
+                    if (area is { } limit && (client.X > limit.Width || client.Y > limit.Height)) bad.Add($"{where}: Windows la muestra de {client.X:0}×{client.Y:0}");
                     var buttons = All<Button>((FrameworkElement)window.Content).Where(b => b.IsVisible && !Scrolls(b, window)).ToList();
                     foreach (var button in buttons)
                     {

@@ -95,7 +95,9 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   comprobarlo.
 - **Aplicar ocultación** (Proteger › Definitivo) convierte en imagen las páginas marcadas y verifica que el texto no
   quede en otra parte.
-- **Limpiar** informa lo que encontró, lo que quitó y lo que no revisa (por ejemplo, el texto visible).
+- **Limpiar** y **Aplicar ocultación** terminan con un informe: lo que debe revisar antes de compartir, lo que se quitó, lo que se conservó, lo comprobado y
+  lo que no se revisó (por ejemplo, el texto visible). Ninguna limpieza asegura que no quede nada.
+- **Tapar no es quitar:** un rectángulo o un resaltado negro solo cubren el dato. Para eliminarlo use Aplicar ocultación.
 - **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
   guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
 - **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo sin

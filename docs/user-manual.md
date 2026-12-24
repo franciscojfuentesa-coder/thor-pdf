@@ -92,7 +92,9 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - Everything happens on your computer; THOR PDF does not use the internet. Protect › Security and self-test shows the
   isolation and lets you check it.
 - **Apply redaction** (Protect › Permanent) turns the marked pages into images and verifies that the text does not remain elsewhere.
-- **Clean** reports what it found, what it removed and what it does not check (for example, visible text).
+- **Clean** and **Apply redaction** end with a report: what to check before sharing, what was removed, what was kept, what was verified and what was not
+  checked (for example, visible text). No cleaning can guarantee that nothing is left.
+- **Covering is not removing:** a black rectangle or highlight only covers the data. To remove it, use Apply redaction.
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.
 - **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document

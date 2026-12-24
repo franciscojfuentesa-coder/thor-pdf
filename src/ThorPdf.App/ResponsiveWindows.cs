@@ -32,11 +32,12 @@ internal static class ResponsiveWindows
     public static void Apply(Window window)
     {
         Rect work = PretendArea ?? WorkArea(window);
-        window.MaxWidth = Math.Max(320, work.Width - 16);
-        window.MaxHeight = Math.Max(240, work.Height - 16);
-        // El mínimo de la ventana manda sobre el máximo: sin esto, una con mínimo alto queda más grande que la pantalla.
-        if (window.MinWidth > window.MaxWidth) window.MinWidth = window.MaxWidth;
-        if (window.MinHeight > window.MaxHeight) window.MinHeight = window.MaxHeight;
+        double width = Math.Max(320, work.Width - 16), height = Math.Max(240, work.Height - 16);
+        // Primero el mínimo, que manda sobre el máximo: al revés, Windows se queda con el alto antiguo.
+        if (window.MinWidth > width) window.MinWidth = width;
+        if (window.MinHeight > height) window.MinHeight = height;
+        window.MaxWidth = width;
+        window.MaxHeight = height;
 
         // Diálogos armados como «contenido + fila de botones al final»: los botones se fijan abajo y el resto se desplaza.
         if (window.Content is StackPanel { Children.Count: >= 2 } stack &&
