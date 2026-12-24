@@ -81,7 +81,5 @@ public class OtherReadersTests
             Assert.Equal(before.Where((_, i) => i != first), after.Where((_, i) => i != first).SkipLast(1));
             Assert.Equal(("Nota nueva de THOR", "Francisca"), (after[^1].Contents, after[^1].Author));
         }
-        // TEMPORAL
-        if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is { Length: > 0 } ws) { string d = Path.Combine(ws, "artifacts", "mediciones", "vistas"); Directory.CreateDirectory(d); File.WriteAllBytes(Path.Combine(d, "thor-" + name + ".pdf.png"), saved); }
     }
 }

@@ -190,8 +190,12 @@ internal sealed partial class PdfEngine
         {
             IntPtr annot = FPDFPage_GetAnnot(page, i);
             if (annot == IntPtr.Zero) continue;
-            if (FPDFAnnot_GetSubtype(annot) == FPDF_ANNOT_TEXT && FPDFAnnot_HasKey(annot, "AP") == 0 && FPDFAnnot_HasKey(annot, "C") != 0 &&
-                TryColor(annot, out int rgb)) DrawNote(annot, rgb);
+            // Sin dibujo, o con el amarillo de PDFium (también el que quedó guardado con versiones anteriores).
+            if (FPDFAnnot_GetSubtype(annot) == FPDF_ANNOT_TEXT && FPDFAnnot_HasKey(annot, "C") != 0)
+            {
+                if (TryColor(annot, out int rgb)) DrawNote(annot, rgb);
+                else _ = ReadColor(annot, FPDF_ANNOT_TEXT);
+            }
             FPDFPage_CloseAnnot(annot);
         }
     }

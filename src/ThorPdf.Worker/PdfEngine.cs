@@ -133,6 +133,7 @@ internal sealed partial class PdfEngine : IDisposable
         }
 
         IntPtr bitmap = IntPtr.Zero;
+        DrawNotes(page); // antes que nada: PDFium les pone su dibujo amarillo al preparar el formulario
         if (form != IntPtr.Zero) FORM_OnAfterLoadPage(page, form);
         try
         {
@@ -145,7 +146,6 @@ internal sealed partial class PdfEngine : IDisposable
                     throw new EngineException(WorkerErrorCode.OutOfMemory, "Memoria insuficiente para renderizar la página.");
                 }
                 FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
-                DrawNotes(page);
                 FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, request.Rotation, FPDF_ANNOT);
                 if (form != IntPtr.Zero)
                 {

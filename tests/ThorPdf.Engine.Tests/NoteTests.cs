@@ -158,6 +158,7 @@ public class NoteTests
             var before = List(e).Select(a => a.Rgb).ToArray();
             Assert.Equal((0xFFCC00, 0x00FF00, 0x3399FF), (before[0], before[4], before[^1]));
             byte[] picture = Picture(e);
+            Assert.True(picture.AsSpan().SequenceEqual(Picture(e)), "La página se ve distinta la segunda vez.");
             Assert.Equal(before, List(e).Select(a => a.Rgb));
             // El ícono es azul (los puntos van en B, G, R), y al resaltar encima de lo verde lo que queda sigue verde.
             int at = MessageCodec.PageBitmapHeaderSize + ((421 + 2) * 595 + 297 + 3) * 4;
