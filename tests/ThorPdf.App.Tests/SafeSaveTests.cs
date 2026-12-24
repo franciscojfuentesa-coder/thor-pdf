@@ -249,6 +249,31 @@ public sealed class SafeSaveTests : IDisposable
         AssertNoLeftovers(_dir);
     });
 
+    /// <summary>El recorrido completo: el motor se cae, se recupera, se guarda, se cierra y al volver a abrir el archivo está todo.</summary>
+    [Fact]
+    public void AfterRecoveringTheEngine_WhatIsSavedIsInTheFile() => WithWindow(s =>
+    {
+        string path = Document();
+        var doc = s.Open(path);
+        Note(doc, "Antes de la caída");
+        int first = doc.EngineProcessId!.Value;
+        using (var engine = System.Diagnostics.Process.GetProcessById(first)) { engine.Kill(); engine.WaitForExit(); }
+        WpfThread.PumpUntil(() => doc.EngineStopped);
+        var reopen = s.Window.ReopenDocumentAsync(doc);
+        WpfThread.Wait(reopen);
+        Assert.True(reopen.Result);
+        Assert.NotEqual(first, doc.EngineProcessId);
+        Assert.True(doc.HasUnsavedChanges);
+        Note(doc, "Después de recuperar");
+        Assert.True(s.Save(doc, path));
+        Assert.False(doc.HasUnsavedChanges);
+        Documents(s.Window).Remove(doc);
+        WpfThread.Wait(doc.DisposeAsync().AsTask());
+        AssertHas(s, path, "Antes de la caída", "Después de recuperar");
+        Assert.Empty(s.Problems);
+        AssertNoLeftovers(_dir);
+    });
+
     // ---------------------------------------------------------------- El original ya no está
 
     [Theory]
