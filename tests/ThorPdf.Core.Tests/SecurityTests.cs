@@ -66,6 +66,26 @@ public class SecurityTests
     }
 
     [Fact]
+    public void ReportSections_AndLosses_RoundTrip_AndRejectBadData()
+    {
+        var doc = new ProcessedDocument("%PDF-1.7 x"u8.ToArray(), ["a", "b"]) { Sections = [NoteSection.Removed, NoteSection.Attention] };
+        byte[] frame = MessageCodec.Encode(doc);
+        Assert.Equal(doc.Sections, MessageCodec.DecodeProcessedDocument(frame).Sections);
+        Assert.Empty(MessageCodec.DecodeProcessedDocument(MessageCodec.Encode(doc with { Sections = [] })).Sections);
+        frame[4] = 77; // parte del informe que no existe
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeProcessedDocument(frame));
+        frame[4] = 255; // unas notas con parte y otras sin ella
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeProcessedDocument(frame));
+
+        var losses = new DocumentLosses(2, 14, true, false, true);
+        byte[] sent = MessageCodec.Encode(losses);
+        Assert.Equal(losses, MessageCodec.DecodeLosses(sent));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeLosses([.. sent, 0]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeLosses(sent[..^1]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeLosses(MessageCodec.Encode(losses with { Links = -1 })));
+    }
+
+    [Fact]
     public void SanitizeRequest_RoundTrips_AndRejectsUnknownFormOption()
     {
         var req = new SanitizeRequest(true, false, FormCleanup.ClearValues, true);

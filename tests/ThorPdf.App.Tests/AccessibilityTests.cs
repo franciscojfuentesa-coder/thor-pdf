@@ -1,0 +1,225 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using ThorPdf.App;
+using ThorPdf.App.ViewModels;
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+using Xunit;
+
+namespace ThorPdf.App.Tests;
+
+/// <summary>
+/// Lo que oye un lector de pantalla, el recorrido con Tab y las ventanas en pantallas pequeñas. No reemplaza a oír el Narrador: comprueba
+/// lo que Windows le entrega.
+/// </summary>
+[Collection("Preferencias")]
+public sealed class AccessibilityTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"thor-acceso-{Guid.NewGuid():N}");
+    private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
+
+    public AccessibilityTests()
+    {
+        Directory.CreateDirectory(_dir);
+        Preferences.FilePath = Path.Combine(_dir, "preferencias.json");
+        RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
+        Preferences.Reset();
+        RecentFiles.Reset();
+    }
+
+    public void Dispose()
+    {
+        WpfThread.Run(() =>
+        {
+            Preferences.FilePath = _previousPreferences;
+            RecentFiles.FilePath = _previousRecent;
+            Preferences.Reset();
+            RecentFiles.Reset();
+            ThorTheme.Refresh(Application.Current);
+            L.Use(null);
+            LiveText.Instance.Refresh();
+        });
+        Directory.Delete(_dir, recursive: true);
+    }
+
+    private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) yield return found;
+            foreach (var deeper in All<T>(child)) yield return deeper;
+        }
+    }
+
+    /// <summary>Controles a la vista cuyo nombre para el lector de pantalla está vacío, es solo un dibujo o es el de una clase del programa.</summary>
+    private static List<string> Nameless(DependencyObject root, string where)
+    {
+        var bad = new List<string>();
+        foreach (var control in All<Control>(root))
+        {
+            if (!control.IsVisible || !control.IsHitTestVisible || control.TemplatedParent is ScrollBar or ComboBox or Slider or TextBoxBase or PasswordBox) continue;
+            if (control is not (ButtonBase or TextBoxBase or PasswordBox or ComboBox or ListBoxItem or TabItem or Slider or ListBox)) continue;
+            if (control is RepeatButton || UIElementAutomationPeer.CreatePeerForElement(control) is not { } peer) continue;
+            string name = peer.GetName();
+            if (name.Any(char.IsLetterOrDigit) && !name.Contains("ThorPdf.", StringComparison.Ordinal)) continue;
+            bad.Add($"{where}: {control.GetType().Name} «{control.Name}» {(control as ContentControl)?.Content} ayuda «{control.ToolTip}» nombre «{name}»");
+        }
+        return bad;
+    }
+
+    [Fact]
+    public void EveryControl_HasANameForScreenReaders() => WpfThread.Run(() =>
+    {
+        Localization.Install();
+        ThorTheme.Refresh(Application.Current);
+        var w = new MainWindow { ShowActivated = false };
+        var documents = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        try
+        {
+            RecentFiles.Add(@"C:\Ejemplos\Contrato.pdf");
+            w.Show();
+            WpfThread.Pump();
+            var bad = Nameless(w, "Inicio sin documento");
+            string path = Path.Combine(_dir, "Ejemplo.pdf");
+            EngineMemoryExperiment.WriteIllustrated(path, 3, withText: true);
+            WpfThread.Wait(w.OpenFileAsync(path));
+            var doc = documents.Single();
+            WpfThread.Wait(doc.AddNoteAsync(doc.Pages[0], 0.5, 0.5, "Nota", 0xFFE600));
+            foreach (var tab in All<RadioButton>(w).Where(r => r.Name.StartsWith("Ribbon", StringComparison.Ordinal)).ToList())
+            {
+                tab.IsChecked = true;
+                WpfThread.Pump();
+                bad.AddRange(Nameless(w, tab.Name));
+            }
+            foreach (var panel in All<TabItem>(w).ToList())
+            {
+                panel.IsSelected = true;
+                WpfThread.Pump();
+                bad.AddRange(Nameless(w, "Panel " + UIElementAutomationPeer.CreatePeerForElement(panel)?.GetName()));
+            }
+            Assert.True(bad.Count == 0, string.Join(Environment.NewLine, bad.Distinct()));
+        }
+        finally
+        {
+            foreach (var doc in documents.ToList()) WpfThread.Wait(doc.DisposeAsync().AsTask());
+            documents.Clear();
+            w.Close();
+        }
+    });
+
+    /// <summary>Las ventanas secundarias, con el área útil de una pantalla Full HD al 200 % (960 × 500) y del tamaño que tienen normalmente.</summary>
+    [Fact]
+    public void Dialogs_FitSmallScreens_AndAreReachableWithTheKeyboard() => WpfThread.Run(() =>
+    {
+        foreach (var language in new[] { AppLanguage.Spanish, AppLanguage.English })
+        {
+            Preferences.Language = language;
+            Localization.Install();
+            ThorTheme.Refresh(Application.Current);
+            var report = new ProcessedDocument([], [.. Enumerable.Range(0, 24).Select(_ => "No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.")])
+            {
+                Sections = [.. Enumerable.Range(0, 24).Select(i => (NoteSection)(i % 5))],
+            };
+            var windows = new (string Name, Func<Window> Create)[]
+            {
+                ("preferencias", () => new PreferencesWindow()), ("acerca", () => new AboutWindow()), ("seguridad", () => new SecurityWindow()), ("lote", () => new BatchWindow([])),
+                ("atajos", () => new ShortcutsWindow()), ("informe", () => new ReportWindow("Informe", @"C:\Ejemplos\Copia.pdf", report)),
+                ("contraseña", () => Private(typeof(PasswordDialog), "Contrato.pdf", false, false, null)), ("proteger", () => Private(typeof(ProtectDialog), "Contrato.pdf")),
+                ("comprimir", () => Private(typeof(CompressDialog), "Contrato.pdf")),
+                ("limpiar", () => Private(typeof(SanitizeDialog), "Contrato.pdf", new HiddenDataReport(["Autor: Ejemplo"], 2, 1, 5, 3, true) { FilledFields = 4, Layers = 2, HiddenLayers = 1, LayerPages = [0], Signatures = 1 })),
+                ("disco", () => new SaveProblemDialog(SaveProblem.From(new DiskFullException(325_600_000, 125_900_000, new IOException("", unchecked((int)0x80070070))))!, @"C:\Ejemplos\Contrato.pdf")),
+            };
+            var bad = new List<string>();
+            foreach (var (name, create) in windows)
+            {
+                var window = create();
+                window.WindowStartupLocation = WindowStartupLocation.Manual;
+                (window.Left, window.Top) = (0, 0);
+                window.Show();
+                WpfThread.Pump();
+                bad.AddRange(Nameless(window, name));
+                foreach (var area in new Rect?[] { null, new Rect(0, 0, 960, 500) })
+                {
+                    if (area is not null) ResponsiveWindows.Apply(window, area);
+                    WpfThread.Pump();
+                    string where = $"{name}-{language}{(area is null ? "" : "-960x500")}";
+                    if (area is { } small && (window.ActualWidth > small.Width || window.ActualHeight > small.Height)) bad.Add($"{where}: mide {window.ActualWidth:0}×{window.ActualHeight:0}");
+                    var root = (FrameworkElement)window.Content;
+                    var client = (FrameworkElement)VisualTreeHelper.GetChild(window, 0);
+                    foreach (var button in All<Button>(root).Where(b => b.IsVisible && !Scrolls(b, window)))
+                    {
+                        var at = button.TransformToAncestor(client).TransformBounds(new Rect(button.RenderSize));
+                        if (at.Left < -0.5 || at.Top < -0.5 || at.Right > client.ActualWidth + 0.5 || at.Bottom > client.ActualHeight + 0.5)
+                        {
+                            bad.Add($"{where}: el botón «{UIElementAutomationPeer.CreatePeerForElement(button)?.GetName()}» queda fuera ({at} de {client.ActualWidth:0}×{client.ActualHeight:0})");
+                        }
+                    }
+                    if (area is not null && language == AppLanguage.Spanish) SaveProblemDialogTests.Picture(window, "pequena-" + name);
+                }
+                // Tab llega a cada botón y casilla activos, y da la vuelta sin quedarse atrapado.
+                window.Activate();
+                var seen = new HashSet<object>();
+                (Keyboard.FocusedElement as UIElement ?? window).MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                for (int i = 0; i < 400 && Keyboard.FocusedElement is UIElement focused; i++)
+                {
+                    if (!seen.Add(focused)) break;
+                    focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                }
+                if (window.IsActive)
+                {
+                    foreach (var control in All<ButtonBase>(window).Where(b => b is Button or CheckBox && b.IsVisible && b.IsEnabled && b.Focusable && b.IsTabStop && KeyboardNavigation.GetTabNavigation(VisualTreeHelper.GetParent(b)) is not KeyboardNavigationMode.Once))
+                    {
+                        if (!seen.Contains(control)) bad.Add($"{name}: Tab no llega a «{UIElementAutomationPeer.CreatePeerForElement(control)?.GetName()}»");
+                    }
+                }
+                window.Close();
+            }
+            Assert.True(bad.Count == 0, string.Join(Environment.NewLine, bad.Distinct()));
+        }
+
+        static Window Private(Type type, params object?[] arguments) =>
+            (Window)type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Single().Invoke(arguments);
+        static bool Scrolls(DependencyObject element, Window window)
+        {
+            for (var at = VisualTreeHelper.GetParent(element); at is not null && at != window; at = VisualTreeHelper.GetParent(at))
+            {
+                if (at is ScrollViewer { ComputedVerticalScrollBarVisibility: Visibility.Visible }) return true;
+            }
+            return false;
+        }
+    }, minutes: 4);
+
+    /// <summary>Full HD al 150 % son 1280 × 680 útiles: la ventana de siempre no cabía y la barra de título quedaba por encima del borde.</summary>
+    [Fact]
+    public void MainWindow_StartsInsideTheScreen() => WpfThread.Run(() =>
+    {
+        var w = new MainWindow { ShowActivated = false };
+        w.Show();
+        WpfThread.Pump();
+        var screen = SystemParameters.WorkArea;
+        Console.WriteLine($"[MEDICION] Ventana principal en un área de {screen.Width:0}×{screen.Height:0}: {w.Left:0},{w.Top:0} de {w.ActualWidth:0}×{w.ActualHeight:0}");
+        Assert.True(w.Top >= screen.Top - 0.5 && w.Left >= screen.Left - 0.5, $"{w.Left}, {w.Top}");
+        Assert.True(w.ActualWidth <= Math.Max(screen.Width, w.MinWidth) + 0.5 && w.ActualHeight <= Math.Max(screen.Height, w.MinHeight) + 0.5);
+        foreach (var (area, width, height) in new[]
+        {
+            (new Rect(0, 0, 1280, 672), 1280d, 672d), (new Rect(0, 0, 960, 492), 960d, 492d), (new Rect(1920, 0, 2560, 1392), 1280d, 840d), (new Rect(-1280, 0, 1280, 672), 1280d, 672d),
+        })
+        {
+            (w.Width, w.Height, w.Left, w.Top) = (1280, 840, area.Left + (area.Width - 1280) / 2, area.Top + (area.Height - 840) / 2);
+            var before = (w.Left, w.Top);
+            ResponsiveWindows.KeepOnScreen(w, area);
+            Assert.Equal((width, height), (w.Width, w.Height));
+            if (area.Width >= 1280 && area.Height >= 840) Assert.Equal(before, (w.Left, w.Top)); // si ya cabía, no se mueve
+            else Assert.True(w.Top >= area.Top - 0.5 && w.Left >= area.Left - 0.5, $"{w.Left}, {w.Top} en {area}");
+        }
+        w.Close();
+    });
+}

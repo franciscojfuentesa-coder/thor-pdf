@@ -26,9 +26,9 @@ internal static class ResponsiveWindows
         Apply(window);
     }
 
-    public static void Apply(Window window)
+    public static void Apply(Window window, Rect? area = null)
     {
-        Rect work = WorkArea(window);
+        Rect work = area ?? WorkArea(window);
         window.MaxWidth = Math.Max(320, work.Width - 16);
         window.MaxHeight = Math.Max(240, work.Height - 16);
 
@@ -63,6 +63,22 @@ internal static class ResponsiveWindows
         if (window.Top + window.ActualHeight > work.Bottom) window.Top = work.Bottom - window.ActualHeight;
         if (window.Left < work.Left) window.Left = work.Left;
         if (window.Top < work.Top) window.Top = work.Top;
+    }
+
+    /// <summary>
+    /// La ventana principal parte con un tamaño fijo. En una pantalla Full HD al 150 % o más no cabe, y al centrarla la barra de título,
+    /// con las pestañas y el botón Cerrar, quedaba por encima del borde. Solo se corrige al abrir; después manda el usuario.
+    /// </summary>
+    public static void KeepOnScreen(Window window, Rect? area = null)
+    {
+        if (window.WindowState != WindowState.Normal) return;
+        Rect work = area ?? WorkArea(window);
+        double width = Math.Max(window.MinWidth, Math.Min(window.Width, work.Width)), height = Math.Max(window.MinHeight, Math.Min(window.Height, work.Height));
+        if (width == window.Width && height == window.Height) return;
+        window.Width = width;
+        window.Height = height;
+        window.Left = work.Left + Math.Max(0, (work.Width - width) / 2);
+        window.Top = work.Top + Math.Max(0, (work.Height - height) / 2);
     }
 
     /// <summary>Área útil (sin la barra de tareas) del monitor donde está la ventana, en unidades de WPF.</summary>

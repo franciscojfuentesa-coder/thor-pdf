@@ -1,0 +1,337 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.IO.Compression;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Xml.Linq;
+using ThorPdf.App;
+using ThorPdf.App.ViewModels;
+using ThorPdf.Core;
+using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
+using ThorPdf.Engine.Tests;
+using Xunit;
+
+namespace ThorPdf.App.Tests;
+
+/// <summary>
+/// Lo que THOR dice de un documento: qué se perdería al crear otro, el informe de limpieza, los tiempos de apertura sin contar lo que nadie
+/// esperó, y la exportación a Word, Excel y PowerPoint sin Office.
+/// </summary>
+[Collection("Preferencias")]
+public sealed class DocumentNoticesTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), $"thor-avisos-doc-{Guid.NewGuid():N}");
+    private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
+
+    public DocumentNoticesTests()
+    {
+        Directory.CreateDirectory(_dir);
+        Preferences.FilePath = Path.Combine(_dir, "preferencias.json");
+        RecentFiles.FilePath = Path.Combine(_dir, "recientes.json");
+        Preferences.Reset();
+        RecentFiles.Reset();
+    }
+
+    public void Dispose()
+    {
+        WpfThread.Run(() =>
+        {
+            Preferences.FilePath = _previousPreferences;
+            RecentFiles.FilePath = _previousRecent;
+            Preferences.Reset();
+            RecentFiles.Reset();
+            ThorTheme.Refresh(Application.Current);
+            L.Use(null);
+            LiveText.Instance.Refresh();
+        });
+        Directory.Delete(_dir, recursive: true);
+    }
+
+    private void WithWindow(Action<MainWindow, ObservableCollection<DocumentViewModel>> test) => WpfThread.Run(() =>
+    {
+        Localization.Install();
+        ThorTheme.Refresh(Application.Current);
+        var w = new MainWindow { ShowActivated = false };
+        var documents = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        try
+        {
+            w.Show();
+            WpfThread.Pump();
+            test(w, documents);
+        }
+        finally
+        {
+            foreach (var doc in documents.ToList()) WpfThread.Wait(doc.DisposeAsync().AsTask());
+            documents.Clear();
+            w.Close();
+            WpfThread.Pump();
+        }
+    }, minutes: 4);
+
+    private DocumentViewModel Open(MainWindow w, ObservableCollection<DocumentViewModel> documents, string name, byte[] pdf)
+    {
+        string path = Path.Combine(_dir, name);
+        File.WriteAllBytes(path, pdf);
+        WpfThread.Wait(w.OpenFileAsync(path));
+        var doc = documents.Single(d => d.FilePath == path);
+        Assert.True(doc.IsLoaded, doc.Error);
+        return doc;
+    }
+
+    /// <summary>Dos páginas: la 1 enlaza a la 2, y la 2 tiene una capa oculta. Lleva un adjunto.</summary>
+    private static byte[] Rich() => MiniPdf.Build(
+    [
+        MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R /AF [7 0 R] /StructTreeRoot 10 0 R /OCProperties << /OCGs [9 0 R] /D << /OFF [9 0 R] >> >> >>"),
+        MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+        MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Annots [6 0 R] >>"),
+        MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Properties << /oc 9 0 R >> >> /Contents 5 0 R >>"),
+        MiniPdf.Stream("", "q Q"),
+        MiniPdf.Obj("<< /Type /Annot /Subtype /Link /Rect [0 0 50 50] /A << /S /GoTo /D [4 0 R /Fit] >> >>"),
+        MiniPdf.Obj("<< /Type /Filespec /F (ejemplo.txt) /AFRelationship /Data /EF << /F 8 0 R >> >>"),
+        MiniPdf.Stream("/Type /EmbeddedFile", "ficticio"),
+        MiniPdf.Obj("<< /Type /OCG /Name (Oculta) >>"),
+        MiniPdf.Obj("<< /Type /StructTreeRoot >>"),
+    ]);
+
+    [Fact]
+    public void ANewDocument_WarnsOnlyOfWhatThosePagesLose() => WithWindow((w, documents) =>
+    {
+        var asked = new List<string>();
+        bool answer = false;
+        w.AskPlainResult = text => { asked.Add(text); return answer; };
+        bool Accept(DocumentViewModel doc, params int[] pages)
+        {
+            asked.Clear();
+            var task = w.AcceptPlainResultAsync(doc, w, [.. pages.Select(p => new PagePick(0, p, 0))]);
+            WpfThread.Wait(task);
+            return task.Result;
+        }
+
+        var rich = Open(w, documents, "Con adjunto y capas.pdf", Rich());
+        int files = Directory.GetFiles(_dir).Length;
+        Assert.False(Accept(rich, 0, 1));
+        string text = Assert.Single(asked);
+        foreach (string expected in new[] { "capas ocultas", "adjuntos (1)", "enlaces internos (1)", "lectores de pantalla", "El original no cambia" }) Assert.Contains(expected, text, StringComparison.Ordinal);
+        foreach (string absent in new[] { "contraseña", "firma", "formulario", "marcadores" }) Assert.DoesNotContain(absent, text, StringComparison.Ordinal);
+        // Preguntar y responder que no: ni un archivo nuevo ni un cambio pendiente.
+        Assert.Equal(files, Directory.GetFiles(_dir).Length);
+        Assert.False(rich.HasUnsavedChanges);
+        Assert.False(Accept(rich, 0));
+        Assert.DoesNotContain("capas", asked.Single(), StringComparison.Ordinal);
+        answer = true;
+        Assert.True(Accept(rich, 0, 1));
+
+        // Sin nada que perder no hay pregunta.
+        var plain = Open(w, documents, "Corriente.pdf", TestDocument.Build(3));
+        Assert.True(Accept(plain, 0, 1, 2));
+        Assert.Empty(asked);
+
+        Localization.Install();
+        Preferences.Language = AppLanguage.English;
+        Localization.Install();
+        Accept(rich, 0, 1);
+        Assert.DoesNotMatch("[áéíóúñ¿]", asked.Single());
+        Assert.Contains("Hidden layers", asked.Single(), StringComparison.Ordinal);
+    });
+
+    /// <summary>En lote se pregunta una sola vez aunque los archivos tengan distinta cantidad de adjuntos o enlaces.</summary>
+    [Fact]
+    public void Batch_WarnsOfAttachmentsAndLayers() => WithWindow((_, _) =>
+    {
+        string rich = Path.Combine(_dir, "Rico.pdf"), outDir = Directory.CreateDirectory(Path.Combine(_dir, "salida")).FullName;
+        File.WriteAllBytes(rich, Rich());
+        File.WriteAllBytes(Path.Combine(_dir, "Simple.pdf"), TestDocument.Build(2));
+        var batch = new BatchWindow([rich, Path.Combine(_dir, "Simple.pdf")]);
+        T Get<T>(string field) => (T)typeof(BatchWindow).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(batch)!;
+        void Run() => WpfThread.Wait((Task)typeof(BatchWindow).GetMethod("RunAsync", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(batch, null)!);
+        Get<TextBox>("_output").Text = outDir;
+        var operation = Get<ComboBox>("_operation");
+        var asked = new List<string>();
+        bool answer = false;
+        batch.AskLosses = text => { asked.Add(text); return answer; };
+        for (int i = 0; ; i++)
+        {
+            operation.SelectedIndex = i;
+            if (typeof(BatchWindow).GetProperty("SelectedOperation", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(batch)!.ToString() == "Merge") break;
+        }
+        Run();
+        Assert.Empty(Directory.GetFiles(outDir));
+        Assert.Contains("capas ocultas", asked.Single(), StringComparison.Ordinal);
+        Assert.Contains("adjuntos", asked.Single(), StringComparison.Ordinal);
+        answer = true;
+        Run();
+        Assert.Single(Directory.GetFiles(outDir));
+        batch.Close();
+    });
+
+    /// <summary>El informe ordena las notas por partes, y lo que hay que mirar va primero.</summary>
+    [Fact]
+    public void TheReport_GroupsWhatWasDone() => WithWindow((w, documents) =>
+    {
+        var doc = Open(w, documents, "Con datos ocultos.pdf", MiniPdf.SecretDocument());
+        var task = doc.Client!.SanitizeAsync(new SanitizeRequest(RemoveComments: true, KeepOutline: true), CancellationToken.None);
+        WpfThread.Wait(task);
+        var clean = task.Result;
+        Assert.Equal(clean.Notes.Length, clean.Sections.Length);
+        foreach (var (language, theme) in new[] { (AppLanguage.Spanish, AppTheme.Light), (AppLanguage.English, AppTheme.Dark) })
+        {
+            Preferences.Language = language;
+            Preferences.Theme = theme;
+            Localization.Install();
+            ThorTheme.Refresh(Application.Current);
+            bool spanish = language == AppLanguage.Spanish;
+            foreach (bool alert in new[] { false, true })
+            {
+                var shown = alert
+                    ? new ProcessedDocument(clean.Pdf, [.. clean.Notes, "No se pudo abrir el resultado para verificarlo: revíselo antes de compartirlo."]) { Sections = [.. clean.Sections, NoteSection.Attention] }
+                    : clean;
+                var window = new ReportWindow(L.T("Limpieza terminada"), @"C:\Ejemplos\Contrato - limpio.pdf", shown) { Owner = w, ShowActivated = false };
+                window.Show();
+                WpfThread.Pump();
+                string[] texts = [.. All<TextBlock>(window).Select(t => t.Text)];
+                string[] headings = [.. Enum.GetValues<NoteSection>().Select(ReportWindow.HeadingOf).Where(texts.Contains)];
+                Assert.Equal(alert, headings.Contains(ReportWindow.HeadingOf(NoteSection.Attention)));
+                foreach (var section in new[] { NoteSection.Removed, NoteSection.Checked, NoteSection.NotReviewed }) Assert.Contains(ReportWindow.HeadingOf(section), headings);
+                Assert.Equal(headings.Select(h => Array.IndexOf(texts, h)).Order(), headings.Select(h => Array.IndexOf(texts, h)));
+                if (!spanish) Assert.DoesNotContain(texts, t => Regex.IsMatch(t, "[áéíóúñ¿«]"));
+                SaveProblemDialogTests.Picture(window, $"informe-limpieza{(alert ? "-atencion" : "")}-{(spanish ? "es-claro" : "en-oscuro")}");
+                window.Close();
+            }
+        }
+    });
+
+    private static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T found) yield return found;
+            foreach (var deeper in All<T>(child)) yield return deeper;
+        }
+    }
+
+    /// <summary>Una pestaña que se abrió detrás de otra no suma a su primera página el rato en que nadie la miró.</summary>
+    [Fact]
+    public void FirstPage_CountsOnlyWhileTheTabIsWatched() => WithWindow((w, documents) =>
+    {
+        string[] paths = [Path.Combine(_dir, "Atrás.pdf"), Path.Combine(_dir, "Delante.pdf")];
+        foreach (string path in paths) File.WriteAllBytes(path, TestDocument.Build(4));
+        WpfThread.Wait(Task.WhenAll(paths.Select(w.OpenFileAsync)));
+        var (behind, front) = (documents[0], documents[1]);
+        WpfThread.PumpUntil(() => front.FirstPageMilliseconds >= 0);
+        Assert.Equal(-1, behind.FirstPageMilliseconds);
+        Assert.Contains("primera página: todavía no se ha mirado", PerformanceWindow.OpeningParts(behind));
+        Assert.DoesNotContain(PerformanceWindow.OpeningParts(front), p => p.Contains("sin mirarse", StringComparison.Ordinal));
+
+        const int Away = 2500;
+        Thread.Sleep(Away);
+        ((TabControl)w.FindName("Tabs")).SelectedItem = behind;
+        WpfThread.PumpUntil(() => behind.FirstPageMilliseconds >= 0);
+        Assert.True(behind.UnwatchedMilliseconds >= Away, $"{behind.UnwatchedMilliseconds} ms");
+        Assert.True(behind.FirstPageMilliseconds < Away, $"{behind.FirstPageMilliseconds} ms");
+        Assert.Contains(PerformanceWindow.OpeningParts(behind), p => Regex.IsMatch(p, @"^antes estuvo \d+[,.]\d s abierto sin mirarse"));
+        Console.WriteLine($"[MEDICION] Pestaña de fondo: {string.Join(" · ", PerformanceWindow.OpeningParts(behind))}");
+        // Volver a mirarla no cambia lo medido.
+        var measured = (behind.FirstPageMilliseconds, behind.UnwatchedMilliseconds);
+        ((TabControl)w.FindName("Tabs")).SelectedItem = front;
+        WpfThread.Pump();
+        ((TabControl)w.FindName("Tabs")).SelectedItem = behind;
+        WpfThread.Pump();
+        Assert.Equal(measured, (behind.FirstPageMilliseconds, behind.UnwatchedMilliseconds));
+    });
+
+    /// <summary>Escribir la contraseña no es demora de THOR: antes esos segundos aparecían como «análisis».</summary>
+    [Fact]
+    public void TypingThePassword_IsNotOpeningTime() => WithWindow((w, documents) =>
+    {
+        const string password = "Clave de prueba";
+        const int Typing = 2500;
+        var plain = Open(w, documents, "Abierto.pdf", TestDocument.Build(4));
+        var locked = plain.Client!.ProtectAsync(new ProtectRequest(password, "", true, true, true, true, true, true), CancellationToken.None);
+        WpfThread.Wait(locked);
+        var since = new System.Diagnostics.Stopwatch();
+        var typist = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Normal, (_, _) =>
+        {
+            if (Application.Current.Windows.OfType<PasswordDialog>().FirstOrDefault(d => d.IsLoaded) is not { } dialog) return;
+            since.Start();
+            if (since.ElapsedMilliseconds < Typing) return;
+            ((PasswordBox)typeof(PasswordDialog).GetField("_box", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(dialog)!).Password = password;
+            dialog.DialogResult = true;
+        }, Dispatcher.CurrentDispatcher);
+        try
+        {
+            var doc = Open(w, documents, "Protegido.pdf", locked.Result);
+            Assert.True(doc.PasswordMilliseconds >= Typing, $"{doc.PasswordMilliseconds} ms");
+            Assert.True(doc.EngineReply.Parse < Typing && doc.OpenDetail.Parse < Typing, $"{doc.OpenDetail}");
+            Assert.Contains(PerformanceWindow.OpeningParts(doc), p => p.StartsWith("escribir la contraseña tomó", StringComparison.Ordinal));
+            Console.WriteLine($"[MEDICION] Con contraseña: {string.Join(" · ", PerformanceWindow.OpeningParts(doc))}");
+        }
+        finally
+        {
+            typist.Stop();
+        }
+    });
+
+    /// <summary>Las partes de la apertura suman el total: nada queda sin explicar, y lo lento dice cuánto calculó el motor.</summary>
+    [Fact]
+    public void OpeningParts_AddUp() => WpfThread.Run(() =>
+    {
+        L.Use(null);
+        var doc = new DocumentViewModel(@"C:\Ejemplos\Lento.pdf", 1000)
+        {
+            OpenDetail = (120, 90, 3300), OpenDiskMilliseconds = 20, EngineReply = (70, 3000), OpenMilliseconds = 3510, ParseCpuMilliseconds = 180,
+        };
+        string[] parts = [.. PerformanceWindow.OpeningParts(doc)];
+        Assert.Equal("apertura 3510 ms (archivo 20, espera de la ventana 420, motor 70, análisis 3000)", parts[0]); // 20 + 420 + 70 + 3000
+        Assert.Contains("el motor usó el procesador 180 ms", parts[1], StringComparison.Ordinal);
+        doc.ParseCpuMilliseconds = -1;
+        Assert.Single(PerformanceWindow.OpeningParts(doc));
+    });
+
+    /// <summary>
+    /// Exportación con el motor aislado y sin Office: se leen los archivos con las bibliotecas de .NET, no con THOR. La validación contra
+    /// los esquemas de Microsoft y con LibreOffice está en docs/pruebas.
+    /// </summary>
+    [Fact]
+    public void Exports_ToOffice_WithoutOffice() => WithWindow((w, documents) =>
+    {
+        Console.WriteLine($"[MEDICION] Office en este Windows: Word {OfficeConverter.IsInstalled(OfficeApp.Word)}, Excel {OfficeConverter.IsInstalled(OfficeApp.Excel)}, " +
+                          $"PowerPoint {OfficeConverter.IsInstalled(OfficeApp.PowerPoint)}, LibreOffice {OfficeConverter.FindLibreOffice() is not null}");
+        string path = Path.Combine(_dir, "Informe de ejemplo.pdf");
+        EngineMemoryExperiment.WriteIllustrated(path, 3, withText: true);
+        WpfThread.Wait(w.OpenFileAsync(path));
+        var doc = documents.Single();
+        byte[] original = File.ReadAllBytes(path);
+        var notes = new List<string>();
+        w.Converted = notes.Add;
+        foreach (var (format, name, main, parts) in new[]
+        {
+            (BuiltInFormat.Word, "Salida.docx", "word/document.xml", 1), (BuiltInFormat.Excel, "Salida.xlsx", "xl/worksheets/sheet", 3), (BuiltInFormat.PowerPoint, "Salida.pptx", "ppt/slides/slide", 3),
+        })
+        {
+            string target = Path.Combine(_dir, name);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var task = w.ConvertBuiltInAsync(doc, doc.Client!, format, target);
+            WpfThread.Wait(task);
+            Assert.True(task.Result);
+            Console.WriteLine($"[MEDICION] {name}: {clock.ElapsedMilliseconds} ms, {new FileInfo(target).Length / 1024} KB, 3 páginas");
+            using var zip = ZipFile.OpenRead(target);
+            Assert.Equal(parts, zip.Entries.Count(e => e.FullName.StartsWith(main, StringComparison.Ordinal)));
+            foreach (var entry in zip.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.Ordinal) || e.FullName.EndsWith(".rels", StringComparison.Ordinal)))
+            {
+                using var xml = entry.Open();
+                Assert.NotNull(XDocument.Load(xml).Root);
+            }
+            // Ni macros ni datos de quien lo hizo.
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.Contains("vba", StringComparison.OrdinalIgnoreCase) || e.FullName.StartsWith("docProps", StringComparison.Ordinal));
+        }
+        Assert.Equal(3, notes.Count);
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.False(doc.HasUnsavedChanges);
+    });
+}

@@ -34,7 +34,8 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 **Convertir, OCR y traducir (fase 4)**
 - Exportar páginas como imágenes o texto; crear un PDF desde fotos e imágenes.
 - Reconocer texto (OCR) en español e inglés para que los escaneos se puedan buscar y copiar.
-- Word, Excel y PowerPoint a PDF, y PDF a Word, con el Office instalado.
+- Exportar un PDF a Word, Excel y PowerPoint, sin necesidad de Office. Con Microsoft Word instalado, la exportación a Word usa Word.
+- Crear un PDF desde Word, Excel o PowerPoint: necesita Microsoft Office o LibreOffice (gratuito) instalado.
 - Traductor inglés ↔ español sin conexión (motor de Firefox Translations).
 
 **Editar (1.2)**

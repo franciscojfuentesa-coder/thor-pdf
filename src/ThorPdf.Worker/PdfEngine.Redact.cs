@@ -69,7 +69,7 @@ internal sealed partial class PdfEngine
             try
             {
                 byte[] result = RewriteWithoutLeftovers(saved, pages.Keys, hadFields, stripStructure: true);
-                return new ProcessedDocument(result, [.. VerifyRedaction(result, phrases, hadFields)]);
+                return VerifyRedaction(result, phrases, hadFields).With(result);
             }
             finally
             {
@@ -315,16 +315,17 @@ internal sealed partial class PdfEngine
     /// Abre el resultado y busca cada fragmento ocultado en el texto de todas las páginas, los comentarios, el índice y
     /// la información del documento. Devuelve las notas para el usuario.
     /// </summary>
-    private unsafe List<string> VerifyRedaction(byte[] result, List<string> phrases, bool formRemoved)
+    private unsafe ReportNotes VerifyRedaction(byte[] result, List<string> phrases, bool formRemoved)
     {
-        var notes = new List<string>
-        {
+        var notes = new ReportNotes();
+        notes.Add(NoteSection.Removed,
             "Se quitaron la información del documento (título, autor, etc.), los metadatos XMP y la estructura de accesibilidad, " +
-            "que podían repetir lo ocultado. Las páginas ocultadas se convirtieron en imagen: tampoco queda su capa de texto OCR.",
-        };
+            "que podían repetir lo ocultado. Las páginas ocultadas se convirtieron en imagen: tampoco queda su capa de texto OCR.");
+        if (formRemoved) notes.Add(NoteSection.Kept, "Una página ocultada tenía campos de formulario: el formulario quedó fijo en todas las páginas.");
+        AddWhatRedactionKeeps(notes, result);
         if (phrases.Count == 0)
         {
-            notes.Add("Las zonas marcadas no tenían texto seleccionable (por ejemplo, una imagen o un escaneo sin OCR): no hay texto " +
+            notes.Add(NoteSection.NotReviewed, "Las zonas marcadas no tenían texto seleccionable (por ejemplo, una imagen o un escaneo sin OCR): no hay texto " +
                       "que buscar en el resto del documento. Revise a la vista que no se repita en otras páginas.");
             return notes;
         }
@@ -338,7 +339,7 @@ internal sealed partial class PdfEngine
             doc = FPDF_LoadMemDocument64(buffer, (nuint)result.Length, (byte[]?)null);
             if (doc == IntPtr.Zero)
             {
-                notes.Add("No se pudo abrir el resultado para verificarlo: revíselo antes de compartirlo.");
+                notes.Add(NoteSection.Attention, "No se pudo abrir el resultado para verificarlo: revíselo antes de compartirlo.");
                 return notes;
             }
             void Look(string haystack, string where)
@@ -415,7 +416,7 @@ internal sealed partial class PdfEngine
 
         if (found.Count == 0)
         {
-            notes.Add($"Verificación: el texto ocultado ({phrases.Count} fragmento(s)) no aparece en ninguna otra parte del documento " +
+            notes.Add(NoteSection.Checked, $"Verificación: el texto ocultado ({phrases.Count} fragmento(s)) no aparece en ninguna otra parte del documento " +
                       "(texto de las páginas, comentarios, campos ni índice).");
         }
         else
@@ -423,12 +424,33 @@ internal sealed partial class PdfEngine
             foreach (var (phrase, where) in found.Take(10))
             {
                 string shown = phrase.Length > 40 ? phrase[..40] + "…" : phrase;
-                notes.Add($"ATENCIÓN: «{shown}» todavía aparece {where}. Márquelo también y vuelva a ocultar sobre esta copia.");
+                notes.Add(NoteSection.Attention, $"ATENCIÓN: «{shown}» todavía aparece {where}. Márquelo también y vuelva a ocultar sobre esta copia.");
             }
-            if (found.Count > 10) notes.Add($"…y {found.Count - 10} fragmento(s) más siguen apareciendo.");
+            if (found.Count > 10) notes.Add(NoteSection.Attention, $"…y {found.Count - 10} fragmento(s) más siguen apareciendo.");
         }
-        notes.Add("Las imágenes de otras páginas no se revisan: si el dato aparece en una foto o escaneo, ocúltelo también.");
-        if (formRemoved) notes.Add("Una página ocultada tenía campos de formulario: el formulario quedó fijo en todas las páginas.");
+        notes.Add(NoteSection.NotReviewed, "Las imágenes de otras páginas no se revisan: si el dato aparece en una foto o escaneo, ocúltelo también.");
         return notes;
+    }
+
+    /// <summary>
+    /// Ocultar no toca los adjuntos, las capas ni los metadatos de cada imagen, y el dato puede estar también ahí. No se quitan sin
+    /// preguntar: se dice que quedan y cómo quitarlos.
+    /// </summary>
+    private static void AddWhatRedactionKeeps(ReportNotes notes, byte[] result)
+    {
+        StructureReport s;
+        try
+        {
+            s = InspectStructure(result);
+        }
+        catch (EngineException)
+        {
+            notes.Add(NoteSection.NotReviewed, "No se pudo revisar si la copia lleva adjuntos, capas o metadatos.");
+            return;
+        }
+        const string Clean = " Si el dato puede estar ahí, use después Limpiar datos ocultos sobre esta copia.";
+        if (s.Objects.EmbeddedFiles > 0) notes.Add(NoteSection.NotReviewed, $"La copia conserva sus archivos adjuntos ({s.Objects.EmbeddedFiles}) y THOR no busca dentro de ellos." + Clean);
+        if (s.HiddenLayers > 0) notes.Add(NoteSection.NotReviewed, "La copia conserva capas ocultas: se buscó en su texto, pero no en sus imágenes." + Clean);
+        if (s.Objects.Metadata > 0) notes.Add(NoteSection.NotReviewed, "Algunas imágenes u otras partes del archivo conservan metadatos propios, que no se revisan." + Clean);
     }
 }

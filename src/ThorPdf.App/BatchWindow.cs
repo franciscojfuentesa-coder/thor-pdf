@@ -359,10 +359,15 @@ public sealed class BatchWindow : Window
                 Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(turned)}");
                 return null;
             }
-            string losses = MainWindow.PlainResultText(info.IsEncrypted, info.IsSigned, info.Form != FormKind.None, several: false);
-            if (losses.Length > 0 && !AcceptLosses(losses)) return L.T("se omitió: el resultado perdería su contraseña, firma o formulario.");
-
             PagePick[] All(int t) => [.. Enumerable.Range(0, count).Select(i => new PagePick(0, i, t))];
+            var used = All(0);
+            if (op is BatchOperation.Extract or BatchOperation.Delete && PageRanges.TryParse(range, count, out int[] chosen, out _))
+            {
+                used = [.. used.Where(p => chosen.Contains(p.PageIndex) == (op == BatchOperation.Extract))];
+            }
+            var inside = used.Length == 0 ? null : await client.InspectLossesAsync(used, CancellationToken.None);
+            string losses = MainWindow.PlainResultText(info.IsEncrypted, info.IsSigned, info.Form != FormKind.None, several: false, inside, counted: false);
+            if (losses.Length > 0 && !AcceptLosses(losses)) return L.T("se omitió: prefirió no perder lo que indicaba el aviso.");
 
             switch (op)
             {
@@ -503,10 +508,10 @@ public sealed class BatchWindow : Window
                 _progress.Value++;
             }
 
-            string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true);
+            string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true, await client.InspectLossesAsync([.. picks], CancellationToken.None));
             if (losses.Length > 0 && !AcceptLosses(losses))
             {
-                Report(L.T("No se combinó: prefirió no perder la contraseña, la firma o el formulario."));
+                Report(L.T("No se combinó: prefirió no perder lo que indicaba el aviso."));
                 return false;
             }
             string target = await SaveAsync(client, [.. picks], outDir, Path.GetFileNameWithoutExtension(files[0]) + suffix);

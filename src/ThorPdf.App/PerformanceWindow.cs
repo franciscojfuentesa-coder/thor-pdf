@@ -65,6 +65,26 @@ public sealed class PerformanceWindow : Window
         Loaded += async (_, _) => await MeasureAsync();
     }
 
+    /// <summary>Los tiempos de apertura de un documento. Lo que no es espera del usuario se dice aparte y no se suma.</summary>
+    internal static IEnumerable<string> OpeningParts(DocumentViewModel d)
+    {
+        if (d.OpenMilliseconds >= 0)
+        {
+            var (read, start, parse) = d.OpenDetail;
+            long engine = Math.Min(start, d.EngineReply.Start), analysis = Math.Min(parse, d.EngineReply.Parse);
+            long window = Math.Max(0, read - d.OpenDiskMilliseconds) + (start - engine) + (parse - analysis);
+            yield return L.F($"apertura {d.OpenMilliseconds} ms (archivo {d.OpenDiskMilliseconds}, espera de la ventana {window}, motor {engine}, análisis {analysis})");
+            if (d.ParseCpuMilliseconds >= 0) yield return L.F($"análisis lento: el motor usó el procesador {d.ParseCpuMilliseconds} ms desde que empezó; el resto fue esperar al disco, al antivirus o a Windows");
+        }
+        if (d.PasswordMilliseconds > 0) yield return L.F($"escribir la contraseña tomó {d.PasswordMilliseconds / 1000.0:0.0} s, que no se cuentan");
+        if (d.FirstPageMilliseconds >= 0)
+        {
+            yield return L.F($"primera página visible {d.FirstPageMilliseconds} ms ({d.FirstPagePixels.Width}×{d.FirstPagePixels.Height} px)");
+            if (d.UnwatchedMilliseconds >= 1000) yield return L.F($"antes estuvo {d.UnwatchedMilliseconds / 1000.0:0.0} s abierto sin mirarse, que no se cuentan");
+        }
+        else if (d.IsLoaded && !d.OnScreen) yield return L.T("primera página: todavía no se ha mirado");
+    }
+
     private async Task MeasureAsync()
     {
         _report.Text = L.T("Midiendo (1 segundo para la CPU)…");
@@ -80,8 +100,7 @@ public sealed class PerformanceWindow : Window
         foreach (var d in _documents)
         {
             sb.Append(L.F($"  • «{d.Title}»: {d.PageCount} pág."));
-            if (d.OpenMilliseconds >= 0) sb.Append(L.F($" · apertura {d.OpenMilliseconds} ms (archivo {d.OpenDiskMilliseconds}, espera de la ventana {Math.Max(0, d.OpenDetail.Read - d.OpenDiskMilliseconds)}, motor {d.OpenDetail.Engine}, análisis {d.OpenDetail.Parse})"));
-            if (d.FirstPageMilliseconds >= 0) sb.Append(L.F($" · primera página visible {d.FirstPageMilliseconds} ms ({d.FirstPagePixels.Width}×{d.FirstPagePixels.Height} px)"));
+            foreach (string part in OpeningParts(d)) sb.Append(" · ").Append(part);
             if (d.RenderCount > 0) sb.Append(L.F($" · dibujo medio {d.AverageRenderMs:0} ms/página ({d.RenderCount} dibujos)"));
             sb.AppendLine();
         }

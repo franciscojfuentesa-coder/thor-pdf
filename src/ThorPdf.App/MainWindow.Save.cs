@@ -237,11 +237,30 @@ public partial class MainWindow
     /// <summary>
     /// Extraer, eliminar, reordenar, dividir o combinar páginas crea un documento nuevo, que no puede llevar todo lo del original.
     /// </summary>
-    /// <returns>Falso si se prefirió no seguir.</returns>
-    private bool AcceptPlainResult(DocumentViewModel doc, Window owner)
+    /// <param name="pages">Las páginas que tendrá: solo se avisa de lo que hay en ellas.</param>
+    /// <returns>Falso si se prefirió no seguir. Todavía no se creó ningún archivo.</returns>
+    internal async Task<bool> AcceptPlainResultAsync(DocumentViewModel doc, Window owner, PagePick[] pages)
     {
+        DocumentLosses? losses = null;
+        if (doc.Client is { } client)
+        {
+            bool organizing = _organizing;
+            _organizing = true; // mientras se mira, no se puede empezar otra operación
+            try
+            {
+                losses = await client.InspectLossesAsync(pages, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException)
+            {
+                // Sin ese detalle se avisa de lo que ya se sabe; si el motor falló, la operación misma lo dirá.
+            }
+            finally
+            {
+                _organizing = organizing;
+            }
+        }
         string text = PlainResultText(doc.IsEncrypted || _sources.Any(s => s.IsEncrypted), doc.IsSigned || _sources.Any(s => s.IsSigned),
-            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0);
+            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, losses);
         return text.Length == 0 || (AskPlainResult?.Invoke(text) ?? MessageBox.Show(owner, text, L.T("Crear un documento nuevo"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
     }
@@ -250,12 +269,20 @@ public partial class MainWindow
     private readonly List<SourceInfo> _sources = [];
 
     /// <summary>Qué no conservará un documento armado con páginas de otros. Vacío si no se pierde nada.</summary>
-    internal static string PlainResultText(bool encrypted, bool signed, bool form, bool several)
+    /// <param name="counted">Dice cuántos adjuntos y enlaces. Al procesar varios archivos no, para preguntar una sola vez por lo mismo.</param>
+    internal static string PlainResultText(bool encrypted, bool signed, bool form, bool several, DocumentLosses? losses = null, bool counted = true)
     {
+        losses ??= new DocumentLosses();
         var lost = new List<string>();
         if (encrypted) lost.Add(L.T("• La contraseña y las restricciones de permisos: el documento nuevo se abrirá sin ellas."));
         if (signed) lost.Add(L.T("• La firma digital."));
         if (form) lost.Add(L.T("• El formulario: sus datos se verán, pero no se podrán rellenar."));
+        if (losses.HiddenLayers) lost.Add(L.T("• Las capas ocultas: lo que hoy no se ve en ellas quedará a la vista de todos."));
+        if (losses.Attachments > 0) lost.Add(counted ? L.F($"• Los archivos adjuntos ({losses.Attachments}).") : L.T("• Los archivos adjuntos."));
+        if (losses.Links > 0) lost.Add(counted ? L.F($"• Los enlaces internos ({losses.Links}): ya no llevarán a su página.") : L.T("• Los enlaces internos: ya no llevarán a su página."));
+        if (losses.SourceOutline) lost.Add(L.T("• El índice (marcadores) de los archivos agregados."));
+        // Casi todo PDF hecho con Word la tiene: se menciona junto con lo demás, pero no justifica un aviso por sí sola.
+        if (losses.Tagged && lost.Count > 0) lost.Add(L.T("• La estructura que usan los lectores de pantalla."));
         return lost.Count == 0 ? "" : (several ? L.T("Se creará un documento nuevo con páginas de varios archivos. No conservará:") : L.T("Se creará un documento nuevo con las páginas elegidas. No conservará:")) +
             "\n\n" + string.Join("\n", lost) + "\n\n" + L.T("El original no cambia. ¿Continuar?");
     }

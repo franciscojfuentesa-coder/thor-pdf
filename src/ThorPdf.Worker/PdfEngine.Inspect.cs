@@ -6,11 +6,21 @@ namespace ThorPdf.Worker;
 /// <summary>Lo que qpdf encuentra en la estructura del documento (antes y después de limpiar).</summary>
 internal sealed record StructureReport(
     bool HasXmp, int PrivateData, int FilledFields, int Signatures, int Layers, int HiddenLayers, int[] LayerPages,
-    bool HasXfa, int Warnings, bool HasJavaScript, bool HasEmbeddedFiles, bool HasForm, int MaxDepthHits);
+    bool HasXfa, int Warnings, bool HasJavaScript, bool HasEmbeddedFiles, bool HasForm, int MaxDepthHits, ObjectScan Objects);
+
+/// <summary>
+/// Lo que aparece al mirar todos los objetos del archivo, estén donde estén: los adjuntos y los metadatos no cuelgan solo de los lugares
+/// habituales (una factura electrónica va en /AF, una foto lleva sus propios metadatos).
+/// </summary>
+/// <param name="Complete">Falso si el archivo tiene demasiados objetos y no se miraron todos.</param>
+internal sealed record ObjectScan(int Metadata, int PrivateData, int EmbeddedFiles, int Scripts, bool Complete);
 
 internal sealed partial class PdfEngine
 {
     private const int MaxFieldDepth = 32;
+
+    /// <summary>Objetos que se miran uno por uno. Con más, el informe dice que no se revisaron todos.</summary>
+    private const int MaxScannedObjects = 1_000_000;
 
     /// <summary>
     /// Recorre el catálogo, las páginas y el formulario con qpdf. Cuenta lo que la limpieza puede quitar y lo que el
@@ -34,7 +44,7 @@ internal sealed partial class PdfEngine
             {
                 uint ocp = c.Get(root, "/OCProperties");
                 layers = c.Count(c.Get(ocp, "/OCGs"));
-                if (c.Has(ocp, "/D")) hidden = Math.Min(layers, c.Count(c.Get(c.Get(ocp, "/D"), "/OFF")));
+                hidden = c.HiddenLayers(ocp, layers);
             }
 
             bool hasForm = c.Has(root, "/AcroForm"), hasXfa = false;
@@ -63,6 +73,8 @@ internal sealed partial class PdfEngine
                 if (layers > 0 && c.PageUsesLayers(page)) layerPages.Add(i);
             }
 
+            var objects = c.ScanObjects();
+
             int warnings = 0;
             while (QpdfNative.qpdf_more_warnings(q) != 0 && warnings < 10_000)
             {
@@ -71,7 +83,7 @@ internal sealed partial class PdfEngine
             }
             QpdfNative.qpdf_oh_release_all(q);
             return new StructureReport(hasXmp, privateData, filled, signatures, layers, hidden, [.. layerPages], hasXfa, warnings, js, embedded,
-                hasForm, depthHits);
+                hasForm, depthHits, objects);
         }
         finally
         {
@@ -96,6 +108,54 @@ internal sealed partial class PdfEngine
             }
             return keys;
         }
+
+        /// <summary>Capas ocultas al abrir: las apagadas o, si todas parten apagadas, las que nadie enciende.</summary>
+        public int HiddenLayers(uint properties, int layers)
+        {
+            if (!Has(properties, "/D")) return 0;
+            uint initial = Get(properties, "/D");
+            int count = IsName(Get(initial, "/BaseState"), "/OFF") ? layers - Count(Get(initial, "/ON")) : Count(Get(initial, "/OFF"));
+            return Math.Clamp(count, 0, layers);
+        }
+
+        /// <summary>Recorre los objetos numerados del archivo. La acción recibe el diccionario de cada uno (también el de los flujos).</summary>
+        /// <returns>Falso si no se recorrieron todos.</returns>
+        public bool ForEachObject(Action<uint> action)
+        {
+            uint size = Get(QpdfNative.qpdf_get_trailer(q), "/Size");
+            int last = QpdfNative.qpdf_oh_get_int_value_as_int(q, size) - 1;
+            for (int id = 1; id <= Math.Min(last, MaxScannedObjects); id++)
+            {
+                uint oh = QpdfNative.qpdf_get_object_by_id(q, id, 0);
+                bool stream = QpdfNative.qpdf_oh_is_stream(q, oh) != 0;
+                uint dictionary = stream ? QpdfNative.qpdf_oh_get_dict(q, oh) : oh;
+                if (QpdfNative.qpdf_oh_is_dictionary(q, dictionary) != 0) action(dictionary);
+                if (stream) QpdfNative.qpdf_oh_release(q, dictionary);
+                QpdfNative.qpdf_oh_release(q, oh);
+            }
+            return last <= MaxScannedObjects;
+        }
+
+        public ObjectScan ScanObjects()
+        {
+            int metadata = 0, privateData = 0, files = 0, specs = 0, scripts = 0;
+            bool complete = ForEachObject(o =>
+            {
+                if (Has(o, "/Metadata")) metadata++;
+                if (Has(o, "/PieceInfo")) privateData++;
+                if (Has(o, "/EF")) specs++;
+                else if (Has(o, "/FS") && Has(Get(o, "/FS"), "/EF")) specs++; // adjunto puesto en una página, sin objeto propio
+                if (IsScript(o)) scripts++;
+                foreach (string key in new[] { "/A", "/OpenAction" })
+                {
+                    if (Has(o, key) && QpdfNative.qpdf_oh_is_indirect(q, Get(o, key)) == 0 && IsScript(Get(o, key))) scripts++;
+                }
+                if (Has(o, "/Type") && IsName(Get(o, "/Type"), "/EmbeddedFile")) files++;
+            });
+            return new ObjectScan(metadata, privateData, Math.Max(files, specs), scripts, complete);
+        }
+
+        private bool IsScript(uint oh) => Has(oh, "/S") && IsName(Get(oh, "/S"), "/JavaScript");
 
         /// <summary>Tipo de campo (/Tx, /Btn, /Ch, /Sig), heredado del padre si el campo no lo dice.</summary>
         public string? FieldType(uint field, string? inherited)

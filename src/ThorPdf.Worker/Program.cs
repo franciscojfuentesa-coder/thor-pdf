@@ -329,6 +329,9 @@ while (true)
                 await SendPdfAsync(output, engine, MessageType.BuiltDocument, pdf.Memory, pdf.Memory, ct);
                 break;
             }
+            case MessageType.InspectLosses:
+                await FrameIO.WriteAsync(output, MessageType.Losses, MessageCodec.Encode(engine.InspectLosses(MessageCodec.DecodeBuildDocument(payload))), ct);
+                break;
             case MessageType.VerifyFile:
                 engine.VerifyFile(MessageCodec.DecodeOpenFileHandle(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);

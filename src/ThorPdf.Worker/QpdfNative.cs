@@ -61,6 +61,10 @@ internal static class QpdfNative
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int qpdf_read_memory(IntPtr qpdf, byte[] description, byte[] buffer, ulong size, byte[]? password);
 
+    /// <summary>Lo mismo desde memoria nativa: qpdf la lee sin copiarla, así que debe seguir viva hasta <see cref="qpdf_cleanup"/>.</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_read_memory(IntPtr qpdf, byte[] description, IntPtr buffer, ulong size, byte[]? password);
+
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int qpdf_init_write_memory(IntPtr qpdf);
 
@@ -90,6 +94,22 @@ internal static class QpdfNative
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern void qpdf_oh_release_all(IntPtr qpdf);
+
+    // Recorrer todos los objetos del archivo, uno por uno.
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void qpdf_oh_release(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern uint qpdf_get_object_by_id(IntPtr qpdf, int objectNumber, int generation);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_indirect(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_is_stream(IntPtr qpdf, uint oh);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int qpdf_oh_get_int_value_as_int(IntPtr qpdf, uint oh);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern uint qpdf_get_trailer(IntPtr qpdf);

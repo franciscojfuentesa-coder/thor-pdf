@@ -444,7 +444,10 @@ public sealed class ReadingAreaTests : IDisposable
     /// </summary>
     [Theory]
     [InlineData(1024, 700, 1.0, false, false)]
+    [InlineData(960, 500, 2.0, false, false)]    // Full HD al 200 %, sin la barra de tareas
     [InlineData(1280, 720, 1.5, false, true)]    // Full HD al 150 %
+    [InlineData(1536, 816, 1.25, true, false)]   // Full HD al 125 %
+    [InlineData(1920, 1040, 2.0, false, true)]   // 4K al 200 %
     [InlineData(1920, 1040, 1.0, true, false)]   // Full HD al 100 %
     [InlineData(1707, 920, 1.5, true, true)]     // 2K al 150 %
     [InlineData(2560, 1400, 1.0, false, false)]  // 2K al 100 % (o 4K al 150 %)

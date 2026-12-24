@@ -146,7 +146,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private int _pendingMainRenders;
 
     private readonly Stopwatch _sinceLoad = new();
+    private readonly Stopwatch _watched = new();
     private bool _firstPageReported;
+    private bool _onScreen;
     private CancellationTokenSource? _searchCts;
     private RenderClient? _client;
     private double _zoom = 1.0;
@@ -361,16 +363,51 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     public RenderClient? Client => _client;
 
-    /// <summary>Se dispara una vez, cuando la primera página está visible: milisegundos desde la apertura y tamaño en píxeles.</summary>
+    /// <summary>
+    /// Se dispara una vez, cuando la primera página está visible: milisegundos que esperó quien miraba la pestaña y tamaño en píxeles.
+    /// </summary>
     public event Action<long, int, int>? FirstPageRendered;
+
+    /// <summary>
+    /// La pestaña es la que se está viendo. Una que se abrió detrás de otras no dibuja nada hasta que se la mira: contar ese rato como
+    /// demora daba «primera página» de minutos en documentos que aparecen al instante.
+    /// </summary>
+    public bool OnScreen
+    {
+        get => _onScreen;
+        set
+        {
+            _onScreen = value;
+            if (value && IsLoaded && !_firstPageReported) _watched.Start();
+            else _watched.Stop();
+        }
+    }
 
     /// <summary>Tiempos medidos al abrir (ms, -1 = sin medir), para Ayuda → Medir rendimiento.</summary>
     public long OpenMilliseconds { get; set; } = -1;
     public long FirstPageMilliseconds { get; set; } = -1;
+
+    /// <summary>Lo que pasó entre la apertura y la primera página sin que nadie mirara la pestaña. No es una espera.</summary>
+    public long UnwatchedMilliseconds { get; private set; }
     public (long Read, long Engine, long Parse) OpenDetail { get; set; }
 
     /// <summary>De <c>OpenDetail.Read</c>, lo que tardó Windows en entregar el archivo; el resto fue esperar a la ventana.</summary>
     public long OpenDiskMilliseconds { get; set; }
+
+    /// <summary>
+    /// De <c>OpenDetail.Engine</c> y <c>OpenDetail.Parse</c>, lo que tardó el motor en responder; el resto fue esperar a la ventana,
+    /// ocupada en otra cosa.
+    /// </summary>
+    public (long Start, long Parse) EngineReply { get; set; }
+
+    /// <summary>Lo que tomó escribir la contraseña. No se suma a la apertura.</summary>
+    public long PasswordMilliseconds { get; set; }
+
+    /// <summary>
+    /// Tiempo de procesador del motor hasta terminar el análisis; solo se mira si este fue lento (-1 = no se miró). Si es mucho menor que
+    /// el análisis, el motor no estaba calculando: esperaba al disco, al antivirus o a Windows.
+    /// </summary>
+    public long ParseCpuMilliseconds { get; set; } = -1;
     public (int Width, int Height) FirstPagePixels { get; set; }
 
     /// <summary>Estadísticas de render: cantidad y tiempo medio por página, para diagnosticar rendimiento.</summary>
@@ -419,6 +456,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         IsLoaded = true;
         OnPropertyChanged(nameof(CurrentPageItem));
         _sinceLoad.Restart();
+        _watched.Reset();
+        if (OnScreen) _watched.Start();
     }
 
     private void AttachClient(RenderClient client)
@@ -1728,7 +1767,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     if (!_firstPageReported)
                     {
                         _firstPageReported = true;
-                        FirstPageRendered?.Invoke(_sinceLoad.ElapsedMilliseconds, bitmap.Width, bitmap.Height);
+                        _watched.Stop();
+                        UnwatchedMilliseconds = Math.Max(0, _sinceLoad.ElapsedMilliseconds - _watched.ElapsedMilliseconds);
+                        FirstPageRendered?.Invoke(_watched.ElapsedMilliseconds, bitmap.Width, bitmap.Height);
                     }
                 }
                 finally

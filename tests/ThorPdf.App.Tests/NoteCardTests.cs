@@ -802,8 +802,9 @@ public sealed class NoteCardTests : IDisposable
         // Extraer páginas sí crea otro documento: dice qué se pierde antes de hacerlo.
         string? asked = null;
         w.AskPlainResult = text => { asked = text; return false; };
-        var accepted = (bool)Call(w, "AcceptPlainResult", secret, w)!;
-        Assert.False(accepted);
+        var accepted = w.AcceptPlainResultAsync(secret, w, [new PagePick(0, 0, 0), new PagePick(0, 1, 0)]);
+        WpfThread.Wait(accepted);
+        Assert.False(accepted.Result);
         Assert.Contains("contraseña", asked, StringComparison.Ordinal);
         Assert.Contains("formulario", asked, StringComparison.Ordinal);
     });

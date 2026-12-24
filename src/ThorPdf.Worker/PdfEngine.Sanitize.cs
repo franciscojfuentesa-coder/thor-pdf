@@ -57,13 +57,14 @@ internal sealed partial class PdfEngine
         }
         if (list.Count >= Limits.MaxListedAnnotations) notes.Add($"Hay más de {Limits.MaxListedAnnotations} comentarios: solo se contaron los primeros.");
         notes.AddRange(StructureNotes(structure));
+        if (structure is { Objects.Complete: false }) notes.Add("El archivo tiene demasiados objetos: no se revisaron todos.");
         notes.Add("No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.");
 
-        return new HiddenDataReport([.. fields], Math.Max(0, FPDFDoc_GetAttachmentCount(_document)),
-            Math.Max(0, FPDFDoc_GetJavaScriptActionCount(_document)), list.Count, GetOutline().Items.Length, FPDF_GetFormType(_document) != 0)
+        return new HiddenDataReport([.. fields], Math.Max(Math.Max(0, FPDFDoc_GetAttachmentCount(_document)), structure?.Objects.EmbeddedFiles ?? 0),
+            Math.Max(Math.Max(0, FPDFDoc_GetJavaScriptActionCount(_document)), structure?.Objects.Scripts ?? 0), list.Count, GetOutline().Items.Length, FPDF_GetFormType(_document) != 0)
         {
-            HasXmp = structure?.HasXmp ?? false,
-            PrivateData = structure?.PrivateData ?? 0,
+            HasXmp = structure is { } s && (s.HasXmp || s.Objects.Metadata > 0),
+            PrivateData = Math.Max(structure?.PrivateData ?? 0, structure?.Objects.PrivateData ?? 0),
             FilledFields = structure?.FilledFields ?? 0,
             Signatures = Math.Max(structure?.Signatures ?? 0, Math.Max(0, FPDF_GetSignatureCount(_document))),
             Layers = structure?.Layers ?? 0,
@@ -93,7 +94,15 @@ internal sealed partial class PdfEngine
         try
         {
             var before = InspectStructure(plain);
-            var notes = new List<string>();
+            int comments = 0;
+            if (request.RemoveComments)
+            {
+                var list = new List<AnnotationInfo>();
+                for (int p = 0; p < _pageCount && list.Count < Limits.MaxListedAnnotations; p++) CollectAnnotations(p, list);
+                comments = list.Count;
+            }
+            bool hadInfo = InfoTags.Any(t => ReadUtf16((buf, len) => FPDF_GetMetaText(_document, t.Tag, buf, len)).Trim().Length > 0);
+            var notes = new ReportNotes();
             bool removeForm = false, removeLayers = false;
             int[] rasterized = request.RasterizeLayerPages ? before.LayerPages : [];
 
@@ -104,7 +113,7 @@ internal sealed partial class PdfEngine
                 removeForm = request.Form == FormCleanup.Flatten || hadFields;
                 if (hadFields && request.Form != FormCleanup.Flatten)
                 {
-                    notes.Add("Una página con capas tenía campos de formulario: el formulario quedó fijo en todas las páginas (ya no se puede rellenar).");
+                    notes.Add(NoteSection.Kept, "Una página con capas tenía campos de formulario: el formulario quedó fijo en todas las páginas (ya no se puede rellenar).");
                 }
                 removeLayers = rasterized.Length > 0;
             }
@@ -113,41 +122,53 @@ internal sealed partial class PdfEngine
             var after = InspectStructure(result);
 
             // Informe de lo hecho y de lo que queda, verificado sobre el resultado.
+            if (hadInfo) notes.Add(NoteSection.Removed, "La información del documento (título, autor, programa y fechas).");
+            if (before.HasXmp || before.Objects.Metadata > 0) notes.Add(NoteSection.Removed, "Los metadatos XMP, también los de imágenes y otras partes del archivo.");
+            if (before.PrivateData > 0 || before.Objects.PrivateData > 0) notes.Add(NoteSection.Removed, "Los datos privados de aplicaciones de edición.");
+            if (before.Objects.EmbeddedFiles > after.Objects.EmbeddedFiles) notes.Add(NoteSection.Removed, $"Archivos adjuntos: {before.Objects.EmbeddedFiles - after.Objects.EmbeddedFiles}.");
+            if (before.HasJavaScript || before.Objects.Scripts > after.Objects.Scripts) notes.Add(NoteSection.Removed, "Los scripts y las acciones automáticas.");
+            if (comments > 0) notes.Add(NoteSection.Removed, $"Comentarios: {comments}.");
+            bool hadOutline = FPDFBookmark_GetFirstChild(_document, IntPtr.Zero) != IntPtr.Zero;
+            if (hadOutline) notes.Add(request.KeepOutline ? NoteSection.Kept : NoteSection.Removed, "El índice (marcadores).");
             if (rasterized.Length > 0)
             {
-                notes.Add($"{rasterized.Length} página(s) con capas se convirtieron en imagen: el contenido de las capas ocultas ya no está; " +
+                notes.Add(NoteSection.Removed, $"{rasterized.Length} página(s) con capas se convirtieron en imagen: el contenido de las capas ocultas ya no está; " +
                           "en esas páginas el texto ya no se puede seleccionar.");
             }
             if (before.Signatures > 0)
             {
-                notes.Add(request.Form == FormCleanup.Keep && after.Signatures > 0
+                bool kept = request.Form == FormCleanup.Keep && after.Signatures > 0;
+                notes.Add(kept ? NoteSection.Kept : NoteSection.Removed, kept
                     ? $"La copia conserva {after.Signatures} firma(s) digital(es), pero ya no son válidas: el documento cambió después de firmarse."
                     : $"Se quitaron {before.Signatures} firma(s) digital(es) junto con los datos del formulario.");
             }
-            if (request.Form == FormCleanup.ClearValues && before.FilledFields > 0) notes.Add($"Se vaciaron {before.FilledFields} campo(s) del formulario.");
-            if (request.Form == FormCleanup.Flatten && before.HasForm) notes.Add("Lo escrito en el formulario quedó fijo en la página y el formulario se quitó.");
+            if (request.Form == FormCleanup.ClearValues && before.FilledFields > 0) notes.Add(NoteSection.Removed, $"Se vaciaron {before.FilledFields} campo(s) del formulario.");
+            if (request.Form == FormCleanup.Flatten && before.HasForm) notes.Add(NoteSection.Removed, "Lo escrito en el formulario quedó fijo en la página y el formulario se quitó.");
             if (request.Form == FormCleanup.Keep && after.FilledFields > 0)
             {
-                notes.Add($"Se conservaron {after.FilledFields} campo(s) con datos escritos, como eligió.");
+                notes.Add(NoteSection.Kept, $"Se conservaron {after.FilledFields} campo(s) con datos escritos, como eligió.");
             }
             if (after.LayerPages.Length > 0 || after.Layers > 0)
             {
-                notes.Add($"El documento conserva {Math.Max(after.Layers, after.LayerPages.Length)} capa(s) ({after.HiddenLayers} oculta(s) al abrir): su contenido sigue en el archivo.");
+                notes.Add(NoteSection.Kept, $"El documento conserva {Math.Max(after.Layers, after.LayerPages.Length)} capa(s) ({after.HiddenLayers} oculta(s) al abrir): su contenido sigue en el archivo.");
             }
-            if (after.HasJavaScript || after.HasEmbeddedFiles || after.HasXmp)
+            bool scripts = after.HasJavaScript || after.Objects.Scripts > 0, files = after.HasEmbeddedFiles || after.Objects.EmbeddedFiles > 0;
+            bool metadata = after.HasXmp || after.Objects.Metadata > 0;
+            if (scripts || files || metadata)
             {
-                notes.Add("Aviso: la verificación encontró restos (" + string.Join(", ", new[]
+                notes.Add(NoteSection.Attention, "Aviso: la verificación encontró restos (" + string.Join(", ", new[]
                 {
-                    after.HasJavaScript ? "scripts" : null, after.HasEmbeddedFiles ? "adjuntos" : null, after.HasXmp ? "metadatos XMP" : null,
+                    scripts ? "scripts" : null, files ? "adjuntos" : null, metadata ? "metadatos XMP" : null,
                 }.OfType<string>()) + "). Revise el archivo con otra herramienta antes de compartirlo.");
             }
             else
             {
-                notes.Add("Verificación del resultado: sin información del documento, metadatos XMP, adjuntos ni scripts.");
+                notes.Add(NoteSection.Checked, "Verificación del resultado: sin información del documento, metadatos XMP, adjuntos ni scripts.");
             }
-            notes.AddRange(StructureNotes(before));
-            notes.Add("No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.");
-            return new ProcessedDocument(result, [.. notes]);
+            if (!after.Objects.Complete) notes.Add(NoteSection.NotReviewed, "El archivo tiene demasiados objetos: no se revisaron todos.");
+            foreach (string note in StructureNotes(before)) notes.Add(NoteSection.NotReviewed, note);
+            notes.Add(NoteSection.NotReviewed, "No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.");
+            return notes.With(result);
         }
         finally
         {
@@ -231,7 +252,12 @@ internal sealed partial class PdfEngine
             uint trailer = QpdfNative.qpdf_get_trailer(q);
             uint root = QpdfNative.qpdf_get_root(q);
             c.Remove(trailer, "/Info");
-            foreach (string key in new[] { "/Metadata", "/OpenAction", "/AA", "/PieceInfo", "/SpiderInfo", "/Perms" }) c.Remove(root, key);
+            // Estén donde estén: una factura electrónica cuelga de /AF y una foto trae sus propios metadatos.
+            _ = c.ForEachObject(o =>
+            {
+                foreach (string key in new[] { "/Metadata", "/PieceInfo", "/AF" }) c.Remove(o, key);
+            });
+            foreach (string key in new[] { "/Metadata", "/OpenAction", "/AA", "/PieceInfo", "/SpiderInfo", "/Perms", "/AF" }) c.Remove(root, key);
             if (!request.KeepOutline) c.Remove(root, "/Outlines");
             if (removeLayers) c.Remove(root, "/OCProperties");
             if (c.Has(root, "/Names"))
@@ -299,6 +325,16 @@ internal sealed partial class PdfEngine
         {
             QpdfNative.qpdf_cleanup(ref q);
         }
+    }
+
+    /// <summary>Notas del informe, cada una con la parte a la que pertenece.</summary>
+    private sealed class ReportNotes
+    {
+        private readonly List<(NoteSection Section, string Text)> _notes = [];
+
+        public void Add(NoteSection section, string text) => _notes.Add((section, text));
+
+        public ProcessedDocument With(byte[] pdf) => new(pdf, [.. _notes.Select(n => n.Text)]) { Sections = [.. _notes.Select(n => n.Section)] };
     }
 
     /// <summary>Ayudas para recorrer objetos con la API en C de qpdf.</summary>

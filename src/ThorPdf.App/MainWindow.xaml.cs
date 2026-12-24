@@ -26,7 +26,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         Tabs.ItemsSource = _documents;
         DocTabStrip.ItemsSource = _documents; // pestañas en la barra de título, misma selección que Tabs
-        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
+        SourceInitialized += (_, _) =>
+        {
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
+            ResponsiveWindows.KeepOnScreen(this);
+        };
         _documents.CollectionChanged += (_, _) =>
         {
             UpdateTabNames();
@@ -143,7 +147,8 @@ public partial class MainWindow : Window
         try
         {
             long beforeEngine = openTimer.ElapsedMilliseconds;
-            client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
+            Stopwatch starting = new(), parsing = new(), typing = new();
+            client = await ClockAsync(starting, () => RenderClient.StartAsync(probeDirectory: null, CancellationToken.None));
             long engineMs = openTimer.ElapsedMilliseconds - beforeEngine;
             long beforeParse = openTimer.ElapsedMilliseconds;
             IsolationText.Text = client.IsAppContainer ? L.T("Motor aislado · sin red") : L.T("⚠ Motor SIN aislamiento");
@@ -159,7 +164,8 @@ public partial class MainWindow : Window
                     {
                         try
                         {
-                            opened = await client.OpenFileAsync(file.SafeFileHandle, fileSize, password, CancellationToken.None);
+                            var (engine, handle, typed) = (client, file.SafeFileHandle, password);
+                            opened = await ClockAsync(parsing, () => engine.OpenFileAsync(handle, fileSize, typed, CancellationToken.None));
                         }
                         catch (Win32Exception)
                         {
@@ -169,11 +175,17 @@ public partial class MainWindow : Window
                             file = null;
                         }
                     }
-                    if (file is null) opened = await client.OpenAsync(data, password, CancellationToken.None);
+                    if (file is null)
+                    {
+                        var (engine, content, typed) = (client, data, password);
+                        opened = await ClockAsync(parsing, () => engine.OpenAsync(content, typed, CancellationToken.None));
+                    }
                 }
                 catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
                 {
+                    typing.Start();
                     password = PasswordDialog.Ask(this, doc.Title, wrongPassword: password is not null);
+                    typing.Stop();
                     if (password is null) break;
                 }
             }
@@ -186,7 +198,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
+            long parseMs = Math.Max(0, openTimer.ElapsedMilliseconds - beforeParse - typing.ElapsedMilliseconds);
             string openSummary = L.F($"{doc.Title}: {opened.PageCount} páginas") +
                                  opened.Form switch
                                  {
@@ -197,7 +209,10 @@ public partial class MainWindow : Window
             // Los tiempos, en Herramientas → Medir rendimiento.
             doc.OpenDetail = (readMs, engineMs, parseMs);
             doc.OpenDiskMilliseconds = diskMs;
-            doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
+            doc.EngineReply = (starting.ElapsedMilliseconds, parsing.ElapsedMilliseconds);
+            doc.PasswordMilliseconds = typing.ElapsedMilliseconds;
+            if (parsing.ElapsedMilliseconds >= SlowParseMilliseconds) doc.ParseCpuMilliseconds = EngineCpu(client.ProcessId);
+            doc.OpenMilliseconds = openTimer.ElapsedMilliseconds - typing.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
                 doc.FirstPageMilliseconds = ms;
@@ -242,6 +257,39 @@ public partial class MainWindow : Window
             Array.Clear(data);
             data = [];
             if (largeRead) ScheduleCollect(returnToWindows: true);
+        }
+    }
+
+    /// <summary>Desde aquí, «Medir rendimiento» dice también cuánto calculó el motor durante el análisis.</summary>
+    private const long SlowParseMilliseconds = 1000;
+
+    /// <summary>
+    /// Mide un trabajo del motor hasta que responde, y no hasta que la ventana se entera: si está ocupada con otras pestañas, eso es
+    /// espera de la ventana y no demora del motor.
+    /// </summary>
+    private static async Task<T> ClockAsync<T>(Stopwatch clock, Func<Task<T>> work)
+    {
+        clock.Start();
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            clock.Stop();
+        }
+    }
+
+    private static long EngineCpu(int processId)
+    {
+        try
+        {
+            using var engine = Process.GetProcessById(processId);
+            return (long)engine.TotalProcessorTime.TotalMilliseconds;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return -1;
         }
     }
 
@@ -390,7 +438,12 @@ public partial class MainWindow : Window
             FocusViewerAfterSwitch();
             if (Current is not null) ShowPageBar();
             // Las pestañas que no se miran guardan pocas páginas dibujadas (cuando ya se descargaron de pantalla).
-            if (_lastCurrent is { } previous && previous != Current) previous.InactiveSince = DateTime.UtcNow;
+            if (_lastCurrent is { } previous && previous != Current)
+            {
+                previous.InactiveSince = DateTime.UtcNow;
+                previous.OnScreen = false;
+            }
+            if (Current is { } shown) shown.OnScreen = true;
             _lastCurrent = Current;
             RenderCache.ActiveOwner = Current;
             ShowCommentsPanel();
@@ -1888,10 +1941,12 @@ public partial class MainWindow : Window
         return MessageBox.Show(owner, question, L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
     }
 
+    private static PagePick[] AllPages(DocumentViewModel doc) => [.. Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0))];
+
     private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)
     {
         owner ??= this;
-        if (doc.Client is not { } client || !AcceptPlainResult(doc, owner) || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
+        if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, owner, picks) || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
         _organizing = true;
         try
         {
@@ -1927,7 +1982,7 @@ public partial class MainWindow : Window
 
     private async Task SplitAsync(DocumentViewModel doc, int every)
     {
-        if (doc.Client is not { } client || !AcceptPlainResult(doc, this) || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
+        if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, this, AllPages(doc)) || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
         string dir = Path.GetDirectoryName(baseTarget)!;
         string stem = Path.GetFileNameWithoutExtension(baseTarget);
         int parts = (doc.PageCount + every - 1) / every;
@@ -2076,7 +2131,7 @@ public partial class MainWindow : Window
     private async void Compress_Click(object sender, RoutedEventArgs e)
     {
         if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        if (!AcceptPlainResult(doc, this) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
+        if (!await AcceptPlainResultAsync(doc, this, AllPages(doc)) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
 
         _organizing = true;
         try
@@ -3120,7 +3175,7 @@ public partial class MainWindow : Window
             await WriteAtomicAsync(target, result.Pdf, client, doc);
             Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"Documento limpio guardado: {target}");
-            if (ReportWindow.Show(this, L.T("Limpieza terminada"), target, result.Notes)) _ = OpenFileAsync(target);
+            if (ReportWindow.Show(this, L.T("Limpieza terminada"), target, result)) _ = OpenFileAsync(target);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
@@ -3160,7 +3215,8 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("Este documento no está protegido con contraseña."), L.T("Quitar contraseña"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show(this, L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
+        if (MessageBox.Show(this, (doc.IsSigned ? L.T("⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n") : "") +
+                L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
                 L.T("Quitar contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
         if (AskTarget(doc, L.T(" - sin contraseña"), L.T("Guardar la copia sin contraseña como")) is not { } target) return;
         await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
@@ -3210,7 +3266,7 @@ public partial class MainWindow : Window
             StatusText.Text = $"{done}: {target}";
             if (pdf.Notes.Length > 0)
             {
-                if (ReportWindow.Show(this, done, target, pdf.Notes)) _ = OpenFileAsync(target);
+                if (ReportWindow.Show(this, done, target, pdf)) _ = OpenFileAsync(target);
             }
             else
             {

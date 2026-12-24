@@ -109,6 +109,9 @@ public enum MessageType : byte
     /// Error con <see cref="WorkerErrorCode.VerificationFailed"/>.
     /// </summary>
     VerifyFile = 145,
+    /// <summary>Qué tienen las páginas elegidas que un documento nuevo no conserva (la carga es la de BuildDocument). Respuesta: Losses.</summary>
+    InspectLosses = 146,
+    Losses = 147,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

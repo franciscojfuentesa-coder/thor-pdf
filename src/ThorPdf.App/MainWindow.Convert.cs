@@ -27,6 +27,9 @@ public partial class MainWindow
 {
     private const int SlideDpi = 150;
 
+    /// <summary>Las pruebas reciben aquí el aviso final, que de otro modo esperaría una respuesta.</summary>
+    internal Action<string>? Converted { get; set; }
+
     private async void ExportExcel_Click(object sender, RoutedEventArgs e) => await AskAndConvertAsync(BuiltInFormat.Excel);
 
     private async void ExportPowerPoint_Click(object sender, RoutedEventArgs e) => await AskAndConvertAsync(BuiltInFormat.PowerPoint);
@@ -52,7 +55,7 @@ public partial class MainWindow
     }
 
     /// <summary>Convierte todas las páginas y escribe el archivo de forma atómica. Devuelve true si lo guardó.</summary>
-    private async Task<bool> ConvertBuiltInAsync(DocumentViewModel doc, RenderClient client, BuiltInFormat format, string target)
+    internal async Task<bool> ConvertBuiltInAsync(DocumentViewModel doc, RenderClient client, BuiltInFormat format, string target)
     {
         string what = format switch { BuiltInFormat.Excel => "Excel", BuiltInFormat.PowerPoint => "PowerPoint", _ => "Word" };
         _organizing = true;
@@ -132,7 +135,8 @@ public partial class MainWindow
             {
                 note += L.F($"\n\n{withoutText} página(s) no tienen texto (¿escaneadas?): aplique OCR para incluirlas.");
             }
-            if (MessageBox.Show(this, L.F($"Archivo guardado:\n{target}\n\n{note}\n\n¿Abrir la carpeta?"), L.F($"Exportar a {what}"),
+            if (Converted is { } told) told(note);
+            else if (MessageBox.Show(this, L.F($"Archivo guardado:\n{target}\n\n{note}\n\n¿Abrir la carpeta?"), L.F($"Exportar a {what}"),
                     MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{target}\"") { UseShellExecute = false })?.Dispose();

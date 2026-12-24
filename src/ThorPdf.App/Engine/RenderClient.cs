@@ -503,6 +503,14 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeSourceInfo(payload);
     }
 
+    /// <summary>Lo que un documento nuevo con esas páginas no conservaría, para avisar antes de crearlo.</summary>
+    public async Task<DocumentLosses> InspectLossesAsync(PagePick[] pages, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.InspectLosses, MessageCodec.Encode(new BuildDocumentRequest(pages)), Limits.OpenTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Losses);
+        return MessageCodec.DecodeLosses(payload);
+    }
+
     /// <summary>Genera un PDF nuevo en el motor aislado y devuelve sus bytes (el motor no escribe en disco).</summary>
     public async Task<byte[]> BuildDocumentAsync(BuildDocumentRequest request, CancellationToken ct)
     {

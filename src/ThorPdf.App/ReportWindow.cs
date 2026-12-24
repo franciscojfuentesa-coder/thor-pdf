@@ -1,16 +1,17 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
+using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App;
 
 /// <summary>
-/// Informe al terminar una limpieza u ocultación: archivo guardado, lo hecho, lo verificado y lo que no se revisó.
-/// Las notas que empiezan por «ATENCIÓN» o «Aviso» se destacan. Devuelve si el usuario quiere abrir la copia.
+/// Informe al terminar una limpieza u ocultación: archivo guardado y, por partes, lo que hay que mirar, lo que se quitó, lo que se
+/// conservó, lo comprobado y lo que no se revisó. Devuelve si el usuario quiere abrir la copia.
 /// </summary>
 public sealed class ReportWindow : Window
 {
-    private ReportWindow(string title, string path, IReadOnlyList<string> notes)
+    internal ReportWindow(string title, string path, ProcessedDocument result)
     {
         Title = title;
         Width = 600;
@@ -19,18 +20,23 @@ public sealed class ReportWindow : Window
         ShowInTaskbar = false;
 
         var list = new StackPanel();
-        foreach (string note in notes)
+        bool classified = result.Notes.Length > 0 && result.Sections.Length == result.Notes.Length;
+        if (classified)
         {
-            bool alert = note.StartsWith("ATENCIÓN", StringComparison.Ordinal) || note.StartsWith("Aviso", StringComparison.Ordinal);
-            var line = new TextBlock
+            foreach (var section in Enum.GetValues<NoteSection>())
             {
-                Text = "• " + L.M(note),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 4, 0, 0),
-                FontWeight = alert ? FontWeights.SemiBold : FontWeights.Normal,
-            };
-            if (alert) line.Foreground = ThemeBrushes.Danger; // el texto normal toma el color del tema (claro u oscuro)
-            list.Children.Add(line);
+                var notes = result.Notes.Where((_, i) => result.Sections[i] == section).ToList();
+                if (notes.Count == 0) continue;
+                var heading = new TextBlock { Text = HeadingOf(section), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 0), TextWrapping = TextWrapping.Wrap };
+                AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+                if (section == NoteSection.Attention) heading.Foreground = ThemeBrushes.Danger;
+                list.Children.Add(heading);
+                foreach (string note in notes) list.Children.Add(Line(note, section == NoteSection.Attention));
+            }
+        }
+        else
+        {
+            foreach (string note in result.Notes) list.Children.Add(Line(note, note.StartsWith("ATENCIÓN", StringComparison.Ordinal) || note.StartsWith("Aviso", StringComparison.Ordinal)));
         }
 
         var open = new Button { Content = L.T("Abrir la copia"), IsDefault = true, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
@@ -44,7 +50,6 @@ public sealed class ReportWindow : Window
             {
                 new TextBlock { Text = L.T("Archivo guardado:"), FontWeight = FontWeights.SemiBold },
                 new TextBlock { Text = path, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 10) },
-                new TextBlock { Text = L.T("Informe:"), FontWeight = FontWeights.SemiBold },
                 list,
                 new StackPanel
                 {
@@ -55,6 +60,29 @@ public sealed class ReportWindow : Window
         };
     }
 
-    public static bool Show(Window owner, string title, string path, IReadOnlyList<string> notes) =>
-        new ReportWindow(title, path, notes) { Owner = owner }.ShowDialog() == true;
+    private static TextBlock Line(string note, bool alert)
+    {
+        var line = new TextBlock
+        {
+            Text = "• " + L.M(note),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 0),
+            FontWeight = alert ? FontWeights.SemiBold : FontWeights.Normal,
+        };
+        if (alert) line.Foreground = ThemeBrushes.Danger; // el texto normal toma el color del tema (claro u oscuro)
+        return line;
+    }
+
+    /// <summary>«Comprobado» se limita a lo que se buscó: ninguna revisión puede asegurar que no quede nada.</summary>
+    internal static string HeadingOf(NoteSection section) => section switch
+    {
+        NoteSection.Attention => L.T("Revise esto antes de compartir"),
+        NoteSection.Removed => L.T("Se quitó"),
+        NoteSection.Kept => L.T("Se conservó"),
+        NoteSection.Checked => L.T("Se comprobó en la copia"),
+        _ => L.T("No se revisó"),
+    };
+
+    public static bool Show(Window owner, string title, string path, ProcessedDocument result) =>
+        new ReportWindow(title, path, result) { Owner = owner }.ShowDialog() == true;
 }
