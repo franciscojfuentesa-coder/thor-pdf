@@ -60,7 +60,8 @@ en `App/Engine/RenderClient.cs` y prueba de ida y vuelta en `ProtocolTests`.
 documento, 256 MB en total). Si un cambio nuevo no pasa por ahí, se pierde en una caída.
 
 **Guardar.** Se agrega al final (incremental) y el original queda intacto; se reescribe entero solo cuando hace falta. Siempre se escribe en un
-temporal y se reemplaza de forma atómica. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
+temporal (`App/SafeFile`), el motor lo relee y lo compara (`PdfEngine.Verify`), se mira que nadie haya cambiado el destino (`FileStamp`) y se reemplaza de forma atómica.
+Un cambio nuevo del motor debe anotar su página en `_changedPages`, o no se comprobará. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
 
 **Memoria.** `EngineMemoryPolicy` decide qué motores descansan o se reinician; `RenderCache` es una caché única con tope según la RAM. Una pestaña sin
 cambios pierde su motor y lo recupera al volver.
@@ -119,6 +120,11 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
 - `Measure` con las mismas medidas devuelve un tamaño viejo si solo cambió un hijo. Recolocar en `SizeChanged`.
 - Durante un apagado, WPF ignora «Cancelar»: se atiende `WM_QUERYENDSESSION`.
 - Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
+
+**Archivos**
+- En FAT32 un archivo borrado conserva su nombre mientras alguien lo tenga abierto; en NTFS no.
+- Windows deja cambiar de nombre un archivo de solo lectura: hay que mirar el atributo antes de reemplazar.
+- Agrandar un búfer nativo de cientos de MB exige el viejo y el nuevo a la vez: pedir el tamaño final desde el principio.
 
 **Pruebas**
 - Mover el cursor real (`SetCursorPos`), no eventos simulados.

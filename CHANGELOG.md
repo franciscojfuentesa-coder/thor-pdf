@@ -2,6 +2,28 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.6-beta.1] — 2026-12-24
+
+Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/integridad-1.3.6-beta1.md](docs/pruebas/integridad-1.3.6-beta1.md).
+
+### Añadido
+
+- **Cambios hechos por otro programa:** si el archivo cambió desde que se abrió, THOR no lo reemplaza y ofrece guardar con otro nombre.
+- **Comprobación antes de reemplazar:** el archivo escrito se vuelve a leer del disco y se compara con lo esperado. Si algo falla, el original no se toca.
+- **Si no se puede guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura), el aviso dice por qué y permite reintentar o
+  guardar en otro lugar.
+
+### Cambiado
+
+- Guardar documentos grandes con imágenes usa entre 27 y 34 % menos de memoria: la ventana ya no los tiene enteros, y el motor evita una copia.
+
+### Corregido
+
+- Un archivo sustituido por otro programa se sobrescribía sin aviso.
+- Un archivo de solo lectura podía reemplazarse.
+- Lo que se cambiaba mientras se guardaba quedaba marcado como guardado.
+- El aviso al pasar de 512 MB hablaba de la copia de deshacer.
+
 ## [1.3.5] — 2026-12-24
 
 Resumen de la versión. Se probó con el número 1.3.1; el detalle de cada beta está más abajo:

@@ -10,10 +10,13 @@ Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
 | Compilación | [51500895027](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51500895027), correcta |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.5) el 2026-12-24 |
 | Microsoft Store | Actualización **en certificación** el 2026-12-24 a la 01:03. Falta confirmar que el paquete enviado sea el 1.3.5.0 y su aprobación |
-| Trabajo en curso | Ninguno. La 1.4 no ha empezado |
+| Trabajo en curso | **1.3.6-beta.1**, rama `claude/project-thread-p9wqwr`, pull request #15 en borrador. Espera la validación de Francisco. Beta.2 y beta.3 sin empezar; la 1.4 tampoco |
 
 La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.
+
+**En la beta.1 de la 1.3.6:** guardado comprobado antes de reemplazar, aviso de cambios externos, disco lleno o desconectado, menos memoria al guardar. Resultados,
+limitaciones y estado de los 16 puntos: [integridad-1.3.6-beta1.md](pruebas/integridad-1.3.6-beta1.md). Lo de más abajo describe la 1.3.5.
 
 ## Funciones
 
@@ -97,6 +100,4 @@ La evaluación de ReadyToRun, que nunca se midió, está en la [hoja de ruta](ho
 
 - **Dependabot:** 7 pull requests abiertos (acciones de GitHub, `Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`). Son saltos de versión mayor: revisarlos juntos y con
   autorización. Fusionarlos en `main` compila, pero no publica mientras la versión siga siendo una ya publicada.
-- **Comentarios de `ThorPdf.App.csproj` y `ThorPdf.Worker.csproj`:** aún dan la primera explicación sobre ReadyToRun y nombran a SignPath. Corregirlos en el próximo cambio
-  de código; no afectan al programa.
 - **Ramas ya fusionadas** que se pueden borrar: `v1.3.1`, `v1.3`, `ui-1.2`, `ui-1.1`, `fix-1.2.1`. `medicion-b1` y `medicion-b2` eran de mediciones y tampoco se necesitan.
