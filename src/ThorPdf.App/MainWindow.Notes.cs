@@ -203,6 +203,7 @@ public partial class MainWindow
     {
         bool changed = NotePending;
         NoteApply.IsEnabled = changed && CanApplyNote;
+        NoteApply.Opacity = NoteApply.IsEnabled ? 1 : 0.45;
         NoteApply.Visibility = NoteText.IsReadOnly ? Visibility.Collapsed : Visibility.Visible;
         NoteCancel.Content = changed ? L.T("Cancelar") : L.T("Cerrar");
     }
@@ -221,8 +222,9 @@ public partial class MainWindow
         if (GetScroller() is { } scroller && ViewerArea.IsAncestorOf(scroller)) left = scroller.TransformToAncestor(ViewerArea).Transform(default).X;
         NoteCard.Width = Math.Clamp(areaW - left - 2 * Gap, 200, 340);
         NoteCard.MaxHeight = Math.Max(160, areaH - 2 * Gap);
-        NoteCard.Measure(new Size(NoteCard.Width, NoteCard.MaxHeight));
-        double w = NoteCard.Width, h = NoteCard.DesiredSize.Height;
+        NoteCard.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        // Lo medido incluye el margen, que es justamente donde está ahora.
+        double w = NoteCard.Width, h = NoteCard.DesiredSize.Height - NoteCard.Margin.Top;
         double x = left + (areaW - left - w) / 2, y = 24;
         if (note.PageIndex < doc.Pages.Count && _pageElements.TryGetValue(doc.Pages[note.PageIndex], out var page) && page.ActualWidth > 0 && ViewerArea.IsAncestorOf(page))
         {

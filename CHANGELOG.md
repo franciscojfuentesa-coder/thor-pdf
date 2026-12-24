@@ -2,6 +2,34 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.1-beta.4] — 2026-12-23
+
+### Añadido
+
+- **Notas que se abren:** un clic muestra la nota completa en una tarjeta para leerla, cambiarla o eliminarla; arrastrar la mueve, y al
+  pasar el cursor se ve una vista previa. También desde el panel Comentarios, incluidos los textos de resaltados y dibujos.
+- Al cambiar una nota se conservan autor, color, lugar, fecha de creación y lo que haya puesto otro lector. Si tenía negritas o
+  colores, THOR lo avisa antes.
+- **Eliminar un comentario se deshace con Ctrl+Z** y lo devuelve idéntico, con sus respuestas.
+- **Panel Comentarios:** búsqueda por texto y autor (sin distinguir mayúsculas ni tildes) y filtro por pendientes y resueltos. Muestra
+  autor, fecha, estados y respuestas puestos con otros lectores.
+- Nombre opcional para las notas nuevas, en Preferencias. Vacío al principio.
+- Las notas aceptan hasta 100.000 caracteres (antes 10.000, y el panel cortaba a 160).
+
+### Corregido
+
+- **Guardar una copia** quitaba la contraseña, los permisos, la firma y el formulario rellenable. Ahora conserva todo; sin cambios
+  pendientes, la copia es idéntica al original.
+- **Firma digital:** si para guardar hay que reescribir lo firmado, o si el autor certificó el documento y no permite ese cambio, THOR
+  pregunta antes. En la rc.1 podía romperse sin aviso.
+- **PDF modernos (1.5 o posterior):** al guardar, la tabla interna quedaba mal escrita. Edge y Chrome los abrían, pero otros programas
+  los daban por dañados. Los guardados con versiones anteriores se corrigen al guardarlos otra vez.
+- Extraer, eliminar, ordenar, dividir o combinar páginas avisa qué no conservará el documento nuevo.
+- Todas las formas de guardar, exportar y proteger terminan antes lo que se esté escribiendo: párrafo, nota o campo.
+- El color de los comentarios se perdía en el panel después de mostrar la página, y las notas se veían siempre amarillas.
+- Los comentarios que su autor bloqueó ya no se pueden mover ni eliminar.
+- Un campo de firma vacío ya no cuenta como documento firmado.
+
 ## [1.3.1-rc.1] — 2026-12-23
 
 ### Seguridad

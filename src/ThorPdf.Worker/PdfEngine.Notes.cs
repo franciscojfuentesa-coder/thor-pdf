@@ -146,6 +146,7 @@ internal sealed partial class PdfEngine
     /// </summary>
     private static int ReadColor(IntPtr annot, int subtype)
     {
+        if (FPDFAnnot_HasKey(annot, "C") == 0 && subtype != FPDF_ANNOT_FREETEXT) return -1;
         if (TryColor(annot, out int own)) return own;
         uint bytes = FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, IntPtr.Zero, 0);
         if (bytes <= 2 || bytes > 1024 * 1024) return -1;
@@ -153,7 +154,9 @@ internal sealed partial class PdfEngine
         if (subtype == FPDF_ANNOT_TEXT && drawing.StartsWith(PdfiumNote, StringComparison.Ordinal))
         {
             FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, null);
-            return TryColor(annot, out own) ? own : -1;
+            if (!TryColor(annot, out own)) return -1;
+            DrawNote(annot, own);
+            return own;
         }
         try
         {
@@ -170,23 +173,42 @@ internal sealed partial class PdfEngine
             // Un dibujo enorme: sin color antes que esperar.
         }
         return -1;
+    }
 
-        static bool TryColor(IntPtr annot, out int rgb)
+    private static bool TryColor(IntPtr annot, out int rgb)
+    {
+        bool ok = FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out _) != 0;
+        rgb = ok ? (int)(((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)) : -1;
+        return ok;
+    }
+
+    /// <summary>Antes de mostrar la página: las notas que no traen su dibujo llevan el ícono de su color, no el amarillo de PDFium.</summary>
+    private static void DrawNotes(IntPtr page)
+    {
+        int count = FPDFPage_GetAnnotCount(page);
+        for (int i = 0; i < count; i++)
         {
-            bool ok = FPDFAnnot_GetColor(annot, FPDFANNOT_COLORTYPE_Color, out uint r, out uint g, out uint b, out _) != 0;
-            rgb = ok ? (int)(((r & 0xFF) << 16) | ((g & 0xFF) << 8) | (b & 0xFF)) : -1;
-            return ok;
+            IntPtr annot = FPDFPage_GetAnnot(page, i);
+            if (annot == IntPtr.Zero) continue;
+            if (FPDFAnnot_GetSubtype(annot) == FPDF_ANNOT_TEXT && FPDFAnnot_HasKey(annot, "AP") == 0 && FPDFAnnot_HasKey(annot, "C") != 0 &&
+                TryColor(annot, out int rgb)) DrawNote(annot, rgb);
+            FPDFPage_CloseAnnot(annot);
         }
     }
 
     [GeneratedRegex(@"(?<![\w.])(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+(?:rg|RG)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex DrawingColors();
 
-    /// <summary>El ícono de una nota nueva, del color elegido: sin él, PDFium la dibujaría siempre amarilla.</summary>
-    private static void DrawNote(IntPtr annot, float left, float top, uint rgb)
+    /// <summary>El ícono de una nota, con la misma forma que el de PDFium y del color dado.</summary>
+    private static void DrawNote(IntPtr annot, int rgb)
     {
+        if (FPDFAnnot_GetRect(annot, out var rect) == 0) return;
+        double left = Math.Min(rect.Left, rect.Right), top = Math.Max(rect.Top, rect.Bottom);
+        double size = Math.Min(Math.Abs(rect.Right - rect.Left), Math.Abs(rect.Top - rect.Bottom));
+        if (!double.IsFinite(left) || !double.IsFinite(top) || !(size > 1)) return;
+        double scale = Math.Min(1, size / NoteSize);
         static string N(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-        string P(double x, double y) => N(left + x) + " " + N(top - y);
+        string P(double x, double y) => N(left + x * scale) + " " + N(top - y * scale);
         FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL,
             $"{N(((rgb >> 16) & 0xFF) / 255.0)} {N(((rgb >> 8) & 0xFF) / 255.0)} {N((rgb & 0xFF) / 255.0)} rg\n0 0 0 RG\n1 w\n" +
             $"{P(0.5, 0.5)} m {P(19.5, 0.5)} l {P(19.5, 15.5)} l {P(8.5, 15.5)} l {P(6.5, 19.5)} l {P(4.5, 15.5)} l {P(0.5, 15.5)} l h B\n" +

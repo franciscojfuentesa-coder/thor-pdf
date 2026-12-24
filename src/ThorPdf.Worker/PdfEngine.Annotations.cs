@@ -233,7 +233,7 @@ internal sealed partial class PdfEngine
                     FPDFAnnot_SetStringValue(annot, "M", request.When);
                 }
                 FPDFAnnot_SetFlags(annot, FPDF_ANNOT_FLAG_PRINT | FPDF_ANNOT_FLAG_NOZOOM | FPDF_ANNOT_FLAG_NOROTATE);
-                DrawNote(annot, x, y, request.Rgb);
+                DrawNote(annot, (int)request.Rgb);
             }
             finally
             {

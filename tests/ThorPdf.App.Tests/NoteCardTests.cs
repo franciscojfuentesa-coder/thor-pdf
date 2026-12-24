@@ -145,6 +145,8 @@ public sealed class NoteCardTests : IDisposable
 
     private static TextBox Text(MainWindow w) => Named<TextBox>(w, "NoteText");
 
+    private static Point _lastPress;
+
     /// <summary>Lo que hace el ratón sobre una nota de la página: apretar en su centro, moverse y soltar.</summary>
     private static void Mouse(MainWindow w, DocumentViewModel doc, int index, Vector drag)
     {
@@ -152,12 +154,15 @@ public sealed class NoteCardTests : IDisposable
         var element = ((Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!)[page];
         WpfThread.PumpUntil(() => doc.PageAnnotations(page) is not null);
         var info = doc.PageAnnotations(page)!.Single(a => a.Index == index);
-        var at = new Point((info.Bounds.X + info.Bounds.Width / 2) * element.ActualWidth, (info.Bounds.Y + info.Bounds.Height / 2) * element.ActualHeight);
+        var (u, v) = (info.Bounds.X + info.Bounds.Width / 2, info.Bounds.Y + info.Bounds.Height / 2);
+        if (doc.Rotation == 1) (u, v) = (1 - v, u);
+        var at = new Point(u * element.ActualWidth, v * element.ActualHeight);
         Assert.Equal(info, Call(w, "NoteAt", doc, page, element, at));
         // Al tomar el ratón, WPF avisa dónde está el cursor de verdad: que esté ahí.
         var screen = element.PointToScreen(at);
         Assert.True(SetCursorPos((int)screen.X, (int)screen.Y));
         WpfThread.Pump();
+        _lastPress = element.TransformToAncestor(w).Transform(at);
         Call(w, "MoveStart", doc, page, element, info, at, false);
         Call(w, "MoveDrag", at + drag / 2);
         Call(w, "MoveDrag", at + drag);
@@ -212,6 +217,13 @@ public sealed class NoteCardTests : IDisposable
         Assert.Equal(string.Concat(Enumerable.Repeat(LongText, 12)), Text(w).Text); // más de 1.000 caracteres, entera
         Assert.Contains("Ana Pérez", Named<TextBlock>(w, "NoteByline").Text, StringComparison.Ordinal);
         Assert.False(Named<Button>(w, "NoteApply").IsEnabled); // sin cambios
+        // Junto a su nota y entera dentro del visor.
+        var card = Card(w).TransformToAncestor(w).TransformBounds(new Rect(Card(w).RenderSize));
+        var area = Named<Grid>(w, "ViewerArea");
+        Assert.True(area.TransformToAncestor(w).TransformBounds(new Rect(area.RenderSize)).Contains(card));
+        var icon = _lastPress;
+        Assert.InRange(icon.Y, card.Top - 1, card.Bottom + 1);
+        Assert.InRange(Math.Min(Math.Abs(card.Left - icon.X), Math.Abs(card.Right - icon.X)), 5, 45);
         Assert.False(doc.HasUnsavedChanges);
         PressKey(Text(w), Key.Escape);
         Assert.False(Card(w).IsVisible);

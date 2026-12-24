@@ -55,6 +55,16 @@
   la ubicación del archivo. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
 - **Recientes:** el buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
 
+## Notas y comentarios
+
+- **Leer o cambiar una nota:** haga clic en ella, o en el panel Comentarios. Ctrl+Enter aplica, Esc cancela. Si hace clic en otra parte,
+  lo escrito también se aplica; Ctrl+Z lo deshace.
+- **Moverla:** arrástrela. **Eliminarla:** con el botón de la tarjeta o Supr en el panel; Ctrl+Z la devuelve.
+- **Buscar y filtrar:** en el panel Comentarios. «Resueltos» son los que alguien marcó como completados, rechazados o cancelados; por
+  ahora THOR muestra esos estados, puestos con otro lector, pero no los cambia.
+- **Su nombre:** en Preferencias › Notas. Es opcional y queda escrito dentro del PDF.
+- **Notas bloqueadas** o de un PDF que no permite comentar: se pueden leer, no cambiar.
+
 ## Preferencias (Ctrl+,)
 
 Se abren con el engranaje de la barra de título o en Herramientas › Preferencias.
@@ -64,6 +74,7 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Lectura del documento:** original, sepia, oscuro o gris suave (también en Inicio › Lectura). Solo cambia la pantalla: el
   PDF, la impresión y lo que exporte no cambian. En oscuro, las fotografías no se invierten.
 - **Color de acento:** siete tonos, todos con contraste comprobado en claro y en oscuro.
+- **Notas:** el nombre que llevarán las nuevas (opcional).
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.
@@ -75,7 +86,10 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
 - **Aplicar ocultación** (Proteger › Definitivo) convierte en imagen las páginas marcadas y verifica que el texto no
   quede en otra parte.
 - **Limpiar** informa lo que encontró, lo que quitó y lo que no revisa (por ejemplo, el texto visible).
-- Guardar, limpiar, ocultar o proteger crea una copia modificada: las firmas digitales dejan de ser válidas en ella.
+- **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
+  guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
+- **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo sin
+  ellos, y THOR lo avisa.
 
 ## Si algo falla
 
