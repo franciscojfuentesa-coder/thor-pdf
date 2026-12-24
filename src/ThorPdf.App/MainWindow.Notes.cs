@@ -275,6 +275,9 @@ public partial class MainWindow
         NoteText.MinHeight = _noteWide ? 180 : 72;
     }
 
+    /// <summary>Cambió su contenido (historial, respuestas, texto): recién ahora se sabe cuánto mide.</summary>
+    private void NoteCard_SizeChanged(object sender, SizeChangedEventArgs e) => PlaceNoteCard();
+
     /// <summary>
     /// La tarjeta va donde quepa sin tapar su nota ni la barra de página: a la derecha, a la izquierda, debajo o encima. Si no cabe
     /// en ningún lado, se acomoda dentro del visor y su contenido se desplaza.
@@ -408,12 +411,14 @@ public partial class MainWindow
     private void HideReplyBox()
     {
         NoteReplyBox.Visibility = Visibility.Collapsed;
+        NoteReplyButton.Visibility = Visibility.Visible;
         NoteReply.Clear();
     }
 
     private void NoteReply_Click(object sender, RoutedEventArgs e)
     {
         NoteReplyBox.Visibility = Visibility.Visible;
+        NoteReplyButton.Visibility = Visibility.Collapsed; // se responde con el botón que aparece al escribir
         NoteText_TextChanged(NoteReply, null);
         PlaceNoteCard();
         Dispatcher.InvokeAsync(() =>

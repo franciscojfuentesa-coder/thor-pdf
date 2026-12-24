@@ -563,6 +563,9 @@ public sealed class NoteCardTests : IDisposable
     [Fact]
     public void TheCard_NeverCoversThePageBar_AndFitsInSmallWindows() => WithSample((w, doc) =>
     {
+        Preferences.NoteAuthor = "Francisca María de los Ángeles";
+        foreach (bool resolved in new[] { true, false, true }) WpfThread.Wait(doc.SetResolvedAsync(Read(doc).Single(a => a.Index == 4), resolved));
+        for (int i = 0; i < 4; i++) WpfThread.Wait(doc.ReplyAsync(Read(doc).Single(a => a.Index == 4), LongText));
         foreach (var (width, height) in new[] { (1280, 860), (900, 560), (1700, 900) })
         {
             (w.Width, w.Height) = (width, height);
@@ -578,11 +581,22 @@ public sealed class NoteCardTests : IDisposable
                     if (wide) Press(w, "NoteWiden");
                     WpfThread.Pump();
                     Rect In(FrameworkElement f) => f.TransformToAncestor(w).TransformBounds(new Rect(f.RenderSize));
+                    if (index == 4 && Named<ItemsControl>(w, "NoteHistory").Visibility != Visibility.Visible) Press(w, "NoteHistoryButton");
+                    WpfThread.Pump();
+                    var history = In(Named<Button>(w, "NoteHistoryButton"));
                     var (card, bar, area) = (In(Card(w)), In(Named<Border>(w, "PagePill")), In(Named<Grid>(w, "ViewerArea")));
                     Assert.False(card.IntersectsWith(bar), $"{width}x{height}, nota {index}: la tarjeta tapa la barra ({card} y {bar}).");
                     Assert.True(area.Contains(card), $"{width}x{height}, nota {index}: la tarjeta se sale ({card} de {area}).");
                     var reply = In(Named<Button>(w, "NoteReplyButton"));
                     Assert.True(card.Contains(reply), "Responder quedó fuera de la vista.");
+                    Assert.True(index != 4 || (history.Left >= card.Left && history.Right <= card.Right), "El historial quedó cortado.");
+                    Press(w, "NoteReplyButton");
+                    Named<TextBox>(w, "NoteReply").Text = LongText;
+                    WpfThread.Pump();
+                    card = In(Card(w));
+                    Assert.True(area.Contains(card) && !card.IntersectsWith(bar), $"{width}x{height}, nota {index}: al responder, la tarjeta tapa la barra o se sale.");
+                    Assert.True(card.Contains(In(Named<Button>(w, "NoteApply"))) && card.Contains(In(Named<Button>(w, "NoteResolve"))), "Las acciones quedaron fuera de la vista.");
+                    Press(w, "NoteCancel");
                     if (wide) Press(w, "NoteWiden");
                 }
             }

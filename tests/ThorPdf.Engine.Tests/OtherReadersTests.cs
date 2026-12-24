@@ -52,6 +52,7 @@ public class OtherReadersTests
         {
             info = e.Open(new OpenDocumentRequest(pdf, password));
             Assert.Equal((password is not null, signed), (info.IsEncrypted, info.IsSigned));
+            _ = e.RenderToPayload(new RenderPageRequest(0, 100, 141, 0)); // como en el programa: primero se ve la página
             before = e.ListPageAnnotations(0).Items;
             var note = before.First(a => a.Subtype == 1);
             Assert.Equal(text, note.Contents);

@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using ThorPdf.App.Engine;
 using ThorPdf.Core.Ipc;
 using ThorPdf.Core.Pdf;
@@ -12,7 +14,6 @@ namespace ThorPdf.App.ViewModels;
 public sealed partial class DocumentViewModel
 {
     private bool _commentsPanelOpen;
-    private ObservableCollection<CommentEntry> _comments = [];
     private string _commentsStatus = "";
     private string _commentQuery = "";
     private CommentFilter _commentFilter;
@@ -28,7 +29,7 @@ public sealed partial class DocumentViewModel
     private bool _threadsTruncated;
 
     /// <summary>Lo que muestra el panel: cada comentario seguido de sus respuestas.</summary>
-    public ObservableCollection<CommentEntry> Comments { get => _comments; private set => Set(ref _comments, value); }
+    public CommentList Comments { get; } = new();
 
     /// <summary>Estado de la lista («12 comentarios»).</summary>
     public string CommentsStatus { get => _commentsStatus; private set => Set(ref _commentsStatus, value); }
@@ -174,7 +175,7 @@ public sealed partial class DocumentViewModel
             if (expanded) entries.AddRange(thread.Replies);
         }
         (AllComments, ResolvedComments, PendingComments) = (all, resolved, all - resolved);
-        Comments = new ObservableCollection<CommentEntry>(entries);
+        Comments.Show(entries);
         SelectedComment = entries.FirstOrDefault(IsSelected);
         // Si a quien se responde le cambió el texto, se responde al de ahora.
         if (_replyTarget?.Info is { } old && _threads.GetValueOrDefault(old.PageIndex)?.SelectMany(t => t.Replies.Prepend(t.Root))
@@ -216,7 +217,7 @@ public sealed partial class DocumentViewModel
         _commentsPanelOpen = false;
         _threads.Clear();
         SelectedComment = null;
-        Comments = [];
+        Comments.Show([]);
     }
 
     /// <summary>Tras un cambio se lee solo esa página: con un documento largo, la lista entera tarda.</summary>
@@ -329,5 +330,21 @@ public sealed partial class DocumentViewModel
         SelectComment(null);
         OnPropertyChanged(nameof(CanUndoAnnotation));
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
+    }
+}
+
+/// <summary>
+/// La lista del panel. Es siempre la misma y cambia entera de una vez: WPF guarda un tiempo lo que hizo para cada lista que mostró, y
+/// con una nueva en cada cambio quedaban miles de comentarios en memoria.
+/// </summary>
+public sealed class CommentList : ObservableCollection<CommentEntry>
+{
+    internal void Show(IEnumerable<CommentEntry> entries)
+    {
+        Items.Clear();
+        foreach (var entry in entries) Items.Add(entry);
+        OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+        OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+        OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
     }
 }

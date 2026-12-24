@@ -40,6 +40,7 @@ public class ReplyTests
         using (var e = new PdfEngine())
         {
             var info = e.Open(new OpenDocumentRequest(pdf, password));
+            _ = Picture(e, CommentView.Threads); // como en el programa: primero se ve la página
             var before = List(e);
             note = before.First(a => a.Subtype == 1).Index;
             Reply(e, note, "Respuesta con (paréntesis) \\ y «7 0 obj <<» 😀", By("Francisca"));
@@ -49,7 +50,7 @@ public class ReplyTests
             Reply(e, note, "Reabierto por Francisca", By("Francisca", Later), "None");
             Reply(e, note, "Esta se deshace", By("Francisca"));
             e.UndoAnnotation();
-            Reply(e, note, "Rechazado por Luis", By("Luis", Last), "Rejected");
+            Reply(e, note, "Rechazado por Marta", By("Marta", Last), "Rejected");
             pending = List(e);
             Assert.Equal(before, pending[..before.Length].Select(a => a with { })); // el comentario original no cambia
             Assert.Equal(before.Length + 5, pending.Length);
@@ -78,7 +79,7 @@ public class ReplyTests
             // Cada cambio de estado de una persona responde al anterior suyo; el primero, al comentario.
             var states = items.Where(a => a.Contents.EndsWith("Francisca", StringComparison.Ordinal) && a.State.Length > 0).ToArray();
             Assert.Equal((note, states[0].Index), (states[0].ReplyTo, states[1].ReplyTo));
-            Assert.Equal(note, items.Single(a => a.Contents == "Rechazado por Luis").ReplyTo);
+            Assert.Equal(note, items.Single(a => a.Contents == "Rechazado por Marta").ReplyTo);
             Assert.True(XrefStreams.ChainLooksValid(result));
             string clean = Encoding.Latin1.GetString(QpdfDump.Uncompressed(result, key, strict: true));
             Assert.DoesNotContain("Esta se deshace", clean, StringComparison.Ordinal);
