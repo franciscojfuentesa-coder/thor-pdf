@@ -15,6 +15,16 @@ public sealed partial class DocumentViewModel
     internal void Remember(string path, FileStamp stamp) => _known[Path.GetFullPath(path)] = stamp;
 
     /// <summary>
+    /// En esa ruta estaba un archivo de este documento y ya no hay ninguno, pero la carpeta sigue ahí. Si tampoco está la carpeta, el
+    /// problema es otro: una unidad desconectada.
+    /// </summary>
+    internal bool HasLost(string path)
+    {
+        path = Path.GetFullPath(path);
+        return _known.ContainsKey(path) && !File.Exists(path) && Directory.Exists(Path.GetDirectoryName(path));
+    }
+
+    /// <summary>
     /// El archivo sigue como THOR lo vio la última vez, y se puede reemplazar sin perder nada de otro programa. Si lo sustituyeron por
     /// una copia idéntica (una carpeta sincronizada lo hace), también.
     /// </summary>
@@ -68,7 +78,7 @@ public sealed partial class DocumentViewModel
         if (request.QuarterTurns == 0 && !HasUnsavedChanges && _contentIsSource && _sourceFile is { SafeFileHandle.IsClosed: false } file &&
             file.Length == _sourceLength && file.Length <= Limits.MaxDocumentBytes && File.GetLastWriteTimeUtc(file.SafeFileHandle) == _sourceWritten)
         {
-            target.SetLength(_sourceLength); // si no cabe, se sabe antes de empezar
+            FrameIO.Reserve(target, _sourceLength); // si no cabe, se sabe antes de empezar
             byte[] part = new byte[1 << 20];
             for (long at = 0; at < _sourceLength;)
             {

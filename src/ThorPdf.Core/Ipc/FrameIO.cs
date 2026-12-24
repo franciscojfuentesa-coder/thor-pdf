@@ -147,6 +147,24 @@ public static class FrameIO
         return (header.Type, await ReadPayloadAsync(stream, header.Length, ct).ConfigureAwait(false));
     }
 
+    /// <summary>Clave en <see cref="Exception.Data"/>: cuántos bytes hacían falta cuando el destino no los pudo reservar.</summary>
+    public const string NeededBytes = "ThorPdf.NeededBytes";
+
+    /// <summary>Pide todo el espacio antes de escribir. Si no lo hay, el error lleva cuánto se necesitaba.</summary>
+    public static void Reserve(Stream target, long length)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        try
+        {
+            target.SetLength(length);
+        }
+        catch (IOException ex)
+        {
+            ex.Data[NeededBytes] = length;
+            throw;
+        }
+    }
+
     /// <summary>
     /// Como <see cref="ReadAsync"/>, pero una trama del tipo <paramref name="bulk"/> se escribe por partes en
     /// <paramref name="target"/> a medida que llega, sin tenerla entera en memoria. Si el destino falla (un disco lleno), se sigue
@@ -163,7 +181,7 @@ public static class FrameIO
         try
         {
             // El tamaño se conoce desde el principio: si no cabe, se sabe antes de escribir nada.
-            if (target.CanSeek) target.SetLength(target.Position + header.Length);
+            if (target.CanSeek) Reserve(target, target.Position + header.Length);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

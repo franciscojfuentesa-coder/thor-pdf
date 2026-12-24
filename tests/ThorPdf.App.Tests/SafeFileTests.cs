@@ -193,4 +193,32 @@ public sealed class SafeFileTests : IDisposable
         _output.WriteLine($"Mirar un archivo de 400 MB: {clock.Elapsed.TotalMilliseconds / 200:0.000} ms por vez");
         Assert.True(clock.ElapsedMilliseconds < 4_000, $"{clock.ElapsedMilliseconds} ms");
     }
+
+    /// <summary>Las cifras se redondean sin quedar cortas, y la resta cuadra con lo que se lee.</summary>
+    [Theory]
+    [InlineData(325_600_000L, 125_900_000L, 120.0, 310.6, 190.6)]
+    [InlineData(1L, 0L, 0.0, 0.1, 0.1)]
+    [InlineData(1048577L, 1048576L, 1.0, 1.1, 0.1)]
+    public void TheMissingSpace_AddsUp(long needed, long available, double free, double total, double missing) =>
+        Assert.Equal($"Disponible: {free:N1} MB  ·  Necesario: {total:N1} MB  ·  Falta liberar: {missing:N1} MB", SaveProblem.Space(needed, available));
+
+    /// <summary>El disco dice que no cabe, pero hay espacio de sobra: otra causa, o alguien lo liberó. No se inventan cifras.</summary>
+    [Fact]
+    public async Task WithoutReliableFigures_NoneAreShown()
+    {
+        var full = new IOException("", unchecked((int)0x80070070));
+        var error = await Assert.ThrowsAsync<IOException>(() => SafeFile.WriteAsync(_target, async file =>
+        {
+            await file.WriteAsync(Mine);
+            throw full;
+        }));
+        Assert.Same(full, error);
+        Assert.Null(SaveProblem.From(error)!.Figures);
+        Assert.Equal(Original, File.ReadAllBytes(_target));
+
+        full.Data[ThorPdf.Core.Ipc.FrameIO.NeededBytes] = long.MaxValue;
+        var known = await Assert.ThrowsAsync<DiskFullException>(() => SafeFile.WriteAsync(_target, _ => throw full));
+        Assert.True(known.Available > 0);
+        Assert.NotNull(SaveProblem.From(known)!.Figures);
+    }
 }

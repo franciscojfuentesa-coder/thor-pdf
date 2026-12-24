@@ -3235,7 +3235,7 @@ public partial class MainWindow : Window
         if (pdf.Length == 0 || !LooksLikePdf(pdf)) throw new InvalidDataException(L.T("El motor devolvió un resultado que no es un PDF."));
         await SafeFile.WriteAsync(target, async file =>
             {
-                file.SetLength(pdf.Length); // si no cabe, se sabe antes de escribir nada
+                FrameIO.Reserve(file, pdf.Length); // si no cabe, se sabe antes de escribir nada
                 await file.WriteAsync(pdf);
             },
             engine is null ? null : (file, length) => engine.VerifyFileAsync(file, length, CancellationToken.None),

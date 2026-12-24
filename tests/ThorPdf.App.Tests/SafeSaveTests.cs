@@ -6,10 +6,9 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Windows;
-using System.Windows.Interop;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ThorPdf.App;
+using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
@@ -223,7 +222,7 @@ public sealed class SafeSaveTests : IDisposable
     });
 
     [Fact]
-    public void AnIdenticalCopy_ADeletedFile_AndANewName_AreSavedWithoutAsking() => WithWindow(s =>
+    public void AnIdenticalCopy_AndANewName_AreSavedWithoutAsking() => WithWindow(s =>
     {
         string path = Document();
         byte[] original = File.ReadAllBytes(path);
@@ -233,19 +232,98 @@ public sealed class SafeSaveTests : IDisposable
         Assert.True(s.Save(doc, path));
         AssertHas(s, path, "Uno");
 
-        Note(doc, "Dos");
-        File.Delete(path);
-        Assert.True(s.Save(doc, path)); // no hay nada que perder: vuelve a existir
-        AssertHas(s, path, "Uno", "Dos");
-
         // Otro archivo que THOR no conoce: reemplazarlo ya lo confirmó el cuadro de Windows.
         string unknown = Path.Combine(_dir, "Ya existía.pdf");
         File.WriteAllBytes(unknown, original);
-        Note(doc, "Tres");
+        Note(doc, "Dos");
         Assert.True(s.Save(doc, unknown));
-        AssertHas(s, unknown, "Uno", "Dos", "Tres");
+        AssertHas(s, unknown, "Uno", "Dos");
+
+        // Y uno que no existe, aunque THOR ya no encuentre el original.
+        File.Delete(path);
+        string fresh = Path.Combine(_dir, "Nuevo.pdf");
+        Note(doc, "Tres");
+        Assert.True(s.Save(doc, fresh));
+        AssertHas(s, fresh, "Uno", "Dos", "Tres");
         Assert.Empty(s.Problems);
         AssertNoLeftovers(_dir);
+    });
+
+    // ---------------------------------------------------------------- El original ya no está
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IfTheOriginalIsGone_ItAsksBeforeCreatingItAgain(bool renamed) => WithWindow(s =>
+    {
+        string path = Document(), moved = Path.Combine(_dir, "Otro nombre.pdf"), other = Path.Combine(_dir, "Mi versión.pdf");
+        byte[] original = File.ReadAllBytes(path);
+        var doc = s.Open(path);
+        Note(doc, "Uno");
+        if (renamed) File.Move(path, moved);
+        else File.Delete(path);
+
+        // Cancelar: no aparece ningún archivo y nada se pierde.
+        bool wrote = false;
+        SafeFile.Reached = (_, _) => wrote = true;
+        Assert.False(s.Save(doc, path));
+        Assert.False(wrote); // se pregunta antes de generar el documento, no después
+        SafeFile.Reached = null;
+        var problem = s.Problems.Single();
+        Assert.True(problem.CanRecreate);
+        Assert.False(problem.CanRetry);
+        Assert.False(File.Exists(path));
+        AssertStillPending(doc, _dir, "Uno");
+
+        // Con otro nombre.
+        s.Answers.Enqueue(() => s.Elsewhere(other));
+        Assert.True(s.Save(doc, path));
+        Assert.False(File.Exists(path));
+        Assert.False(doc.HasUnsavedChanges);
+        AssertHas(s, other, "Uno");
+
+        // Volver a crearlo; después se sigue guardando en él sin preguntar.
+        Note(doc, "Dos");
+        s.Answers.Enqueue(() => SaveChoice.Recreate);
+        Assert.True(s.Save(doc, path));
+        AssertHas(s, path, "Uno", "Dos");
+        Note(doc, "Tres");
+        Assert.True(s.Save(doc, path));
+        AssertHas(s, path, "Uno", "Dos", "Tres");
+        Assert.Equal(3, s.Problems.Count);
+        if (renamed) Assert.Equal(original, File.ReadAllBytes(moved));
+        Assert.Null(s.Error);
+        AssertNoLeftovers(_dir);
+    });
+
+    [Fact]
+    public void IfTheOriginalDisappearsWhileSaving_ItAlsoAsks() => WithWindow(s =>
+    {
+        string path = Document();
+        byte[] theirs = File.ReadAllBytes(Document("Otro.pdf", pages: 2));
+        var doc = s.Open(path);
+        Note(doc, "Mi nota");
+        SafeFile.Reached = (step, _) =>
+        {
+            if (step == "reemplazar") File.Delete(path);
+        };
+        Assert.False(s.Save(doc, path));
+        Assert.True(s.Problems.Single().CanRecreate);
+        Assert.False(File.Exists(path));
+        AssertStillPending(doc, _dir, "Mi nota");
+
+        // Se acepta crearlo, pero justo antes aparece ahí otro archivo: tampoco se reemplaza.
+        SafeFile.Reached = (step, _) =>
+        {
+            if (step == "reemplazar") File.WriteAllBytes(path, theirs);
+        };
+        s.Answers.Enqueue(() => SaveChoice.Recreate);
+        Assert.False(s.Save(doc, path));
+        SafeFile.Reached = null;
+        Assert.Equal(3, s.Problems.Count);
+        Assert.Contains("Otro programa cambió", s.Problems[2].Text, StringComparison.Ordinal);
+        Assert.Equal(theirs, File.ReadAllBytes(path));
+        AssertStillPending(doc, _dir, "Mi nota");
     });
 
     [Fact]
@@ -496,93 +574,40 @@ public sealed class SafeSaveTests : IDisposable
             SafeFile.Reached = null;
             return s.Elsewhere(review);
         });
-        Assert.True(s.Save(doc, path));
+        // La copia queda, pero no cuenta como guardar: el original, igual, y los cambios, pendientes.
+        Assert.False(s.Save(doc, path));
         Assert.Equal(original, File.ReadAllBytes(path));
+        AssertStillPending(doc, _dir, "Mi nota");
         AssertHas(s, review, "Mi nota");
+        Assert.True(s.Save(doc, path));
+        Assert.False(doc.HasUnsavedChanges);
+        AssertHas(s, path, "Mi nota");
     });
 
-    // ---------------------------------------------------------------- El aviso, tal como lo muestra Windows
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern nint FindWindow(string? kind, string title);
-
-    [DllImport("user32.dll")]
-    private static extern bool PostMessage(nint window, uint message, nint w, nint l);
-
-    [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(nint window, out Int32Rect corners);
-
-    [DllImport("user32.dll")]
-    private static extern nint GetDC(nint window);
-
-    [DllImport("user32.dll")]
-    private static extern int ReleaseDC(nint window, nint dc);
-
-    [DllImport("gdi32.dll")]
-    private static extern nint CreateCompatibleDC(nint dc);
-
-    [DllImport("gdi32.dll")]
-    private static extern nint CreateCompatibleBitmap(nint dc, int width, int height);
-
-    [DllImport("gdi32.dll")]
-    private static extern nint SelectObject(nint dc, nint item);
-
-    [DllImport("user32.dll")]
-    private static extern bool PrintWindow(nint window, nint dc, uint how);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteObject(nint item);
-
-    [DllImport("gdi32.dll")]
-    private static extern bool DeleteDC(nint dc);
-
-    /// <summary>La ventana tal como la dibuja Windows, aunque otra la tape.</summary>
-    private static void Picture(nint window, string name)
+    /// <summary>Con contraseña para abrir no se puede mirar por dentro el archivo escrito: lo que lo asegura es su huella.</summary>
+    [Fact]
+    public void OneBitChangedOnDisk_IsSeen_AlsoWithAPassword() => WithWindow(s =>
     {
-        if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace || !GetWindowRect(window, out var c)) return;
-        int width = c.Width - c.X, height = c.Height - c.Y; // GetWindowRect entrega las cuatro esquinas, no el tamaño
-        nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, width, height), old = SelectObject(memory, bitmap);
-        PrintWindow(window, memory, 2);
-        SelectObject(memory, old);
-        var image = Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-        string dir = Directory.CreateDirectory(Path.Combine(workspace, "artifacts", "mediciones", "vistas")).FullName;
-        using (var file = File.Create(Path.Combine(dir, name + ".png"))) new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } }.Save(file);
-        DeleteObject(bitmap);
-        DeleteDC(memory);
-        _ = ReleaseDC(0, screen);
-    }
-
-    [Theory]
-    [InlineData(AppLanguage.Spanish, "No se pudo guardar")]
-    [InlineData(AppLanguage.English, "Could not save")]
-    public void TheMessage_ExplainsAndOffersChoices(AppLanguage language, string title) => WithWindow(s =>
-    {
-        Preferences.Language = language;
-        Localization.Install();
-        s.Window.AskSaveProblem = null;
-        SaveChoice Ask(SaveProblem problem, int button, string picture)
+        string path = Path.Combine(_dir, "Con contraseña.pdf");
+        var plain = s.Open(Document());
+        SafeFile.Reached = (step, temp) =>
         {
-            var press = Task.Run(() =>
-            {
-                nint box = 0;
-                for (int i = 0; i < 200 && (box = FindWindow("#32770", title)) == 0; i++) Thread.Sleep(50);
-                Thread.Sleep(700);
-                Picture(box, picture + "-" + language);
-                PostMessage(box, 0x0111, button, 0); // el botón
-            });
-            var choice = (SaveChoice)typeof(MainWindow).GetMethod("ShowSaveProblem", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(s.Window, [problem])!;
-            WpfThread.Wait(press);
-            return choice;
-        }
-        const int cancel = 2, yes = 6, no = 7;
-        var full = SaveProblem.From(new IOException("", unchecked((int)0x80070070)))!;
-        Assert.Equal(L.T("No hay espacio suficiente en el disco."), full.Text);
-        Assert.Equal(SaveChoice.Retry, Ask(full, yes, "aviso-disco-lleno"));
-        Assert.Equal(SaveChoice.Elsewhere, Ask(full, no, "aviso-disco-lleno"));
-        Assert.Equal(SaveChoice.Cancel, Ask(full, cancel, "aviso-disco-lleno"));
-        var changed = SaveProblem.From(new ChangedOutsideException())!;
-        Assert.Equal(SaveChoice.Elsewhere, Ask(changed, yes, "aviso-cambio-externo"));
-        Assert.Equal(SaveChoice.Cancel, Ask(changed, no, "aviso-cambio-externo"));
+            if (step != "escrito") return;
+            using var file = new FileStream(temp, FileMode.Open, FileAccess.ReadWrite);
+            file.Seek(file.Length / 2, SeekOrigin.Begin);
+            int value = file.ReadByte();
+            file.Seek(-1, SeekOrigin.Current);
+            file.WriteByte((byte)(value ^ 1));
+        };
+        var locked = plain.Client!.ProtectAsync(new ProtectRequest("Clave de prueba", "", true, true, true, true, true, true), CancellationToken.None);
+        WpfThread.Wait(locked);
+        var write = MainWindow.WriteAtomicAsync(path, locked.Result, plain.Client);
+        WpfThread.PumpUntil(() => write.IsCompleted);
+        Assert.Equal(WorkerErrorCode.VerificationFailed, Assert.IsType<EngineErrorException>(write.Exception?.InnerException).Code);
+        Assert.False(File.Exists(path));
+        SafeFile.Reached = null;
+        WpfThread.Wait(MainWindow.WriteAtomicAsync(path, locked.Result, plain.Client));
+        Assert.Equal(locked.Result, File.ReadAllBytes(path));
     });
 
     // ---------------------------------------------------------------- Un disco de verdad: lleno, desconectado, con formato de memoria USB
@@ -695,6 +720,11 @@ public sealed class SafeSaveTests : IDisposable
             });
             Assert.True(s.Save(doc, path));
             Assert.Contains("No hay espacio", s.Problems.Single().Text, StringComparison.Ordinal);
+            // Las cifras salen del disco: quedaban unos 2 MB y el archivo nuevo mide algo más que el original.
+            double[] megabytes = [.. System.Text.RegularExpressions.Regex.Matches(s.Problems[0].Figures!, @"[\d.,]+(?= MB)").Select(m => double.Parse(m.Value, System.Globalization.CultureInfo.CurrentCulture))];
+            Assert.InRange(megabytes[0], 1, 2.1);
+            Assert.InRange(megabytes[1], original.Length / 1048576.0, original.Length / 1048576.0 + 0.5);
+            Assert.Equal(megabytes[1] - megabytes[0], megabytes[2], 0.05);
             AssertNoLeftovers(disk.Folder);
 
             // Otro programa ocupa lo que quedaba justo antes de escribir; se guarda en otra unidad.

@@ -82,7 +82,7 @@ public partial class MainWindow
     /// el documento: se ofrece reintentar o guardar en otro lugar.
     /// </summary>
     /// <param name="isCopy">Una copia aparte: el documento abierto sigue con sus cambios sin guardar.</param>
-    /// <returns>Dónde quedó guardado, o null si no se guardó.</returns>
+    /// <returns>Dónde quedó guardado, o null si no se guardó. Una copia para revisión no cuenta como guardar.</returns>
     private async Task<string?> SaveToAsync(DocumentViewModel doc, string target, int quarterTurns = 0, bool isCopy = false)
     {
         if (_saving) return null; // el motor compara el archivo con lo último que generó: de a uno
@@ -101,7 +101,7 @@ public partial class MainWindow
 
     private async Task<string?> SaveUntilDoneAsync(DocumentViewModel doc, string target, int quarterTurns, bool isCopy)
     {
-        bool signatureLoss = false, verify = true;
+        bool signatureLoss = false, verify = true, recreate = false;
         while (true)
         {
             SaveProblem problem;
@@ -122,11 +122,21 @@ public partial class MainWindow
                         if (verify && verifiable && doc.Client is { } client) await client.VerifyFileAsync(file, length, CancellationToken.None);
                     },
                     // Sin comprobar solo se guarda donde no hay nada.
-                    now => verify ? doc.IsAsKnownAsync(path, now) : throw new InvalidOperationException(L.T("Para guardarlo sin comprobar, elija un nombre que no exista.")));
+                    now => verify ? doc.IsAsKnownAsync(path, now) : throw new InvalidOperationException(L.T("Para guardarlo sin comprobar, elija un nombre que no exista.")),
+                    () =>
+                    {
+                        if (!recreate && doc.HasLost(path)) throw new OriginalMissingException();
+                    });
                 Mouse.OverrideCursor = null;
+                if (!verify)
+                {
+                    // Solo para mirarla: el documento sigue siendo el de antes, con todos sus cambios por guardar.
+                    StatusText.Text = L.F($"Copia para revisión guardada: {target}. No pasó la comprobación: sus cambios siguen pendientes en el documento.");
+                    return null;
+                }
                 bool same = string.Equals(Path.GetFullPath(target), Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
                 bool complete = (isCopy && (!same || quarterTurns != 0)) || doc.MarkSaved(target, written);
-                StatusText.Text = !complete ? L.F($"Guardado: {target}. Lo que cambió mientras se guardaba sigue pendiente.") : verify ? L.F($"Guardado: {target}") : L.F($"Guardado sin comprobar: {target}. Ábralo y revíselo; el original no cambió.");
+                StatusText.Text = !complete ? L.F($"Guardado: {target}. Lo que cambió mientras se guardaba sigue pendiente.") : L.F($"Guardado: {target}");
                 if (written.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
                 return target;
             }
@@ -150,30 +160,44 @@ public partial class MainWindow
             }
 
             StatusText.Text = L.T("No se guardó. Sus cambios siguen en el documento.");
-            var choice = AskSaveProblem?.Invoke(problem) ?? ShowSaveProblem(problem);
+            var choice = AskSaveProblem?.Invoke(problem) ?? SaveProblemDialog.Ask(this, problem, target);
             if (choice == SaveChoice.Retry && problem.CanRetry) continue;
-            if (choice != SaveChoice.Elsewhere || AskTarget(doc, L.T(" - copia"), L.T("Guardar en otro lugar")) is not { } other) return null;
+            if (choice == SaveChoice.Recreate && problem.CanRecreate)
+            {
+                recreate = true;
+                continue;
+            }
+            if (choice != SaveChoice.Elsewhere || (problem.Unverified ? AskReviewTarget(doc) : AskTarget(doc, L.T(" - copia"), L.T("Guardar en otro lugar"))) is not { } other) return null;
             target = other;
+            recreate = false; // valía para el otro archivo
             verify = !problem.Unverified;
         }
     }
 
-    private SaveChoice ShowSaveProblem(SaveProblem problem)
+    /// <summary>Dónde dejar una copia que no pasó la comprobación: solo un nombre que no exista, no se ofrece reemplazar nada.</summary>
+    private string? AskReviewTarget(DocumentViewModel doc)
     {
-        string text = problem.Text + "\n\n" + L.T("No se guardó: el archivo anterior sigue como estaba y sus cambios siguen en el documento.") + "\n\n";
-        if (problem.CanRetry)
+        string name = SafeFileName(Path.GetFileNameWithoutExtension(doc.FilePath) + L.T(" - para revisar")), folder = Path.GetDirectoryName(doc.FilePath) ?? "";
+        if (ChooseTarget is { } choose) return choose(name);
+        string free = name;
+        for (int n = 2; File.Exists(Path.Combine(folder, free + ".pdf")); n++) free = $"{name} ({n})";
+        var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            return MessageBox.Show(this, text + L.T("Sí: volver a intentarlo.\nNo: guardar en otro lugar.\nCancelar: seguir sin guardar."), L.T("No se pudo guardar"),
-                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes) switch
-            {
-                MessageBoxResult.Yes => SaveChoice.Retry,
-                MessageBoxResult.No => SaveChoice.Elsewhere,
-                _ => SaveChoice.Cancel,
-            };
-        }
-        string question = problem.Unverified ? L.T("¿Guardarlo de todos modos con otro nombre, para revisarlo?") : L.T("¿Guardar sus cambios con otro nombre?");
-        return MessageBox.Show(this, text + question, L.T("No se pudo guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.Yes) == MessageBoxResult.Yes
-            ? SaveChoice.Elsewhere : SaveChoice.Cancel;
+            FileName = free + ".pdf",
+            InitialDirectory = folder,
+            Filter = L.T("Documentos PDF (*.pdf)|*.pdf"),
+            DefaultExt = ".pdf",
+            AddExtension = true,
+            Title = L.T("Guardar copia para revisión"),
+            OverwritePrompt = false,
+        };
+        dialog.FileOk += (_, e) =>
+        {
+            if (!File.Exists(dialog.FileName)) return;
+            e.Cancel = true; // el cuadro sigue abierto para elegir otro nombre
+            MessageBox.Show(this, L.T("Ya existe un archivo con ese nombre. La copia para revisión no reemplaza archivos: elija otro nombre."), dialog.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        };
+        return dialog.ShowDialog(this) == true ? Path.GetFullPath(dialog.FileName) : null;
     }
 
     /// <summary>

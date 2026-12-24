@@ -12,7 +12,7 @@ namespace ThorPdf.Worker;
 /// </summary>
 internal sealed partial class PdfEngine
 {
-    /// <summary>Páginas cambiadas que se comparan una por una. Con más, las primeras; las demás solo por tamaño y número.</summary>
+    /// <summary>Páginas cambiadas que se comparan una por una. Con más, las primeras; las demás, por tamaño, número y huella.</summary>
     private const int MaxComparedPages = 200;
 
     /// <summary>Páginas modificadas desde que se abrió el documento (comentarios, texto, imágenes, formulario).</summary>
@@ -22,8 +22,9 @@ internal sealed partial class PdfEngine
 
     /// <param name="Sizes">Tamaño de cada página, o null si solo importa cuántas son.</param>
     /// <param name="OriginalFirst">El resultado empieza con el documento abierto, byte por byte (guardado incremental).</param>
+    /// <param name="Hash">Huella SHA-256 de los bytes generados: cubre lo que no se mira por dentro (páginas sin comparar, contenido cifrado).</param>
     private sealed record Expectation(int Pages, bool Encrypted, bool NeedsPassword, PageSize[]? Sizes = null, uint Permissions = 0, int Form = 0,
-        int Signatures = 0, int Attachments = 0, bool Outline = false, bool OriginalFirst = false, PageDigest[]? Changed = null);
+        int Signatures = 0, int Attachments = 0, bool Outline = false, bool OriginalFirst = false, PageDigest[]? Changed = null, byte[]? Hash = null);
 
     private sealed record PageDigest(int Page, string[] Annotations, string Text, int Images);
 
@@ -32,6 +33,9 @@ internal sealed partial class PdfEngine
 
     /// <summary>Un documento nuevo con todas las páginas del abierto.</summary>
     public void ExpectCopy(bool encrypted = false, bool needsPassword = false) => ExpectCopy(_pageCount, encrypted, needsPassword);
+
+    /// <summary>Anota la huella de lo último que se generó. Se llama antes de atender el pedido siguiente.</summary>
+    public void Seal(byte[] hash) => _expected = _expected is { } expected ? expected with { Hash = hash } : null;
 
     /// <summary>El documento abierto, tal como está en este momento.</summary>
     private void ExpectCurrent(bool incremental)
@@ -111,23 +115,46 @@ internal sealed partial class PdfEngine
     /// Comprueba el archivo recién escrito contra lo último que generó este motor. Lanza <see cref="WorkerErrorCode.VerificationFailed"/>
     /// con el motivo si no es lo que se esperaba.
     /// </summary>
-    public unsafe void VerifyFile(OpenFileHandleRequest request)
+    public void VerifyFile(OpenFileHandleRequest request)
     {
         using var file = new Microsoft.Win32.SafeHandles.SafeFileHandle((IntPtr)request.Handle, ownsHandle: true);
         RequireDocument();
         if (_expected is not { } expected) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay ningún archivo que comprobar.");
         if (file.IsInvalid) throw new EngineException(WorkerErrorCode.InvalidRequest, "Identificador de archivo inválido.");
         if (RandomAccess.GetLength(file) != request.Length) throw Failed("el archivo escrito no tiene el tamaño esperado.");
-        if (expected.OriginalFirst && !StartsWithOriginal(file)) throw Failed("el contenido original no quedó intacto.");
 
+        // Leer el archivo entero lleva su tiempo: se hace a la vez que PDFium mira la estructura y las páginas.
+        var reading = Task.Run(() => ReadBack(file, expected));
+        EngineException? problem = null;
+        try
+        {
+            OpenAndCompare(file, request.Length, expected);
+        }
+        catch (EngineException ex)
+        {
+            problem = ex;
+        }
+        finally
+        {
+            Task.WaitAny(reading); // el archivo se cierra al salir: nadie puede seguir leyéndolo
+        }
+        var (original, hash) = reading.GetAwaiter().GetResult();
+        if (!original) throw Failed("el contenido original no quedó intacto.");
+        if (problem is not null) throw problem;
+        if (expected.Hash is { } made && !made.AsSpan().SequenceEqual(hash)) throw Failed("lo que quedó en el disco no es lo que se generó.");
+    }
+
+    private unsafe void OpenAndCompare(Microsoft.Win32.SafeHandles.SafeFileHandle file, long length, Expectation expected)
+    {
         s_written = file;
-        var access = new FPDF_FILEACCESS { FileLength = checked((uint)request.Length), GetBlock = &ReadWrittenBlock, Param = null };
+        var access = new FPDF_FILEACCESS { FileLength = checked((uint)length), GetBlock = &ReadWrittenBlock, Param = null };
         IntPtr document = FPDF_LoadCustomDocument(&access, null);
         try
         {
             if (document == IntPtr.Zero)
             {
-                // La contraseña para abrir no se conserva: que la pida ya indica que la estructura y el cifrado se leen bien.
+                // La contraseña para abrir no se conserva: que la pida ya indica que la estructura y el cifrado se leen bien. Lo demás
+                // lo asegura la huella.
                 if (expected.NeedsPassword && FPDF_GetLastError() == FPDF_ERR_PASSWORD) return;
                 throw Failed("el archivo escrito no se puede abrir.");
             }
@@ -181,26 +208,35 @@ internal sealed partial class PdfEngine
 
     private static EngineException Failed(string reason) => new(WorkerErrorCode.VerificationFailed, "La comprobación del archivo guardado falló: " + reason);
 
-    private unsafe bool StartsWithOriginal(Microsoft.Win32.SafeHandles.SafeFileHandle file)
+    /// <summary>
+    /// Lee el archivo escrito una sola vez, por partes: si empieza con el documento original (cuando corresponde) y qué huella tiene.
+    /// </summary>
+    /// <returns>Huella vacía si no se pudo leer entero.</returns>
+    private unsafe (bool Original, byte[] Hash) ReadBack(Microsoft.Win32.SafeHandles.SafeFileHandle file, Expectation expected)
     {
-        long length = (long)_bufferLength;
-        if (RandomAccess.GetLength(file) < length) return false;
+        long length = RandomAccess.GetLength(file), original = expected.OriginalFirst ? (long)_bufferLength : 0;
+        if (length < original) return (false, []);
+        long end = expected.Hash is null ? original : length;
         const int Block = 1 << 20;
-        byte[] written = new byte[Block], original = _buffer == IntPtr.Zero ? new byte[Block] : [];
-        for (long at = 0; at < length; at += Block)
+        byte[] written = new byte[Block], source = original > 0 && _buffer == IntPtr.Zero ? new byte[Block] : [];
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        for (long at = 0; at < end; at += Block)
         {
-            var now = written.AsSpan(0, (int)Math.Min(Block, length - at));
-            if (!ReadAt(file, now, at)) return false;
+            var now = written.AsSpan(0, (int)Math.Min(Block, end - at));
+            if (!ReadAt(file, now, at)) return (at >= original, []);
+            if (expected.Hash is not null) hash.AppendData(now);
+            if (at >= original) continue;
+            var before = now[..(int)Math.Min(now.Length, original - at)];
             if (_buffer != IntPtr.Zero)
             {
-                if (!now.SequenceEqual(new ReadOnlySpan<byte>((byte*)_buffer + at, now.Length))) return false;
+                if (!before.SequenceEqual(new ReadOnlySpan<byte>((byte*)_buffer + at, before.Length))) return (false, []);
             }
-            else if (s_file is not { IsClosed: false } source || !ReadAt(source, original.AsSpan(0, now.Length), at) || !now.SequenceEqual(original.AsSpan(0, now.Length)))
+            else if (s_file is not { IsClosed: false } open || !ReadAt(open, source.AsSpan(0, before.Length), at) || !before.SequenceEqual(source.AsSpan(0, before.Length)))
             {
-                return false;
+                return (false, []);
             }
         }
-        return true;
+        return (true, hash.GetHashAndReset());
     }
 
     /// <summary>El archivo que se está comprobando.</summary>

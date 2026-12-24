@@ -1,0 +1,101 @@
+# TEMPORAL (1.3.6-beta.1): prueba los avisos, también con alto contraste, y compara guardar con y sin huella en la misma máquina. No publica nada: solo lee el repositorio.
+name: Mediciones
+
+on:
+  push:
+    branches: [claude/project-thread-p9wqwr]
+    paths: ['.github/workflows/mediciones.yml', 'tools/desarrollo/comparar-versiones/**']
+
+permissions:
+  contents: read
+
+jobs:
+  avisos:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        contraste: ['no', 'si']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: global.json
+      - name: Motores
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: foreach ($engine in 'pdfium', 'qpdf', 'tesseract') { & "./native/fetch-$engine.ps1" }
+      - name: Alto contraste
+        if: matrix.contraste == 'si'
+        shell: pwsh
+        run: |
+          Add-Type @'
+          using System; using System.Runtime.InteropServices;
+          public static class Hc {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct HIGHCONTRAST { public int cbSize; public int dwFlags; public string scheme; }
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool SystemParametersInfoW(uint a, uint b, ref HIGHCONTRAST c, uint d);
+            public static bool On() { var h = new HIGHCONTRAST { cbSize = Marshal.SizeOf<HIGHCONTRAST>(), dwFlags = 1, scheme = "High Contrast Black" }; return SystemParametersInfoW(0x43, (uint)h.cbSize, ref h, 3); }
+          }
+          '@
+          "Activado: $([Hc]::On())"
+          Start-Sleep 5
+      - name: Probar
+        shell: pwsh
+        run: |
+          $filter = 'FullyQualifiedName~SaveProblemDialogTests'
+          if ('${{ matrix.contraste }}' -eq 'no') { $filter += '|FullyQualifiedName~SafeSaveTests|FullyQualifiedName~SafeFileTests|FullyQualifiedName~LocalizationTests' }
+          dotnet test tests/ThorPdf.App.Tests -c Release --filter $filter --logger "console;verbosity=normal"
+          $code = $LASTEXITCODE
+          Get-ChildItem artifacts/mediciones/vistas -Filter aviso*.png -ErrorAction SilentlyContinue | ForEach-Object {
+            $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
+            for ($k = 0; $k -lt $b64.Length; $k += 4000) { Write-Host "[VISTA] $($_.Name) $($b64.Substring($k, [Math]::Min(4000, $b64.Length - $k)))" }
+          }
+          exit $code
+  comparar:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: # un documento por máquina; las dos versiones, siempre en la misma
+        documento: [imagenes-100, imagenes-300, imagenes-500, texto-100]
+    env:
+      CI: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: candidata
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: e218149
+          path: referencia
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          global-json-file: candidata/global.json
+      - name: Motores
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($root in 'referencia', 'candidata') {
+            foreach ($engine in 'pdfium', 'qpdf', 'tesseract') { & "./$root/native/fetch-$engine.ps1" }
+          }
+      - name: Medir
+        shell: pwsh
+        run: ./candidata/tools/desarrollo/comparar-versiones/comparar.ps1 -Reference referencia -Candidate candidata -Work "$env:RUNNER_TEMP/medir" -Document ${{ matrix.documento }} -Out resultados.csv
+      - name: Resumen
+        if: ${{ !startsWith(matrix.documento, 'limite') }}
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors | Format-List
+          "Memoria: $([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)) GB"
+          python candidata/tools/desarrollo/comparar-versiones/resumen.py resultados.csv | Tee-Object -FilePath resumen.md
+          Get-Content resultados.csv
+          Get-Content resumen.md | Add-Content $env:GITHUB_STEP_SUMMARY

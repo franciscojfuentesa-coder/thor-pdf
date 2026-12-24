@@ -142,7 +142,7 @@ while (true)
             {
                 var result = engine.Compress(MessageCodec.DecodeCompress(payload));
                 engine.ExpectCopy();
-                await FrameIO.WriteAsync(output, MessageType.CompressedDocument, MessageCodec.Encode(result), ct);
+                await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                 break;
             }
             case MessageType.AddMarkup:
@@ -181,7 +181,7 @@ while (true)
             {
                 var redacted = engine.Redact(MessageCodec.DecodeRedact(payload));
                 engine.ExpectCopy();
-                await FrameIO.WriteAsync(output, MessageType.RedactedDocument, MessageCodec.Encode(redacted), ct);
+                await SendPdfAsync(output, engine, MessageType.RedactedDocument, MessageCodec.Encode(redacted), redacted.Pdf, ct);
                 break;
             }
             case MessageType.AddFreeText:
@@ -202,7 +202,7 @@ while (true)
                 CryptographicOperations.ZeroMemory(payload);
                 byte[] locked = engine.Protect(protect);
                 engine.ExpectCopy(encrypted: true, needsPassword: protect.OpenPassword.Length > 0);
-                await FrameIO.WriteAsync(output, MessageType.ProtectedDocument, locked, ct);
+                await SendPdfAsync(output, engine, MessageType.ProtectedDocument, locked, locked, ct);
                 break;
             }
             case MessageType.RemoveProtection:
@@ -210,7 +210,7 @@ while (true)
                 MessageCodec.RequireEmpty(payload);
                 byte[] open = engine.RemoveProtection();
                 engine.ExpectCopy();
-                await FrameIO.WriteAsync(output, MessageType.UnprotectedDocument, open, ct);
+                await SendPdfAsync(output, engine, MessageType.UnprotectedDocument, open, open, ct);
                 break;
             }
             case MessageType.UnlockOwner:
@@ -227,7 +227,7 @@ while (true)
             {
                 var clean = engine.Sanitize(MessageCodec.DecodeSanitize(payload));
                 engine.ExpectCopy();
-                await FrameIO.WriteAsync(output, MessageType.SanitizedDocument, MessageCodec.Encode(clean), ct);
+                await SendPdfAsync(output, engine, MessageType.SanitizedDocument, MessageCodec.Encode(clean), clean.Pdf, ct);
                 break;
             }
             case MessageType.ListPageAnnotations:
@@ -320,13 +320,13 @@ while (true)
                 var saveRequest = MessageCodec.DecodeSaveDocument(payload);
                 // Directo desde memoria nativa: con PDF de cientos de MB, una copia más superaba la memoria del motor.
                 using var saved = engine.SaveNativeWithChanges(saveRequest);
-                await FrameIO.WriteAsync(output, MessageType.SavedDocument, saved.Memory, ct);
+                await SendPdfAsync(output, engine, MessageType.SavedDocument, saved.Memory, saved.Memory, ct);
                 break;
             }
             case MessageType.BuildDocument:
             {
                 using var pdf = engine.BuildDocumentNative(MessageCodec.DecodeBuildDocument(payload));
-                await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf.Memory, ct);
+                await SendPdfAsync(output, engine, MessageType.BuiltDocument, pdf.Memory, pdf.Memory, ct);
                 break;
             }
             case MessageType.VerifyFile:
@@ -370,4 +370,18 @@ while (true)
     payload = null!;
     frame = null;
     MemoryReleaser.ReleaseIfLarge();
+}
+
+// Entrega un PDF y calcula mientras tanto su huella, para reconocerlo después en el disco. No se atiende otro pedido hasta terminar.
+static async Task SendPdfAsync(Stream output, PdfEngine engine, MessageType type, ReadOnlyMemory<byte> frame, ReadOnlyMemory<byte> pdf, CancellationToken ct)
+{
+    var hash = Task.Run(() => SHA256.HashData(pdf.Span), CancellationToken.None);
+    try
+    {
+        await FrameIO.WriteAsync(output, type, frame, ct);
+    }
+    finally
+    {
+        engine.Seal(await hash); // también si falla el envío: hasta aquí se está leyendo esa memoria
+    }
 }

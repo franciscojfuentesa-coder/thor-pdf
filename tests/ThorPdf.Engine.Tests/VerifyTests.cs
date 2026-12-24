@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using ThorPdf.Core.Ipc;
 using ThorPdf.Worker;
@@ -174,5 +175,72 @@ public class VerifyTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>
+    /// Un solo bit cambiado en lo que se agregó, en cualquier parte: por dentro muchas veces no se nota, y con contraseña para abrir
+    /// casi nunca. La huella lo ve siempre, y no hace falta conservar la contraseña.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("clave")]
+    public void OneBitChanged_IsAlwaysSeen(string? password)
+    {
+        byte[] pdf = Pdf();
+        if (password is not null)
+        {
+            using var plain = Open(pdf);
+            pdf = plain.Protect(new ProtectRequest(password, "", true, true, true, true, true, true));
+        }
+        using var engine = Open(pdf, password);
+        engine.AddNote(new AddNoteRequest(0, 100, 100, 0xFFE600, "Nota: ñandú y 漢字"));
+        byte[] saved = engine.SaveWithChanges();
+        engine.Seal(SHA256.HashData(saved));
+        Assert.Null(Check(engine, saved));
+        for (int i = 0; i < 60; i++)
+        {
+            int at = pdf.Length + (int)((long)(saved.Length - pdf.Length) * i / 60);
+            saved[at] ^= 1;
+            Assert.NotNull(Check(engine, saved));
+            saved[at] ^= 1;
+        }
+        Assert.Null(Check(engine, saved));
+    }
+
+    /// <summary>Con más de 200 páginas cambiadas solo se comparan por dentro las primeras: las demás las cubre la huella.</summary>
+    [Fact]
+    public void AChangeInAPageThatIsNotCompared_IsSeen()
+    {
+        byte[] pdf = Pdf(260);
+        using var engine = Open(pdf);
+        for (int page = 0; page < 260; page++) engine.AddNote(new AddNoteRequest(page, 100, 100, 0xFFE600, $"Nota de la hoja {page + 1:000}"));
+        byte[] saved = engine.SaveWithChanges();
+        byte[] text = Encoding.ASCII.GetBytes("hoja 250");
+        int at = saved.AsSpan().LastIndexOf(text);
+        Assert.True(at > pdf.Length);
+        saved[at + 7] = (byte)'9';
+        Assert.Null(Check(engine, saved)); // sin huella no se nota
+        saved[at + 7] = (byte)'0';
+        engine.Seal(SHA256.HashData(saved));
+        Assert.Null(Check(engine, saved));
+        saved[at + 7] = (byte)'9';
+        Assert.Contains("no es lo que se generó", Check(engine, saved), StringComparison.Ordinal);
+    }
+
+    /// <summary>La huella es de un archivo: el siguiente que se genera no hereda la del anterior.</summary>
+    [Fact]
+    public void TheSeal_IsNotInherited()
+    {
+        using var engine = Open(Pdf());
+        engine.Seal(new byte[32]); // sin nada generado no hay qué anotar
+        Edit(engine);
+        byte[] first = engine.SaveWithChanges();
+        engine.Seal(SHA256.HashData(first));
+        engine.AddNote(new AddNoteRequest(0, 200, 200, 0xFFE600, "Otra"));
+        byte[] second = engine.SaveWithChanges();
+        Assert.Null(Check(engine, second));
+        engine.Seal(SHA256.HashData(second));
+        Assert.Null(Check(engine, second));
+        Assert.NotNull(Check(engine, first));
     }
 }
