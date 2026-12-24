@@ -45,6 +45,10 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDF_GetPageCount(IntPtr document);
 
+    /// <summary>Cero si la tabla de referencias estaba dañada y PDFium la reconstruyó.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDF_DocumentHasValidCrossReferenceTable(IntPtr document);
+
     // ---------- Organización de páginas y guardado (fpdf_ppo.h, fpdf_save.h, fpdf_edit.h) ----------
 
     public const uint FPDF_NO_INCREMENTAL = 1 << 1;

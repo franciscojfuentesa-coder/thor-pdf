@@ -355,7 +355,7 @@ public sealed class BatchWindow : Window
                 // Girar todas las páginas no necesita un documento nuevo: conserva contraseña, formulario y todo lo demás.
                 if (info.IsSigned && !AcceptLosses(MainWindow.PlainResultText(false, true, false, several: false))) return L.T("se omitió: perdería su firma digital.");
                 string turned = UniquePath(outDir, MainWindow.SafeFileName(stem + suffix));
-                await MainWindow.WriteAtomicAsync(turned, await client.SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true, turns), CancellationToken.None));
+                await MainWindow.WriteAtomicAsync(turned, await client.SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true, turns), CancellationToken.None), client);
                 Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(turned)}");
                 return null;
             }
@@ -376,7 +376,7 @@ public sealed class BatchWindow : Window
                         return null;
                     }
                     string target = UniquePath(outDir, MainWindow.SafeFileName(stem + suffix));
-                    await MainWindow.WriteAtomicAsync(target, result.Pdf);
+                    await MainWindow.WriteAtomicAsync(target, result.Pdf, client);
                     Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(target)} ({before / 1024:N0} KB → {result.Pdf.Length / 1024:N0} KB)");
                     return null;
                 }
@@ -431,7 +431,7 @@ public sealed class BatchWindow : Window
         }
         catch (Exception ex) when (ex is EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            return ex.Message;
+            return SaveProblem.Describe(ex) ?? ex.Message;
         }
     }
 
@@ -525,7 +525,7 @@ public sealed class BatchWindow : Window
     {
         byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
         string target = UniquePath(outDir, MainWindow.SafeFileName(baseName));
-        await MainWindow.WriteAtomicAsync(target, pdf);
+        await MainWindow.WriteAtomicAsync(target, pdf, client);
         return target;
     }
 

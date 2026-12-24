@@ -141,6 +141,7 @@ while (true)
             case MessageType.CompressDocument:
             {
                 var result = engine.Compress(MessageCodec.DecodeCompress(payload));
+                engine.ExpectCopy();
                 await FrameIO.WriteAsync(output, MessageType.CompressedDocument, MessageCodec.Encode(result), ct);
                 break;
             }
@@ -177,8 +178,12 @@ while (true)
                 break;
             }
             case MessageType.Redact:
-                await FrameIO.WriteAsync(output, MessageType.RedactedDocument, MessageCodec.Encode(engine.Redact(MessageCodec.DecodeRedact(payload))), ct);
+            {
+                var redacted = engine.Redact(MessageCodec.DecodeRedact(payload));
+                engine.ExpectCopy();
+                await FrameIO.WriteAsync(output, MessageType.RedactedDocument, MessageCodec.Encode(redacted), ct);
                 break;
+            }
             case MessageType.AddFreeText:
                 engine.AddFreeText(MessageCodec.DecodeAddFreeText(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
@@ -195,13 +200,19 @@ while (true)
             {
                 var protect = MessageCodec.DecodeProtect(payload);
                 CryptographicOperations.ZeroMemory(payload);
-                await FrameIO.WriteAsync(output, MessageType.ProtectedDocument, engine.Protect(protect), ct);
+                byte[] locked = engine.Protect(protect);
+                engine.ExpectCopy(encrypted: true, needsPassword: protect.OpenPassword.Length > 0);
+                await FrameIO.WriteAsync(output, MessageType.ProtectedDocument, locked, ct);
+                break;
             }
-                break;
             case MessageType.RemoveProtection:
+            {
                 MessageCodec.RequireEmpty(payload);
-                await FrameIO.WriteAsync(output, MessageType.UnprotectedDocument, engine.RemoveProtection(), ct);
+                byte[] open = engine.RemoveProtection();
+                engine.ExpectCopy();
+                await FrameIO.WriteAsync(output, MessageType.UnprotectedDocument, open, ct);
                 break;
+            }
             case MessageType.UnlockOwner:
                 string ownerPassword = MessageCodec.DecodePassword(payload);
                 CryptographicOperations.ZeroMemory(payload);
@@ -213,8 +224,12 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.HiddenReport, MessageCodec.Encode(engine.InspectHidden()), ct);
                 break;
             case MessageType.Sanitize:
-                await FrameIO.WriteAsync(output, MessageType.SanitizedDocument, MessageCodec.Encode(engine.Sanitize(MessageCodec.DecodeSanitize(payload))), ct);
+            {
+                var clean = engine.Sanitize(MessageCodec.DecodeSanitize(payload));
+                engine.ExpectCopy();
+                await FrameIO.WriteAsync(output, MessageType.SanitizedDocument, MessageCodec.Encode(clean), ct);
                 break;
+            }
             case MessageType.ListPageAnnotations:
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList,
                     MessageCodec.Encode(engine.ListPageAnnotations(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
@@ -314,6 +329,10 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf.Memory, ct);
                 break;
             }
+            case MessageType.VerifyFile:
+                engine.VerifyFile(MessageCodec.DecodeOpenFileHandle(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.CloseDocument:
                 MessageCodec.RequireEmpty(payload);
                 engine.CloseDocument();

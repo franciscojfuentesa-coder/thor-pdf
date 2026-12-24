@@ -401,6 +401,8 @@ public enum WorkerErrorCode
     AssemblyNotAllowed = 8,
     /// <summary>Guardar así invalidaría la firma digital: hace falta que el usuario lo acepte.</summary>
     SignatureAtRisk = 9,
+    /// <summary>El archivo escrito no es lo que se esperaba: no debe reemplazar a ninguno.</summary>
+    VerificationFailed = 10,
 }
 
 /// <summary>Entrada del índice. PageIndex = -1 si no apunta a una página del documento.</summary>

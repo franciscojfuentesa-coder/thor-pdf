@@ -42,26 +42,30 @@ public partial class MainWindow
         return _textDoc != doc || await FinishParagraphAsync(discard: true);
     }
 
-    /// <summary>Los bytes para guardar. Si la firma digital dejaría de ser válida, pregunta antes.</summary>
-    /// <returns>Null si se prefirió no guardar.</returns>
-    private async Task<byte[]?> ProduceAsync(DocumentViewModel doc, int quarterTurns = 0)
+    /// <summary>Pregunta qué hacer si no se pudo guardar (las pruebas la reemplazan).</summary>
+    internal Func<SaveProblem, SaveChoice>? AskSaveProblem { get; set; }
+
+    /// <summary>Escribe el documento con sus cambios. Si la firma digital dejaría de ser válida, pregunta antes.</summary>
+    /// <param name="signatureLoss">Ya se aceptó perder la firma; así no se vuelve a preguntar al reintentar.</param>
+    /// <returns>Si se puede comprobar el resultado, o null si se prefirió no guardar.</returns>
+    private async Task<(bool Verifiable, bool SignatureLoss)?> ProduceAsync(DocumentViewModel doc, Stream target, int quarterTurns, bool signatureLoss)
     {
-        bool accepted = false;
-        if (quarterTurns != 0 && doc.IsSigned)
+        if (quarterTurns != 0 && doc.IsSigned && !signatureLoss)
         {
             if (!Accept(L.T("La copia lleva aplicado el giro de la vista: en ella la firma digital dejará de ser válida (el original no cambia)."))) return null;
-            accepted = true;
+            signatureLoss = true;
+            Mouse.OverrideCursor = Cursors.Wait;
         }
         try
         {
-            return await doc.SaveWithChangesAsync(new SaveDocumentRequest(accepted, quarterTurns));
+            return (await doc.WriteWithChangesAsync(new SaveDocumentRequest(signatureLoss, quarterTurns), target), signatureLoss);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.SignatureAtRisk)
         {
             if (!Accept(ex.Message)) return null;
         }
         Mouse.OverrideCursor = Cursors.Wait;
-        return await doc.SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true, quarterTurns));
+        return (await doc.WriteWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true, quarterTurns), target), true);
 
         bool Accept(string reason)
         {
@@ -73,31 +77,103 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Escribe el documento con sus cambios en ese archivo.</summary>
+    /// <summary>
+    /// Escribe el documento con sus cambios en ese archivo. Si no se puede, el archivo que hubiera sigue intacto y los cambios, en
+    /// el documento: se ofrece reintentar o guardar en otro lugar.
+    /// </summary>
     /// <param name="isCopy">Una copia aparte: el documento abierto sigue con sus cambios sin guardar.</param>
-    private async Task<bool> SaveToAsync(DocumentViewModel doc, string target, int quarterTurns = 0, bool isCopy = false)
+    /// <returns>Dónde quedó guardado, o null si no se guardó.</returns>
+    private async Task<string?> SaveToAsync(DocumentViewModel doc, string target, int quarterTurns = 0, bool isCopy = false)
     {
+        if (_saving) return null; // el motor compara el archivo con lo último que generó: de a uno
+        _saving = true;
         try
         {
-            Mouse.OverrideCursor = Cursors.Wait;
-            if (await ProduceAsync(doc, quarterTurns) is not { } pdf) return false;
-            await WriteAtomicAsync(target, pdf);
-            Mouse.OverrideCursor = null;
-            bool same = string.Equals(Path.GetFullPath(target), Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
-            if (!isCopy || (same && quarterTurns == 0)) doc.MarkSaved(target);
-            StatusText.Text = L.F($"Guardado: {target}");
-            return true;
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
-        {
-            Mouse.OverrideCursor = null;
-            ErrorDialog.Show(this, L.T("No se pudo guardar el documento."), ex);
-            return false;
+            return await SaveUntilDoneAsync(doc, target, quarterTurns, isCopy);
         }
         finally
         {
-            Mouse.OverrideCursor = null;
+            _saving = false;
         }
+    }
+
+    private bool _saving;
+
+    private async Task<string?> SaveUntilDoneAsync(DocumentViewModel doc, string target, int quarterTurns, bool isCopy)
+    {
+        bool signatureLoss = false, verify = true;
+        while (true)
+        {
+            SaveProblem problem;
+            try
+            {
+                Mouse.OverrideCursor = Cursors.Wait;
+                bool verifiable = false;
+                string path = target;
+                var written = await SafeFile.WriteAsync(target, async file =>
+                    {
+                        if (await ProduceAsync(doc, file, quarterTurns, signatureLoss) is not { } made) throw new OperationCanceledException();
+                        (verifiable, signatureLoss) = made;
+                    },
+                    async (file, length) =>
+                    {
+                        byte[] head = new byte[(int)Math.Min(1024, length)];
+                        if (await RandomAccess.ReadAsync(file, head, 0) == 0 || !LooksLikePdf(head)) throw new InvalidDataException(L.T("El motor devolvió un resultado que no es un PDF."));
+                        if (verify && verifiable && doc.Client is { } client) await client.VerifyFileAsync(file, length, CancellationToken.None);
+                    },
+                    // Sin comprobar solo se guarda donde no hay nada.
+                    now => verify ? doc.IsAsKnownAsync(path, now) : throw new InvalidOperationException(L.T("Para guardarlo sin comprobar, elija un nombre que no exista.")));
+                Mouse.OverrideCursor = null;
+                bool same = string.Equals(Path.GetFullPath(target), Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
+                bool complete = (isCopy && (!same || quarterTurns != 0)) || doc.MarkSaved(target, written);
+                StatusText.Text = !complete ? L.F($"Guardado: {target}. Lo que cambió mientras se guardaba sigue pendiente.") : verify ? L.F($"Guardado: {target}") : L.F($"Guardado sin comprobar: {target}. Ábralo y revíselo; el original no cambió.");
+                if (written.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
+                return target;
+            }
+            catch (OperationCanceledException)
+            {
+                return null; // se prefirió no perder la firma, o se cerró la pestaña
+            }
+            catch (Exception ex) when (SaveProblem.From(ex) is { } known)
+            {
+                problem = known;
+            }
+            catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
+            {
+                Mouse.OverrideCursor = null;
+                ErrorDialog.Show(this, L.T("No se pudo guardar el documento."), ex);
+                return null;
+            }
+            finally
+            {
+                Mouse.OverrideCursor = null;
+            }
+
+            StatusText.Text = L.T("No se guardó. Sus cambios siguen en el documento.");
+            var choice = AskSaveProblem?.Invoke(problem) ?? ShowSaveProblem(problem);
+            if (choice == SaveChoice.Retry && problem.CanRetry) continue;
+            if (choice != SaveChoice.Elsewhere || AskTarget(doc, L.T(" - copia"), L.T("Guardar en otro lugar")) is not { } other) return null;
+            target = other;
+            verify = !problem.Unverified;
+        }
+    }
+
+    private SaveChoice ShowSaveProblem(SaveProblem problem)
+    {
+        string text = problem.Text + "\n\n" + L.T("No se guardó: el archivo anterior sigue como estaba y sus cambios siguen en el documento.") + "\n\n";
+        if (problem.CanRetry)
+        {
+            return MessageBox.Show(this, text + L.T("Sí: volver a intentarlo.\nNo: guardar en otro lugar.\nCancelar: seguir sin guardar."), L.T("No se pudo guardar"),
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Warning, MessageBoxResult.Yes) switch
+            {
+                MessageBoxResult.Yes => SaveChoice.Retry,
+                MessageBoxResult.No => SaveChoice.Elsewhere,
+                _ => SaveChoice.Cancel,
+            };
+        }
+        string question = problem.Unverified ? L.T("¿Guardarlo de todos modos con otro nombre, para revisarlo?") : L.T("¿Guardar sus cambios con otro nombre?");
+        return MessageBox.Show(this, text + question, L.T("No se pudo guardar"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.Yes) == MessageBoxResult.Yes
+            ? SaveChoice.Elsewhere : SaveChoice.Cancel;
     }
 
     /// <summary>
@@ -117,7 +193,8 @@ public partial class MainWindow
         _organizing = true;
         try
         {
-            if (!await SaveToAsync(doc, target, turns, isCopy: true)) return false;
+            if (await SaveToAsync(doc, target, turns, isCopy: true) is not { } saved) return false;
+            target = saved;
         }
         finally
         {

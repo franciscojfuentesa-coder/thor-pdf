@@ -83,7 +83,25 @@ internal sealed partial class PdfEngine
         FPDF_ClosePage(page);
     }
 
-    private unsafe NativeBuffer SaveCurrent(bool signed, bool allowSignatureLoss)
+    private bool _savedIncrementally;
+
+    private NativeBuffer SaveCurrent(bool signed, bool allowSignatureLoss)
+    {
+        _savedIncrementally = false;
+        var saved = WriteCurrent(signed, allowSignatureLoss);
+        try
+        {
+            ExpectCurrent(_savedIncrementally); // ahora: después el documento abierto puede seguir cambiando
+            return saved;
+        }
+        catch
+        {
+            ((IDisposable)saved).Dispose();
+            throw;
+        }
+    }
+
+    private unsafe NativeBuffer WriteCurrent(bool signed, bool allowSignatureLoss)
     {
         long hint = (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10);
         try
@@ -95,7 +113,11 @@ internal sealed partial class PdfEngine
                 WriteXrefProperly(ref buffer, ref length);
                 // Un archivo guardado con una versión anterior de THOR puede traer esa tabla mal escrita: se reescribe entero y queda
                 // sano. Con firma no: lo firmado no se toca.
-                if (signed || XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length)))) return new NativeBuffer(buffer, length);
+                if (signed || XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
+                {
+                    _savedIncrementally = true;
+                    return new NativeBuffer(buffer, length);
+                }
             }
             Marshal.FreeHGlobal(buffer);
         }

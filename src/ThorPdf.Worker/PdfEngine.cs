@@ -23,6 +23,9 @@ internal sealed partial class PdfEngine : IDisposable
     private IntPtr _document;
     private int _pageCount;
 
+    /// <summary>Hizo falta una contraseña para abrirlo (la contraseña no se conserva).</summary>
+    private bool _openedWithPassword;
+
     public PdfEngine() => FPDF_InitLibrary();
 
     public DocumentInfo Open(OpenDocumentRequest request)
@@ -32,6 +35,7 @@ internal sealed partial class PdfEngine : IDisposable
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
         (_buffer, _document) = Load(request);
         _bufferLength = (nuint)request.Data.Length;
+        _openedWithPassword = request.Password is not null;
         return AfterOpen();
     }
 
@@ -795,6 +799,7 @@ internal sealed partial class PdfEngine : IDisposable
             }
             _document = document;
             _bufferLength = (nuint)length;
+            _openedWithPassword = request.Password is not null;
         }
         catch
         {
@@ -805,24 +810,27 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     [UnmanagedCallersOnly]
-    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size)
+    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_file, position, buffer, size);
+
+    private static unsafe int ReadBlock(Microsoft.Win32.SafeHandles.SafeFileHandle? file, uint position, byte* buffer, uint size) =>
+        file is { IsClosed: false } && size <= int.MaxValue && ReadAt(file, new Span<byte>(buffer, (int)size), position) ? 1 : 0;
+
+    /// <summary>Llena el búfer desde esa posición. Falso si no se pudo o el archivo se acortó: PDFium lo trata como dañado.</summary>
+    private static bool ReadAt(Microsoft.Win32.SafeHandles.SafeFileHandle file, Span<byte> buffer, long position)
     {
-        if (s_file is not { IsClosed: false } file) return 0;
         try
         {
-            var span = new Span<byte>(buffer, checked((int)size));
-            int total = 0;
-            while (total < span.Length)
+            for (int total = 0; total < buffer.Length;)
             {
-                int n = RandomAccess.Read(file, span[total..], (long)position + total);
-                if (n <= 0) return 0; // el archivo se acortó: PDFium lo trata como dañado
+                int n = RandomAccess.Read(file, buffer[total..], position + total);
+                if (n <= 0) return false;
                 total += n;
             }
-            return 1;
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException or OverflowException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            return 0;
+            return false;
         }
     }
 
@@ -956,6 +964,7 @@ internal sealed partial class PdfEngine : IDisposable
                 dest = IntPtr.Zero;
                 var result = WithOutlineAndInfoNative(buffer, length, pages);
                 ReleaseSources();
+                ExpectCopy(pages.Length);
                 return result;
             }
             finally
@@ -1261,6 +1270,9 @@ internal sealed partial class PdfEngine : IDisposable
         _bufferLength = 0;
         _ownerUnlocked = false;
         _pageCount = 0;
+        _openedWithPassword = false;
+        _changedPages.Clear();
+        _expected = null;
         ForgetNotes();
     }
 

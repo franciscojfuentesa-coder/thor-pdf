@@ -831,7 +831,8 @@ public sealed class NoteCardTests : IDisposable
                 string target = Path.Combine(_dir, isCopy ? "Copia grande.pdf" : "Guardar como.pdf");
                 w.ChooseTarget = _ => target;
                 var clock = Stopwatch.StartNew();
-                var save = isCopy ? w.SaveCopyAsync(doc) : (Task<bool>)Call(w, "SaveToAsync", doc, target, 0, false)!;
+                var save = isCopy ? w.SaveCopyAsync(doc) : SaveAsAsync();
+                async Task<bool> SaveAsAsync() => await (Task<string?>)Call(w, "SaveToAsync", doc, target, 0, false)! == target;
                 WpfThread.Wait(save);
                 Assert.True(save.Result);
                 long size = new FileInfo(target).Length;

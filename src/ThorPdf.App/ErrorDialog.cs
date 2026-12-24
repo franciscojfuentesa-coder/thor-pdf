@@ -63,8 +63,8 @@ public static class ErrorDialog
         {
             Children =
             {
-                new TextBlock { Text = summary + L.T(" El documento original no se ha modificado."), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
-                new TextBlock { Text = ex.GetType().Name + ": " + L.M(ex.Message), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
+                new TextBlock { Text = ex is OriginalMovedException ? summary : summary + L.T(" El documento original no se ha modificado."), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = SaveProblem.Describe(ex) ?? ex.GetType().Name + ": " + L.M(ex.Message), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
             },
         };
         var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };

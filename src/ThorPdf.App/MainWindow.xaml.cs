@@ -100,6 +100,7 @@ public partial class MainWindow : Window
         // un PDF grande no ocupa su tamaño en memoria. Otros programas pueden leerlo, pero no modificarlo mientras
         // tanto; sí se puede reemplazar o renombrar (THOR guarda así sobre el mismo archivo).
         FileStream? file = null;
+        FileStamp stamp;
         try
         {
             var info = new FileInfo(fullPath);
@@ -112,6 +113,7 @@ public partial class MainWindow : Window
             }
             file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
             fileSize = file.Length;
+            stamp = FileStamp.Of(file.SafeFileHandle);
             byte[] header = new byte[(int)Math.Min(1024, fileSize)];
             int read = await RandomAccess.ReadAsync(file.SafeFileHandle, header, 0);
             if (!LooksLikePdf(header.AsSpan(0, read).ToArray()))
@@ -130,6 +132,7 @@ public partial class MainWindow : Window
 
         long readMs = openTimer.ElapsedMilliseconds;
         var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
+        doc.Remember(fullPath, stamp);
         _documents.Add(doc);
         GoToTab(doc);
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
@@ -1652,23 +1655,9 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Escritura atómica genérica: archivo temporal junto al destino y reemplazo al final.</summary>
-    private static async Task WriteFileAtomicAsync(string target, byte[] data)
-    {
-        string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");
-        try
-        {
-            await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.WriteThrough))
-            {
-                await fs.WriteAsync(data);
-            }
-            ReplaceWith(temp, target);
-        }
-        finally
-        {
-            if (File.Exists(temp)) File.Delete(temp);
-        }
-    }
+    /// <summary>Un archivo que no es PDF (texto, imagen, Office): también entero o nada.</summary>
+    private static async Task WriteFileAtomicAsync(string target, byte[] data) =>
+        await SafeFile.WriteAsync(target, async file => await file.WriteAsync(data));
 
     // ---------------------------------------------------------------- Guardar como (todos los formatos)
 
@@ -1868,7 +1857,7 @@ public partial class MainWindow : Window
             StatusText.Text = L.T("Generando el documento en el motor aislado…");
             Mouse.OverrideCursor = Cursors.Wait;
             byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
-            await WriteAtomicAsync(target, pdf);
+            await WriteAtomicAsync(target, pdf, client, doc);
             Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).");
             OfferToOpen(target, owner);
@@ -1922,7 +1911,7 @@ public partial class MainWindow : Window
                 int from = n * every, to = Math.Min(doc.PageCount, from + every);
                 var picks = Enumerable.Range(from, to - from).Select(i => new PagePick(0, i, 0)).ToArray();
                 byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
-                await WriteAtomicAsync(targets[n], pdf);
+                await WriteAtomicAsync(targets[n], pdf, client, doc);
                 done++;
             }
             Mouse.OverrideCursor = null;
@@ -2077,7 +2066,7 @@ public partial class MainWindow : Window
                 L.T("Comprimir PDF"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
             if (answer != MessageBoxResult.Yes) return;
             if (AskTarget(doc, L.T(" - comprimido"), L.T("Guardar el PDF comprimido como")) is not { } target) return;
-            await WriteAtomicAsync(target, result.Pdf);
+            await WriteAtomicAsync(target, result.Pdf, client, doc);
             StatusText.Text = L.F($"PDF comprimido guardado: {target} ({sizes}).");
             OfferToOpen(target);
         }
@@ -3070,7 +3059,7 @@ public partial class MainWindow : Window
     {
         // Con el motor detenido no se puede guardar: antes se recuperan los cambios en uno nuevo.
         if (doc.EngineStopped && !await ReopenDocumentAsync(doc)) return false;
-        return AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is { } target && await SaveToAsync(doc, target);
+        return AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is { } target && await SaveToAsync(doc, target) is not null;
     }
 
     private async void Sanitize_Click(object sender, RoutedEventArgs e)
@@ -3087,7 +3076,7 @@ public partial class MainWindow : Window
             Mouse.OverrideCursor = Cursors.Wait;
             StatusText.Text = L.T("Limpiando y verificando el resultado…");
             var result = await client.SanitizeAsync(options, CancellationToken.None);
-            await WriteAtomicAsync(target, result.Pdf);
+            await WriteAtomicAsync(target, result.Pdf, client, doc);
             Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"Documento limpio guardado: {target}");
             if (ReportWindow.Show(this, L.T("Limpieza terminada"), target, result.Notes)) _ = OpenFileAsync(target);
@@ -3175,7 +3164,7 @@ public partial class MainWindow : Window
                 Mouse.OverrideCursor = Cursors.Wait;
                 pdf = await job();
             }
-            await WriteAtomicAsync(target, pdf.Pdf);
+            await WriteAtomicAsync(target, pdf.Pdf, doc.Client, doc);
             Mouse.OverrideCursor = null;
             StatusText.Text = $"{done}: {target}";
             if (pdf.Notes.Length > 0)
@@ -3237,59 +3226,20 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Pone el temporal en lugar del destino. Si el destino es un PDF abierto en THOR (su motor lo lee del disco), en
-    /// algunos equipos Windows no deja reemplazarlo directamente: entonces se renombra el anterior y se borra (el
-    /// motor sigue leyendo esa versión hasta cerrar la pestaña, y Windows la elimina entonces).
+    /// Guarda un PDF recién generado: se escribe aparte, se comprueba y solo entonces reemplaza al que hubiera.
     /// </summary>
-    internal static void ReplaceWith(string temp, string target)
-    {
-        try
-        {
-            File.Move(temp, target, overwrite: true);
-            return;
-        }
-        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && File.Exists(target))
-        {
-            // sigue abajo
-        }
-        string old = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-old");
-        File.Move(target, old);
-        try
-        {
-            File.Move(temp, target);
-        }
-        catch
-        {
-            File.Move(old, target); // se deja todo como estaba
-            throw;
-        }
-        try
-        {
-            File.Delete(old);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // queda oculto con nombre .thor-old; no afecta al documento guardado
-        }
-    }
-
-    /// <summary>Escribe en un temporal del mismo directorio y lo renombra: nunca queda un archivo a medio escribir.</summary>
-    internal static async Task WriteAtomicAsync(string target, byte[] pdf)
+    /// <param name="engine">El motor que lo generó, para que compruebe el archivo ya escrito.</param>
+    /// <param name="doc">El documento abierto: si el destino es su archivo y otro programa lo cambió, no se reemplaza.</param>
+    internal static async Task WriteAtomicAsync(string target, byte[] pdf, RenderClient? engine = null, DocumentViewModel? doc = null)
     {
         if (pdf.Length == 0 || !LooksLikePdf(pdf)) throw new InvalidDataException(L.T("El motor devolvió un resultado que no es un PDF."));
-        string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");
-        try
-        {
-            await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.WriteThrough))
+        await SafeFile.WriteAsync(target, async file =>
             {
-                await fs.WriteAsync(pdf);
-            }
-            ReplaceWith(temp, target);
-        }
-        finally
-        {
-            if (File.Exists(temp)) File.Delete(temp);
-        }
+                file.SetLength(pdf.Length); // si no cabe, se sabe antes de escribir nada
+                await file.WriteAsync(pdf);
+            },
+            engine is null ? null : (file, length) => engine.VerifyFileAsync(file, length, CancellationToken.None),
+            doc is null ? null : now => doc.IsAsKnownAsync(target, now));
         if (pdf.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
     }
 

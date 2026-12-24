@@ -372,6 +372,28 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    /// <summary>
+    /// Como <see cref="SaveWithChangesAsync(SaveDocumentRequest, CancellationToken)"/>, pero va directo al archivo a medida que llega:
+    /// la ventana no tiene el documento entero en memoria. Lanza el error del destino si no se pudo escribir; el motor sigue bien.
+    /// </summary>
+    public async Task SaveToAsync(SaveDocumentRequest request, Stream target, CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(MessageType.SaveDocument, MessageCodec.Encode(request), Limits.BuildTimeout, ct, Limits.MaxDocumentBytes,
+            bulk: (MessageType.SavedDocument, target)).ConfigureAwait(false);
+        Expect(type, MessageType.SavedDocument);
+    }
+
+    /// <summary>
+    /// El motor lee del disco el archivo que se acaba de escribir y comprueba que sea lo último que generó. Lanza
+    /// <see cref="EngineErrorException"/> con <see cref="WorkerErrorCode.VerificationFailed"/> si no.
+    /// </summary>
+    public async Task VerifyFileAsync(Microsoft.Win32.SafeHandles.SafeFileHandle file, long length, CancellationToken ct)
+    {
+        long handle = _process.ShareReadOnly(file);
+        var (type, _) = await RequestAsync(MessageType.VerifyFile, MessageCodec.Encode(new OpenFileHandleRequest(handle, length, null)), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
     /// <summary>Comprime el documento abierto en el motor aislado y devuelve el PDF nuevo con sus estadísticas.</summary>
     public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct)
     {
@@ -480,6 +502,12 @@ public sealed class RenderClient : IAsyncDisposable
         return payload;
     }
 
+    // Cambios aplicados, y cuántos eran al generar el último archivo. Solo se tocan con el turno del motor tomado.
+    private volatile int _changes, _changesWhenSaved;
+
+    /// <summary>Hubo cambios después de generar el último archivo guardado: no están en él.</summary>
+    public bool ChangedSinceSave => _changes != _changesWhenSaved;
+
     /// <summary>El motor aplicó un cambio al documento (en el mismo orden en que los aplica).</summary>
     public event Action<ChangeStep>? Changed;
 
@@ -527,7 +555,7 @@ public sealed class RenderClient : IAsyncDisposable
     }
 
     private async Task<(MessageType Type, byte[] Payload)> RequestAsync(MessageType type, ReadOnlyMemory<byte> payload, TimeSpan timeout, CancellationToken ct,
-        int maxResponseBytes = Limits.MaxResponsePayloadBytes, ChangeStep? change = null)
+        int maxResponseBytes = Limits.MaxResponsePayloadBytes, ChangeStep? change = null, (MessageType Type, Stream Target)? bulk = null)
     {
         if (_mayHaveDeleted && ProducesFile(type)) await PurgeAsync(ct).ConfigureAwait(false);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
@@ -540,19 +568,36 @@ public sealed class RenderClient : IAsyncDisposable
             try
             {
                 await FrameIO.WriteAsync(_process.ToWorker, type, payload, cts.Token).ConfigureAwait(false);
-                var received = await FrameIO.ReadAsync(_process.FromWorker, maxResponseBytes, cts.Token).ConfigureAwait(false);
+                Exception? targetError = null;
+                (MessageType Type, byte[] Payload)? received;
+                if (bulk is { } to)
+                {
+                    var written = await FrameIO.ReadIntoAsync(_process.FromWorker, maxResponseBytes, to.Type, to.Target, () => cts.CancelAfter(timeout), cts.Token).ConfigureAwait(false);
+                    received = written is { } w ? (w.Type, w.Payload) : null;
+                    targetError = written?.TargetError;
+                }
+                else
+                {
+                    received = await FrameIO.ReadAsync(_process.FromWorker, maxResponseBytes, cts.Token).ConfigureAwait(false);
+                }
                 if (received is not { } frame)
                 {
                     Fault();
                     throw new EngineFaultedException(L.T("El motor de render se cerró inesperadamente."));
                 }
+                if (targetError is not null) throw new TargetException(targetError);
                 if (frame.Type == MessageType.Error)
                 {
                     var err = MessageCodec.DecodeError(frame.Payload);
                     throw new EngineErrorException(err.Code, err.Message);
                 }
                 if (type is MessageType.DeleteAnnotation or MessageType.AddMarkup) _mayHaveDeleted = true;
-                if (change is not null) Changed?.Invoke(change);
+                if (change is not null)
+                {
+                    _changes++;
+                    Changed?.Invoke(change);
+                }
+                if (type == MessageType.SaveDocument) _changesWhenSaved = _changes;
                 return frame;
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -572,11 +617,19 @@ public sealed class RenderClient : IAsyncDisposable
                 throw new EngineFaultedException(L.T("Comunicación inválida con el motor de render; se detuvo por seguridad."), ex);
             }
         }
+        catch (TargetException ex)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(ex.InnerException!);
+            throw;
+        }
         finally
         {
             _gate.Release();
         }
     }
+
+    /// <summary>Falló el archivo de destino, no el motor: no hay que detenerlo.</summary>
+    private sealed class TargetException(Exception inner) : Exception(null, inner);
 
     private void Expect(MessageType actual, MessageType expected)
     {

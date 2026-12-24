@@ -679,7 +679,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             if (FilePath is null) throw new IOException(L.T("El archivo ya no está disponible."));
             KeepFile(new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None));
             file = _sourceFile!;
-            if (file.Length != FileSize) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+            // Nadie lo tenía abierto mientras el motor estuvo detenido: hay que mirar que siga siendo el mismo.
+            if (_known.TryGetValue(Path.GetFullPath(FilePath), out var stamp) ? stamp != FileStamp.Of(file.SafeFileHandle) : file.Length != FileSize) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
         }
         if (file.Length != _sourceLength || File.GetLastWriteTimeUtc(file.SafeFileHandle) != _sourceWritten)
         {
@@ -1340,51 +1341,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         UnsavedChanged();
         if (index >= 0 && index < Pages.Count) RefreshPage(Pages[index]);
         _ = RefreshCommentsAsync(index);
-    }
-
-    public Task<byte[]> SaveWithChangesAsync() => SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true));
-
-    /// <summary>
-    /// El documento tal como quedaría guardado. Sin cambios pendientes ni giro es exactamente el mismo archivo, byte por byte: así
-    /// conserva contraseña, firma, formularios y todo lo demás.
-    /// </summary>
-    public async Task<byte[]> SaveWithChangesAsync(SaveDocumentRequest request)
-    {
-        if (request.QuarterTurns == 0 && !HasUnsavedChanges && _contentIsSource && _sourceFile is { SafeFileHandle.IsClosed: false } file &&
-            file.Length == _sourceLength && file.Length <= Limits.MaxDocumentBytes && File.GetLastWriteTimeUtc(file.SafeFileHandle) == _sourceWritten)
-        {
-            var copy = GC.AllocateUninitializedArray<byte>((int)file.Length);
-            for (int read = 0; read < copy.Length;)
-            {
-                int n = await RandomAccess.ReadAsync(file.SafeFileHandle, copy.AsMemory(read), read, _lifetime.Token);
-                if (n == 0) throw new IOException(L.T("El archivo cambió desde que se abrió."));
-                read += n;
-            }
-            return copy;
-        }
-        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
-        return await client.SaveWithChangesAsync(request, _lifetime.Token);
-    }
-
-    /// <summary>Los comentarios ya quedaron guardados en un archivo: dejan de contar como pendientes.</summary>
-    public void MarkSaved(string? savedTo = null)
-    {
-        // Lo que tiene el motor ahora es exactamente el archivo guardado: la pestaña puede volver a dormirse con él.
-        if (savedTo is not null)
-        {
-            try
-            {
-                KeepSource(new FileStream(savedTo, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _contentIsSource = false;
-            }
-        }
-        _unsavedAnnotations = 0;
-        _recoveryLostHidden = false;
-        _undoDepth = 0; // lo guardado ya no se deshace desde aquí
-        UnsavedChanged();
     }
 
     private void AnnotationAdded(PageViewModel page)

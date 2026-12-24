@@ -104,6 +104,11 @@ public enum MessageType : byte
     AnnotationsPurged = 143,
     /// <summary>Responde a un comentario o le pone un estado. Respuesta: Ok.</summary>
     AddReply = 144,
+    /// <summary>
+    /// Comprueba el archivo recién escrito (identificador de solo lectura) contra lo último que generó el motor. Respuesta: Ok, o
+    /// Error con <see cref="WorkerErrorCode.VerificationFailed"/>.
+    /// </summary>
+    VerifyFile = 145,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,
@@ -138,6 +143,60 @@ public static class FrameIO
     /// <summary>Lee una trama. Devuelve null si el otro extremo cerró la conexión limpiamente antes de la cabecera.</summary>
     public static async Task<(MessageType Type, byte[] Payload)?> ReadAsync(Stream stream, int maxPayloadBytes, CancellationToken ct)
     {
+        if (await ReadHeaderAsync(stream, maxPayloadBytes, ct).ConfigureAwait(false) is not { } header) return null;
+        return (header.Type, await ReadPayloadAsync(stream, header.Length, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Como <see cref="ReadAsync"/>, pero una trama del tipo <paramref name="bulk"/> se escribe por partes en
+    /// <paramref name="target"/> a medida que llega, sin tenerla entera en memoria. Si el destino falla (un disco lleno), se sigue
+    /// leyendo hasta el final y se descarta: así el canal queda sincronizado y el motor, útil para reintentar.
+    /// </summary>
+    /// <param name="progress">Se llama con cada parte: guardar en una unidad lenta no es estar colgado.</param>
+    public static async Task<(MessageType Type, byte[] Payload, Exception? TargetError)?> ReadIntoAsync(Stream stream, int maxPayloadBytes, MessageType bulk,
+        Stream target, Action? progress, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (await ReadHeaderAsync(stream, maxPayloadBytes, ct).ConfigureAwait(false) is not { } header) return null;
+        if (header.Type != bulk) return (header.Type, await ReadPayloadAsync(stream, header.Length, ct).ConfigureAwait(false), null);
+        Exception? failed = null;
+        try
+        {
+            // El tamaño se conoce desde el principio: si no cabe, se sabe antes de escribir nada.
+            if (target.CanSeek) target.SetLength(target.Position + header.Length);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            failed = ex;
+        }
+        byte[] part = System.Buffers.ArrayPool<byte>.Shared.Rent(1 << 20);
+        try
+        {
+            for (long left = header.Length; left > 0;)
+            {
+                int read = await stream.ReadAsync(part.AsMemory(0, (int)Math.Min(part.Length, left)), ct).ConfigureAwait(false);
+                if (read == 0) throw new EndOfStreamException();
+                left -= read;
+                try
+                {
+                    if (failed is null) await target.WriteAsync(part.AsMemory(0, read), ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    failed = ex;
+                }
+                progress?.Invoke();
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(part, clearArray: true); // lleva partes del documento
+        }
+        return (header.Type, [], failed);
+    }
+
+    private static async Task<(MessageType Type, int Length)?> ReadHeaderAsync(Stream stream, int maxPayloadBytes, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(stream);
         var header = new byte[HeaderSize];
         int read = await stream.ReadAtLeastAsync(header, HeaderSize, throwOnEndOfStream: false, ct).ConfigureAwait(false);
@@ -162,11 +221,14 @@ public static class FrameIO
             throw new ProtocolException($"Tipo de mensaje desconocido: {header[4]}.");
         }
 
-        var payload = length == 0 ? Array.Empty<byte>() : PayloadPool.Rent((int)length);
-        if (length > 0)
-        {
-            await stream.ReadExactlyAsync(payload, ct).ConfigureAwait(false);
-        }
-        return (type, payload);
+        return (type, (int)length);
+    }
+
+    private static async Task<byte[]> ReadPayloadAsync(Stream stream, int length, CancellationToken ct)
+    {
+        if (length == 0) return [];
+        var payload = PayloadPool.Rent(length);
+        await stream.ReadExactlyAsync(payload, ct).ConfigureAwait(false);
+        return payload;
     }
 }
