@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  CANDIDATA: 'no'
+  CANDIDATA: 'si'
   DOTNET_NOLOGO: '1'
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   VSTEST_TELEMETRY_OPTEDIN: '0'
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        documento: [navegar-texto-100, navegar-texto-2000, navegar-escaneo-500, navegar-mixto-1000, pestanas, ciclos-imagenes-300, arranque, imagenes-100, texto-100]
+        documento: [navegar-texto-100, navegar-texto-2000, navegar-escaneo-500, navegar-mixto-1000, imagenes-100, texto-100]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
@@ -68,5 +68,5 @@ jobs:
             $rounds = if ($doc -like 'ciclos*') { 1 } else { 9 }
             & "$tools/comparar.ps1" -Variants $variants -Work D:\medir -Document $doc -Out D:\r.csv -Rounds $rounds
           }
-          python "$tools/resumen.py" D:\r.csv | ForEach-Object { Write-Host "[TABLA] $_" }
+          python "$tools/resumen.py" D:\r.csv 'v1.3.5,beta.1,beta.2' | ForEach-Object { Write-Host "[TABLA] $_" }
           Get-Content D:\r.csv | ForEach-Object { Write-Host "[CSV] $_" }

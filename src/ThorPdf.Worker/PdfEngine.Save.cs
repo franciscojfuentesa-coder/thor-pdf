@@ -119,6 +119,8 @@ internal sealed partial class PdfEngine
                 if (signed || XrefStreams.ChainLooksValid(new ReadOnlySpan<byte>((void*)buffer, checked((int)length))))
                 {
                     _savedIncrementally = true;
+                    // Lo que PDFium volvió a escribir sin que cambiara, fuera. Con contraseña no: cada vez cifra distinto y no se puede comparar.
+                    if (!IsEncrypted) length = (nuint)IncrementalTrim.Trim(new Span<byte>((void*)buffer, checked((int)length)), (long)_bufferLength);
                     return new NativeBuffer(buffer, length);
                 }
             }

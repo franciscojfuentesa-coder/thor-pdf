@@ -472,9 +472,9 @@ public partial class MainWindow : Window
 
         // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
         double threshold = scroller.ViewportHeight / 3;
-        foreach (var page in doc.Pages.Where(p => p.IsRealized).OrderBy(p => p.Index))
+        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList()) // no todas las del documento: pueden ser miles
         {
-            if (_pageElements.TryGetValue(page, out var c) && c.IsVisible)
+            if (c.IsVisible)
             {
                 if (TopWithin(c, scroller) is not { } top) continue;
                 if (top + c.ActualHeight > threshold)

@@ -127,7 +127,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public const double MinZoom = 0.1;
     public const double MaxZoom = 8.0;
 
-    private readonly SemaphoreSlim _renderGate = new(1, 1);
+    private readonly RenderTurns _renderGate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<(int Page, int Match)> _matches = [];
 
@@ -481,7 +481,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         !IsTranslating && !_lifetime.IsCancellationRequested;
 
     /// <summary>Se puede poner en reposo ahora: cumple las condiciones y no hay nada en curso con el motor.</summary>
-    public bool CanHibernate => IsRestEligible && _transition.CurrentCount > 0 && _renderGate.CurrentCount > 0 && _client!.IsIdle;
+    public bool CanHibernate => IsRestEligible && _transition.CurrentCount > 0 && _renderGate.IsFree && _client!.IsIdle;
 
     /// <summary>Dormir y despertar van de a uno: nunca dos a la vez sobre el mismo documento.</summary>
     private readonly SemaphoreSlim _transition = new(1, 1);
@@ -511,7 +511,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
         try
         {
-            await _renderGate.WaitAsync(_lifetime.Token); // ninguna página a medio dibujar
+            await _renderGate.WaitAsync(() => int.MaxValue, _lifetime.Token); // ninguna página a medio dibujar
             try
             {
                 // Con el turno de dibujo ya tomado: se vuelven a comprobar las condiciones, pero no el turno (que es nuestro).
@@ -894,13 +894,20 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     // ---------------------------------------------------------------- Enlaces
 
-    /// <summary>Pide los enlaces de una página una sola vez, cuando aparece en pantalla.</summary>
+    /// <summary>Pide los enlaces de una página una sola vez, cuando aparece en pantalla y ya no quedan páginas por dibujar.</summary>
     public async void RequestLinks(PageViewModel page)
     {
         if (page.LinksRequested || _client is not { IsFaulted: false } client) return;
         page.LinksRequested = true;
         try
         {
+            while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, _lifetime.Token);
+            if (!page.IsRealized || _client != client)
+            {
+                page.LinksRequested = false; // pasó de largo: se piden si vuelve
+                if (page.IsRealized && _client is not null) RequestLinks(page); // otro motor: a él
+                return;
+            }
             var links = await client.GetLinksAsync(page.Index, PageCount, _lifetime.Token);
             page.RawLinks = links.Links;
             page.RefreshLinks(_rotation);
@@ -1645,6 +1652,16 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
         page.RenderedComments == CommentsOnPage;
 
+    /// <summary>Las miniaturas, después de cualquier página.</summary>
+    private const int AfterPages = int.MaxValue - 1;
+
+    /// <summary>Cuánto puede esperar una página: primero la que se está leyendo, después la siguiente, la anterior y así hacia afuera.</summary>
+    private int Distance(PageViewModel page)
+    {
+        int ahead = page.Number - CurrentPage;
+        return ahead > 0 ? ahead * 2 - 1 : -ahead * 2;
+    }
+
     private async Task RenderLoopAsync(PageViewModel page)
     {
         page.IsRendering = true;
@@ -1653,7 +1670,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         {
             while (page.IsRealized && !IsCurrentImage(page))
             {
-                await _renderGate.WaitAsync(_lifetime.Token);
+                await _renderGate.WaitAsync(() => Distance(page), _lifetime.Token);
                 try
                 {
                     // La comprobación se repite tras esperar el turno: la página pudo salir de pantalla.
@@ -1737,7 +1754,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                 await Task.Delay(40, _lifetime.Token);
                 if (!page.IsThumbRealized) return;
             }
-            await _renderGate.WaitAsync(_lifetime.Token);
+            await _renderGate.WaitAsync(() => AfterPages, _lifetime.Token);
             try
             {
                 if (!page.IsThumbRealized || _client is not { IsFaulted: false } client) return;
@@ -1784,7 +1801,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     {
         if (index < 0 || index >= Pages.Count) return null;
         while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, ct);
-        await _renderGate.WaitAsync(ct);
+        await _renderGate.WaitAsync(() => AfterPages, ct);
         try
         {
             if (_client is not { IsFaulted: false } client) return null;
@@ -1809,7 +1826,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<BitmapSource?> RenderSourceThumbAsync(int source, int pageIndex, PageSize size, double box, CancellationToken ct)
     {
         while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, ct);
-        await _renderGate.WaitAsync(ct);
+        await _renderGate.WaitAsync(() => AfterPages, ct);
         try
         {
             if (_client is not { IsFaulted: false } client) return null;
