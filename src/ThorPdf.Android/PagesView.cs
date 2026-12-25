@@ -218,25 +218,27 @@ internal sealed partial class PagesView : View, GestureDetector.IOnGestureListen
         try
         {
             var image = await pdf.RenderAsync(page, width, height, mode);
-            if (image is null) return;
-            if (pdf != _pdf)
+            if (image is null && pdf == _pdf && !pdf.Available) return;
+            if (image is null || pdf != _pdf) image?.Recycle(); // se cambió de documento mientras se dibujaba: ahora falta dibujar el que se ve
+            else
             {
-                image.Recycle();
-                return;
+                if (_drawn.Remove(page, out var before)) before.Image.Recycle();
+                _drawn[page] = new Drawn(image, width, mode);
+                Trim();
+                Invalidate();
             }
-            if (_drawn.Remove(page, out var before)) before.Image.Recycle();
-            _drawn[page] = new Drawn(image, width, mode);
-            Trim();
-            Invalidate();
         }
         catch (EngineRefusedException)
         {
-            _failedPage = page; // una página dañada queda en blanco; las demás se siguen leyendo
+            if (pdf == _pdf) _failedPage = page; // una página dañada queda en blanco; las demás se siguen leyendo
         }
         catch (Exception ex)
         {
-            if (pdf == _pdf) Failed?.Invoke(ex);
-            return;
+            if (pdf == _pdf)
+            {
+                Failed?.Invoke(ex);
+                return;
+            }
         }
         finally
         {

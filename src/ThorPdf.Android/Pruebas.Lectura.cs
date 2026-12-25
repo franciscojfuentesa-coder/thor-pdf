@@ -238,6 +238,12 @@ public sealed partial class Pruebas
         Check(OnWindow(() => _window.Pdf!.Title) == "Uno.pdf" && OnWindow(() => Strip.CurrentPage) == 7, "Vuelve a su documento y a su página");
         Sharp();
         Check(OnWindow(() => _window.Pdf!.Restarts) == 0, "Volver no es una caída");
+        for (int i = 0; i < 9; i++) // cambiar mientras se dibuja no deja en blanco el que queda a la vista
+        {
+            OnWindow(() => _window.Switch(_window.Sessions[0]));
+            Thread.Sleep(60 * i);
+        }
+        Sharp(20);
         for (int i = 0; i < MainActivity.MostOpened + 1; i++) OpenSample($"Otro {i}.pdf");
         Check(OnWindow(() => _window.Sessions.Count) == MainActivity.MostOpened, "Hay un tope");
         var used = Used();
@@ -296,9 +302,13 @@ public sealed partial class Pruebas
         var before = _window;
         using var watch = AddMonitor("thorpdf.MainActivity", null, false)!;
         change();
-        _window = (MainActivity?)WaitForMonitorWithTimeout(watch, 20000) ?? throw new TimeoutException("No volvió a crearse");
+        Until(() => watch.LastActivity is MainActivity now && !ReferenceEquals(now, before), "No volvió a crearse", 20);
+        while (!ReferenceEquals(_window, watch.LastActivity)) // al cambiar tamaño y densidad, Android puede rehacerla más de una vez
+        {
+            _window = (MainActivity)watch.LastActivity!;
+            Thread.Sleep(1500);
+        }
         RemoveMonitor(watch);
-        Check(!ReferenceEquals(before, _window), "Debía ser otra ventana");
     }
 
     private void OpensFromOutside()
@@ -313,6 +323,17 @@ public sealed partial class Pruebas
         Until(() => _window.Sessions.Count == 2 && _window.Pdf?.Title == "Segundo.pdf", "No volvieron los documentos");
         Sharp();
         Check(OnWindow(() => Strip.CurrentPage) == 23, $"Volvió en la página {OnWindow(() => Strip.CurrentPage) + 1}, no en la 24");
+
+        // Y otra vez cuando la nueva todavía no termina de abrirlos.
+        Remade(() =>
+        {
+            using var next = AddMonitor("thorpdf.MainActivity", null, false)!;
+            OnWindow(() => _window.Recreate());
+            var early = (MainActivity?)WaitForMonitorWithTimeout(next, 20000) ?? throw new TimeoutException("No volvió a crearse la primera vez");
+            OnWindow(early.Recreate);
+        });
+        Until(() => _window.Sessions.Count == 2 && _window.Pdf?.Title == "Segundo.pdf", "Se perdieron documentos al rehacerse dos veces");
+        Sharp();
         CloseAll();
         OnWindow(() =>
         {
@@ -324,10 +345,13 @@ public sealed partial class Pruebas
     private void Tablet()
     {
         OpenFromOutside("Muestra.pdf");
-        Shell("wm size 1200x1920");
         try
         {
-            Remade(() => Shell("wm density 200")); // 960 dp de ancho: una tableta mediana
+            Remade(() =>
+            {
+                Shell("wm size 1200x1920");
+                Shell("wm density 200"); // 960 dp de ancho: una tableta mediana
+            });
             Until(() => _window.Sessions.Count == 1 && _window.Pdf?.Title == "Muestra.pdf", "No volvió el documento");
             Until(() => _window.Wide, "No pasó a pantalla ancha", 20);
             OnWindow(() => _window.ShowPanel(true, MainActivity.PanelTab.Outline));
@@ -341,8 +365,11 @@ public sealed partial class Pruebas
         }
         finally
         {
-            Shell("wm size reset");
-            Remade(() => Shell("wm density reset"));
+            Remade(() =>
+            {
+                Shell("wm size reset");
+                Shell("wm density reset");
+            });
         }
         Until(() => _window.Sessions.Count == 1 && _window.Pdf is not null, "No volvió el documento al tamaño de teléfono");
         Sharp();

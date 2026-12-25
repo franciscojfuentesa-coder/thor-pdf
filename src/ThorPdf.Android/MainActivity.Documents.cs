@@ -38,6 +38,7 @@ public sealed partial class MainActivity
 
     private readonly List<Session> _sessions = []; // el último mirado, al final
     private Session? _session;
+    private string[] _toReopen = [];
     private RecentPdfs _recents = new();
     private LinearLayout _recentList = null!;
     private Button _count = null!;
@@ -186,12 +187,18 @@ public sealed partial class MainActivity
     {
         base.OnSaveInstanceState(outState);
         Remember();
-        outState.PutStringArray(OpenedKey, [.. _sessions.Select(s => s.Address).Where(a => a.Length > 0)]);
+        outState.PutStringArray(OpenedKey, [.. _sessions.Select(s => s.Address).Where(a => a.Length > 0).Union(_toReopen)]); // también los que no alcanzaron a volver
     }
 
     private async Task ReopenAsync(string[] addresses)
     {
-        foreach (string address in addresses.TakeLast(MostOpened)) if (Uri.Parse(address) is { } uri && !_destroyed) await OpenAsync(uri);
+        _toReopen = [.. addresses.TakeLast(MostOpened)];
+        while (_toReopen.Length > 0 && !_destroyed)
+        {
+            string address = _toReopen[0];
+            if (Uri.Parse(address) is { } uri) await OpenAsync(uri);
+            if (!_destroyed) _toReopen = _toReopen[1..];
+        }
     }
 
     internal void ShowRecents()

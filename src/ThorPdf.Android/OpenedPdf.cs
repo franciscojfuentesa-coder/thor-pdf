@@ -34,6 +34,9 @@ internal sealed class OpenedPdf : IDisposable
     internal EngineLink? Engine => _engine;
     internal int Restarts => _restarts;
 
+    /// <summary>Está a la vista y no se cerró: se le puede pedir otra página.</summary>
+    public bool Available => !_disposed && !_resting;
+
     /// <summary>Por qué se detuvo el motor la última vez, y con qué pedido. Solo para las pruebas: no se guarda ni se muestra.</summary>
     internal string LastStop { get; private set; } = "";
 
