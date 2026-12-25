@@ -13,6 +13,7 @@ using Microsoft.Win32;
 using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
+using ThorPdf.Core.Imaging;
 using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App;
@@ -1495,8 +1496,9 @@ public partial class MainWindow : Window
             return;
         }
         // Microsoft Office es opcional: sin él se usa LibreOffice (gratuito) si está instalado.
-        string? libreOffice = OfficeConverter.IsInstalled(app) ? null : OfficeConverter.FindLibreOffice();
-        if (!OfficeConverter.IsInstalled(app) && libreOffice is null)
+        string? libreOffice = OfficeConverter.FindLibreOffice();
+        var engine = OfficeConverter.Choose(OfficeConverter.IsInstalled(app), libreOffice is not null);
+        if (engine == OfficeEngine.None)
         {
             MessageBox.Show(this,
                 L.F($"Para convertir este archivo hace falta un programa de oficina instalado en este equipo: Microsoft {app} o " +
@@ -1505,7 +1507,7 @@ public partial class MainWindow : Window
                 L.T("Convertir a PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (!ConfirmExternalApp(libreOffice is not null ? "LibreOffice" : $"Microsoft {app}")) return;
+        if (!ConfirmExternalApp(engine == OfficeEngine.LibreOffice ? "LibreOffice" : $"Microsoft {app}")) return;
         var save = new SaveFileDialog
         {
             Title = L.T("Guardar el PDF"),
@@ -1514,14 +1516,16 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(source),
         };
         if (save.ShowDialog(this) != true) return;
-        if (libreOffice is not null)
+        Task<bool> WithLibreOffice() => RunOfficeJobAsync(ct => OfficeConverter.LibreOfficeToPdfAsync(libreOffice!, source, save.FileName, ct),
+            L.T("Convertir a PDF"), L.T("Convirtiendo con LibreOffice…"), save.FileName, openResult: true);
+        if (engine == OfficeEngine.LibreOffice)
         {
-            await RunOfficeJobAsync(() => OfficeConverter.LibreOfficeToPdfAsync(libreOffice, source, save.FileName), L.T("Convirtiendo con LibreOffice…"), save.FileName, openResult: true);
+            await WithLibreOffice();
+            return;
         }
-        else
-        {
-            await RunOfficeJobAsync(() => OfficeConverter.ToPdfAsync(source, save.FileName), L.F($"Convirtiendo con Microsoft {app}…"), save.FileName, openResult: true);
-        }
+        await RunOfficeJobAsync(ct => OfficeConverter.ToPdfAsync(source, save.FileName, ct), L.T("Convertir a PDF"), L.F($"Convirtiendo con Microsoft {app}…"), save.FileName, openResult: true,
+            instead: libreOffice is null ? null : async () => { if (ConfirmExternalApp("LibreOffice")) await WithLibreOffice(); },
+            offer: L.F($"Microsoft {app} no pudo convertir el documento.\n\nEn este equipo también está LibreOffice. ¿Intentarlo con él?"));
     }
 
     private async void ExportWord_Click(object sender, RoutedEventArgs e)
@@ -1548,8 +1552,8 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(doc.FilePath),
         };
         if (save.ShowDialog(this) != true) return;
-        if (!await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName), L.T("Convirtiendo con Microsoft Word…"), save.FileName, openResult: false,
-                instead: () => ConvertWithoutWordAsync(doc, save.FileName))) return;
+        if (!await RunOfficeJobAsync(ct => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName, ct), L.T("Exportar a Word"), L.T("Convirtiendo con Microsoft Word…"), save.FileName, openResult: false,
+                instead: () => ConvertWithoutWordAsync(doc, save.FileName), offer: WordFailed)) return;
         if (File.Exists(save.FileName))
         {
             MessageBox.Show(this, L.T("Documento de Word guardado:\n") + save.FileName + L.T("\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, ") +
@@ -1563,32 +1567,42 @@ public partial class MainWindow : Window
     /// <summary>Con Word compatible, o si se prefirió a THOR, no se avisa nada: el aviso es solo para cuando falta.</summary>
     private bool AcceptsNoWord() => Preferences.WordEngine == WordEngine.BuiltIn || OfficeConverter.WordOpensPdf || NoWordDialog.Ask(this, tooOld: OfficeConverter.IsInstalled(OfficeApp.Word));
 
+    private static string WordFailed =>
+        L.T("Microsoft Word no pudo convertir el documento.\n\nTHOR PDF puede hacerlo con su propio motor. Algunas imágenes, tablas, colores y elementos del diseño original podrían no conservarse.\n\n¿Convertir con THOR PDF?");
+
     private async Task ConvertWithoutWordAsync(DocumentViewModel doc, string target)
     {
         if (doc.Client is { } client) await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target);
     }
 
+    /// <summary>Un trabajo de Office o LibreOffice, con una ventana que deja cancelarlo. El destino solo cambia si termina bien.</summary>
     /// <param name="instead">Si el programa de oficina falla, otra forma de obtener el archivo que se le ofrece a la persona.</param>
+    /// <param name="offer">La pregunta con que se ofrece.</param>
     /// <returns>True si el programa de oficina hizo el trabajo.</returns>
-    private async Task<bool> RunOfficeJobAsync(Func<Task> job, string status, string target, bool openResult, Func<Task>? instead = null)
+    private async Task<bool> RunOfficeJobAsync(Func<CancellationToken, Task> job, string title, string status, string target, bool openResult, Func<Task>? instead = null, string offer = "")
     {
-        bool offer = false;
+        bool failed = false;
         _organizing = true;
-        Mouse.OverrideCursor = Cursors.Wait;
-        StatusText.Text = status + L.T(" (puede tardar un poco la primera vez)");
+        StatusText.Text = status;
         try
         {
-            await job();
-            Mouse.OverrideCursor = null;
+            ProgressDialog.Run(this, title, status + L.T(" (puede tardar un poco la primera vez)"), async (_, ct) =>
+            {
+                await job(ct);
+                return true;
+            });
             StatusText.Text = L.F($"Guardado: {target}");
             if (openResult) OfferToOpen(target);
             return true;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = L.T("Conversión cancelada: no se guardó nada.");
         }
         catch (System.Runtime.InteropServices.COMException ex) when (ex.Message.Contains("impresora", StringComparison.OrdinalIgnoreCase) ||
                                                                        ex.Message.Contains("printer", StringComparison.OrdinalIgnoreCase))
         {
             // Excel (y a veces Word) necesita una impresora instalada para calcular las páginas, aunque no imprima nada.
-            Mouse.OverrideCursor = null;
             StatusText.Text = L.T("No se pudo convertir: Office necesita una impresora instalada.");
             MessageBox.Show(this,
                 L.T("Office necesita que haya al menos una impresora instalada en Windows para calcular las páginas del PDF " +
@@ -1603,22 +1617,15 @@ public partial class MainWindow : Window
             or TimeoutException or OfficeNotInstalledException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
             or System.ComponentModel.Win32Exception)
         {
-            Mouse.OverrideCursor = null;
             StatusText.Text = L.T("No se pudo convertir.");
             if (instead is null) ErrorDialog.Show(this, L.T("El programa de oficina no pudo convertir el documento (¿está protegido con contraseña o dañado?)."), ex);
-            else offer = true;
+            else failed = true;
         }
         finally
         {
-            Mouse.OverrideCursor = null;
             _organizing = false;
         }
-        if (offer && MessageBox.Show(this,
-                L.T("Microsoft Word no pudo convertir el documento.\n\nTHOR PDF puede hacerlo con su propio motor. Algunas imágenes, tablas, colores y elementos del diseño original podrían no conservarse.\n\n¿Convertir con THOR PDF?"),
-                L.T("Exportar a Word"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-        {
-            await instead!();
-        }
+        if (failed && MessageBox.Show(this, offer, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) await instead!();
         return false;
     }
 
@@ -1699,7 +1706,7 @@ public partial class MainWindow : Window
     private async void ExportImages_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
-        if (ExportImagesDialog.Ask(this, doc.PageCount, doc.CurrentPage) is not { } choice) return;
+        if (ExportImagesDialog.Ask(this, [.. doc.Pages.Select(p => (p.WidthPt, p.HeightPt))], doc.CurrentPage) is not { } choice) return;
         var folderDialog = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Carpeta donde guardar las imágenes") };
         if (doc.FilePath is { } path) folderDialog.InitialDirectory = Path.GetDirectoryName(path);
         if (folderDialog.ShowDialog(this) != true) return;
@@ -1716,36 +1723,43 @@ public partial class MainWindow : Window
             return;
         }
 
-        await ExportImagesCoreAsync(doc, client, choice.Pages, choice.Format, choice.Dpi, names, folder);
+        ExportImagesCore(doc, client, choice, names, folder);
     }
 
-    private async Task ExportImagesCoreAsync(DocumentViewModel doc, RenderClient client, int[] pages, ImageExportFormat format, int dpi,
-        List<string> names, string folder)
+    /// <summary>De a una página: nunca hay más de una imagen en memoria. Al cancelar quedan las ya terminadas, todas completas.</summary>
+    internal void ExportImagesCore(DocumentViewModel doc, RenderClient client, ImageExportChoice choice, List<string> names, string folder)
     {
-        var choice = (Pages: pages, Format: format, Dpi: dpi);
         _organizing = true;
+        int saved = 0;
         try
         {
-            for (int n = 0; n < choice.Pages.Length; n++)
+            ProgressDialog.Run(this, L.T("Exportar imágenes"), L.T("Preparando las imágenes…"), async (show, ct) =>
             {
-                int index = choice.Pages[n];
-                StatusText.Text = L.F($"Exportando página {index + 1} ({n + 1} de {choice.Pages.Length})…");
-                var page = doc.Pages[index];
-                double scale = choice.Dpi / 72.0;
-                double w = page.WidthPt * scale, h = page.HeightPt * scale;
-                if (w * h > Limits.MaxBitmapPixels) scale *= Math.Sqrt(Limits.MaxBitmapPixels / (w * h));
-                int pw = Math.Max(1, (int)(page.WidthPt * scale)), ph = Math.Max(1, (int)(page.HeightPt * scale));
-                var bitmap = await client.RenderAsync(new RenderPageRequest(index, pw, ph, 0), CancellationToken.None);
-                byte[] encoded = await Task.Run(() => EncodeImage(bitmap, format, dpi)); // fuera del hilo de la ventana
-                await WriteFileAtomicAsync(names[n], encoded);
-            }
-            StatusText.Text = L.F($"{choice.Pages.Length} imagen(es) guardada(s) en {folder}");
-            if (choice.Pages.Length > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
-            if (MessageBox.Show(this, L.F($"Se guardaron {choice.Pages.Length} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?"), L.T("Exportar imágenes"),
+                for (; saved < choice.Pages.Length; saved++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int index = choice.Pages[saved];
+                    show(L.F($"Exportando página {index + 1} ({saved + 1} de {choice.Pages.Length})…"), (double)saved / choice.Pages.Length);
+                    var page = doc.Pages[index];
+                    var (width, height, dpi) = ImageSize.Of(page.WidthPt, page.HeightPt, choice.Dpi);
+                    var bitmap = await client.RenderAsync(new RenderPageRequest(index, width, height, 0), ct);
+                    byte[] encoded = await Task.Run(() => EncodeImage(bitmap, choice, dpi), ct); // fuera del hilo de la ventana
+                    await WriteFileAtomicAsync(names[saved], encoded);
+                }
+                return true;
+            });
+            StatusText.Text = L.F($"{saved} imagen(es) guardada(s) en {folder}");
+            if (Converted is { } told) told(StatusText.Text);
+            else if (MessageBox.Show(this, L.F($"Se guardaron {saved} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?"), L.T("Exportar imágenes"),
                     MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false })?.Dispose();
             }
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = saved == 0 ? L.T("Exportación cancelada: no se guardó ninguna imagen.")
+                : L.F($"Exportación cancelada: quedaron {saved} de {choice.Pages.Length} imagen(es), completas, en {folder}");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -1754,71 +1768,23 @@ public partial class MainWindow : Window
         finally
         {
             _organizing = false;
+            if (saved > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
         }
     }
 
-    private static byte[] EncodeImage(PageBitmap bitmap, ImageExportFormat format, int dpi)
+    private static byte[] EncodeImage(PageBitmap bitmap, ImageExportChoice choice, double dpi)
     {
         int size = bitmap.Width * bitmap.Height * 4;
         byte[] pixels = bitmap.Offset == 0 ? bitmap.Pixels : bitmap.Pixels.AsSpan(bitmap.Offset, size).ToArray();
         var source = BitmapSource.Create(bitmap.Width, bitmap.Height, dpi, dpi, PixelFormats.Bgr32, null, pixels, bitmap.Width * 4);
-        BitmapEncoder encoder = format == ImageExportFormat.Png ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 90 };
+        BitmapEncoder encoder = choice.Format == ImageExportFormat.Png ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = Math.Clamp(choice.Quality, 1, 100) };
         encoder.Frames.Add(BitmapFrame.Create(source));
         using var ms = new MemoryStream();
         encoder.Save(ms);
         return ms.ToArray();
     }
 
-    /// <summary>Exporta el texto de todas las páginas a un .txt (UTF-8), con un separador por página.</summary>
-    private async void ExportText_Click(object sender, RoutedEventArgs e)
-    {
-        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = L.T("Exportar texto"),
-            Filter = L.T("Texto (*.txt)|*.txt"),
-            FileName = SafeFileName(Path.GetFileNameWithoutExtension(doc.Title)) + ".txt",
-        };
-        if (doc.FilePath is { } path) dialog.InitialDirectory = Path.GetDirectoryName(path);
-        if (dialog.ShowDialog(this) != true) return;
-        await ExportTextCoreAsync(doc, client, dialog.FileName);
-    }
-
-    private async Task ExportTextCoreAsync(DocumentViewModel doc, RenderClient client, string target)
-    {
-        _organizing = true;
-        try
-        {
-            var sb = new System.Text.StringBuilder();
-            int empty = 0;
-            for (int i = 0; i < doc.PageCount; i++)
-            {
-                StatusText.Text = L.F($"Leyendo el texto de la página {i + 1} de {doc.PageCount}…");
-                string text = await client.ExtractTextAsync(i, CancellationToken.None);
-                if (text.Trim().Length == 0) empty++;
-                if (i > 0) sb.AppendLine().AppendLine();
-                sb.Append(L.T("===== Página ")).Append(i + 1).AppendLine(" =====").AppendLine();
-                sb.Append(text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal));
-            }
-            byte[] bytes = [.. System.Text.Encoding.UTF8.GetPreamble(), .. System.Text.Encoding.UTF8.GetBytes(sb.ToString())];
-            await WriteFileAtomicAsync(target, bytes);
-            StatusText.Text = L.F($"Texto guardado: {target}");
-            if (empty > 0)
-            {
-                MessageBox.Show(this, L.F($"{empty} de {doc.PageCount} páginas no tienen texto (probablemente son imágenes escaneadas). " +
-                    $"Para obtener su texto, use primero Herramientas → Reconocer texto (OCR)."),
-                    L.T("Exportar texto"), MessageBoxButton.OK, MessageBoxImage.Information);
-            }
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
-        {
-            ErrorDialog.Show(this, L.T("No se pudo exportar el texto."), ex);
-        }
-        finally
-        {
-            _organizing = false;
-        }
-    }
+    private async void ExportText_Click(object sender, RoutedEventArgs e) => await AskAndConvertAsync(BuiltInFormat.Text);
 
     /// <summary>Un archivo que no es PDF (texto, imagen, Office): también entero o nada.</summary>
     private static async Task WriteFileAtomicAsync(string target, byte[] data) =>
@@ -1857,13 +1823,13 @@ public partial class MainWindow : Window
                 await SaveAsWordAsync(doc, client, target);
                 break;
             case 3:
-                await ConvertBuiltInAsync(doc, client, BuiltInFormat.Excel, target);
+                if (SheetModeDialog.Ask(this) is not null) await ConvertBuiltInAsync(doc, client, BuiltInFormat.Excel, target);
                 break;
             case 4:
                 await ConvertBuiltInAsync(doc, client, BuiltInFormat.PowerPoint, target);
                 break;
             case 5:
-                await ExportTextCoreAsync(doc, client, target);
+                await ConvertBuiltInAsync(doc, client, BuiltInFormat.Text, target);
                 break;
             case 6:
             case 7:
@@ -1883,7 +1849,7 @@ public partial class MainWindow : Window
                 {
                     return;
                 }
-                await ExportImagesCoreAsync(doc, client, [.. Enumerable.Range(0, doc.PageCount)], format, 150, names, folder);
+                ExportImagesCore(doc, client, new ImageExportChoice([.. Enumerable.Range(0, doc.PageCount)], format, 150), names, folder);
                 break;
             }
             default:
@@ -1909,8 +1875,8 @@ public partial class MainWindow : Window
         {
             byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
             await File.WriteAllBytesAsync(temp, pdf);
-            if (!await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(temp, target), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
-                    instead: () => ConvertWithoutWordAsync(doc, target))) return;
+            if (!await RunOfficeJobAsync(ct => OfficeConverter.PdfToWordAsync(temp, target, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
+                    instead: () => ConvertWithoutWordAsync(doc, target), offer: WordFailed)) return;
             if (File.Exists(target))
             {
                 MessageBox.Show(this, L.T("Documento de Word guardado:\n") + target + L.T("\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, ") +

@@ -2,6 +2,30 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.3] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Convertir a Excel, rehecho.** Encuentra las tablas, también sin líneas, y conserva filas, columnas, celdas unidas, anchos, bordes y colores. Montos, porcentajes, fechas y horas quedan como
+  tales; códigos, RUT y lo dudoso, como texto. Cuatro modalidades: una hoja por página, solo las tablas, tablas unidas entre páginas y conservar diseño.
+- **Texto plano en orden de lectura,** con columnas, tablas, encabezados y pies.
+- **Exportar imágenes:** calidad del JPEG, 600 ppp u otra resolución, tamaño en píxeles antes de exportar, avance y Cancelar.
+- **Imágenes a PDF:** vista de cómo quedará, giro de cada imagen, orientación de la hoja, oficio y margen en milímetros.
+- **Office a PDF:** se puede cancelar. Si Office falla y LibreOffice está instalado, se ofrece intentarlo con él.
+
+### Seguridad
+
+- El texto tapado o invisible ya no pasa a Excel, a las notas de PowerPoint ni al archivo de texto.
+
+### Corregido
+
+- Convertir una presentación con PowerPoint abierto podía cerrar la que estaba en uso.
+- Si Office no respondía, su proceso podía quedar abierto sin que se viera.
+- Un documento de Office con contraseña dejaba la conversión esperando hasta cuatro minutos.
+- Exportar páginas muy largas a mucha resolución fallaba; una imagen reducida decía una resolución que no tenía.
+
 ## [1.3.9-beta.2] — 2026-12-25
 
 Versión de prueba, sin publicar.

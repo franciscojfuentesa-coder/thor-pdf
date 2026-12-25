@@ -86,6 +86,13 @@ public readonly record struct JpegInfo(int Width, int Height, int Components, do
 /// <summary>Colocación de una imagen en la página según su orientación EXIF.</summary>
 public static class ImagePlacement
 {
+    /// <summary>La orientación que resulta de girarla además esos cuartos de vuelta a la derecha.</summary>
+    public static int Turn(int orientation, int quarters)
+    {
+        int[] turns = orientation is 2 or 4 or 5 or 7 ? [2, 7, 4, 5] : [1, 6, 3, 8]; // reflejadas o no
+        return turns[(Array.IndexOf(turns, orientation is >= 1 and <= 8 ? orientation : 1) + (quarters % 4 + 4)) % 4];
+    }
+
     /// <summary>Las orientaciones 5 a 8 intercambian ancho y alto al mostrarse.</summary>
     public static bool SwapsAxes(int orientation) => orientation is >= 5 and <= 8;
 

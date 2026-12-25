@@ -68,6 +68,22 @@ public sealed class ConversionReport
     /// <summary>Palabras tapadas o invisibles que no se entregaron.</summary>
     public int HiddenWords { get; set; }
 
+    /// <summary>Hojas del libro de Excel, y cuántas tablas se unieron porque seguían en la página siguiente.</summary>
+    public int Sheets { get; set; }
+    public int JoinedTables { get; set; }
+
+    /// <summary>Celdas que pudieron ser un número o una fecha, pero admitían dos lecturas: quedaron como texto.</summary>
+    public int AmbiguousCells { get; set; }
+
+    /// <summary>Números como «1.250» que se leyeron según la región del equipo, porque el documento no lo aclaraba.</summary>
+    public int CellsByRegion { get; set; }
+
+    /// <summary>Páginas (desde 1) sin ninguna tabla, cuando solo se pidieron las tablas.</summary>
+    public List<int> PagesWithoutTables { get; } = [];
+
+    /// <summary>Páginas (desde 1) con texto fuera de sus tablas, que no se incluyó porque solo se pidieron las tablas.</summary>
+    public List<int> TextLeftOut { get; } = [];
+
     /// <summary>Algo que conviene mirar en el resultado.</summary>
     public bool HasLimits => PicturePages.Count > 0 || RecognizedPages.Count > 0 || CutPages.Count > 0 || Fonts.Count > 0 || LabelsInPictures.Count > 0 || PicturesLeftOut > 0;
 }
@@ -214,7 +230,8 @@ public static class WordConversion
         return source.Jpeg(Flatten(image), 88) is { } small && small.Length < png.Length ? new PictureData(small, true) : new PictureData(png, false);
     }
 
-    private static PartImage Flatten(PartImage image)
+    /// <summary>La imagen sobre el blanco de la hoja.</summary>
+    internal static PartImage Flatten(PartImage image)
     {
         var flat = new byte[image.Width * image.Height * 4];
         for (int i = 0; i < flat.Length; i += 4)

@@ -8,7 +8,7 @@ using Xunit;
 namespace ThorPdf.Core.Tests;
 
 /// <summary>Reconstruir párrafos, listas, tablas y columnas a partir de palabras con su posición, y escribirlas en Word.</summary>
-public class PageReadingTests
+public partial class PageReadingTests
 {
     private static readonly ContentStyle Plain = new("Helvetica", false, false, 0), Bold = new("Helvetica-Bold", true, false, 0);
 

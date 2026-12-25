@@ -194,16 +194,17 @@ public static class DocumentReader
     }
 
     /// <summary>El texto del documento en orden de lectura, sin formato.</summary>
-    public static string PlainText(DocumentModel document, Func<int, string>? pageBreak = null)
+    public static string PlainText(DocumentModel document)
     {
         ArgumentNullException.ThrowIfNull(document);
+        return string.Concat(document.Pages.Select(PlainText));
+    }
+
+    internal static string PlainText(PageModel page)
+    {
         var sb = new StringBuilder();
-        foreach (var page in document.Pages)
-        {
-            if (pageBreak is not null) sb.Append(pageBreak(page.Index));
-            Append(page.Blocks);
-            foreach (var r in page.Rotated) sb.AppendLine(string.Concat(r.Runs.Select(x => x.Text))).AppendLine();
-        }
+        Append(page.Blocks);
+        foreach (var r in page.Rotated) sb.AppendLine(string.Concat(r.Runs.Select(x => x.Text))).AppendLine();
         return sb.ToString();
 
         void Append(IEnumerable<PageBlock> blocks)

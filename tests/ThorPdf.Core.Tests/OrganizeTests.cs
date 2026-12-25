@@ -284,6 +284,11 @@ public class ImagesToPdfCodecTests
         Assert.Equal(2, back.Images.Length);
         Assert.Equal(m.Images[1], back.Images[1]);
         Assert.Equal(ImagePageSize.Letter, back.PageSize);
+        Assert.Equal((ImagePageSide.Automatic, 2), (back.Side, back.Turns!.Length));
+        var turned = MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { Side = ImagePageSide.Landscape, Turns = [0, 3], PageSize = ImagePageSize.Oficio }));
+        Assert.Equal((ImagePageSide.Landscape, ImagePageSize.Oficio, (byte)3), (turned.Side, turned.PageSize, turned.Turns![1]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { Turns = [0, 4] })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { Side = (ImagePageSide)9 })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { MarginPt = 500 })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(new ImagesToPdfRequest([], ImagePageSize.A4, 0))));
     }

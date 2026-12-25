@@ -173,6 +173,35 @@ Whatever is covered, cropped or invisible in the PDF **does not go** into the Wo
 If you have Microsoft Word, Preferences › Convert with lets you choose who converts: automatic (uses Word if present), THOR PDF or Microsoft Word. If Word fails, THOR offers to do it. With Microsoft
 Word, the result depends on Word: check that no text that was covered shows up.
 
+
+## Convert to Excel, PowerPoint or text
+
+Convert › Export. Office is not needed. All of them show progress, can be cancelled without leaving anything half done, and end with a report of what to review.
+
+**Excel** asks what you want to take:
+
+- **One sheet per page (recommended):** all the text and tables.
+- **Tables only:** each on its own sheet. The rest of the text is not included.
+- **Tables only, joined:** a table that continues on another page ends up complete on one sheet.
+- **Preserve layout:** the picture of each page, for viewing or printing. You cannot calculate with it.
+
+Clear amounts, percentages and dates are kept as such and can be added up or sorted. Codes (001234), ID numbers and anything that could be read in two ways, such as 05/06/2026 without
+other clues, stay as text, exactly as written. Formulas and links are never created.
+
+**PowerPoint:** one slide per page, with its exact picture and its text in the notes. **Text:** in reading order, one column after the other.
+
+## Pages to images, and images to PDF
+
+- **Export images:** choose pages (3 · 1-5 · 1,3,8-10), PNG or JPEG with its quality, and 72, 150, 300, 600 dpi or another resolution from 36 to 1200. It tells you the size in pixels
+  first. If you cancel, the finished ones stay, all complete.
+- **Create a PDF from images:** sort them, rotate them and choose the sheet (A4, letter, oficio or the size of each image), orientation and margin. On the right you see how the chosen one
+  will look. They are never cropped or stretched, and JPEG photos do not lose quality.
+
+## Convert Office to PDF
+
+Convert › From Office uses the Microsoft Office on your computer or, if it is missing, LibreOffice. THOR does not download or install them. You can cancel: the original document does not
+change and the previous PDF, if any, stays as it was.
+
 ## Printing
 
 If the document has comments, THOR asks whether to print them and shows how the sheet will look. It doesn't depend on “Hide comments”, which is for the screen only.

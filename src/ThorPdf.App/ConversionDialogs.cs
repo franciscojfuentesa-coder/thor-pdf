@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -89,40 +90,35 @@ internal sealed class ProgressDialog : Window
     }
 }
 
-/// <summary>Cómo debe quedar el documento de Word: tres maneras, con lo que cada una da y lo que cuesta.</summary>
-internal sealed class WordModeDialog : Window
+/// <summary>Una pregunta con varias maneras de hacer lo mismo: qué da cada una y qué cuesta. La elegida queda recordada.</summary>
+internal abstract class ModeDialog : Window
 {
     private readonly RadioButton[] _modes;
-    private WordMode? _chosen;
+    protected int Chosen { get; private set; } = -1;
 
-    internal WordModeDialog(WordMode mode)
+    protected ModeDialog(string title, string question, string note, int selected, params (string Id, string Label, string Detail)[] modes)
     {
-        PageDialogParts.Prepare(this, L.T("Exportar a Word"));
-        _modes =
-        [
-            Option(WordMode.Editable, L.T("Editable"), L.T("Texto corrido, para seguir escribiendo. Las páginas pueden cortarse en otro lugar que en el PDF.")),
-            Option(WordMode.Balanced, L.T("Equilibrada (recomendada)"), L.T("Texto, tablas e imágenes editables, con cada página parecida a la original.")),
-            Option(WordMode.Layout, L.T("Conservar diseño"), L.T("Lo más parecido posible al original. El texto queda en cuadros, así que editarlo cuesta más; las páginas escaneadas quedan como imagen.")),
-        ];
-        _modes[(int)mode].IsChecked = true;
+        PageDialogParts.Prepare(this, title);
+        _modes = [.. modes.Select(m => Option(m.Id, m.Label, m.Detail))];
+        _modes[selected].IsChecked = true;
         var go = new Button { Content = L.T("Continuar…"), IsDefault = true };
         go.SetResourceReference(StyleProperty, "AccentButtonStyle");
         go.Click += (_, _) =>
         {
-            _chosen = (WordMode)Array.FindIndex(_modes, m => m.IsChecked == true);
+            Chosen = Array.FindIndex(_modes, m => m.IsChecked == true);
             DialogResult = true;
         };
-        var title = new TextBlock { Text = L.T("¿Cómo debe quedar el documento?"), FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
-        var panel = new StackPanel { Margin = new Thickness(20), Width = 460, Children = { title } };
+        var heading = new TextBlock { Text = question, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        var panel = new StackPanel { Margin = new Thickness(20), Width = 460, Children = { heading } };
         foreach (var m in _modes) panel.Children.Add(m);
-        panel.Children.Add(PageDialogParts.Note(L.T("Convierte THOR PDF en este equipo. El PDF no se modifica. Al terminar verá qué conviene revisar.")));
+        panel.Children.Add(PageDialogParts.Note(note));
         panel.Children.Add(PageDialogParts.Buttons(go, new Button { Content = L.T("Cancelar"), IsCancel = true }));
         Content = panel;
-        Loaded += (_, _) => _modes[(int)mode].Focus();
+        Loaded += (_, _) => _modes[selected].Focus();
     }
 
-    private static RadioButton Option(WordMode mode, string label, string detail)
+    private static RadioButton Option(string id, string label, string detail)
     {
         var option = new RadioButton
         {
@@ -137,17 +133,48 @@ internal sealed class WordModeDialog : Window
             },
         };
         AutomationProperties.SetName(option, label + ". " + detail);
-        AutomationProperties.SetAutomationId(option, "modalidad-" + mode);
+        AutomationProperties.SetAutomationId(option, "modalidad-" + id);
         return option;
     }
+}
 
-    /// <summary>La modalidad elegida, que queda recordada, o null si se arrepintió.</summary>
+/// <summary>Cómo debe quedar el documento de Word.</summary>
+internal sealed class WordModeDialog : ModeDialog
+{
+    private WordModeDialog(WordMode mode)
+        : base(L.T("Exportar a Word"), L.T("¿Cómo debe quedar el documento?"), L.T("Convierte THOR PDF en este equipo. El PDF no se modifica. Al terminar verá qué conviene revisar."), (int)mode,
+            (nameof(WordMode.Editable), L.T("Editable"), L.T("Texto corrido, para seguir escribiendo. Las páginas pueden cortarse en otro lugar que en el PDF.")),
+            (nameof(WordMode.Balanced), L.T("Equilibrada (recomendada)"), L.T("Texto, tablas e imágenes editables, con cada página parecida a la original.")),
+            (nameof(WordMode.Layout), L.T("Conservar diseño"), L.T("Lo más parecido posible al original. El texto queda en cuadros, así que editarlo cuesta más; las páginas escaneadas quedan como imagen.")))
+    {
+    }
+
+    /// <summary>La modalidad elegida, o null si se arrepintió.</summary>
     public static WordMode? Ask(Window owner)
     {
         var dialog = new WordModeDialog(Preferences.WordMode) { Owner = owner };
-        dialog.ShowDialog();
-        if (dialog._chosen is { } mode) Preferences.WordMode = mode;
-        return dialog._chosen;
+        return dialog.ShowDialog() == true ? Preferences.WordMode = (WordMode)dialog.Chosen : null;
+    }
+}
+
+/// <summary>Cómo debe quedar el libro de Excel.</summary>
+internal sealed class SheetModeDialog : ModeDialog
+{
+    private SheetModeDialog(SheetMode mode)
+        : base(L.T("Exportar a Excel"), L.T("¿Qué quiere llevar a Excel?"),
+            L.T("Los montos, porcentajes y fechas claros quedan como tales. Códigos, RUT y todo lo dudoso quedan como texto, tal como están escritos. No se crean fórmulas."), (int)mode,
+            (nameof(SheetMode.Pages), L.T("Una hoja por página (recomendada)"), L.T("Todo el texto y las tablas de cada página, para no perder nada.")),
+            (nameof(SheetMode.Tables), L.T("Solo las tablas"), L.T("Cada tabla en su propia hoja. El resto del texto no se incluye.")),
+            (nameof(SheetMode.Joined), L.T("Solo las tablas, unidas"), L.T("Si una tabla sigue en la página siguiente, queda completa en una sola hoja, sin repetir los títulos.")),
+            (nameof(SheetMode.Picture), L.T("Conservar diseño"), L.T("La imagen de cada página: sirve para mirar o imprimir, no para calcular ni editar.")))
+    {
+    }
+
+    /// <summary>La modalidad elegida, o null si se arrepintió.</summary>
+    public static SheetMode? Ask(Window owner)
+    {
+        var dialog = new SheetModeDialog(Preferences.SheetMode) { Owner = owner };
+        return dialog.ShowDialog() == true ? Preferences.SheetMode = (SheetMode)dialog.Chosen : null;
     }
 }
 
@@ -168,8 +195,55 @@ internal sealed record ConversionNotes(string[] Done, string[] Review)
         {
             review.Add(L.F($"{report.PicturePages.Count} página(s) sin texto quedaron como imagen: para poder editarlas, aplique OCR antes de convertir. Páginas: {Pages(report.PicturePages)}."));
         }
-        if (report.RecognizedPages.Count > 0) review.Add(L.F($"{report.RecognizedPages.Count} página(s) con texto reconocido por OCR: puede tener errores de lectura. Páginas: {Pages(report.RecognizedPages)}."));
         if (report.LabelsInPictures.Count > 0) review.Add(L.F($"Los rótulos de algunos dibujos quedaron dentro de su imagen y no se pueden editar. Páginas: {Pages(report.LabelsInPictures)}."));
+        Common(report, review);
+        if (mode == WordMode.Layout) review.Add(L.T("El texto está en cuadros puestos en su lugar: para cambios grandes conviene la modalidad «Equilibrada»."));
+        return new ConversionNotes([.. done], [.. review]);
+    }
+
+    public static ConversionNotes ForSheets(ConversionReport report, SheetMode mode)
+    {
+        var done = new List<string> { L.F($"{report.Pages} página(s) convertida(s) en {report.Sheets} hoja(s).") };
+        if (report.Tables > 0) done.Add(L.F($"{report.Tables} tabla(s) reconocida(s)."));
+        if (report.JoinedTables > 0) done.Add(L.F($"{report.JoinedTables} continuación(es) de tabla unida(s) a la página anterior."));
+
+        var review = new List<string>();
+        if (mode == SheetMode.Picture) review.Add(L.T("Las hojas son solo imágenes: no se pueden editar ni calcular. Para trabajar con los datos, elija otra modalidad."));
+        else if (report.PicturePages.Count > 0)
+        {
+            review.Add(L.F($"{report.PicturePages.Count} página(s) sin texto: aplique OCR antes de convertir para obtener sus datos. Páginas: {Pages(report.PicturePages)}."));
+        }
+        if (report.PagesWithoutTables.Count > 0) review.Add(L.F($"Páginas sin tablas, no incluidas: {Pages(report.PagesWithoutTables)}."));
+        if (report.TextLeftOut.Count > 0) review.Add(L.F($"El texto que rodea a las tablas no se incluyó. Páginas: {Pages(report.TextLeftOut)}."));
+        if (report.AmbiguousCells > 0) review.Add(L.F($"{report.AmbiguousCells} celda(s) admitían dos lecturas, como 05/06/2026 o 1.250: quedaron como texto."));
+        if (report.CellsByRegion > 0)
+        {
+            string sample = 1250.ToString("N0", CultureInfo.CurrentCulture);
+            review.Add(L.F($"{report.CellsByRegion} número(s) sin más pistas se leyeron como se escriben en este Windows: {sample} es mil doscientos cincuenta."));
+        }
+        Common(report, review);
+        return new ConversionNotes([.. done], [.. review]);
+    }
+
+    public static ConversionNotes ForSlides(ConversionReport report)
+    {
+        var review = new List<string>();
+        if (report.BlankPages.Count > 0) review.Add(L.F($"Páginas en blanco también en el PDF: {Pages(report.BlankPages)}."));
+        Common(report, review);
+        return new ConversionNotes([L.F($"{report.Pages} diapositiva(s), una por página, con su imagen exacta."), L.T("El texto de cada página está en las notas del orador. El de la diapositiva no se puede editar.")], [.. review]);
+    }
+
+    public static ConversionNotes ForText(ConversionReport report)
+    {
+        var review = new List<string>();
+        if (report.PicturePages.Count > 0) review.Add(L.F($"{report.PicturePages.Count} página(s) sin texto: si son escaneadas, aplique primero el OCR. Páginas: {Pages(report.PicturePages)}."));
+        Common(report, review);
+        return new ConversionNotes([L.F($"Texto de {report.Pages} página(s), en orden de lectura.")], [.. review]);
+    }
+
+    private static void Common(ConversionReport report, List<string> review)
+    {
+        if (report.RecognizedPages.Count > 0) review.Add(L.F($"{report.RecognizedPages.Count} página(s) con texto reconocido por OCR: puede tener errores de lectura. Páginas: {Pages(report.RecognizedPages)}."));
         if (report.Fonts.Count > 0)
         {
             review.Add(L.T("Fuentes que no están en este equipo, reemplazadas por una parecida: ") + string.Join(", ", report.Fonts.Take(6).Select(f => $"{f.Key} → {f.Value}")) + (report.Fonts.Count > 6 ? "…" : "."));
@@ -177,8 +251,6 @@ internal sealed record ConversionNotes(string[] Done, string[] Review)
         if (report.PicturesLeftOut > 0) review.Add(L.F($"{report.PicturesLeftOut} imagen(es) no incluida(s) porque el archivo habría quedado demasiado grande."));
         if (report.CutPages.Count > 0) review.Add(L.F($"Páginas con demasiado contenido, incompletas: {Pages(report.CutPages)}."));
         if (report.HiddenWords > 0) review.Add(L.T("El PDF tiene texto tapado o invisible: no se incluyó."));
-        if (mode == WordMode.Layout) review.Add(L.T("El texto está en cuadros puestos en su lugar: para cambios grandes conviene la modalidad «Equilibrada»."));
-        return new ConversionNotes([.. done], [.. review]);
     }
 
     /// <summary>«1, 5-7, 12…»: las páginas, sin llenar la pantalla.</summary>

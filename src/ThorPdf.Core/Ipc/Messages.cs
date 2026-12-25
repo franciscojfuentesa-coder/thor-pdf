@@ -423,10 +423,27 @@ public enum ImagePageSize
     Letter = 1,
     /// <summary>Página del tamaño de la imagen (según su resolución), como máximo del tamaño de un A4.</summary>
     Image = 2,
+    /// <summary>El oficio de Chile, 216 × 330 mm.</summary>
+    Oficio = 3,
+}
+
+/// <summary>Cómo va la hoja.</summary>
+public enum ImagePageSide
+{
+    /// <summary>La de cada imagen: acostada si es más ancha que alta.</summary>
+    Automatic = 0,
+    Portrait = 1,
+    Landscape = 2,
 }
 
 /// <summary>Imágenes (bytes de cada archivo) para crear un PDF, una página por imagen (o por cuadro de un TIFF).</summary>
-public sealed record ImagesToPdfRequest(byte[][] Images, ImagePageSize PageSize, float MarginPt);
+public sealed record ImagesToPdfRequest(byte[][] Images, ImagePageSize PageSize, float MarginPt)
+{
+    public ImagePageSide Side { get; init; }
+
+    /// <summary>Cuartos de vuelta a la derecha de cada imagen (0 a 3), además de los que diga su orientación. Null: ninguno.</summary>
+    public byte[]? Turns { get; init; }
+}
 
 /// <summary>Zona a ocultar de forma permanente: rectángulo en 0..1 de la página tal como se ve (sin girar la vista).</summary>
 public readonly record struct RedactArea(int PageIndex, float X1, float Y1, float X2, float Y2);
@@ -1351,6 +1368,8 @@ public static partial class MessageCodec
             }
             w.Write((int)m.PageSize);
             w.Write(m.MarginPt);
+            w.Write((byte)m.Side);
+            for (int i = 0; i < m.Images.Length; i++) w.Write(m.Turns is { } turns && i < turns.Length ? turns[i] : (byte)0);
         });
     }
 
@@ -1369,7 +1388,11 @@ public static partial class MessageCodec
         Require(Enum.IsDefined(size), "Tamaño de página inválido.");
         float margin = r.ReadSingle();
         Require(float.IsFinite(margin) && margin >= 0 && margin <= 144, "Margen inválido.");
-        return new ImagesToPdfRequest(images, size, margin);
+        var side = (ImagePageSide)r.ReadByte();
+        Require(Enum.IsDefined(side), "Orientación inválida.");
+        byte[] turns = r.ReadBytes(count);
+        Require(turns.Length == count && turns.All(t => t < 4), "Giro inválido.");
+        return new ImagesToPdfRequest(images, size, margin) { Side = side, Turns = turns };
     });
 
     public static byte[] Encode(RedactRequest m) => Write(w =>

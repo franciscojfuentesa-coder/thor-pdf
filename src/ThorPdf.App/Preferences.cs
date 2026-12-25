@@ -49,6 +49,7 @@ internal static class Preferences
     public static WordEngine WordEngine { get => Read(d => d.WordEngine); set => Write(d => d.WordEngine = value); }
 
     /// <summary>La última modalidad elegida al convertir a Word con THOR.</summary>
+    public static SheetMode SheetMode { get => Read(d => d.SheetMode); set => Write(d => d.SheetMode = value); }
     public static WordMode WordMode { get => Read(d => d.WordMode); set => Write(d => d.WordMode = value); }
 
     public static CommentSize CommentSize { get => Read(d => d.CommentSize); set => Write(d => d.CommentSize = value); }
@@ -107,11 +108,12 @@ internal static class Preferences
         d.NoWordNotice = normal.NoWordNotice;
         d.WordEngine = normal.WordEngine;
         d.WordMode = normal.WordMode;
+        d.SheetMode = normal.SheetMode;
     });
 
     public static bool AreDefaults => Read(d => new Data() is var n && d.Language == n.Language && d.Theme == n.Theme && d.Accent == n.Accent &&
         d.Reading == n.Reading && d.RecentCount == n.RecentCount && d.SmoothScrolling == n.SmoothScrolling && d.CommentSize == n.CommentSize &&
-        d.NoWordNotice == n.NoWordNotice && d.WordEngine == n.WordEngine && d.WordMode == n.WordMode);
+        d.NoWordNotice == n.NoWordNotice && d.WordEngine == n.WordEngine && d.WordMode == n.WordMode && d.SheetMode == n.SheetMode);
 
     /// <summary>Vuelve a leer el archivo (pruebas).</summary>
     internal static void Reset()
@@ -160,6 +162,7 @@ internal static class Preferences
         if (!Enum.IsDefined(data.Reading)) data.Reading = ReadingMode.Original;
         if (!Enum.IsDefined(data.WordEngine)) data.WordEngine = WordEngine.Automatic;
         if (!Enum.IsDefined(data.WordMode)) data.WordMode = WordMode.Balanced;
+        if (!Enum.IsDefined(data.SheetMode)) data.SheetMode = SheetMode.Pages;
         if (!Enum.IsDefined(data.CommentSize)) data.CommentSize = CommentSize.Normal;
         if (!RecentChoices.Contains(data.RecentCount)) data.RecentCount = 10;
         string author = string.Concat((data.NoteAuthor ?? "").Where(c => !char.IsControl(c))).Trim();
@@ -201,6 +204,7 @@ internal static class Preferences
         public bool NoWordNotice { get; set; } = true;
         public WordEngine WordEngine { get; set; } = WordEngine.Automatic;
         public WordMode WordMode { get; set; } = WordMode.Balanced;
+        public SheetMode SheetMode { get; set; }
         public bool NoteCardWide { get; set; }
         public bool SidePanelOpen { get; set; } = true;
         public int SidePanelWidth { get; set; } = NormalPanelWidth;

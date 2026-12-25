@@ -174,6 +174,35 @@ Lo que en el PDF está tapado, recortado o invisible **no pasa** al documento de
 Si tiene Microsoft Word, en Preferencias › Convertir con puede elegir quién convierte: automático (usa Word si está), THOR PDF o Microsoft Word. Si Word falla, THOR se ofrece a hacerlo.
 Con Microsoft Word, lo que se obtiene depende de Word: revise que no aparezca texto que estaba tapado.
 
+
+## Convertir a Excel, PowerPoint o texto
+
+Convertir › Exportar. No hace falta tener Office. En todas verá el avance, podrá cancelar sin que quede nada a medias y, al terminar, un informe con lo que conviene revisar.
+
+**Excel** pregunta qué quiere llevar:
+
+- **Una hoja por página (recomendada):** todo el texto y las tablas.
+- **Solo las tablas:** cada una en su hoja. El resto del texto no se incluye.
+- **Solo las tablas, unidas:** la tabla que sigue en otra página queda completa en una sola hoja.
+- **Conservar diseño:** la imagen de cada página, para mirar o imprimir. No se puede calcular con ella.
+
+Los montos, porcentajes y fechas claros quedan como tales y se pueden sumar u ordenar. Los códigos (001234), los RUT y todo lo que admita dos lecturas, como 05/06/2026 sin más
+pistas, quedan como texto, tal como están escritos. Nunca se crean fórmulas ni vínculos.
+
+**PowerPoint:** una diapositiva por página, con su imagen exacta y su texto en las notas. **Texto:** en el orden en que se lee, con las columnas una después de la otra.
+
+## Páginas a imágenes, e imágenes a PDF
+
+- **Exportar imágenes:** elija páginas (3 · 1-5 · 1,3,8-10), PNG o JPEG con su calidad, y 72, 150, 300, 600 ppp u otra resolución de 36 a 1200. Antes de exportar dice cuántos
+  píxeles medirá. Si cancela, quedan las ya terminadas, todas completas.
+- **Crear un PDF desde imágenes:** ordénelas, gírelas y elija hoja (A4, carta, oficio o la de cada imagen), orientación y margen. A la derecha se ve cómo quedará la elegida. Nunca se
+  recortan ni se deforman, y las fotos JPEG no pierden calidad.
+
+## Convertir Office a PDF
+
+Convertir › Desde Office usa el Microsoft Office de su equipo o, si no está, LibreOffice. THOR no los descarga ni instala. Se puede cancelar: el documento original no cambia y el PDF
+anterior, si lo había, queda como estaba.
+
 ## Imprimir
 
 Si el documento tiene comentarios, THOR pregunta si los imprime y muestra cómo queda la hoja. No depende de «Ocultar comentarios», que es solo para la pantalla.
