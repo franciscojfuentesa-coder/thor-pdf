@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         InitRecent();
         InitPageBar();
         StartMemoryCare();
+        WatchTheme();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
         ContentRendered += (_, _) =>
         {

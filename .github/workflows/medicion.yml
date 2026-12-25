@@ -25,8 +25,7 @@ jobs:
           dotnet build tests/ThorPdf.App.Tests -c Release -v quiet -clp:ErrorsOnly
           dotnet test tests/ThorPdf.App.Tests -c Release --no-build --logger "console;verbosity=normal" --filter "FullyQualifiedName~Repetir_Tema"
           Get-ChildItem artifacts/mediciones -Filter *.txt | ForEach-Object { Get-Content $_ -Encoding utf8 | ForEach-Object { Write-Host "[SALTO] $_" } }
-          foreach ($antes in '1', '0') {
-            $env:SALTO_ANTES = $antes
-            dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter "FullyQualifiedName~ReadingPlaceTests&FullyQualifiedName!~Repetir|FullyQualifiedName~PreferencesWindowTests|FullyQualifiedName~OrganizerTests|FullyQualifiedName~HibernationTests" | Select-String 'Passed!|Failed|Expected|Actual|Se esperaba|Exception' | ForEach-Object { Write-Host "[HISTORIAL] antes=$antes $_" }
+          foreach ($n in 1, 2) {
+            dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter "FullyQualifiedName~ReadingPlaceTests&FullyQualifiedName!~Repetir|FullyQualifiedName~PreferencesWindowTests|FullyQualifiedName~OrganizerTests|FullyQualifiedName~HibernationTests|FullyQualifiedName~Look" | Select-String 'Passed!|Failed|Expected|Actual|Se esperaba|Exception' | ForEach-Object { Write-Host "[HISTORIAL] antes=0 $_" }
           }
           exit 0

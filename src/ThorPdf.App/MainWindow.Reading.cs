@@ -222,8 +222,16 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Antes de cambiar entre claro y oscuro: WPF vuelve a aplicar todos los estilos y la vista queda al comienzo. Se anota el lugar y se repone después,
-    /// antes de que se dibuje.
+    /// Un pincel del tema de Windows, solo para enterarse de que cambió, lo haya pedido THOR o Windows. Avisa apenas cambia el tema, antes de que la
+    /// ventana se vuelva a colocar.
+    /// </summary>
+    private static readonly DependencyProperty ThemeMarkProperty = DependencyProperty.Register("ThemeMark", typeof(object), typeof(MainWindow),
+        new PropertyMetadata(null, (d, _) => ((MainWindow)d).KeepPlaceThroughTheme()));
+
+    private void WatchTheme() => SetResourceReference(ThemeMarkProperty, "TextFillColorPrimaryBrush");
+
+    /// <summary>
+    /// Al cambiar entre claro y oscuro, WPF vuelve a aplicar todos los estilos y la vista queda al comienzo. Se anota el lugar y se repone enseguida.
     /// </summary>
     internal static bool Antes = Environment.GetEnvironmentVariable("SALTO_ANTES") == "1";
     internal static List<string>? Rastro;
@@ -232,8 +240,9 @@ public partial class MainWindow
         if (Rastro is null || GetScroller() is not { } s || GetPagesHost() is not { } h) return;
         Rastro.Add($"{que}: pagina {Current?.CurrentPage}, en {s.VerticalOffset:0} de {s.ExtentHeight:0}, visor {s.GetHashCode()} lista {h.GetHashCode()} panel {FindDescendant<VirtualizingStackPanel>(h)?.GetHashCode()} puesto {Current?.PlaceShown}");
     }
-    internal void KeepPlaceThroughTheme()
+    private void KeepPlaceThroughTheme()
     {
+        Anota("aviso de tema");
         if (Antes) return;
         if (Current is not { IsLoaded: true, PlaceShown: true } doc) return;
         doc.Place = CapturePlace(doc);

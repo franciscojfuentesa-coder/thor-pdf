@@ -309,6 +309,9 @@ public sealed class ReadingPlaceTests : IDisposable
     public void Repetir_Tema(bool antes, bool windows) => Session(w =>
     {
         MainWindow.Antes = antes;
+        Preferences.Theme = AppTheme.System;
+        ThorTheme.Refresh(Application.Current);
+        WpfThread.Pump();
         const string key = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         var doc = Open(w, File_("Windows.pdf", 40));
         ScrollTo(w, doc, 22, 0.3);
