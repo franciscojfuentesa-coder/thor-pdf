@@ -239,15 +239,22 @@ public sealed class ViewerMeasure
             double uiCpu = Use(Environment.ProcessId).Cpu;
             int blank = 0;
             double blankRun = 0, longestBlank = 0;
+            int images = 0, moves = 0;
+            var withImage = new List<double>();
+            var without = new List<double>();
+            doc.PropertyChanged += (_, e) => { if (e.PropertyName == "CurrentPage") moves++; };
+            foreach (var p in doc.Pages) p.PropertyChanged += (_, e) => { if (e.PropertyName == "Image") images++; };
             void Scroll(int steps, double delta)
             {
                 for (int i = 0; i < steps; i++)
                 {
+                    int had = images;
                     clock.Restart();
                     scroller.ScrollToVerticalOffset(scroller.VerticalOffset + delta);
                     WpfThread.Pump();
                     double work = clock.Elapsed.TotalMilliseconds;
                     frames.Add(work);
+                    (images > had ? withImage : without).Add(work);
                     while (clock.Elapsed.TotalMilliseconds < 16) Thread.Sleep(1);
                     var (visible, ready) = Look(w, scroller, doc, sharp: false);
                     double frame = clock.Elapsed.TotalMilliseconds;
@@ -264,6 +271,9 @@ public sealed class ViewerMeasure
             Add("pausa_solo_rueda_p95_ms", Percentile(frames, 0.95));
             Add("pausa_solo_rueda_max_ms", frames.Max());
             int wheel = frames.Count;
+            withImage.Clear();
+            without.Clear();
+            (images, moves) = (0, 0);
             Scroll(60, Math.Max(scroller.ViewportHeight, (scroller.ScrollableHeight - scroller.VerticalOffset) / 80));
             clock.Restart();
             Until(() => AllReady(w, doc));
@@ -280,6 +290,13 @@ public sealed class ViewerMeasure
             var zoomFrames = new List<double>();
             Add("pausa_rueda_p95_ms", Percentile(frames, 0.95));
             Add("pausa_rueda_max_ms", frames.Max());
+            Add("barra_imagenes", images);
+            Add("barra_cambios_de_pagina", moves);
+            Add("barra_con_imagen_n", withImage.Count);
+            Add("barra_con_imagen_p50_ms", Percentile(withImage, 0.5));
+            Add("barra_con_imagen_p95_ms", Percentile(withImage, 0.95));
+            Add("barra_sin_imagen_p50_ms", Percentile(without, 0.5));
+            Add("barra_sin_imagen_p95_ms", Percentile(without, 0.95));
             Add("pausa_barra_p50_ms", Percentile([.. frames.Skip(wheel)], 0.5));
             Add("pausa_barra_p95_ms", Percentile([.. frames.Skip(wheel)], 0.95));
             for (int i = 1; i <= 24; i++)

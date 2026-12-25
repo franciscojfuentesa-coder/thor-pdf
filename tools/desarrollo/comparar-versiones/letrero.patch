@@ -1,0 +1,23 @@
+diff --git a/src/ThorPdf.App/MainWindow.xaml.cs b/src/ThorPdf.App/MainWindow.xaml.cs
+index 84ab809..13241a5 100644
+--- a/src/ThorPdf.App/MainWindow.xaml.cs
++++ b/src/ThorPdf.App/MainWindow.xaml.cs
+@@ -575,9 +575,17 @@ public partial class MainWindow : Window
+ 
+         if (GetPagesHost() is { } host && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
+         KeepPlace(doc);
+-        UpdatePageBox();
++        if (_pageQueued) return;
++        _pageQueued = true;
++        Dispatcher.InvokeAsync(() =>
++        {
++            _pageQueued = false;
++            UpdatePageBox();
++        }, DispatcherPriority.Background);
+     }
+ 
++    private bool _pageQueued;
++
+     private void Pages_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+     {
+         _move++; // se mueve la persona: el salto anterior ya no corrige nada
