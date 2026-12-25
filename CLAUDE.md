@@ -138,6 +138,7 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - El guardado incremental vuelve a escribir **todo objeto que se haya leído**, no solo lo cambiado: ver veinte páginas con fotos y poner una nota sumaba 14 MB. Lo
   corrige `IncrementalTrim`.
 - Un dibujo de anotación con su `/BBox` lejos del origen no se ve en páginas giradas con MuPDF (SumatraPDF). THOR lo dibuja desde el origen (`DrawNote`).
+- Al incrustar una fuente anota un solo código por dibujo, el último: con Arial, los espacios quedaban como U+00A0 y los guiones como U+00AD. Lo evita `FontCodes`.
 - `FPDFText_GetFontSize` da el tamaño declarado, no el que se ve: hay que multiplicarlo por la escala de `FPDFText_GetMatrix`. Sin eso, las conversiones partían palabras.
 - Guardar purga lo eliminado y cambia la numeración de las anotaciones: no conservar índices después.
 - `FPDFPageObj_SetMatrix` no marca una imagen como cambiada: al deshacer volvía su recuadro, pero no ella. Después hay que llamar a `FPDFPageObj_Transform` sin mover nada.

@@ -39,6 +39,7 @@ Fuera de los 14: PowerPoint sin Office lleva el texto en las notas, y las notas 
 | Repetir el OCR dejaba el texto dos veces | Antes de la 1.3.6 | Corregido aquí |
 | La traducción cortaba sin avisar los textos de más de 30.000 letras | Antes de la 1.3.6 | Corregido aquí |
 | Cada edición de un párrafo lo corría una fracción de punto | Antes de la 1.3.6 | Corregido aquí |
+| Al editar o agregar texto con la fuente de reemplazo, los espacios y **guiones** quedaban con otro código: se veían bien, pero un RUT o un correo con guion no se encontraba al buscarlo | Antes de la 1.3.6 | Lo encontró una prueba. Corregido en la beta.5. En un documento ya guardado así, basta con volver a editar ese párrafo |
 | Cancelar una conversión detenía el motor del documento abierto | beta.2 | Lo encontró una prueba. Corregido en la beta.4 |
 
 ## Consolidación de la 1.3.6 a la 1.3.9

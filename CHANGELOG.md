@@ -14,6 +14,8 @@ Versión de prueba, sin publicar. Cierra la 1.3.9: sin funciones nuevas.
 
 ### Corregido
 
+- Al editar un párrafo o agregar texto con la fuente de reemplazo (Arial, Times o Courier), los espacios y guiones quedaban con otro código. Se veían
+  bien, pero un RUT o un correo con guion no se encontraba al buscarlo, y al copiarlo salía distinto. Pasaba desde antes de la 1.3.6.
 - En «Imágenes a PDF», la lista de tamaños cortaba su texto (beta.3).
 - En el resultado del OCR, la diferencia en KB no coincidía con los tamaños mostrados (beta.4).
 
