@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.8-beta.1] — 2026-12-25
+
+Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7. Resultados: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
+
+### Añadido
+
+- **Organizar con miniaturas:** páginas en blanco y duplicadas, recortar, cambiar el tamaño del papel, copiar páginas entre documentos, elegir pares o impares, y deshacer y rehacer cada paso.
+- **Dividir por tamaño o según el índice.** Cada archivo se mide de verdad, y se avisa si una página sola ya supera el máximo.
+- **Intercalar** dos documentos, con el segundo al revés si hace falta.
+- **Pares e impares** dentro de un intervalo al extraer, eliminar y girar.
+
 ## [1.3.7-beta.3] — 2026-12-25
 
 Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.7.md](docs/pruebas/resultados-1.3.7.md).

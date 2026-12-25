@@ -20,7 +20,9 @@
 | Cambiar el texto o las imágenes del documento | Editar › Editar texto / Imágenes |
 | Firmar con mi firma manuscrita | Comentar › Firmar |
 | Rellenar un formulario | Clic sobre el campo, o pestaña Formulario del panel lateral |
-| Reordenar, girar, borrar o unir páginas | Organizar › Organizar con miniaturas |
+| Reordenar, girar, recortar, duplicar, borrar o insertar páginas | Organizar › Organizar con miniaturas |
+| Dividir un PDF, por páginas, por tamaño o según su índice | Organizar › Dividir |
+| Juntar anversos y reversos escaneados por separado | Organizar › Intercalar |
 | Guardar los cambios | Ctrl+S o Inicio › Guardar. En la flecha de al lado: Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes, y Guardar una copia |
 | Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
@@ -93,6 +95,22 @@
 - **Su nombre:** en Preferencias › Comentarios. Es opcional, queda escrito dentro del PDF y vale para notas, respuestas, estados, resaltados,
   dibujos, textos, sellos y firmas manuscritas nuevos. No cambia el autor de lo que ya existe.
 - **Bloqueados:** se pueden leer y responder (salvo que sean de solo lectura), no cambiar ni eliminar. Si el PDF no permite comentar, solo se leen.
+
+## Organizar páginas
+
+En **Organizar con miniaturas** nada cambia hasta pulsar «Guardar como nuevo PDF…», y el archivo original no se toca.
+
+- **Elegir varias:** Ctrl+clic, Mayús+clic o «Elegir» (todas, impares, pares, invertir). Lo que haga vale para todas las elegidas.
+- **Deshacer y rehacer:** Ctrl+Z y Ctrl+Y, paso a paso, hasta que guarde.
+- **Duplicar:** Ctrl+D. La copia es independiente: cambiar un comentario en una no cambia la otra.
+- **Insertar:** una página en blanco (del tamaño de la elegida, carta, oficio de 216 × 330 mm, A4…), un archivo o páginas de otra pestaña. También puede
+  copiarlas con Ctrl+C y pegarlas con Ctrl+V en otro documento. Si un PDF no permite sacar sus páginas, THOR lo respeta.
+- **Recortar o cambiar el tamaño:** son dos cosas distintas. Recortar **esconde** los bordes, pero lo que hay en ellos sigue dentro del PDF: no sirve para
+  eliminar datos. El tamaño del papel cambia la medida de la página y, si quiere, ajusta el contenido.
+- **Dividir por tamaño:** cada archivo se genera y se mide de verdad. Si una sola página ya supera el máximo, queda sola y se avisa cuál es. Esc cancela.
+- **Dividir según el índice:** elija el nivel. Lo que haya antes del primer título queda en un archivo llamado «Comienzo».
+- **Extraer, eliminar y girar por intervalo** aceptan «solo las pares» o «solo las impares» dentro de ese intervalo.
+- **Intercalar:** alterna las páginas de dos documentos. Si el segundo quedó al revés, márquelo. Las páginas que sobren van al final.
 
 ## Preferencias (Ctrl+,)
 

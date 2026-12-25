@@ -20,7 +20,9 @@
 | Change the document's text or images | Edit › Edit text / Images |
 | Sign with my handwritten signature | Comment › Sign |
 | Fill in a form | Click the field, or use the Form tab of the side panel |
-| Reorder, rotate, delete or insert pages | Organize › Organize with thumbnails |
+| Reorder, rotate, crop, duplicate, delete or insert pages | Organize › Organize with thumbnails |
+| Split a PDF, by pages, by size or by its outline | Organize › Split |
+| Join front and back sides scanned separately | Organize › Interleave |
 | Save with comments | Ctrl+S · Save as (Ctrl+Shift+S) for PDF, Word, Excel, PowerPoint, text or images |
 | Protect with a password | Protect › Set password |
 | Remove hidden data before sharing | Protect › Clean hidden data |
@@ -92,6 +94,22 @@
 - **Your name:** in Preferences › Comments. It is optional, is written inside the PDF, and applies to new notes, replies, states, highlights,
   drawings, text boxes, stamps and handwritten signatures. It does not change the author of what already exists.
 - **Locked comments** can be read and answered (unless they are read-only), not changed or deleted. If the PDF does not allow comments, they can only be read.
+
+## Organizing pages
+
+In **Organize with thumbnails** nothing changes until you press “Save as new PDF…”, and the original file is not touched.
+
+- **Select several:** Ctrl+click, Shift+click or “Select” (all, odd, even, invert). Whatever you do applies to all the selected pages.
+- **Undo and redo:** Ctrl+Z and Ctrl+Y, step by step, until you save.
+- **Duplicate:** Ctrl+D. The copy is independent: changing a comment on one does not change the other.
+- **Insert:** a blank page (same size as the selected one, letter, oficio 216 × 330 mm, A4…), a file, or pages from another tab. You can also copy
+  them with Ctrl+C and paste them with Ctrl+V into another document. If a PDF does not allow its pages to be taken out, THOR respects it.
+- **Crop or resize:** these are two different things. Cropping **hides** the margins, but what is in them stays inside the PDF: do not use it to remove
+  data. Paper size changes the page dimensions and, if you wish, fits the content.
+- **Split by size:** each file is created and actually measured. If a single page already exceeds the maximum, it stays on its own and you are told which one. Esc cancels.
+- **Split by outline:** choose the level. Anything before the first heading goes into a file called “Beginning”.
+- **Extracting, deleting and rotating a range** accept “even only” or “odd only” within that range.
+- **Interleave:** alternates the pages of two documents. If the second one is reversed, tick the box. Extra pages go at the end.
 
 ## Preferences (Ctrl+,)
 
