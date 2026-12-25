@@ -181,6 +181,29 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// La página que se está leyendo: la primera cuyo borde inferior pasa del primer tercio de la vista. Se mira dónde están las filas y no qué páginas
+    /// avisaron que terminaron de cargar: ese aviso llega después de moverse la vista y, si un salto terminaba antes, quedaba anotada una página
+    /// anterior a la que se veía. Girar, imprimir o exportar «la página actual» usan este número.
+    /// </summary>
+    private int? PageInView(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller)
+    {
+        // Al cambiar de pestaña, el visor puede tener todavía las filas del otro documento.
+        if (host.DataContext != doc || !ReferenceEquals(host.ItemsSource, doc.Rows)) return null;
+        if (ShownRow(doc, host, scroller, doc.RowIndexOf(doc.CurrentPage - 1)) is not { } shown) return null;
+        int row = shown.Row;
+        while (row > 0 && ShownArea(host, scroller, row - 1) is not null) row--;
+        double threshold = scroller.ViewportHeight / 3;
+        for (; row < doc.Rows.Count && ShownArea(host, scroller, row) is { } area; row++)
+        {
+            if (area.Top + area.Height <= threshold) continue;
+            var pages = doc.Rows[row].Pages;
+            // En «Dos páginas», la más baja del par puede haber pasado ya.
+            return (pages.FirstOrDefault(p => !_pageElements.TryGetValue(p, out var element) || TopWithin(element, scroller) + element.ActualHeight > threshold) ?? pages[0]).Number;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Al abrir un documento o volver a su pestaña: el lugar donde se estaba o, la primera vez, encajado al ancho. Las pestañas
     /// comparten el visor, así que cada una tiene que volver a poner el suyo.
     /// </summary>

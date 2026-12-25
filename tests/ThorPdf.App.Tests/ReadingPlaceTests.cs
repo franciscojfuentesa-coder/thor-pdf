@@ -298,6 +298,36 @@ public sealed class ReadingPlaceTests : IDisposable
         Read(other, 4, expected: 1);
     }
 
+    /// <summary>
+    /// En un equipo lento, la vista llegaba antes de que las páginas avisaran que terminaron de cargar, y el número quedaba en una anterior.
+    /// Aquí se quita ese aviso, para no depender de la velocidad.
+    /// </summary>
+    [Theory]
+    [InlineData(ViewMode.Continuous)]
+    [InlineData(ViewMode.TwoPage)]
+    public void CurrentPage_IsTheOneShown_EvenIfItsPagesHaveNotLoadedYet(ViewMode mode) => Session(w =>
+    {
+        var doc = Open(w, File_("Lento.pdf", 40));
+        Named<ListBox>(w, "ViewModeBox").SelectedIndex = (int)mode;
+        WpfThread.Pump();
+        doc.SetZoom(1.25);
+        doc.AutoFitView = false; // como el zoom elegido a mano
+        WpfThread.Pump();
+        var known = (System.Collections.IDictionary)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        foreach (int page in new[] { 39, 7, 25, 1 })
+        {
+            w.GoToPage(page);
+            WpfThread.Pump();
+            Assert.Equal(page, doc.CurrentPage);
+            known.Clear();
+            doc.CurrentPage = page == 25 ? 3 : 25; // la que quedaba anotada mientras la vista pasaba por ahí
+            var scroller = Scroller(w);
+            scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 3);
+            scroller.UpdateLayout();
+            Assert.Equal(page, doc.CurrentPage);
+        }
+    });
+
     [Fact]
     public void History_GoesBackAndForward_InEachTab() => Session(w =>
     {
