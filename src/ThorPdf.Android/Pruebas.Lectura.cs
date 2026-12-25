@@ -24,6 +24,7 @@ public sealed partial class Pruebas
         Try("Atrás y adelante", BackAndForward);
         Try("Varios documentos: cada uno en su lugar y con un solo motor", Several);
         Try("Recuerda dónde iba cada documento, y se puede borrar", Remembers);
+        Try("Otra aplicación pide abrir un PDF, y THOR vuelve con lo abierto si Android lo cerró", OpensFromOutside);
         Try("En una tableta, el panel va al lado de la lectura", Tablet);
     }
 
@@ -274,6 +275,36 @@ public sealed partial class Pruebas
             _window.ShowRecents();
         });
         Shot("recientes");
+        OnWindow(() =>
+        {
+            _window.Recents.Clear();
+            _window.ShowRecents();
+        });
+    }
+
+    private void OpensFromOutside()
+    {
+        foreach (string name in new[] { "Desde fuera.pdf", "Segundo.pdf" })
+        {
+            var ask = new Intent(Intent.ActionView).SetClassName(_app, "thorpdf.MainActivity").SetDataAndType(PruebasDocumentos.Address(name), "application/pdf")!.AddFlags(ActivityFlags.NewTask | ActivityFlags.GrantReadUriPermission);
+            _app.StartActivity(ask);
+            Until(() => _window.Pdf?.Title == name, "No abrió " + name);
+            Sharp();
+        }
+        OnWindow(() => _window.JumpTo(23));
+        Check(OnWindow(() => _window.Sessions.Count) == 2, "Se agrega a lo que ya estaba abierto");
+
+        // Lo mismo que hace Android al cerrar una aplicación para liberar memoria: guarda su estado, la destruye y la crea otra vez.
+        var before = _window;
+        using var watch = AddMonitor("thorpdf.MainActivity", null, false)!;
+        OnWindow(() => _window.Recreate());
+        _window = (MainActivity?)WaitForMonitorWithTimeout(watch, 20000) ?? throw new TimeoutException("No volvió a crearse");
+        RemoveMonitor(watch);
+        Check(!ReferenceEquals(before, _window), "Debía ser otra ventana");
+        Until(() => _window.Sessions.Count == 2 && _window.Pdf?.Title == "Segundo.pdf", "No volvieron los documentos");
+        Sharp();
+        Check(OnWindow(() => Strip.CurrentPage) == 23, $"Volvió en la página {OnWindow(() => Strip.CurrentPage) + 1}, no en la 24");
+        CloseAll();
         OnWindow(() =>
         {
             _window.Recents.Clear();

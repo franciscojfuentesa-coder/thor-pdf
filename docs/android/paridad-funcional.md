@@ -1,8 +1,8 @@
 # Paridad de Android con Windows
 
-Referencia: **Windows 1.3.6**. Actualizado el 2026-12-25 con la versión `0.1.0-experimental.1`.
+Referencia: **Windows 1.3.6**. Actualizado el 2026-12-25 con la versión `0.1.0-experimental.2`.
 
-**Avance: 13 de 52 funciones verificadas (25 %).** Otras 5 están implementadas sin una prueba propia, y no se cuentan.
+**Avance: 20 de 52 funciones verificadas (38 %).** Con la primera versión eran 13 (25 %), con el mismo criterio. Otras 5 están implementadas sin una prueba propia, y no se cuentan.
 
 Regla: cuentan las filas en «Verificado automáticamente» o «Validado manualmente», sobre todas menos las «No aplicable». Todas valen lo mismo: el número dice cuántas funciones hay, no cuánto
 trabajo falta. Una prueba comprueba que la cifra coincida con la tabla.
@@ -21,15 +21,15 @@ Estados: Pendiente · En investigación · En desarrollo · Implementado · Comp
 | Lectura | Rotar la vista y la pantalla | Verificado automáticamente | Al girar el teléfono sigue en la misma página |
 | Lectura | Archivos grandes y miles de páginas | Verificado automáticamente | 2.000 páginas en emulador. Sin medir cientos de MB |
 | Lectura | Pantalla completa | Implementado | Un toque oculta las barras; las del sistema siguen |
-| Lectura | Imprimir | Pendiente |  |
+| Lectura | Imprimir | Implementado | Con el servicio de impresión de Android. Sin probar; los protegidos, todavía no |
 | Navegación | Ir a una página | Verificado automáticamente | Emulador |
-| Navegación | Buscar texto | Pendiente | La lógica está en Core y el motor |
-| Navegación | Índice | Pendiente | Ídem |
-| Navegación | Miniaturas | Pendiente |  |
-| Navegación | Enlaces internos y externos | Pendiente |  |
+| Navegación | Buscar texto | Verificado automáticamente | Emulador: sin tildes, lista de resultados, anterior y siguiente, 500 páginas |
+| Navegación | Índice | Verificado automáticamente | Emulador: con niveles; tocar lleva a la página |
+| Navegación | Miniaturas | Verificado automáticamente | Emulador: se dibujan y se liberan al cerrar el panel |
+| Navegación | Enlaces internos y externos | Verificado automáticamente | Emulador: los internos se siguen y se vuelve con atrás; los externos muestran la dirección y preguntan |
 | Navegación | Teclado y mouse | Implementado | Flechas, páginas, rueda; pensado para DeX |
-| Navegación | Varias pestañas | Pendiente | Hoy, un documento a la vez |
-| Navegación | Recientes | Pendiente |  |
+| Navegación | Varias pestañas | Verificado automáticamente | Hasta 8 documentos en una lista, cada uno en su lugar y con un solo motor en marcha |
+| Navegación | Recientes | Verificado automáticamente | Lugar, zoom y modo; se borran o se apagan. Volver a abrir desde la lista necesita el selector de Android: sin probar en emulador |
 | Comentarios | Ver los comentarios del PDF | Implementado | Los dibuja el motor |
 | Comentarios | Resaltar, subrayar y tachar | Pendiente |  |
 | Comentarios | Notas, dibujo, formas y sellos | Pendiente | El dibujo aprovechará el S Pen |
@@ -63,7 +63,7 @@ Estados: Pendiente · En investigación · En desarrollo · Implementado · Comp
 | Interfaz | Español e inglés | Verificado automáticamente | Todos los textos, por prueba unitaria |
 | Interfaz | Colores de acento | Pendiente |  |
 | Interfaz | Preferencias | Pendiente |  |
-| Interfaz | Tabletas | Implementado | La página se centra con un ancho máximo. Sin probar |
+| Interfaz | Tabletas | Verificado automáticamente | Emulador con tamaño de tableta: el panel va al lado de la lectura. Sin probar en una de verdad |
 | Interfaz | Lector de pantalla (TalkBack) | Implementado | Botones y página con nombre. Sin probar |
 
 ## Lo nuevo de la 1.3.7
@@ -72,9 +72,9 @@ No cuenta para el avance: primero, la paridad con la 1.3.6.
 
 | Función de Windows | ¿Corresponde? | Qué se puede compartir |
 |---|---|---|
-| Recordar el lugar de lectura | Sí | El lugar ya no depende de la pantalla (`PageStrip.Place`). Falta guardarlo |
-| Buscar sin tildes y lista de resultados | Sí | La búsqueda está en el motor y `Core` |
-| Atrás y adelante | Sí, con el gesto de atrás de Android | El historial está en `Core` |
+| Recordar el lugar de lectura | Hecho | `RecentPdfs`, en la carpeta privada y sin respaldo en la nube |
+| Buscar sin tildes y lista de resultados | Hecho | La búsqueda está en el motor y `Core` |
+| Atrás y adelante | Hecho, en el menú. El gesto de atrás vuelve solo de un enlace | El historial está en `Core` |
 | Desplazamiento suave | No aplicable | Android ya lo hace |
 | Mover y recuperar pestañas | Cuando haya pestañas | — |
 | Color, orden, lote y pendientes de comentarios | Sí | El motor y `CommentTree` |
@@ -84,7 +84,7 @@ No cuenta para el avance: primero, la paridad con la 1.3.6.
 
 ## Lo nuevo de la 1.3.8
 
-Tampoco cuenta. Está en desarrollo en `claude/windows-1.3.8` y pasará a esta rama cuando se cierre.
+Tampoco cuenta. Su código ya está en esta rama; falta la interfaz para teléfono.
 
 | Función de Windows | ¿Corresponde? | Qué se puede compartir |
 |---|---|---|
@@ -95,3 +95,18 @@ Tampoco cuenta. Está en desarrollo en `claude/windows-1.3.8` y pasará a esta r
 | Alinear con guías y medir en milímetros | Sí, con los dedos | El cálculo, en `Core` |
 | Imprimir sin comentarios | Cuando se imprima | El motor |
 | Compresión con tamaño objetivo | Sí | El motor |
+
+## Lo nuevo de la 1.3.9
+
+Tampoco cuenta.
+
+| Función de Windows | ¿Corresponde? | Qué se puede compartir |
+|---|---|---|
+| Editar un cuadro de texto ya puesto, avisar de fuentes, rehacer | Cuando se pueda editar | El motor |
+| A Word, Excel, PowerPoint y texto | Sí | Todo: `Core/Conversion` no usa nada de Windows. Faltan la interfaz y comprimir los JPEG |
+| PDF a imágenes e imágenes a PDF | Sí | Los cálculos, en `Core`. Faltan los códecs de Android |
+| Office a PDF | No aplicable | — |
+| OCR por páginas y resultado previo | Cuando Tesseract compile para ARM64 | Qué páginas lo necesitan: `PdfEngine.OcrNeed` |
+| Traducción por párrafos | Cuando Bergamot compile para ARM64 | `Core/Translation` |
+
+Fuera de la matriz, Android ya permite **elegir texto con el dedo, copiarlo, buscarlo y compartirlo**.

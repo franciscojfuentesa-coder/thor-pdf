@@ -30,6 +30,10 @@ Ventana (MainActivity, PagesView)                Motor (EngineService, un proces
 - **Sin permisos.** Ni internet ni almacenamiento: Android entrega solo lo que la persona elige. El CI rechaza un APK que pida alguno.
 - **Memoria.** Una sola página dibujada a la vez, las visibles más las vecinas en memoria, con un tope según la RAM (48 a 160 MB, la misma regla de Windows). En equipos con menos de 6 GB, cada
   imagen llega a 8 millones de puntos en vez de 16.
+- **Varios documentos.** Solo el que se mira tiene motor. Los demás guardan su lugar y el archivo abierto, y al volver se abren de nuevo.
+- **Recientes.** Nombre, lugar y modo, en la carpeta privada de THOR, sin respaldo en la nube. Se pueden borrar o apagar. Del contenido no se guarda nada.
+- **Enlaces externos.** THOR muestra la dirección, pregunta y se la pasa a otra aplicación: él no tiene internet.
+- **Gesto de atrás.** Cierra lo que esté encima (panel, selección, búsqueda), vuelve de un enlace y por último cierra el documento. `enableOnBackInvokedCallback` va en falso: si no, desde Android 16 el gesto no llegaría.
 - **Batería.** En reposo no hay animaciones ni trabajo periódico.
 
 ## Archivos
@@ -37,13 +41,17 @@ Ventana (MainActivity, PagesView)                Motor (EngineService, un proces
 | Archivo de `src/ThorPdf.Android` | Papel |
 |---|---|
 | `MainActivity.cs` | Bienvenida, visor, contraseña, menús, tema |
-| `PagesView.cs` | Dibujo y gestos |
+| `MainActivity.Documents.cs` | Documentos abiertos, recientes, atrás y adelante, imprimir |
+| `MainActivity.Search.cs` | Buscar, texto elegido, enlaces y teclado |
+| `MainActivity.Panel.cs` | Índice, miniaturas y resultados |
+| `PagesView.cs` y `PagesView.Marks.cs` | Dibujo y gestos; lo encontrado y lo elegido |
+| `SearchResults.cs` y `RecentPdfs.cs` | Solo datos, sin Android: se prueban en cualquier equipo |
 | `PageStrip.cs` | Las cuentas del visor, sin Android: se prueban en cualquier equipo |
 | `DocumentSource.cs` | Abrir lo que entrega el selector |
 | `OpenedPdf.cs` y `EngineLink.cs` | Documento abierto y conexión con su motor |
 | `EngineService.java` y `EngineBinder.cs` | El lado aislado |
 | `EngineAndroid.cs` | Autoprueba del aislamiento y lo que el motor aún no puede hacer aquí |
-| `Pruebas.cs` | Pruebas en emulador. No van en el APK que se entrega |
+| `Pruebas*.cs` | Pruebas en emulador. No van en el APK que se entrega |
 
 ## Compilar
 
