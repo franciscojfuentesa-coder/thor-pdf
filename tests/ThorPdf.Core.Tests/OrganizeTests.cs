@@ -304,8 +304,13 @@ public class OcrCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "deu" })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "spa+spa" })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "../x" })));
-        var r = new OcrPageResult(120, false);
-        Assert.Equal(r, MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(r)));
+        foreach (var outcome in Enum.GetValues<OcrOutcome>())
+        {
+            var r = new OcrPageResult(120, outcome, 87);
+            Assert.Equal(r, MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(r)));
+        }
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(new OcrPageResult(1, (OcrOutcome)9))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(new OcrPageResult(1, OcrOutcome.Read, 101))));
     }
 }
 

@@ -20,6 +20,16 @@ text, b = re.subn(r'LoadLibraryExW\(file,[^;]*?\);', 'NativeLibrary.Load(file);'
 assert a == b == 1, 'QpdfNative.cs cambió: revise este reemplazo.'
 open(sys.argv[2], 'w', encoding='utf-8').write(text)
 P
+# Tesseract del sistema, si está (apt install tesseract-ocr tesseract-ocr-spa): sirve para probar el OCR, aunque no es la misma versión.
+python3 -I - "$root/src/ThorPdf.Worker/TesseractNative.cs" "$work/worker/TesseractNative.cs" <<'P'
+import re, sys
+text = open(sys.argv[1], encoding='utf-8-sig').read()
+text, a = re.subn(r'public static string DataFolder => [^;]*;', 'public static string DataFolder => "/usr/share/tesseract-ocr/5/tessdata";', text)
+text, b = re.subn(r'public static bool IsAvailable => [^;]*;', 'public static bool IsAvailable => File.Exists("/usr/lib/x86_64-linux-gnu/libtesseract.so.5");', text)
+text, c = re.subn(r'LoadLibraryExW\(Path[^;]*?\);', 'NativeLibrary.Load("/usr/lib/x86_64-linux-gnu/libtesseract.so.5");', text)
+assert a == b == c == 1, 'TesseractNative.cs cambió: revise este reemplazo.'
+open(sys.argv[2], 'w', encoding='utf-8').write(text)
+P
 cat > "$work/worker/SinWindows.cs" <<'C'
 using ThorPdf.Core.Ipc;
 namespace ThorPdf.Worker;
@@ -39,7 +49,7 @@ common='<TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</Allow
 src="$root/src/ThorPdf.Worker"
 cat > "$work/worker/ThorPdf.Worker.csproj" <<X
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>$common<RootNamespace>ThorPdf.Worker</RootNamespace></PropertyGroup>
-<ItemGroup><Compile Include="$src/*.cs" Exclude="$src/Program.cs;$src/PdfEngine.Images.cs;$src/QpdfNative.cs" />
+<ItemGroup><Compile Include="$src/*.cs" Exclude="$src/Program.cs;$src/PdfEngine.Images.cs;$src/QpdfNative.cs;$src/TesseractNative.cs" />
 <ProjectReference Include="$root/src/ThorPdf.Core/ThorPdf.Core.csproj" /><InternalsVisibleTo Include="ThorPdf.Engine.Tests" /></ItemGroup></Project>
 X
 version() { grep -oP "Include=\"$1\" Version=\"\K[^\"]+" "$root/Directory.Packages.props"; }

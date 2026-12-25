@@ -158,6 +158,25 @@ Convertir › Comprimir PDF, o la flecha de Guardar › Guardar una copia más l
 
 Las fotos que se repiten en varias páginas y las que tienen transparencia se dejan como están.
 
+## Reconocer texto (OCR)
+
+Herramientas › Reconocer texto. Sirve para buscar, seleccionar y copiar en un documento escaneado. Todo ocurre en su equipo y el aspecto de las páginas no cambia.
+
+1. Elija el idioma y las páginas: todo el documento, la actual o las que escriba, por ejemplo `1,3,8-10`.
+2. Pulse «Reconocer texto». Verá la página en curso y cuánto falta. Cancelar detiene el trabajo de inmediato y no deja nada a medias.
+3. Al terminar verá cuántas palabras se reconocieron, qué páginas se omitieron, cuáles conviene revisar y el tamaño del PDF antes y después. Elija «Agregar al documento» o «Descartar».
+
+**Omitir las páginas que ya tienen texto** viene marcado. Un escaneo con un encabezado o un número de página digital se reconoce igual, y ese texto digital no se repite. Si la desmarca, el texto de
+un OCR anterior se reemplaza por el nuevo.
+
+**Lo que puede quedar sin reconocer:** en una página con texto digital y además una foto con letras, como una tabla pegada como imagen, la página se omite y esas letras no se buscan. Desmarque la
+casilla para esas páginas. El OCR se equivoca, sobre todo con escaneos borrosos o letra manuscrita: revise cifras y nombres.
+
+## Traducir
+
+Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Si una cifra, un correo o una dirección no quedó igual que en
+el original, se lo dice. Es una traducción automática: revísela antes de usarla.
+
 ## Convertir a Word
 
 Convertir › Word, o Guardar como. Funciona sin Microsoft Word y el PDF no se modifica. THOR pregunta cómo debe quedar:

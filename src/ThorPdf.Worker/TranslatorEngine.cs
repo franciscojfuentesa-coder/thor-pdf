@@ -22,16 +22,15 @@ internal static class TranslatorEngine
 
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "traductor");
 
-    static TranslatorEngine() => NativeLibrary.SetDllImportResolver(typeof(TranslatorEngine).Assembly, Resolve);
+    static TranslatorEngine() => NativeModules.Register(Lib, Load);
 
     public static bool IsAvailable => File.Exists(Path.Combine(Folder, "thorbergamot.dll")) && File.Exists(Path.Combine(Folder, "manifest.json"));
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     private static extern IntPtr LoadLibraryExW(string fileName, IntPtr reserved, uint flags);
 
-    private static IntPtr Resolve(string name, System.Reflection.Assembly assembly, DllImportSearchPath? path)
+    private static IntPtr Load()
     {
-        if (name != Lib) return IntPtr.Zero;
         if (s_library == IntPtr.Zero)
         {
             s_library = LoadLibraryExW(Path.Combine(Folder, "thorbergamot.dll"), IntPtr.Zero, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);

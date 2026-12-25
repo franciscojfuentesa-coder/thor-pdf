@@ -14,11 +14,17 @@ internal sealed class ClientPages(RenderClient client, int count) : IPageSource
 
     public int PageCount => count;
 
-    public Task<PageContent> ReadAsync(int page, CancellationToken ct) => client.GetPageContentAsync(page, ct);
+    // Cancelar espera a que el motor termine la página en curso: cortar un pedido a medias lo detiene, y es el motor del documento abierto.
+    public Task<PageContent> ReadAsync(int page, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return client.GetPageContentAsync(page, CancellationToken.None);
+    }
 
     public async Task<PartImage> DrawAsync(RenderPartRequest request, CancellationToken ct)
     {
-        var bitmap = await client.RenderPartAsync(request, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        var bitmap = await client.RenderPartAsync(request, CancellationToken.None).ConfigureAwait(false);
         int size = bitmap.Width * bitmap.Height * 4;
         return new PartImage(bitmap.Offset == 0 && bitmap.Pixels.Length == size ? bitmap.Pixels : bitmap.Pixels.AsSpan(bitmap.Offset, size).ToArray(), bitmap.Width, bitmap.Height);
     }

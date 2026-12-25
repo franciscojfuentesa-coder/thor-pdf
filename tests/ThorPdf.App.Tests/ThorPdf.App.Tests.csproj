@@ -18,10 +18,12 @@
   <ItemGroup>
     <!-- El OCR, donde lo busca la aplicación (la compilación lo descarga y lo verifica antes de probar). -->
     <None Include="..\..\native\tesseract\win-x64\**" LinkBase="ocr" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\native\bergamot\win-x64\**" LinkBase="traductor" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- Los PDF ficticios armados a mano, los mismos de las pruebas del motor. -->
     <Compile Include="..\ThorPdf.Engine.Tests\MiniPdf.cs" Link="MiniPdf.cs" />
+    <Compile Include="..\ThorPdf.Engine.Tests\ScanPdf.cs" Link="ScanPdf.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ThorPdf.App\ThorPdf.App.csproj" />

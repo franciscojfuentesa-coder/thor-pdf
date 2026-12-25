@@ -13,8 +13,10 @@ using Microsoft.Win32;
 using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
+using ThorPdf.Core.Conversion;
 using ThorPdf.Core.Imaging;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Translation;
 
 namespace ThorPdf.App;
 
@@ -1275,7 +1277,7 @@ public partial class MainWindow : Window
         if (doc.IsSigned && !doc.IsEncrypted &&
             !(AskSignatureLoss?.Invoke("OCR") ?? MessageBox.Show(this, L.T("El documento tiene firma digital. Si guarda el texto reconocido, la firma dejará de ser válida en el archivo guardado.\n\n¿Continuar?"),
                 L.T("Reconocer texto (OCR)"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes)) return;
-        var window = new OcrWindow(doc.Title, doc.PageCount,
+        var window = new OcrWindow(doc.Title, doc.PageCount, Math.Clamp(doc.CurrentPage, 1, doc.PageCount),
             async () =>
             {
                 if (!doc.IsEncrypted) return await client.SaveWithChangesAsync(CancellationToken.None);
@@ -1338,7 +1340,7 @@ public partial class MainWindow : Window
     // mientras se usa. Tras unos minutos sin traducir, el motor se cierra y libera la memoria de los modelos.
     private RenderClient? _translator;
     private readonly SemaphoreSlim _translatorGate = new(1, 1);
-    private static readonly TimeSpan TranslatorIdle = TimeSpan.FromMinutes(5);
+    internal static TimeSpan TranslatorIdle { get; set; } = TimeSpan.FromMinutes(5); // las pruebas la acortan
     private DispatcherTimer? _translatorTimer;
 
     private void ScheduleTranslatorRelease()
@@ -1379,7 +1381,7 @@ public partial class MainWindow : Window
             doc.TranslationStatus = L.T("Primero seleccione texto en la página (arrastrando con el ratón).");
             return;
         }
-        _ = TranslateAsync(doc, doc.SelectedText, L.T("la selección"));
+        _ = TranslateAsync(doc, TranslationText.Join(doc.SelectedText), L.T("la selección"));
     }
 
     private async void TranslatePage_Click(object sender, RoutedEventArgs e)
@@ -1387,7 +1389,10 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true, Client: { } client } doc) return;
         try
         {
-            string text = await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None);
+            // Con sus párrafos, columnas y tablas; si no los hay, el texto tal como viene.
+            var content = await client.GetPageContentAsync(doc.CurrentPage - 1, CancellationToken.None);
+            string text = await Task.Run(() => DocumentReader.PlainText(DocumentReader.Read([content])));
+            if (text.Trim().Length == 0) text = TranslationText.Join(await client.ExtractTextAsync(doc.CurrentPage - 1, CancellationToken.None));
             if (text.Trim().Length == 0)
             {
                 doc.TranslationStatus = L.T("Esta página no tiene texto (¿es un escaneo?). Use primero Herramientas → Reconocer texto (OCR).");
@@ -1422,7 +1427,6 @@ public partial class MainWindow : Window
             doc.TranslationStatus = L.T("No se encontró el traductor (carpeta «traductor» junto a ThorPdf.exe). Descargue de nuevo el ZIP completo.");
             return;
         }
-        if (text.Length > Limits.MaxTranslateChars) text = text[..Limits.MaxTranslateChars];
         string pair = doc.TranslateDirection == 1 ? "es-en" : "en-es";
         doc.IsTranslating = true;
         var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -1435,10 +1439,21 @@ public partial class MainWindow : Window
                 if (_translator is not null) await _translator.DisposeAsync();
                 _translator = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
             }
-            string result = await _translator.TranslateAsync(new TranslateRequest(pair, text), CancellationToken.None);
-            doc.TranslationText = result.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", Environment.NewLine, StringComparison.Ordinal);
+            var translator = _translator;
+            var progress = new Progress<(int Part, int Parts)>(p =>
+            {
+                if (p.Parts > 1 && doc.IsTranslating) doc.TranslationStatus = L.F($"Traduciendo {what}… parte {p.Part} de {p.Parts}");
+            });
+            var result = await TranslationText.RunAsync(text, part => translator.TranslateAsync(new TranslateRequest(pair, part), doc.Lifetime), progress, doc.Lifetime);
+            doc.IsTranslating = false; // un aviso de avance atrasado ya no debe tapar el resultado
+            doc.TranslationText = result.Text.ReplaceLineEndings(Environment.NewLine);
             doc.TranslationStatus = L.F($"Traducido {what} ({(pair == "en-es" ? L.T("inglés → español") : L.T("español → inglés"))}) en {timer.Elapsed.TotalSeconds:0.0} s. " +
                                     $"Traducción automática: revísela antes de usarla.");
+            if (result.Missing.Length > 0)
+            {
+                string list = string.Join(" · ", result.Missing.Take(8)) + (result.Missing.Length > 8 ? "…" : "");
+                doc.TranslationStatus += " " + L.F($"Compare con el original, porque no quedó igual: {list}");
+            }
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
@@ -1742,7 +1757,7 @@ public partial class MainWindow : Window
                     show(L.F($"Exportando página {index + 1} ({saved + 1} de {choice.Pages.Length})…"), (double)saved / choice.Pages.Length);
                     var page = doc.Pages[index];
                     var (width, height, dpi) = ImageSize.Of(page.WidthPt, page.HeightPt, choice.Dpi);
-                    var bitmap = await client.RenderAsync(new RenderPageRequest(index, width, height, 0), ct);
+                    var bitmap = await client.RenderAsync(new RenderPageRequest(index, width, height, 0), CancellationToken.None); // cancelar a medias detendría el motor del documento
                     byte[] encoded = await Task.Run(() => EncodeImage(bitmap, choice, dpi), ct); // fuera del hilo de la ventana
                     await WriteFileAtomicAsync(names[saved], encoded);
                 }

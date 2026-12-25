@@ -141,6 +141,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private readonly RenderTurns _renderGate = new();
     private readonly CancellationTokenSource _lifetime = new();
 
+    /// <summary>Se cancela al cerrar la pestaña.</summary>
+    internal CancellationToken Lifetime { get; }
+
     // Caché de páginas que salieron de pantalla: volver atrás no exige dibujarlas de nuevo.
 
     // Las páginas principales tienen prioridad sobre las miniaturas.
@@ -162,6 +165,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     public DocumentViewModel(string filePath, long fileSize)
     {
+        Lifetime = _lifetime.Token; // se guarda: pedirla después de cerrar fallaría
         FilePath = filePath;
         FileSize = fileSize;
         Title = Path.GetFileName(filePath);

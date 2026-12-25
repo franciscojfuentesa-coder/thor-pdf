@@ -224,6 +224,10 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFText_GetTextObject(IntPtr textPage, int index);
 
+    /// <summary>1 si la fuente no dice qué letra es (el texto se ve, pero lo que se copia no sirve).</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_HasUnicodeMapError(IntPtr textPage, int index);
+
     public const int FPDF_TEXTRENDERMODE_INVISIBLE = 3;
 
     public const int FPDF_ANNOT_FREETEXT = 3;

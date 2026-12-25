@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace ThorPdf.Worker;
@@ -17,7 +16,7 @@ internal static class QpdfNative
 
     static QpdfNative()
     {
-        NativeLibrary.SetDllImportResolver(typeof(QpdfNative).Assembly, Resolve);
+        NativeModules.Register(Lib, Load);
     }
 
     /// <summary>Fuerza el constructor estático (registro del resolvedor) antes de la primera llamada.</summary>
@@ -41,9 +40,8 @@ internal static class QpdfNative
     private const uint LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x100;
     private const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800;
 
-    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? path)
+    private static IntPtr Load()
     {
-        if (name != Lib) return IntPtr.Zero;
         // Dependencias solo desde la carpeta de qpdf y System32, igual que Tesseract.
         string? file = FindLibrary();
         return file is null ? IntPtr.Zero : LoadLibraryExW(file, IntPtr.Zero, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);

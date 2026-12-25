@@ -2,6 +2,29 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.4] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **OCR por páginas:** todo el documento, la actual o las que se escriban (`1,3,8-10`).
+- **OCR con avance real:** página en curso, cuánto falta y cancelar de inmediato.
+- **Resultado antes de agregar:** palabras, páginas omitidas, dudosas y con problemas, y tamaño del PDF antes y después. Se puede descartar.
+- **Traducción:** avisa si una cifra, un correo o una dirección no quedó igual que en el original.
+
+### Cambiado
+
+- **OCR: qué páginas se omiten.** Un escaneo con encabezado o número de página digital ya no se da por hecho, y uno ya reconocido no se reconoce otra vez.
+- **Traducción por párrafos.** Antes cada renglón se traducía suelto, con las frases cortadas. La página conserva párrafos, columnas y tablas.
+
+### Corregido
+
+- Repetir el OCR sobre una página ya reconocida dejaba su texto dos veces. Ahora lo reemplaza.
+- El OCR repetía el texto digital que tuviera la página, y podía incluir el de los comentarios y los campos.
+- Una página dañada detenía el OCR de todo el documento.
+- La traducción cortaba sin avisar los textos de más de 30.000 letras.
+
 ## [1.3.9-beta.3] — 2026-12-25
 
 Versión de prueba, sin publicar.

@@ -46,7 +46,8 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
         EngineMemoryPolicy.Plan(engines, (long)ramGb << 30, 50, documents, limitMb << 20);
 
     /// <summary>PDF ilustrado: una foto JPEG distinta de ~1 MB por página, como un libro escaneado o un catálogo.</summary>
-    internal static void WriteIllustrated(string path, int pages, bool withText = false)
+    /// <param name="scan">Una página escaneada de 1600 × 2260, que va en la segunda.</param>
+    internal static void WriteIllustrated(string path, int pages, bool withText = false, byte[]? scan = null)
     {
         const int w = 1600, h = 2260;
         var rng = new Random(7);
@@ -84,7 +85,7 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
                 "ET q 475 0 0 300 60 200 cm /Im0 Do Q";
             Obj($"<< /Length {content.Length} >>\nstream\n{content}\nendstream");
             offsets.Add(file.Position);
-            byte[] jpeg = photos[i % photos.Length];
+            byte[] jpeg = i == 1 && scan is not null ? scan : photos[i % photos.Length];
             W($"{offsets.Count} 0 obj\n<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {jpeg.Length} >>\nstream\n");
             file.Write(jpeg);
             W("\nendstream\nendobj\n");

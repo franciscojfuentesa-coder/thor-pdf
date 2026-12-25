@@ -396,11 +396,24 @@ public sealed record AddNoteRequest(int PageIndex, float X, float Y, uint Rgb, s
 
 /// <summary>
 /// OCR de una página. Languages: códigos de Tesseract unidos por «+» (spa, eng). SkipIfText: no tocar páginas que
-/// ya tienen texto (lo normal: solo se reconocen las escaneadas).
+/// ya tienen texto (lo normal: solo se reconocen las escaneadas). Sin ella, el texto de un OCR anterior se reemplaza.
 /// </summary>
 public sealed record OcrPageRequest(int PageIndex, string Languages, bool SkipIfText);
 
-public sealed record OcrPageResult(int Words, bool Skipped);
+/// <summary>Qué se hizo con la página.</summary>
+public enum OcrOutcome : byte
+{
+    Read = 0,
+    /// <summary>Ya tenía texto digital.</summary>
+    HasText = 1,
+    /// <summary>Ya tenía el texto de un OCR, y no se pidió o no se pudo reemplazar.</summary>
+    AlreadyRead = 2,
+    /// <summary>No tiene imágenes ni dibujos: no hay nada que reconocer.</summary>
+    Nothing = 3,
+}
+
+/// <param name="Confidence">Qué tan segura fue la lectura, de 0 a 100, en promedio.</param>
+public sealed record OcrPageResult(int Words, OcrOutcome Outcome, byte Confidence = 0);
 
 /// <summary>Traducción local. Pair: «en-es» o «es-en».</summary>
 public sealed record TranslateRequest(string Pair, string Text);
@@ -1344,13 +1357,14 @@ public static partial class MessageCodec
     public static byte[] Encode(OcrPageResult m) => Write(w =>
     {
         w.Write(m.Words);
-        w.Write(m.Skipped);
+        w.Write((byte)m.Outcome);
+        w.Write(m.Confidence);
     });
 
     public static OcrPageResult DecodeOcrPageResult(byte[] payload) => Read(payload, r =>
     {
-        var m = new OcrPageResult(r.ReadInt32(), r.ReadBoolean());
-        Require(m.Words >= 0 && m.Words <= 1_000_000, "Resultado de OCR inválido.");
+        var m = new OcrPageResult(r.ReadInt32(), (OcrOutcome)r.ReadByte(), r.ReadByte());
+        Require(m.Words >= 0 && m.Words <= 1_000_000 && Enum.IsDefined(m.Outcome) && m.Confidence <= 100, "Resultado de OCR inválido.");
         return m;
     });
 

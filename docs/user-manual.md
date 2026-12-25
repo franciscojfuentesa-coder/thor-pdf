@@ -157,6 +157,25 @@ Convert › Compress PDF, or the arrow next to Save › Save a lighter copy. Onl
 
 Photos repeated on several pages and those with transparency are left as they are.
 
+## Recognizing text (OCR)
+
+Tools › Recognize text. It lets you search, select and copy in a scanned document. Everything happens on your computer and the look of the pages doesn't change.
+
+1. Choose the language and the pages: the whole document, the current one or the ones you type, for example `1,3,8-10`.
+2. Press “Recognize text”. You'll see the page in progress and how long is left. Cancel stops the work right away and leaves nothing half-done.
+3. When it finishes you'll see how many words were recognized, which pages were skipped, which ones to review, and the PDF size before and after. Choose “Add to document” or “Discard”.
+
+**Skip pages that already have text** is on by default. A scan with a digital header or page number is still recognized, and that digital text isn't repeated. If you turn it off, text from an earlier
+OCR is replaced by the new one.
+
+**What may be left unrecognized:** a page with digital text that also has a picture with letters, such as a table pasted as an image, is skipped and those letters can't be searched. Turn the option off
+for those pages. OCR makes mistakes, especially with blurry scans or handwriting: check figures and names.
+
+## Translating
+
+Translate tab in the side panel, English ↔ Spanish, offline. It translates the selection or the current page and keeps paragraphs and columns. If a figure, an email or an address didn't stay the same as
+in the original, it tells you. It is a machine translation: review it before using it.
+
 ## Converting to Word
 
 Convert › Word, or Save as. It works without Microsoft Word and the PDF isn't changed. THOR asks how it should turn out:
