@@ -38,10 +38,11 @@ public sealed class CompressDialog : Window
                 Children =
                 {
                     new TextBlock { Text = l.Label, FontWeight = FontWeights.SemiBold },
-                    new TextBlock { Text = l.Detail, Opacity = 0.75 },
+                    new TextBlock { Text = l.Detail, Opacity = 0.75, TextWrapping = TextWrapping.Wrap },
                 },
             },
         })];
+        for (int i = 0; i < _options.Length; i++) System.Windows.Automation.AutomationProperties.SetName(_options[i], CompressLevels.All[i].Label + ". " + CompressLevels.All[i].Detail);
         _options[1].IsChecked = true;
 
         var ok = new Button { Content = L.T("Comprimir"), IsDefault = true, MinWidth = 100, Margin = new Thickness(0, 0, 8, 0) };

@@ -23,6 +23,9 @@ internal sealed partial class PdfEngine : IDisposable
     private IntPtr _document;
     private int _pageCount;
 
+    /// <summary>Hizo falta una contraseña para abrirlo (la contraseña no se conserva).</summary>
+    private bool _openedWithPassword;
+
     public PdfEngine() => FPDF_InitLibrary();
 
     public DocumentInfo Open(OpenDocumentRequest request)
@@ -32,6 +35,7 @@ internal sealed partial class PdfEngine : IDisposable
         // PDFium exige que el búfer siga vivo mientras el documento esté abierto.
         (_buffer, _document) = Load(request);
         _bufferLength = (nuint)request.Data.Length;
+        _openedWithPassword = request.Password is not null;
         return AfterOpen();
     }
 
@@ -795,6 +799,7 @@ internal sealed partial class PdfEngine : IDisposable
             }
             _document = document;
             _bufferLength = (nuint)length;
+            _openedWithPassword = request.Password is not null;
         }
         catch
         {
@@ -805,24 +810,27 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     [UnmanagedCallersOnly]
-    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size)
+    private static unsafe int ReadFileBlock(void* param, uint position, byte* buffer, uint size) => ReadBlock(s_file, position, buffer, size);
+
+    private static unsafe int ReadBlock(Microsoft.Win32.SafeHandles.SafeFileHandle? file, uint position, byte* buffer, uint size) =>
+        file is { IsClosed: false } && size <= int.MaxValue && ReadAt(file, new Span<byte>(buffer, (int)size), position) ? 1 : 0;
+
+    /// <summary>Llena el búfer desde esa posición. Falso si no se pudo o el archivo se acortó: PDFium lo trata como dañado.</summary>
+    private static bool ReadAt(Microsoft.Win32.SafeHandles.SafeFileHandle file, Span<byte> buffer, long position)
     {
-        if (s_file is not { IsClosed: false } file) return 0;
         try
         {
-            var span = new Span<byte>(buffer, checked((int)size));
-            int total = 0;
-            while (total < span.Length)
+            for (int total = 0; total < buffer.Length;)
             {
-                int n = RandomAccess.Read(file, span[total..], (long)position + total);
-                if (n <= 0) return 0; // el archivo se acortó: PDFium lo trata como dañado
+                int n = RandomAccess.Read(file, buffer[total..], position + total);
+                if (n <= 0) return false;
                 total += n;
             }
-            return 1;
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException or OverflowException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
-            return 0;
+            return false;
         }
     }
 
@@ -956,6 +964,7 @@ internal sealed partial class PdfEngine : IDisposable
                 dest = IntPtr.Zero;
                 var result = WithOutlineAndInfoNative(buffer, length, pages);
                 ReleaseSources();
+                ExpectCopy(pages.Length);
                 return result;
             }
             finally
@@ -1142,13 +1151,15 @@ internal sealed partial class PdfEngine : IDisposable
         s_nativeTarget = Marshal.AllocHGlobal((nint)capacity);
         s_nativeLength = 0;
         s_nativeCapacity = capacity;
-        s_nativeFailed = false;
+        s_nativeFailed = s_saveOverflow = false;
         try
         {
             var writer = new FPDF_FILEWRITE { Version = 1, WriteBlock = &NativeWriteBlock };
             if (FPDF_SaveAsCopy(document, &writer, flags) == 0 || s_nativeFailed)
             {
-                throw new EngineException(WorkerErrorCode.OutOfMemory, "No hay memoria suficiente para la copia de deshacer.");
+                throw new EngineException(WorkerErrorCode.OutOfMemory, s_saveOverflow
+                    ? "El documento resultante supera el tamaño máximo admitido."
+                    : "No hay memoria suficiente para generar el documento.");
             }
             WriteLinks(new Span<byte>((void*)s_nativeTarget, checked((int)s_nativeLength)));
             var result = (s_nativeTarget, (nuint)s_nativeLength);
@@ -1167,7 +1178,7 @@ internal sealed partial class PdfEngine : IDisposable
     {
         if (s_nativeTarget == IntPtr.Zero || s_nativeFailed) return 0;
         long needed = s_nativeLength + size;
-        if (needed > s_saveLimit) { s_nativeFailed = true; return 0; }
+        if (needed > s_saveLimit) { s_nativeFailed = s_saveOverflow = true; return 0; }
         if (needed > s_nativeCapacity)
         {
             long grown = Math.Min(Limits.MaxDocumentBytes, Math.Max(needed, s_nativeCapacity + s_nativeCapacity / 8));
@@ -1261,6 +1272,9 @@ internal sealed partial class PdfEngine : IDisposable
         _bufferLength = 0;
         _ownerUnlocked = false;
         _pageCount = 0;
+        _openedWithPassword = false;
+        _changedPages.Clear();
+        _expected = null;
         ForgetNotes();
     }
 

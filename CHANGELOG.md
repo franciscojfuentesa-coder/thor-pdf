@@ -2,6 +2,101 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.6] — 2026-12-25
+
+Resumen de la versión. Es la beta.3.1 aprobada por Francisco, con qpdf actualizado; el detalle de cada beta está más abajo. Resultados:
+[docs/pruebas/resultados-1.3.6.md](docs/pruebas/resultados-1.3.6.md).
+
+- **Privacidad:** «Limpiar datos ocultos» no quitaba algunos adjuntos (como los de una factura electrónica) ni los metadatos de imágenes y páginas, e informaba que no quedaban. **La 1.3.5
+  tiene este defecto:** conviene volver a limpiar las copias hechas con ella.
+- **Informe de limpieza y de ocultación:** dice si la verificación fue completa, parcial o fallida, y separa lo quitado, lo conservado y lo que no se revisó.
+- **Guardado seguro:** el archivo se comprueba entero antes de reemplazar al anterior. THOR avisa si otro programa lo cambió, si se eliminó o si falta espacio.
+- **Seguridad:** qpdf 12.4.4, que corrige fallos que un PDF preparado podía provocar.
+- **Navegación:** la página que se mira se dibuja primero; saltar en documentos con imágenes demora cerca de la mitad.
+- **Menos memoria y archivos más livianos al guardar:** ya no se repiten las imágenes que solo se miraron.
+- **Avisos precisos** de lo que se perdería al organizar, dividir, combinar o comprimir.
+- **Accesibilidad:** nombres para el lector de pantalla y ventanas que caben en pantallas pequeñas.
+
+## [1.3.6-beta.3.1] — 2026-12-24
+
+Corrección de la beta.3, sin publicar. Detalle: [docs/pruebas/avisos-1.3.6-beta3.md](docs/pruebas/avisos-1.3.6-beta3.md).
+
+### Corregido
+
+- **El informe de limpieza y el de ocultación** distinguen verificación completa, parcial y fallida. Si algo quedó sin revisar o quedaron restos, ya no aparece ninguna nota
+  favorable, el título pide revisar la copia y la barra de estado no la llama «limpia».
+- **«Limpiar datos ocultos»** dejaba el archivo de un clip adjunto si se conservaban los comentarios, y scripts en el índice o detrás de un enlace.
+- La revisión de la copia mira también dentro de cada objeto, y comprueba la información del documento y los datos privados de aplicaciones.
+
+## [1.3.6-beta.3] — 2026-12-24
+
+Versión de prueba, sin publicar. Detalle, mediciones y limitaciones: [docs/pruebas/avisos-1.3.6-beta3.md](docs/pruebas/avisos-1.3.6-beta3.md).
+
+### Añadido
+
+- **Al organizar, extraer, dividir, combinar o comprimir,** el aviso dice lo que esas páginas perderían de verdad: archivos adjuntos, capas ocultas (que quedarían a la
+  vista), enlaces internos e índice de los archivos agregados. Si no se pierde nada, no pregunta.
+- **Quitar la contraseña de un PDF firmado** avisa que la firma dejará de ser válida.
+- **El informe de limpieza y de ocultación** viene por partes: lo que hay que revisar, lo que se quitó, lo que se conservó, lo comprobado y lo que no se revisó.
+- **Ocultar información** avisa si la copia conserva adjuntos, capas ocultas o metadatos de imágenes, donde el dato podría repetirse.
+
+### Cambiado
+
+- «Medir rendimiento» no cuenta como demora el rato en que nadie miró una pestaña ni lo que toma escribir la contraseña: los muestra aparte. Si el análisis demora
+  más de un segundo, dice cuánto calculó el motor y cuánto esperó.
+
+### Corregido
+
+- **«Limpiar datos ocultos» podía dejar adjuntos** guardados fuera del lugar habitual (como los de una factura electrónica) y metadatos dentro de las imágenes, y aun así
+  informar que no quedaban.
+- En pantallas donde la ventana no cabe (Full HD al 125 % o más), THOR podía abrirse con la barra de título fuera del borde.
+- El lector de pantalla no decía el nombre de las tarjetas de inicio, «Formas», «Sello», los niveles de compresión, varios campos de «Procesar varios archivos» ni los informes.
+- «Procesar varios archivos» no cabía en pantallas pequeñas, y se cortaba un texto en «Comprimir».
+- El README decía que exportar a Word necesitaba Office.
+
+## [1.3.6-beta.2] — 2026-12-24
+
+Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/rendimiento-1.3.6-beta2.md](docs/pruebas/rendimiento-1.3.6-beta2.md).
+
+### Cambiado
+
+- Guardar ya no vuelve a agregar al archivo las imágenes y demás objetos que solo se leyeron: con veinte páginas de fotos vistas, una nota sumaba
+  14,5 MB y ahora 18 KB. El original sigue intacto y se comprueba igual que antes.
+- Al recorrer el documento o cambiar el zoom se dibuja primero la página que se está mirando.
+- «Medir rendimiento» muestra el motor de cada documento, con su número de proceso, su estado, su memoria y su CPU, y separa lo que demora el disco de lo
+  que demora la ventana.
+
+### Corregido
+
+- Al guardar con el nombre de un original que ya no está, salían dos avisos seguidos; ahora solo el que corresponde.
+- Si el disco o el antivirus demoraban en entregar un archivo, la ventana quedaba congelada mientras tanto.
+
+## [1.3.6-beta.1] — 2026-12-24
+
+Versión de prueba, sin publicar. Detalle y mediciones: [docs/pruebas/integridad-1.3.6-beta1.md](docs/pruebas/integridad-1.3.6-beta1.md).
+
+### Añadido
+
+- **Cambios hechos por otro programa:** si el archivo cambió desde que se abrió, THOR no lo reemplaza y ofrece guardar con otro nombre.
+- **Comprobación antes de reemplazar:** el archivo escrito se vuelve a leer del disco y se compara con lo esperado. Si algo falla, el original no se toca.
+- **Huella del archivo completo (SHA-256):** la comprobación cubre todas las páginas y también los documentos con contraseña.
+- **Si no se puede guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura), el aviso dice por qué, cuánto espacio falta, y tiene
+  botones que dicen lo que hacen: «Reintentar», «Guardar como…» y «Cancelar».
+- **Si el original se eliminó, se movió o cambió de nombre,** THOR pregunta antes de volver a crearlo.
+- **Guardar copia para revisión:** lo que no pasa la comprobación solo se guarda aparte, sin reemplazar nada y con los cambios pendientes.
+
+### Cambiado
+
+- Guardar documentos grandes con imágenes usa entre 27 y 34 % menos de memoria: la ventana ya no los tiene enteros, y el motor evita una copia.
+
+### Corregido
+
+- Un archivo sustituido por otro programa se sobrescribía sin aviso.
+- Tampoco se sobrescribe si aparece o cambia mientras se guarda o mientras THOR espera a que se desocupe.
+- Un archivo de solo lectura podía reemplazarse.
+- Lo que se cambiaba mientras se guardaba quedaba marcado como guardado.
+- El aviso al pasar de 512 MB hablaba de la copia de deshacer.
+
 ## [1.3.5] — 2026-12-24
 
 Resumen de la versión. Se probó con el número 1.3.1; el detalle de cada beta está más abajo:

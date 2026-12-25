@@ -54,7 +54,11 @@ internal sealed partial class PdfEngine
         return (page, true);
     }
 
-    private void BeginStep(int pageIndex) => _step = new EditStep(pageIndex);
+    private void BeginStep(int pageIndex)
+    {
+        _step = new EditStep(pageIndex);
+        _changedPages.Add(pageIndex);
+    }
 
     private void TransformRecorded(IntPtr obj, double a, double b, double c, double d, double e, double f)
     {

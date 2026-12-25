@@ -24,14 +24,24 @@ Qué necesita una sesión de Claude, o una persona, para continuar THOR PDF. Sin
 
 | Límite | Qué hacer |
 |---|---|
-| No hay Windows: WPF y los motores no se compilan ni se prueban localmente | Revisión semántica local y luego el CI |
-| nuget.org bloqueado | No restaurar la solución localmente |
+| No hay Windows: la ventana y el aislamiento no se prueban localmente | Compilar en Linux, probar ahí `Core` y el motor, y luego el CI |
+| nuget.org estuvo bloqueado hasta el 2026-12-24 | Si vuelve a estarlo, usar `revisar-csharp` |
 | La API GraphQL de GitHub está bloqueada: fallan `gh pr …` y `gh release …` | API REST: `gh api repos/franciscojfuentesa-coder/thor-pdf/…` |
 | Marcar un pull request como listo | `POST …/pulls/<n>/ccr/ready_for_review` |
 | Los artefactos de una compilación no se pueden descargar | Imprimir en el registro lo que haga falta ver. Francisco sí puede bajarlos |
 | Las variables de Actions no se pueden leer | El registro muestra la identidad usada: «MSIX para la Store…» |
 | La página de la Store no es accesible | Francisco confirma el estado |
 | Los archivos temporales se pierden al terminar | Lo reutilizable, en `tools/desarrollo/` |
+
+## Compilar y probar en Linux
+
+Comprobado el 2026-12-24. Detecta casi todo antes de gastar una compilación en GitHub:
+
+```bash
+dotnet build ThorPdf.slnx -c Release -p:EnableWindowsTargeting=true   # toda la solución, también la ventana
+dotnet test tests/ThorPdf.Core.Tests -c Release                       # 5 fallos conocidos: esperan saltos de línea de Windows
+tools/desarrollo/motor-en-linux/probar.sh                             # 1 fallo conocido: falta arial.ttf
+```
 
 ## Herramientas locales
 
@@ -40,6 +50,8 @@ SDK de .NET 10, `gh`, Python 3, `qpdf` y `poppler-utils`; en Python: `pip instal
 | En `tools/desarrollo/` | Uso |
 |---|---|
 | `revisar-csharp/` | Errores de nombres y tipos en todo el C#, en segundos y sin Windows |
+| `motor-en-linux/` | Pruebas del motor en segundos, con PDFium y qpdf de Linux |
+| `comparar-versiones/` | Mide dos o más versiones alternando rondas en la misma máquina Windows: archivos de 100 a 500 MB, navegación, varias pestañas, ciclos repetidos (`comparar.ps1`) y arranque en frío y en caliente (`arranque.ps1`) |
 | `faltan-traducciones.py` | Textos sin inglés |
 | `esperar-ci.sh` | Espera la compilación del último commit subido y muestra fallos, mediciones e imágenes |
 | `vistas-en-el-registro.ps1` | Bloque temporal para ver capturas de la interfaz desde el registro |
@@ -58,6 +70,16 @@ dotnet /tmp/revisar/revisar-csharp.dll . /tmp/thor-dll/THOR-PDF-1.3.5-win-x64-po
 ```
 
 Falsos errores conocidos, todos en pruebas: `TheoryData`, `ThrowsAny`, `NotSame` y ambigüedades de `Assert.Equal` con `float` y `double`.
+
+## Autoría de los commits
+
+El contenedor trae a Claude como autor de git. Al empezar cada sesión, antes del primer commit:
+
+```bash
+git config user.name "Francisco Caudillo Fuentes" && git config user.email "thor-pdf@localhost"
+```
+
+La contribución de Claude queda en la línea `Co-Authored-By`. Comprobar con `git log -1 --format=%an`.
 
 ## Ver la interfaz
 

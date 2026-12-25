@@ -27,6 +27,12 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 7. **Conservar** el aislamiento, las funciones existentes y la fluidez de lectura. No usar trucos que solo bajen la memoria que muestra el
    Administrador de tareas.
 8. Las credenciales, Partner Center y la Store los maneja él.
+9. **No regresión.** Lo que ya funciona no se empeora ni se retira para mejorar otra cosa. Cada optimización es individual, medible y reversible, y se conserva
+   solo si demuestra un beneficio real y repetible; si algo ya está bien, se da por completado con su evidencia y no se toca. No se quitan, debilitan ni
+   desactivan pruebas o protecciones, ni se fuerzan liberaciones artificiales de memoria.
+
+**Prioridades cuando dos cosas chocan:** 1 integridad de los documentos · 2 seguridad y privacidad · 3 conservar las funciones · 4 estabilidad · 5 fluidez ·
+6 rendimiento y recursos · 7 tamaño de la instalación.
 
 ## Cómo trabajar con Francisco
 
@@ -60,10 +66,13 @@ en `App/Engine/RenderClient.cs` y prueba de ida y vuelta en `ProtocolTests`.
 documento, 256 MB en total). Si un cambio nuevo no pasa por ahí, se pierde en una caída.
 
 **Guardar.** Se agrega al final (incremental) y el original queda intacto; se reescribe entero solo cuando hace falta. Siempre se escribe en un
-temporal y se reemplaza de forma atómica. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
+temporal (`App/SafeFile`), el motor lo relee y lo compara (`PdfEngine.Verify`), se mira que nadie haya cambiado el destino (`FileStamp`) y se reemplaza de forma atómica.
+Lo que PDFium agrega sin que haya cambiado se quita (`Core/Pdf/IncrementalTrim`); ante la duda, queda. Un cambio nuevo del motor debe anotar su página en `_changedPages`, o solo lo cubrirá la huella SHA-256 (`Seal`). Todo PDF que el motor entregue sale por `SendPdfAsync`, que la anota. Pasos posteriores a PDFium, en `Core/Pdf`: `XrefStreams`, `PdfAppendix`, `ReplyLinks`.
 
 **Memoria.** `EngineMemoryPolicy` decide qué motores descansan o se reinician; `RenderCache` es una caché única con tope según la RAM. Una pestaña sin
 cambios pierde su motor y lo recupera al volver.
+
+**Dibujo.** De a una página por documento. `Engine/RenderTurns` da el turno a la más cercana a la que se lee, no a la que lo pidió antes; después van enlaces y miniaturas.
 
 **Comentarios.** `Core/Pdf/CommentTree` arma las conversaciones y lo usan la ventana y el motor. Una respuesta es una nota con `/IRT`; un estado, una nota
 oculta con `/State`. La marca verde o gris se pinta sobre los píxeles: no va al PDF ni se imprime.
@@ -107,6 +116,8 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
 - `FPDFAnnot_GetLinkedAnnot` ignora anotaciones sin `/Type` (pypdf no lo escribe).
 - Al cambiar texto carga todos los objetos y el guardado incremental los agrega otra vez: el archivo se duplicaba. `IncrementalLimit` lo corta y
   se reescribe entero, salvo con firma o contraseña.
+- El guardado incremental vuelve a escribir **todo objeto que se haya leído**, no solo lo cambiado: ver veinte páginas con fotos y poner una nota sumaba 14 MB. Lo
+  corrige `IncrementalTrim`.
 - Guardar purga lo eliminado y cambia la numeración de las anotaciones: no conservar índices después.
 
 **Aislamiento y empaquetado**
@@ -119,6 +130,11 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
 - `Measure` con las mismas medidas devuelve un tamaño viejo si solo cambió un hijo. Recolocar en `SizeChanged`.
 - Durante un apagado, WPF ignora «Cancelar»: se atiende `WM_QUERYENDSESSION`.
 - Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
+
+**Archivos**
+- En FAT32 un archivo borrado conserva su nombre mientras alguien lo tenga abierto; en NTFS no.
+- Windows deja cambiar de nombre un archivo de solo lectura: hay que mirar el atributo antes de reemplazar.
+- Agrandar un búfer nativo de cientos de MB exige el viejo y el nuevo a la vez: pedir el tamaño final desde el principio.
 
 **Pruebas**
 - Mover el cursor real (`SetCursorPos`), no eventos simulados.

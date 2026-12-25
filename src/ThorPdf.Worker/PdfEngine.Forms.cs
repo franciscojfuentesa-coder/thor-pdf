@@ -131,6 +131,7 @@ internal sealed partial class PdfEngine
 
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
+        _changedPages.Add(request.PageIndex);
         FORM_OnAfterLoadPage(page, _form);
         IntPtr annot = IntPtr.Zero;
         try

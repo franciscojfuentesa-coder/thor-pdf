@@ -45,6 +45,7 @@ internal sealed partial class PdfEngine
     {
         _commented = true;
         _touched.Add(entry.Page);
+        _changedPages.Add(entry.Page);
         _annotUndo.AddLast(entry);
         if (_annotUndo.Count > MaxUndo) _annotUndo.RemoveFirst();
     }

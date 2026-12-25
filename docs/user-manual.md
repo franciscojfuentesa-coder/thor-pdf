@@ -92,14 +92,29 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - Everything happens on your computer; THOR PDF does not use the internet. Protect › Security and self-test shows the
   isolation and lets you check it.
 - **Apply redaction** (Protect › Permanent) turns the marked pages into images and verifies that the text does not remain elsewhere.
-- **Clean** reports what it found, what it removed and what it does not check (for example, visible text).
+- **Clean** and **Apply redaction** end with a report: what to check before sharing, what was removed, what was kept, what was verified and what was not
+  checked (for example, visible text). No cleaning can guarantee that nothing is left.
+  At the top it says whether the verification was full, partial or failed: in the last two cases, check the copy before sharing it.
+- **Covering is not removing:** a black rectangle or highlight only covers the data. To remove it, use Apply redaction.
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.
-- **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document
-  without them, and THOR tells you, also in Process several files.
+- **Save a copy** keeps the password, permissions, form and attachments. Extracting, splitting or merging pages creates a new document,
+  and THOR tells you first what it would lose: attachments, form, hidden layers, internal links or bookmarks. Also in Process several files.
+
+- **When saving**, THOR writes a separate file, checks the result and only then replaces the previous one.
 
 ## If something goes wrong
 
+- **Another program changed the file** while you had it open: THOR does not replace it and offers to save your changes under another name.
+- **Could not save** (full disk, disconnected drive, file in use or read-only): the message tells you why and, if space is missing, how much.
+  Choose “Retry”, “Save as…” or “Cancel”. The previous file stays as it was, and your changes stay in the document.
+- **The original file is gone:** if it was deleted, moved or renamed, THOR asks before creating it again.
+- **The saved file did not pass the check:** the original is not touched. “Save a copy for review…” leaves a separate copy under a new name; your
+  changes stay pending until you save properly.
+- In these messages, Enter activates the highlighted button and Esc cancels. You can select and copy the file path.
 - If a document stops responding, “Reopen document” appears: the rest of THOR keeps working.
+- **Tools › Measure performance** shows, for each open document, the process number (PID) of its engine, its state (active, resting, stopped or
+  recovering), its memory and its CPU. Use that PID to find it in Task Manager. It includes the file name, not its folder. The time spent
+  typing a password, or that a tab was open without being looked at, is shown apart and not added to the opening time.
 - Tools › Measure performance and Protect › Security and self-test › Copy report help you report problems (they do not
   include the content of your documents). Reports: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

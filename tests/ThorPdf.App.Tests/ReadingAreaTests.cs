@@ -211,6 +211,27 @@ public sealed class ReadingAreaTests : IDisposable
     });
 
     [Fact]
+    public void DrawingOrder_IsWhatIsSeen_AfterDraggingTheBar() => WithWindow((w, documents) =>
+    {
+        Open(w, "Ejemplo.pdf", 60);
+        var doc = documents[0];
+        var scroller = Scroller(w);
+        foreach (double at in new[] { 0.5, 0.9, 0.2 })
+        {
+            double offset = scroller.ScrollableHeight * at;
+            scroller.ScrollToVerticalOffset(offset);
+            WpfThread.PumpUntil(() => Math.Abs(scroller.VerticalOffset - offset) < 1 && doc.Pages.Any(p => w.Nearness(p) < scroller.ViewportHeight + 1));
+            var order = doc.Pages.Where(p => w.Nearness(p) is not null).OrderBy(p => w.Nearness(p)).Select(p => p.Number).ToList();
+            var seen = doc.Pages.Where(p => w.Nearness(p) <= scroller.ViewportHeight).Select(p => p.Number).ToList();
+            // Las que se ven van juntas, antes que las que Windows prepara fuera de la vista, y están donde se soltó la barra.
+            Assert.Equal(seen.Order(), order.Take(seen.Count).Order());
+            Assert.Equal(seen.Count - 1, seen.Max() - seen.Min());
+            Assert.InRange(seen.Min(), 60 * at - 3, 60 * at + 3);
+            Assert.True(order.Count > seen.Count, "Sin páginas preparadas fuera de la vista no se prueba nada.");
+        }
+    });
+
+    [Fact]
     public void Thumbnail_FollowsThePage_WithoutFightingTheUser() => WithWindow((w, documents) =>
     {
         Open(w, "Ejemplo.pdf", 30);
@@ -423,7 +444,10 @@ public sealed class ReadingAreaTests : IDisposable
     /// </summary>
     [Theory]
     [InlineData(1024, 700, 1.0, false, false)]
+    [InlineData(960, 500, 2.0, false, false)]    // Full HD al 200 %, sin la barra de tareas
     [InlineData(1280, 720, 1.5, false, true)]    // Full HD al 150 %
+    [InlineData(1536, 816, 1.25, true, false)]   // Full HD al 125 %
+    [InlineData(1920, 1040, 2.0, false, true)]   // 4K al 200 %
     [InlineData(1920, 1040, 1.0, true, false)]   // Full HD al 100 %
     [InlineData(1707, 920, 1.5, true, true)]     // 2K al 150 %
     [InlineData(2560, 1400, 1.0, false, false)]  // 2K al 100 % (o 4K al 150 %)

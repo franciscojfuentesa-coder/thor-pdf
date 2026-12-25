@@ -141,7 +141,8 @@ while (true)
             case MessageType.CompressDocument:
             {
                 var result = engine.Compress(MessageCodec.DecodeCompress(payload));
-                await FrameIO.WriteAsync(output, MessageType.CompressedDocument, MessageCodec.Encode(result), ct);
+                engine.ExpectCopy();
+                await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                 break;
             }
             case MessageType.AddMarkup:
@@ -177,8 +178,12 @@ while (true)
                 break;
             }
             case MessageType.Redact:
-                await FrameIO.WriteAsync(output, MessageType.RedactedDocument, MessageCodec.Encode(engine.Redact(MessageCodec.DecodeRedact(payload))), ct);
+            {
+                var redacted = engine.Redact(MessageCodec.DecodeRedact(payload));
+                engine.ExpectCopy();
+                await SendPdfAsync(output, engine, MessageType.RedactedDocument, MessageCodec.Encode(redacted), redacted.Pdf, ct);
                 break;
+            }
             case MessageType.AddFreeText:
                 engine.AddFreeText(MessageCodec.DecodeAddFreeText(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
@@ -195,13 +200,19 @@ while (true)
             {
                 var protect = MessageCodec.DecodeProtect(payload);
                 CryptographicOperations.ZeroMemory(payload);
-                await FrameIO.WriteAsync(output, MessageType.ProtectedDocument, engine.Protect(protect), ct);
+                byte[] locked = engine.Protect(protect);
+                engine.ExpectCopy(encrypted: true, needsPassword: protect.OpenPassword.Length > 0);
+                await SendPdfAsync(output, engine, MessageType.ProtectedDocument, locked, locked, ct);
+                break;
             }
-                break;
             case MessageType.RemoveProtection:
+            {
                 MessageCodec.RequireEmpty(payload);
-                await FrameIO.WriteAsync(output, MessageType.UnprotectedDocument, engine.RemoveProtection(), ct);
+                byte[] open = engine.RemoveProtection();
+                engine.ExpectCopy();
+                await SendPdfAsync(output, engine, MessageType.UnprotectedDocument, open, open, ct);
                 break;
+            }
             case MessageType.UnlockOwner:
                 string ownerPassword = MessageCodec.DecodePassword(payload);
                 CryptographicOperations.ZeroMemory(payload);
@@ -213,8 +224,12 @@ while (true)
                 await FrameIO.WriteAsync(output, MessageType.HiddenReport, MessageCodec.Encode(engine.InspectHidden()), ct);
                 break;
             case MessageType.Sanitize:
-                await FrameIO.WriteAsync(output, MessageType.SanitizedDocument, MessageCodec.Encode(engine.Sanitize(MessageCodec.DecodeSanitize(payload))), ct);
+            {
+                var clean = engine.Sanitize(MessageCodec.DecodeSanitize(payload));
+                engine.ExpectCopy();
+                await SendPdfAsync(output, engine, MessageType.SanitizedDocument, MessageCodec.Encode(clean), clean.Pdf, ct);
                 break;
+            }
             case MessageType.ListPageAnnotations:
                 await FrameIO.WriteAsync(output, MessageType.AnnotationList,
                     MessageCodec.Encode(engine.ListPageAnnotations(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
@@ -305,15 +320,22 @@ while (true)
                 var saveRequest = MessageCodec.DecodeSaveDocument(payload);
                 // Directo desde memoria nativa: con PDF de cientos de MB, una copia más superaba la memoria del motor.
                 using var saved = engine.SaveNativeWithChanges(saveRequest);
-                await FrameIO.WriteAsync(output, MessageType.SavedDocument, saved.Memory, ct);
+                await SendPdfAsync(output, engine, MessageType.SavedDocument, saved.Memory, saved.Memory, ct);
                 break;
             }
             case MessageType.BuildDocument:
             {
                 using var pdf = engine.BuildDocumentNative(MessageCodec.DecodeBuildDocument(payload));
-                await FrameIO.WriteAsync(output, MessageType.BuiltDocument, pdf.Memory, ct);
+                await SendPdfAsync(output, engine, MessageType.BuiltDocument, pdf.Memory, pdf.Memory, ct);
                 break;
             }
+            case MessageType.InspectLosses:
+                await FrameIO.WriteAsync(output, MessageType.Losses, MessageCodec.Encode(engine.InspectLosses(MessageCodec.DecodeBuildDocument(payload))), ct);
+                break;
+            case MessageType.VerifyFile:
+                engine.VerifyFile(MessageCodec.DecodeOpenFileHandle(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.CloseDocument:
                 MessageCodec.RequireEmpty(payload);
                 engine.CloseDocument();
@@ -351,4 +373,18 @@ while (true)
     payload = null!;
     frame = null;
     MemoryReleaser.ReleaseIfLarge();
+}
+
+// Entrega un PDF y calcula mientras tanto su huella, para reconocerlo después en el disco. No se atiende otro pedido hasta terminar.
+static async Task SendPdfAsync(Stream output, PdfEngine engine, MessageType type, ReadOnlyMemory<byte> frame, ReadOnlyMemory<byte> pdf, CancellationToken ct)
+{
+    var hash = Task.Run(() => SHA256.HashData(pdf.Span), CancellationToken.None);
+    try
+    {
+        await FrameIO.WriteAsync(output, type, frame, ct);
+    }
+    finally
+    {
+        engine.Seal(await hash); // también si falla el envío: hasta aquí se está leyendo esa memoria
+    }
 }

@@ -26,7 +26,7 @@ internal sealed partial class PdfEngine
         if (!QpdfNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró qpdf junto al motor.");
         foreach (var a in request.Areas) RequirePage(a.PageIndex);
         // El texto que había bajo las zonas, para comprobar después que no quede en ninguna otra parte del archivo.
-        var phrases = TextUnderAreas(request.Areas);
+        var phrases = TextUnderAreas(request.Areas, out bool allText);
 
         byte[] plain = SaveDecrypted();
         IntPtr buffer = Marshal.AllocHGlobal(plain.Length);
@@ -69,7 +69,7 @@ internal sealed partial class PdfEngine
             try
             {
                 byte[] result = RewriteWithoutLeftovers(saved, pages.Keys, hadFields, stripStructure: true);
-                return new ProcessedDocument(result, [.. VerifyRedaction(result, phrases, hadFields)]);
+                return VerifyRedaction(result, phrases, allText, hadFields);
             }
             finally
             {
@@ -235,22 +235,25 @@ internal sealed partial class PdfEngine
     }
 
     private const int MaxPhrases = 200;
+    private const int MaxAreaChars = 100_000;
     private static readonly char[] LineBreaks = ['\r', '\n'];
     private const int MaxPhraseChars = 120;
 
     /// <summary>Texto (por líneas) bajo las zonas marcadas, en el documento abierto.</summary>
-    private unsafe List<string> TextUnderAreas(RedactArea[] areas)
+    /// <param name="complete">Falso si no se pudo leer una página o había más texto del que se busca.</param>
+    private unsafe List<string> TextUnderAreas(RedactArea[] areas, out bool complete)
     {
+        complete = true;
         var phrases = new List<string>();
         foreach (var group in areas.GroupBy(a => a.PageIndex))
         {
             IntPtr page = FPDF_LoadPage(_document, group.Key);
-            if (page == IntPtr.Zero) continue;
+            if (page == IntPtr.Zero) { complete = false; continue; }
             IntPtr text = IntPtr.Zero;
             try
             {
                 text = FPDFText_LoadPage(page);
-                if (text == IntPtr.Zero) continue;
+                if (text == IntPtr.Zero) { complete = false; continue; }
                 foreach (var a in group)
                 {
                     FPDF_DeviceToPage(page, 0, 0, NormScale, NormScale, 0, (int)Math.Round(a.X1 * NormScale), (int)Math.Round(a.Y1 * NormScale), out double x1, out double y1);
@@ -258,7 +261,8 @@ internal sealed partial class PdfEngine
                     double left = Math.Min(x1, x2), right = Math.Max(x1, x2), top = Math.Max(y1, y2), bottom = Math.Min(y1, y2);
                     int needed = FPDFText_GetBoundedText(text, left, top, right, bottom, null, 0);
                     if (needed <= 0) continue;
-                    needed = Math.Min(needed, 100_000);
+                    if (needed > MaxAreaChars) complete = false;
+                    needed = Math.Min(needed, MaxAreaChars);
                     var buffer = new char[needed + 1];
                     int written;
                     fixed (char* b = buffer) written = FPDFText_GetBoundedText(text, left, top, right, bottom, b, needed);
@@ -268,8 +272,9 @@ internal sealed partial class PdfEngine
                     {
                         foreach (string phrase in SearchFragments(NormalizeForSearch(line)))
                         {
-                            if (!phrases.Contains(phrase)) phrases.Add(phrase);
-                            if (phrases.Count >= MaxPhrases) return phrases;
+                            if (phrases.Contains(phrase)) continue;
+                            if (phrases.Count >= MaxPhrases) { complete = false; return phrases; }
+                            phrases.Add(phrase);
                         }
                     }
                 }
@@ -315,31 +320,42 @@ internal sealed partial class PdfEngine
     /// Abre el resultado y busca cada fragmento ocultado en el texto de todas las páginas, los comentarios, el índice y
     /// la información del documento. Devuelve las notas para el usuario.
     /// </summary>
-    private unsafe List<string> VerifyRedaction(byte[] result, List<string> phrases, bool formRemoved)
+    private unsafe ProcessedDocument VerifyRedaction(byte[] result, List<string> phrases, bool complete, bool formRemoved)
     {
-        var notes = new List<string>
-        {
+        var notes = new ReportNotes();
+        notes.Add(NoteSection.Removed,
             "Se quitaron la información del documento (título, autor, etc.), los metadatos XMP y la estructura de accesibilidad, " +
-            "que podían repetir lo ocultado. Las páginas ocultadas se convirtieron en imagen: tampoco queda su capa de texto OCR.",
-        };
+            "que podían repetir lo ocultado. Las páginas ocultadas se convirtieron en imagen: tampoco queda su capa de texto OCR.");
+        if (formRemoved) notes.Add(NoteSection.Kept, "Una página ocultada tenía campos de formulario: el formulario quedó fijo en todas las páginas.");
+        if (!complete) notes.Add(NoteSection.NotReviewed, "No se pudo leer todo el texto que había en las zonas marcadas.");
+        complete &= AddWhatRedactionKeeps(notes, result, ScanLimit);
+        ProcessedDocument Partial()
+        {
+            notes.Add(NoteSection.Attention, phrases.Count == 0
+                ? "No se pudo confirmar que lo ocultado no se repita en otra parte de la copia. Lea «No se revisó» antes de compartirla."
+                : $"Verificación parcial: se buscó el texto ocultado ({phrases.Count} fragmento(s)) y no apareció donde se pudo buscar, pero puede repetirse en lo que no se revisó. Lea «No se revisó» antes de compartir la copia.");
+            return notes.With(result, Verification.Partial);
+        }
         if (phrases.Count == 0)
         {
-            notes.Add("Las zonas marcadas no tenían texto seleccionable (por ejemplo, una imagen o un escaneo sin OCR): no hay texto " +
+            notes.Add(NoteSection.NotReviewed, "Las zonas marcadas no tenían texto seleccionable (por ejemplo, una imagen o un escaneo sin OCR): no hay texto " +
                       "que buscar en el resto del documento. Revise a la vista que no se repita en otras páginas.");
-            return notes;
+            return Partial();
         }
 
         IntPtr buffer = Marshal.AllocHGlobal(result.Length);
         IntPtr doc = IntPtr.Zero;
         var found = new Dictionary<string, string>();
+        var unread = new List<int>();
+        bool outline = true;
         try
         {
             Marshal.Copy(result, 0, buffer, result.Length);
             doc = FPDF_LoadMemDocument64(buffer, (nuint)result.Length, (byte[]?)null);
             if (doc == IntPtr.Zero)
             {
-                notes.Add("No se pudo abrir el resultado para verificarlo: revíselo antes de compartirlo.");
-                return notes;
+                notes.Add(NoteSection.Attention, "No se pudo abrir el resultado para verificarlo: revíselo antes de compartirlo.");
+                return notes.With(result, Verification.Failed);
             }
             void Look(string haystack, string where)
             {
@@ -355,14 +371,16 @@ internal sealed partial class PdfEngine
             for (int i = 0; i < pages && found.Count < phrases.Count; i++)
             {
                 IntPtr page = FPDF_LoadPage(doc, i);
-                if (page == IntPtr.Zero) continue;
+                if (page == IntPtr.Zero) { unread.Add(i + 1); continue; }
                 IntPtr text = IntPtr.Zero;
                 try
                 {
                     text = FPDFText_LoadPage(page);
-                    if (text != IntPtr.Zero)
+                    if (text == IntPtr.Zero) unread.Add(i + 1);
+                    else
                     {
-                        int n = Math.Min(FPDFText_CountChars(text), Limits.MaxPageTextChars);
+                        int total = FPDFText_CountChars(text), n = Math.Min(total, Limits.MaxPageTextChars);
+                        if (total < 0 || total > n) unread.Add(i + 1);
                         if (n > 0)
                         {
                             var chars = new char[n + 1];
@@ -405,6 +423,7 @@ internal sealed partial class PdfEngine
                 stack.Push(FPDFBookmark_GetNextSibling(doc, b));
                 stack.Push(FPDFBookmark_GetFirstChild(doc, b));
             }
+            outline = !stack.Any(b => b != IntPtr.Zero && !seen.Contains(b));
         }
         finally
         {
@@ -413,22 +432,46 @@ internal sealed partial class PdfEngine
             Marshal.FreeHGlobal(buffer);
         }
 
-        if (found.Count == 0)
-        {
-            notes.Add($"Verificación: el texto ocultado ({phrases.Count} fragmento(s)) no aparece en ninguna otra parte del documento " +
-                      "(texto de las páginas, comentarios, campos ni índice).");
-        }
-        else
+        if (unread.Count > 0) notes.Add(NoteSection.NotReviewed, $"No se pudo revisar todo el texto de {unread.Count} página(s). La primera es la {unread[0]}.");
+        if (!outline) notes.Add(NoteSection.NotReviewed, "El índice es demasiado largo: no se revisó entero.");
+        notes.Add(NoteSection.NotReviewed, "Las imágenes de otras páginas no se revisan: si el dato aparece en una foto o escaneo, ocúltelo también.");
+        if (found.Count > 0)
         {
             foreach (var (phrase, where) in found.Take(10))
             {
                 string shown = phrase.Length > 40 ? phrase[..40] + "…" : phrase;
-                notes.Add($"ATENCIÓN: «{shown}» todavía aparece {where}. Márquelo también y vuelva a ocultar sobre esta copia.");
+                notes.Add(NoteSection.Attention, $"ATENCIÓN: «{shown}» todavía aparece {where}. Márquelo también y vuelva a ocultar sobre esta copia.");
             }
-            if (found.Count > 10) notes.Add($"…y {found.Count - 10} fragmento(s) más siguen apareciendo.");
+            if (found.Count > 10) notes.Add(NoteSection.Attention, $"…y {found.Count - 10} fragmento(s) más siguen apareciendo.");
+            return notes.With(result, Verification.Failed);
         }
-        notes.Add("Las imágenes de otras páginas no se revisan: si el dato aparece en una foto o escaneo, ocúltelo también.");
-        if (formRemoved) notes.Add("Una página ocultada tenía campos de formulario: el formulario quedó fijo en todas las páginas.");
-        return notes;
+        if (!complete || unread.Count > 0 || !outline) return Partial();
+        notes.Add(NoteSection.Checked, $"Verificación: el texto ocultado ({phrases.Count} fragmento(s)) no se encontró en el texto de las páginas, los comentarios, los campos ni el índice.");
+        return notes.With(result, Verification.Complete);
+    }
+
+    /// <summary>
+    /// Ocultar no toca los adjuntos, las capas ni los metadatos de cada imagen, y el dato puede estar también ahí. No se quitan sin
+    /// preguntar: se dice que quedan y cómo quitarlos.
+    /// </summary>
+    /// <returns>Falso si queda algo donde no se buscó.</returns>
+    private static bool AddWhatRedactionKeeps(ReportNotes notes, byte[] result, int maxObjects)
+    {
+        StructureReport s;
+        try
+        {
+            s = InspectStructure(result, maxObjects);
+        }
+        catch (EngineException)
+        {
+            notes.Add(NoteSection.NotReviewed, "No se pudo revisar si la copia lleva adjuntos, capas o metadatos.");
+            return false;
+        }
+        const string Clean = " Si el dato puede estar ahí, use después Limpiar datos ocultos sobre esta copia.";
+        if (s.Objects.EmbeddedFiles > 0) notes.Add(NoteSection.NotReviewed, $"La copia conserva sus archivos adjuntos ({s.Objects.EmbeddedFiles}) y THOR no busca dentro de ellos." + Clean);
+        if (s.HiddenLayers > 0) notes.Add(NoteSection.NotReviewed, "La copia conserva capas ocultas: se buscó en su texto, pero no en sus imágenes." + Clean);
+        if (s.Objects.Metadata > 0) notes.Add(NoteSection.NotReviewed, "Algunas imágenes u otras partes del archivo conservan metadatos propios, que no se revisan." + Clean);
+        if (!s.Objects.Complete) notes.Add(NoteSection.NotReviewed, "El archivo tiene demasiados objetos: no se revisaron todos.");
+        return s.Objects.Complete && s.Warnings == 0 && s.Objects.EmbeddedFiles == 0 && s.HiddenLayers == 0 && s.Objects.Metadata == 0;
     }
 }

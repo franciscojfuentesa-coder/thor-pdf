@@ -1,6 +1,6 @@
 # Seguridad de THOR PDF
 
-Estado a la versión 1.3.5. Riesgos aceptados y su mitigación: `docs/riesgos.md`. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
+Estado a la versión 1.3.6. Riesgos aceptados y su mitigación: `docs/riesgos.md`. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
 
 ## Modelo
 
@@ -61,6 +61,16 @@ el informe final dice lo que se quitó, lo que se conservó y **lo que no se pud
 ejemplo, el contenido visible de las páginas, formularios XFA o errores de estructura reparados). THOR no afirma que un
 documento quedó completamente limpio.
 
+Desde la 1.3.6 la limpieza recorre todos los objetos del archivo, hasta 1.000.000. Antes no quitaba los adjuntos enlazados solo por `/AF` (por
+ejemplo, los de una factura electrónica) ni los metadatos de las imágenes, y el informe no lo decía. Aplicar ocultación no quita adjuntos, capas ni
+metadatos: su informe avisa si quedan. **Las versiones hasta la 1.3.5 tienen este defecto.**
+
+El resultado de la comprobación es uno de tres, y solo el primero dice que no se encontró nada:
+
+- **Completa:** se miraron todos los objetos de la copia (en la ocultación, todos los lugares donde el texto podría repetirse).
+- **Parcial:** algo quedó sin mirar (demasiados objetos, partes dañadas, adjuntos o capas donde no se busca). No se sabe si queda algo.
+- **Fallida:** se encontraron restos o no se pudo abrir la copia. Una copia limpiada que no se puede leer para comprobarla no se guarda.
+
 **Firmas digitales:** limpiar, ocultar, proteger, editar texto u organizar invalidan la firma en la copia, y THOR lo advierte antes. Los
 comentarios se agregan detrás de lo firmado, sin tocarlo: la firma sigue siendo válida y el verificador señala que hubo cambios posteriores. Si no
 se pueden agregar así, o el autor certificó el documento y no los permite, THOR pregunta antes de guardar.
@@ -69,6 +79,14 @@ se pueden agregar así, o el autor certificó el documento y no los permite, THO
 
 Para recuperarlos si el motor se detiene, se conservan **solo en memoria** (64 MB por documento, 256 MB en total). No se escribe ninguna copia en
 el disco.
+
+## Guardado
+
+Se escribe en un temporal de la misma carpeta y solo reemplaza al anterior si pasa la comprobación. Esta la hace el **motor aislado**: recibe un
+identificador de solo lectura del temporal, no una ruta, y nada de lo que compara sale de él. Si otro programa cambió el archivo, no se reemplaza.
+El motor anota la huella SHA-256 de lo que generó y la compara con la del archivo leído del disco: cubre todos los bytes, también en un documento con
+contraseña para abrir, sin conservar la contraseña. La huella está solo en memoria. Lo que no pasa la comprobación solo se puede dejar en una copia
+aparte, con un nombre que no exista.
 
 ## Programas externos (fuera del aislamiento)
 

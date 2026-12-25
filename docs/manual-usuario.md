@@ -95,18 +95,33 @@ Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a l
   comprobarlo.
 - **Aplicar ocultación** (Proteger › Definitivo) convierte en imagen las páginas marcadas y verifica que el texto no
   quede en otra parte.
-- **Limpiar** informa lo que encontró, lo que quitó y lo que no revisa (por ejemplo, el texto visible).
+- **Limpiar** y **Aplicar ocultación** terminan con un informe: lo que debe revisar antes de compartir, lo que se quitó, lo que se conservó, lo comprobado y
+  lo que no se revisó (por ejemplo, el texto visible). Ninguna limpieza asegura que no quede nada.
+  Arriba dice si la verificación fue completa, parcial o fallida: en los dos últimos casos, revise la copia antes de compartirla.
+- **Tapar no es quitar:** un rectángulo o un resaltado negro solo cubren el dato. Para eliminarlo use Aplicar ocultación.
 - **Firma digital:** los comentarios se agregan detrás de lo firmado, sin tocarlo; quien verifique la firma verá que hubo cambios después. Si
   guardar fuera a invalidarla, THOR pregunta antes. Limpiar, ocultar, proteger o editar texto sí la invalidan.
-- **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo sin
-  ellos, y THOR lo avisa, también en Procesar varios archivos.
+- **Guardar una copia** conserva contraseña, permisos, formulario y adjuntos. Extraer, dividir o combinar páginas crea un documento nuevo, y THOR
+  avisa antes lo que ese documento perdería: adjuntos, formulario, capas ocultas, enlaces internos o marcadores. También en Procesar varios archivos.
+
+- **Al guardar**, THOR escribe aparte, comprueba el resultado y solo entonces reemplaza el archivo anterior.
 
 ## Si algo falla
 
+- **Otro programa cambió el archivo** mientras lo tenía abierto: THOR no lo reemplaza y ofrece guardar sus cambios con otro nombre.
+- **No se pudo guardar** (disco lleno, unidad desconectada, archivo en uso o de solo lectura): el aviso dice el motivo y, si falta espacio, cuánto.
+  Elija «Reintentar», «Guardar como…» o «Cancelar». El archivo anterior queda como estaba y sus cambios siguen en el documento.
+- **El archivo original ya no está:** si se eliminó, se movió o cambió de nombre, THOR pregunta antes de volver a crearlo.
+- **El archivo guardado no pasó la comprobación:** el original no se toca. «Guardar copia para revisión…» deja una copia aparte, con un nombre nuevo; sus
+  cambios siguen pendientes hasta que guarde bien.
+- En los avisos, Entrar activa el botón destacado y Esc cancela. La ruta del archivo se puede seleccionar y copiar.
 - Si un documento deja de responder, aparece «Reabrir documento»: el resto de THOR sigue funcionando. Los cambios sin guardar y el
   párrafo que estaba escribiendo se recuperan de la memoria (hasta 64 MB de cambios por documento
   y 256 MB entre todos). Si un documento lo supera, aparece un aviso: guárdelo para protegerlo otra vez.
 - Si apaga o reinicia Windows con cambios sin guardar, THOR pide esperar y Windows lo muestra en su pantalla. Con «Apagar de todos
   modos», o si se corta la luz, lo que no se guardó se pierde.
+- **Herramientas › Medir rendimiento** muestra, para cada documento abierto, el número de proceso (PID) de su motor, su estado (activo, en reposo, detenido o
+  recuperándose), su memoria y su CPU. Con ese PID se lo encuentra en el Administrador de tareas. Incluye el nombre del archivo, no su carpeta. El tiempo que tardó
+  en escribir una contraseña, o que una pestaña estuvo abierta sin mirarse, aparece aparte y no se suma a la apertura.
 - Herramientas › Medir rendimiento y Proteger › Seguridad y autoprueba › Copiar informe sirven para reportar problemas (no
   incluyen el contenido de sus documentos). Reportes: <https://github.com/franciscojfuentesa-coder/thor-pdf/issues>.

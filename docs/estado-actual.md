@@ -1,19 +1,30 @@
 # Estado actual
 
-Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
+Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
 
 | | |
 |---|---|
-| Versión estable | **1.3.5** |
-| Rama y commit | `main`, `62e6769294246c1184c622ccdd263a366c2349e1` (etiqueta `v1.3.5`) |
-| Desarrollo | Rama `v1.3.1`, commit `d922848`, pull request #12, ya fusionada |
-| Compilación | [51500895027](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51500895027), correcta |
-| GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.5) el 2026-12-24 |
-| Microsoft Store | Actualización **en certificación** el 2026-12-24 a la 01:03. Falta confirmar que el paquete enviado sea el 1.3.5.0 y su aprobación |
-| Trabajo en curso | Ninguno. La 1.4 no ha empezado |
+| Versión publicada | **1.3.6**, autorizada por Francisco el 2026-12-25. Es la beta.3.1 (commit e82b8b3) con el número final y qpdf 12.4.4 |
+| Rama y commit | `main`, etiqueta `v1.3.6`: fusión del pull request [#17](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/17) |
+| Compilación | La de `main` que creó la etiqueta. La revisada antes por Francisco: [51715028753](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51715028753), 543 de 543 pruebas |
+| GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
+| Microsoft Store | La 1.3.5 entró en certificación el 2026-12-24 a la 01:03; falta confirmar su aprobación. La 1.3.6 la envía Francisco |
+| Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas. La 1.3.7 y la 1.4 no están empezadas |
 
-La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
+La 1.3.5 se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.
+
+**La 1.3.6** reúne tres betas. Resultados, estado de los 16 puntos y validaciones pendientes: [resultados-1.3.6.md](pruebas/resultados-1.3.6.md).
+
+**En la beta.3 de la 1.3.6**, aprobada por Francisco con la corrección beta.3.1: avisos con lo que de verdad se pierde al crear un documento nuevo, limpieza que llega a adjuntos y metadatos fuera de los lugares habituales, informe por partes, tiempos de
+apertura sin lo que nadie esperó, y accesibilidad. Resultados y pendientes: [avisos-1.3.6-beta3.md](pruebas/avisos-1.3.6-beta3.md).
+
+**En la beta.2 de la 1.3.6**, aprobada por Francisco en Windows Sandbox: se dibuja primero lo que se ve, los guardados no repiten imágenes, un solo aviso al guardar con el nombre de un original que ya no está, y «Medir rendimiento» con el
+motor de cada documento. Pestañas, memoria, arranque y tamaño se midieron y ya estaban bien. 510 pruebas. Resultados, descartes y limitaciones: [rendimiento-1.3.6-beta2.md](pruebas/rendimiento-1.3.6-beta2.md).
+
+**En la beta.1 de la 1.3.6**, aprobada por Francisco en Windows Sandbox: guardado comprobado antes de reemplazar (con huella SHA-256), avisos con botones propios, cambios externos, original eliminado, disco lleno
+o desconectado, copia para revisión, menos memoria al guardar. 483 pruebas aprobadas. Resultados,
+limitaciones y estado de los 16 puntos: [integridad-1.3.6-beta1.md](pruebas/integridad-1.3.6-beta1.md). 
 
 ## Funciones
 
@@ -70,7 +81,8 @@ Más detalle: [memoria](pruebas/memoria-1.3-beta8.md), [validación](pruebas/val
 - **Recuperación:** 64 MB de cambios por documento y 256 MB en total; al pasarlos, THOR avisa que guarde. No sobrevive a un cierre forzado de THOR.
 - **Comentarios:** los de solo lectura no admiten respuesta ni estado. Las respuestas no llevan estado propio. Al reabrir, otros lectores pueden mostrar
   «Ninguno». Las respuestas que **otro** programa puso a una nota sin `/Type` se ven sueltas.
-- **Páginas:** organizar, dividir o combinar crea un documento nuevo sin contraseña, firma ni formulario. THOR lo avisa.
+- **Páginas:** organizar, dividir, combinar o comprimir crea un documento nuevo sin contraseña, firma, formulario, adjuntos, estado de las capas ni enlaces internos. THOR avisa de lo que haya.
+- **Nota en una página girada:** MuPDF (y por eso es probable que SumatraPDF) no dibuja su ícono; Poppler, Ghostscript y PDFium sí. La nota está en el archivo.
 - **PDF firmado o con contraseña:** editar texto puede aumentar mucho el tamaño, porque no se reescribe entero.
 - **Cuadros de texto:** no se puede cambiar el texto de uno ya puesto.
 - **Firma digital con certificado:** no se puede firmar.
@@ -82,12 +94,16 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 
 ## Validaciones pendientes
 
-- [ ] La Store aprueba la 1.3.5 y muestra esa versión.
+- [ ] La Store aprueba la 1.3.6 y muestra esa versión.
 - [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
-- [ ] Un PDF real de más de 400 MB con comentarios.
+- [x] Un PDF real de más de 400 MB (426 MB, 200 páginas): beta.1 en Windows Sandbox, 2026-12-24.
+- [x] Guardar y reabrir después de recuperar el motor: Francisco, beta.2, 2026-12-24.
+- [x] La beta.2 en Windows Sandbox. Equipo físico: beta.3.1, 2026-12-25.
+- [x] La beta.3.1: aprobada por Francisco el 2026-12-24.
+- [ ] Las comprobaciones externas de la 1.3.6: [lista](pruebas/resultados-1.3.6.md#validaciones-externas-pendientes).
 - [ ] Respuestas y estados en Foxit y PDF-XChange.
-- [ ] Accessibility Insights y lector de pantalla.
+- [ ] Accessibility Insights. Narrador, comprobado por Francisco en la beta.3.1. Los nombres que Windows entrega al lector ya los comprueba una prueba.
 - [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación.
 - [x] Permisos de GitHub desde el proyecto nuevo: subir una rama, abrir un pull request y fusionarlo (#14, 2026-12-24).
 
@@ -97,6 +113,4 @@ La evaluación de ReadyToRun, que nunca se midió, está en la [hoja de ruta](ho
 
 - **Dependabot:** 7 pull requests abiertos (acciones de GitHub, `Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`). Son saltos de versión mayor: revisarlos juntos y con
   autorización. Fusionarlos en `main` compila, pero no publica mientras la versión siga siendo una ya publicada.
-- **Comentarios de `ThorPdf.App.csproj` y `ThorPdf.Worker.csproj`:** aún dan la primera explicación sobre ReadyToRun y nombran a SignPath. Corregirlos en el próximo cambio
-  de código; no afectan al programa.
 - **Ramas ya fusionadas** que se pueden borrar: `v1.3.1`, `v1.3`, `ui-1.2`, `ui-1.1`, `fix-1.2.1`. `medicion-b1` y `medicion-b2` eran de mediciones y tampoco se necesitan.

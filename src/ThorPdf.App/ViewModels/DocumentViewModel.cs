@@ -111,6 +111,15 @@ public sealed class FormFieldEntry : ObservableObject
     }
 }
 
+internal enum DocumentEngine
+{
+    Opening,
+    Active,
+    Resting,
+    Stopped,
+    Recovering,
+}
+
 public sealed record OutlineEntry(string Title, int PageIndex, int Level)
 {
     /// <summary>El PDF no le puso nombre: el texto es de la interfaz.</summary>
@@ -127,7 +136,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public const double MinZoom = 0.1;
     public const double MaxZoom = 8.0;
 
-    private readonly SemaphoreSlim _renderGate = new(1, 1);
+    private readonly RenderTurns _renderGate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly List<(int Page, int Match)> _matches = [];
 
@@ -137,7 +146,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private int _pendingMainRenders;
 
     private readonly Stopwatch _sinceLoad = new();
+    private readonly Stopwatch _watched = new();
     private bool _firstPageReported;
+    private bool _onScreen;
     private CancellationTokenSource? _searchCts;
     private RenderClient? _client;
     private double _zoom = 1.0;
@@ -352,13 +363,51 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     public RenderClient? Client => _client;
 
-    /// <summary>Se dispara una vez, cuando la primera página está visible: milisegundos desde la apertura y tamaño en píxeles.</summary>
+    /// <summary>
+    /// Se dispara una vez, cuando la primera página está visible: milisegundos que esperó quien miraba la pestaña y tamaño en píxeles.
+    /// </summary>
     public event Action<long, int, int>? FirstPageRendered;
+
+    /// <summary>
+    /// La pestaña es la que se está viendo. Una que se abrió detrás de otras no dibuja nada hasta que se la mira: contar ese rato como
+    /// demora daba «primera página» de minutos en documentos que aparecen al instante.
+    /// </summary>
+    public bool OnScreen
+    {
+        get => _onScreen;
+        set
+        {
+            _onScreen = value;
+            if (value && IsLoaded && !_firstPageReported) _watched.Start();
+            else _watched.Stop();
+        }
+    }
 
     /// <summary>Tiempos medidos al abrir (ms, -1 = sin medir), para Ayuda → Medir rendimiento.</summary>
     public long OpenMilliseconds { get; set; } = -1;
     public long FirstPageMilliseconds { get; set; } = -1;
+
+    /// <summary>Lo que pasó entre la apertura y la primera página sin que nadie mirara la pestaña. No es una espera.</summary>
+    public long UnwatchedMilliseconds { get; private set; }
     public (long Read, long Engine, long Parse) OpenDetail { get; set; }
+
+    /// <summary>De <c>OpenDetail.Read</c>, lo que tardó Windows en entregar el archivo; el resto fue esperar a la ventana.</summary>
+    public long OpenDiskMilliseconds { get; set; }
+
+    /// <summary>
+    /// De <c>OpenDetail.Engine</c> y <c>OpenDetail.Parse</c>, lo que tardó el motor en responder; el resto fue esperar a la ventana,
+    /// ocupada en otra cosa.
+    /// </summary>
+    public (long Start, long Parse) EngineReply { get; set; }
+
+    /// <summary>Lo que tomó escribir la contraseña. No se suma a la apertura.</summary>
+    public long PasswordMilliseconds { get; set; }
+
+    /// <summary>
+    /// Tiempo de procesador del motor hasta terminar el análisis; solo se mira si este fue lento (-1 = no se miró). Si es mucho menor que
+    /// el análisis, el motor no estaba calculando: esperaba al disco, al antivirus o a Windows.
+    /// </summary>
+    public long ParseCpuMilliseconds { get; set; } = -1;
     public (int Width, int Height) FirstPagePixels { get; set; }
 
     /// <summary>Estadísticas de render: cantidad y tiempo medio por página, para diagnosticar rendimiento.</summary>
@@ -407,6 +456,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         IsLoaded = true;
         OnPropertyChanged(nameof(CurrentPageItem));
         _sinceLoad.Restart();
+        _watched.Reset();
+        if (OnScreen) _watched.Start();
     }
 
     private void AttachClient(RenderClient client)
@@ -437,6 +488,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     /// <summary>Proceso del motor de esta pestaña (null si está en reposo).</summary>
     public int? EngineProcessId => _client?.ProcessId;
+
+    /// <summary>Cómo está el motor de este documento en este momento.</summary>
+    internal DocumentEngine EngineState =>
+        (EngineStopped || IsHibernated) && _transition.CurrentCount == 0 ? DocumentEngine.Recovering
+        : EngineStopped ? DocumentEngine.Stopped
+        : IsHibernated ? DocumentEngine.Resting
+        : _client is null ? DocumentEngine.Opening : DocumentEngine.Active;
 
     /// <summary>La pestaña está en reposo: sin motor hasta que se vuelva a mirar.</summary>
     public bool IsHibernated { get; private set; }
@@ -481,7 +539,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         !IsTranslating && !_lifetime.IsCancellationRequested;
 
     /// <summary>Se puede poner en reposo ahora: cumple las condiciones y no hay nada en curso con el motor.</summary>
-    public bool CanHibernate => IsRestEligible && _transition.CurrentCount > 0 && _renderGate.CurrentCount > 0 && _client!.IsIdle;
+    public bool CanHibernate => IsRestEligible && _transition.CurrentCount > 0 && _renderGate.IsFree && _client!.IsIdle;
 
     /// <summary>Dormir y despertar van de a uno: nunca dos a la vez sobre el mismo documento.</summary>
     private readonly SemaphoreSlim _transition = new(1, 1);
@@ -511,7 +569,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
         try
         {
-            await _renderGate.WaitAsync(_lifetime.Token); // ninguna página a medio dibujar
+            await _renderGate.WaitAsync(() => int.MaxValue, _lifetime.Token); // ninguna página a medio dibujar
             try
             {
                 // Con el turno de dibujo ya tomado: se vuelven a comprobar las condiciones, pero no el turno (que es nuestro).
@@ -679,7 +737,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             if (FilePath is null) throw new IOException(L.T("El archivo ya no está disponible."));
             KeepFile(new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None));
             file = _sourceFile!;
-            if (file.Length != FileSize) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
+            // Nadie lo tenía abierto mientras el motor estuvo detenido: hay que mirar que siga siendo el mismo.
+            if (_known.TryGetValue(Path.GetFullPath(FilePath), out var stamp) ? stamp != FileStamp.Of(file.SafeFileHandle) : file.Length != FileSize) throw new InvalidDataException(L.T("El archivo cambió desde que se abrió."));
         }
         if (file.Length != _sourceLength || File.GetLastWriteTimeUtc(file.SafeFileHandle) != _sourceWritten)
         {
@@ -893,13 +952,20 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     // ---------------------------------------------------------------- Enlaces
 
-    /// <summary>Pide los enlaces de una página una sola vez, cuando aparece en pantalla.</summary>
+    /// <summary>Pide los enlaces de una página una sola vez, cuando aparece en pantalla y ya no quedan páginas por dibujar.</summary>
     public async void RequestLinks(PageViewModel page)
     {
         if (page.LinksRequested || _client is not { IsFaulted: false } client) return;
         page.LinksRequested = true;
         try
         {
+            while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, _lifetime.Token);
+            if (!page.IsRealized || _client != client)
+            {
+                page.LinksRequested = false; // pasó de largo: se piden si vuelve
+                if (page.IsRealized && _client is not null) RequestLinks(page); // otro motor: a él
+                return;
+            }
             var links = await client.GetLinksAsync(page.Index, PageCount, _lifetime.Token);
             page.RawLinks = links.Links;
             page.RefreshLinks(_rotation);
@@ -1342,51 +1408,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         _ = RefreshCommentsAsync(index);
     }
 
-    public Task<byte[]> SaveWithChangesAsync() => SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true));
-
-    /// <summary>
-    /// El documento tal como quedaría guardado. Sin cambios pendientes ni giro es exactamente el mismo archivo, byte por byte: así
-    /// conserva contraseña, firma, formularios y todo lo demás.
-    /// </summary>
-    public async Task<byte[]> SaveWithChangesAsync(SaveDocumentRequest request)
-    {
-        if (request.QuarterTurns == 0 && !HasUnsavedChanges && _contentIsSource && _sourceFile is { SafeFileHandle.IsClosed: false } file &&
-            file.Length == _sourceLength && file.Length <= Limits.MaxDocumentBytes && File.GetLastWriteTimeUtc(file.SafeFileHandle) == _sourceWritten)
-        {
-            var copy = GC.AllocateUninitializedArray<byte>((int)file.Length);
-            for (int read = 0; read < copy.Length;)
-            {
-                int n = await RandomAccess.ReadAsync(file.SafeFileHandle, copy.AsMemory(read), read, _lifetime.Token);
-                if (n == 0) throw new IOException(L.T("El archivo cambió desde que se abrió."));
-                read += n;
-            }
-            return copy;
-        }
-        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
-        return await client.SaveWithChangesAsync(request, _lifetime.Token);
-    }
-
-    /// <summary>Los comentarios ya quedaron guardados en un archivo: dejan de contar como pendientes.</summary>
-    public void MarkSaved(string? savedTo = null)
-    {
-        // Lo que tiene el motor ahora es exactamente el archivo guardado: la pestaña puede volver a dormirse con él.
-        if (savedTo is not null)
-        {
-            try
-            {
-                KeepSource(new FileStream(savedTo, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                _contentIsSource = false;
-            }
-        }
-        _unsavedAnnotations = 0;
-        _recoveryLostHidden = false;
-        _undoDepth = 0; // lo guardado ya no se deshace desde aquí
-        UnsavedChanged();
-    }
-
     private void AnnotationAdded(PageViewModel page)
     {
         _undoDepth = Math.Min(_undoDepth + 1, 200); // el motor guarda las últimas 200 operaciones
@@ -1689,6 +1710,23 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.Image is not null && Math.Abs(page.RenderedZoom - _zoom) < 0.001 && page.RenderedRotation == _rotation && page.RenderedMode == Reading &&
         page.RenderedComments == CommentsOnPage;
 
+    /// <summary>Las miniaturas, después de cualquier página.</summary>
+    private const int AfterPages = int.MaxValue - 1;
+
+    /// <summary>
+    /// A qué distancia de lo que se ve está una página en este instante; null si no se sabe. Lo pone la ventana. No basta con
+    /// <see cref="CurrentPage"/>: al arrastrar la barra se actualiza después de que aparecen las páginas, y se dibujaban antes las vecinas de donde se estaba.
+    /// </summary>
+    internal Func<PageViewModel, int?>? Nearness { get; init; }
+
+    /// <summary>Cuánto puede esperar una página: primero lo que se ve, de arriba abajo; después la siguiente, la anterior y así hacia afuera.</summary>
+    private int Distance(PageViewModel page)
+    {
+        if (Nearness?.Invoke(page) is { } near) return near;
+        int ahead = page.Number - CurrentPage;
+        return ahead > 0 ? ahead * 2 - 1 : -ahead * 2;
+    }
+
     private async Task RenderLoopAsync(PageViewModel page)
     {
         page.IsRendering = true;
@@ -1697,7 +1735,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         {
             while (page.IsRealized && !IsCurrentImage(page))
             {
-                await _renderGate.WaitAsync(_lifetime.Token);
+                await _renderGate.WaitAsync(() => Distance(page), _lifetime.Token);
                 try
                 {
                     // La comprobación se repite tras esperar el turno: la página pudo salir de pantalla.
@@ -1729,7 +1767,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                     if (!_firstPageReported)
                     {
                         _firstPageReported = true;
-                        FirstPageRendered?.Invoke(_sinceLoad.ElapsedMilliseconds, bitmap.Width, bitmap.Height);
+                        _watched.Stop();
+                        UnwatchedMilliseconds = Math.Max(0, _sinceLoad.ElapsedMilliseconds - _watched.ElapsedMilliseconds);
+                        FirstPageRendered?.Invoke(_watched.ElapsedMilliseconds, bitmap.Width, bitmap.Height);
                     }
                 }
                 finally
@@ -1781,7 +1821,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                 await Task.Delay(40, _lifetime.Token);
                 if (!page.IsThumbRealized) return;
             }
-            await _renderGate.WaitAsync(_lifetime.Token);
+            await _renderGate.WaitAsync(() => AfterPages, _lifetime.Token);
             try
             {
                 if (!page.IsThumbRealized || _client is not { IsFaulted: false } client) return;
@@ -1828,7 +1868,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     {
         if (index < 0 || index >= Pages.Count) return null;
         while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, ct);
-        await _renderGate.WaitAsync(ct);
+        await _renderGate.WaitAsync(() => AfterPages, ct);
         try
         {
             if (_client is not { IsFaulted: false } client) return null;
@@ -1853,7 +1893,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<BitmapSource?> RenderSourceThumbAsync(int source, int pageIndex, PageSize size, double box, CancellationToken ct)
     {
         while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, ct);
-        await _renderGate.WaitAsync(ct);
+        await _renderGate.WaitAsync(() => AfterPages, ct);
         try
         {
             if (_client is not { IsFaulted: false } client) return null;

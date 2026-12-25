@@ -41,14 +41,16 @@ ni cuentas.
 
 Código fuente, licencias de terceros y lista de componentes (SBOM): github.com/franciscojfuentesa-coder/thor-pdf
 
-## Novedades de la versión (1.3.5)
+## Novedades de la versión (1.3.6)
 
-• Comentarios: ábralos con un clic, responda, resuelva, acepte o rechace, con historial de autor y fecha
-• Panel Comentarios con búsqueda, filtros, contadores y salto al siguiente pendiente
-• Si el motor se detiene, THOR recupera los cambios sin guardar
-• Lectura con el teclado, panel lateral que se contrae y mejor pantalla completa
-• Guardar una copia conserva contraseña, permisos, firma digital y formulario
-• Correcciones al guardar PDF modernos o con muchas imágenes
+• Limpiar datos ocultos llega a adjuntos y metadatos que antes podían quedar. Si limpió documentos con una versión anterior, conviene repetirlo
+• El informe de limpieza dice si la verificación fue completa, parcial o fallida
+• Cada archivo guardado se comprueba entero antes de reemplazar al anterior
+• Avisos si otro programa cambió el archivo, si se eliminó o si falta espacio
+• Saltar entre páginas es más rápido y guardar usa menos memoria
+• Avisos claros de lo que se perdería al organizar, dividir, combinar o comprimir
+• Correcciones de seguridad en un componente que procesa los PDF
+• Mejoras para el lector de pantalla y pantallas pequeñas
 
 ## Palabras clave (hasta 7)
 
@@ -82,14 +84,16 @@ Windows engine with no access to the internet or to your files, and the app has 
 
 Source code, third-party licenses and component list (SBOM): github.com/franciscojfuentesa-coder/thor-pdf
 
-## What's new in this version (1.3.5)
+## What's new in this version (1.3.6)
 
-• Comments: open them with a click, reply, resolve, accept or reject, with a history of authors and dates
-• Comments panel with search, filters, counters and a jump to the next pending one
-• If the engine stops, THOR recovers your unsaved changes
-• Read with the keyboard, a side panel that collapses, and a better full screen
-• Save a copy keeps the password, permissions, digital signature and form
-• Fixes when saving modern PDFs or PDFs with many images
+• Clean hidden data now reaches attachments and metadata that could be left behind. If you cleaned documents with an earlier version, clean them again
+• The cleaning report says whether verification was full, partial or failed
+• Every saved file is fully checked before it replaces the previous one
+• Warnings if another program changed the file, if it was deleted or if space is missing
+• Faster jumps between pages, and less memory when saving
+• Clear warnings about what would be lost when organizing, splitting, merging or compressing
+• Security fixes in a component that processes PDF files
+• Improvements for screen readers and small screens
 
 ## Keywords (up to 7)
 

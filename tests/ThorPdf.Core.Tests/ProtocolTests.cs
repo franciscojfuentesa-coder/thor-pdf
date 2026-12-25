@@ -56,6 +56,74 @@ public class FrameTests
         using var ms = new MemoryStream(new byte[] { 10, 0, 0, 0, (byte)MessageType.Ok, 1, 2 });
         await Assert.ThrowsAsync<EndOfStreamException>(() => FrameIO.ReadAsync(ms, 1024, CancellationToken.None));
     }
+
+    private static async Task<(MemoryStream Channel, byte[] Document)> SavedAsync()
+    {
+        byte[] document = new byte[3_000_000];
+        new Random(3).NextBytes(document);
+        var channel = new MemoryStream();
+        await FrameIO.WriteAsync(channel, MessageType.SavedDocument, document, CancellationToken.None);
+        await FrameIO.WriteAsync(channel, MessageType.Ok, new byte[] { 7 }, CancellationToken.None);
+        channel.Position = 0;
+        return (channel, document);
+    }
+
+    [Fact]
+    public async Task ALargeFrame_GoesStraightToTheFile()
+    {
+        var (channel, document) = await SavedAsync();
+        using var target = new MemoryStream();
+        int parts = 0;
+        var frame = await FrameIO.ReadIntoAsync(channel, 4_000_000, MessageType.SavedDocument, target, () => parts++, CancellationToken.None);
+        Assert.Equal(MessageType.SavedDocument, frame!.Value.Type);
+        Assert.Empty(frame.Value.Payload);
+        Assert.Null(frame.Value.TargetError);
+        Assert.True(parts > 1);
+        Assert.Equal(document, target.ToArray());
+        // Otra respuesta (un error, por ejemplo) no va al archivo.
+        var next = await FrameIO.ReadIntoAsync(channel, 4_000_000, MessageType.SavedDocument, target, null, CancellationToken.None);
+        Assert.Equal((MessageType.Ok, 7), (next!.Value.Type, next.Value.Payload.Single()));
+        Assert.Equal(document.Length, target.Length);
+        Assert.Null(await FrameIO.ReadIntoAsync(channel, 4_000_000, MessageType.SavedDocument, target, null, CancellationToken.None));
+    }
+
+    /// <summary>Una unidad que se llena después de cierta cantidad, o que ni siquiera deja reservar el espacio.</summary>
+    private sealed class FullDisk(int room, bool reserves) : MemoryStream
+    {
+        public override void SetLength(long value)
+        {
+            if (!reserves) throw new IOException("lleno");
+        }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            Position + buffer.Length > room ? throw new IOException("lleno") : base.WriteAsync(buffer, cancellationToken);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1 << 20, true)]
+    public async Task WhenTheFileCannotBeWritten_TheChannelStaysInOrder(int room, bool reserves)
+    {
+        var (channel, _) = await SavedAsync();
+        using var target = new FullDisk(room, reserves);
+        var frame = await FrameIO.ReadIntoAsync(channel, 4_000_000, MessageType.SavedDocument, target, null, CancellationToken.None);
+        Assert.Equal("lleno", Assert.IsType<IOException>(frame!.Value.TargetError).Message);
+        var next = await FrameIO.ReadAsync(channel, 1024, CancellationToken.None);
+        Assert.Equal((MessageType.Ok, 7), (next!.Value.Type, next.Value.Payload.Single()));
+    }
+
+    [Fact]
+    public async Task ALargeFrame_KeepsTheLimits()
+    {
+        var (channel, _) = await SavedAsync();
+        using var target = new MemoryStream();
+        await Assert.ThrowsAsync<ProtocolException>(() => FrameIO.ReadIntoAsync(channel, 1024, MessageType.SavedDocument, target, null, CancellationToken.None));
+        Assert.Equal(0, target.Length);
+        channel.SetLength(2_000_000); // el motor se cortó a medias
+        channel.Position = 0;
+        await Assert.ThrowsAsync<EndOfStreamException>(() => FrameIO.ReadIntoAsync(channel, 4_000_000, MessageType.SavedDocument, target, null, CancellationToken.None));
+    }
 }
 
 public class CodecTests

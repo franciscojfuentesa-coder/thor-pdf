@@ -94,6 +94,13 @@ public sealed class BatchWindow : Window
 
         var reportList = new ListBox { ItemsSource = _report, MinHeight = 120 };
         System.Windows.Automation.AutomationProperties.SetName(reportList, L.T("Informe del lote"));
+        foreach (var (control, name) in new (Control, string)[]
+        {
+            (_operation, L.T("Operación")), (_turns, L.T("Giro")), (_range, L.T("Páginas")), (_every, L.T("Páginas por archivo")), (_output, L.T("Carpeta de destino")),
+        })
+        {
+            System.Windows.Automation.AutomationProperties.SetName(control, name);
+        }
 
         _run.Click += async (_, _) => await RunAsync();
         _close.Click += (_, _) =>
@@ -130,8 +137,13 @@ public sealed class BatchWindow : Window
             },
         };
         DockPanel.SetDock(top, Dock.Top);
-        root.Children.Add(top);
-        root.Children.Add(reportList);
+        var middle = new DockPanel { Children = { top, reportList } };
+        // En una pantalla pequeña se desplaza todo menos los botones; si cabe, el informe ocupa lo que sobra y se desplaza solo.
+        var scroller = new ScrollViewer { Content = middle, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        void Fit(object sender, SizeChangedEventArgs e) => middle.Height = Math.Max(scroller.ActualHeight, top.ActualHeight + reportList.MinHeight);
+        scroller.SizeChanged += Fit;
+        top.SizeChanged += Fit;
+        root.Children.Add(scroller);
         Content = root;
         UpdateRows();
 
@@ -355,14 +367,19 @@ public sealed class BatchWindow : Window
                 // Girar todas las páginas no necesita un documento nuevo: conserva contraseña, formulario y todo lo demás.
                 if (info.IsSigned && !AcceptLosses(MainWindow.PlainResultText(false, true, false, several: false))) return L.T("se omitió: perdería su firma digital.");
                 string turned = UniquePath(outDir, MainWindow.SafeFileName(stem + suffix));
-                await MainWindow.WriteAtomicAsync(turned, await client.SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true, turns), CancellationToken.None));
+                await MainWindow.WriteAtomicAsync(turned, await client.SaveWithChangesAsync(new SaveDocumentRequest(AllowSignatureLoss: true, turns), CancellationToken.None), client);
                 Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(turned)}");
                 return null;
             }
-            string losses = MainWindow.PlainResultText(info.IsEncrypted, info.IsSigned, info.Form != FormKind.None, several: false);
-            if (losses.Length > 0 && !AcceptLosses(losses)) return L.T("se omitió: el resultado perdería su contraseña, firma o formulario.");
-
             PagePick[] All(int t) => [.. Enumerable.Range(0, count).Select(i => new PagePick(0, i, t))];
+            var used = All(0);
+            if (op is BatchOperation.Extract or BatchOperation.Delete && PageRanges.TryParse(range, count, out int[] chosen, out _))
+            {
+                used = [.. used.Where(p => chosen.Contains(p.PageIndex) == (op == BatchOperation.Extract))];
+            }
+            var inside = used.Length == 0 ? null : await client.InspectLossesAsync(used, CancellationToken.None);
+            string losses = MainWindow.PlainResultText(info.IsEncrypted, info.IsSigned, info.Form != FormKind.None, several: false, inside, counted: false);
+            if (losses.Length > 0 && !AcceptLosses(losses)) return L.T("se omitió: prefirió no perder lo que indicaba el aviso.");
 
             switch (op)
             {
@@ -376,7 +393,7 @@ public sealed class BatchWindow : Window
                         return null;
                     }
                     string target = UniquePath(outDir, MainWindow.SafeFileName(stem + suffix));
-                    await MainWindow.WriteAtomicAsync(target, result.Pdf);
+                    await MainWindow.WriteAtomicAsync(target, result.Pdf, client);
                     Report($"✓ {Path.GetFileName(file)} → {Path.GetFileName(target)} ({before / 1024:N0} KB → {result.Pdf.Length / 1024:N0} KB)");
                     return null;
                 }
@@ -431,7 +448,7 @@ public sealed class BatchWindow : Window
         }
         catch (Exception ex) when (ex is EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            return ex.Message;
+            return SaveProblem.Describe(ex) ?? ex.Message;
         }
     }
 
@@ -503,10 +520,10 @@ public sealed class BatchWindow : Window
                 _progress.Value++;
             }
 
-            string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true);
+            string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true, await client.InspectLossesAsync([.. picks], CancellationToken.None));
             if (losses.Length > 0 && !AcceptLosses(losses))
             {
-                Report(L.T("No se combinó: prefirió no perder la contraseña, la firma o el formulario."));
+                Report(L.T("No se combinó: prefirió no perder lo que indicaba el aviso."));
                 return false;
             }
             string target = await SaveAsync(client, [.. picks], outDir, Path.GetFileNameWithoutExtension(files[0]) + suffix);
@@ -525,7 +542,7 @@ public sealed class BatchWindow : Window
     {
         byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
         string target = UniquePath(outDir, MainWindow.SafeFileName(baseName));
-        await MainWindow.WriteAtomicAsync(target, pdf);
+        await MainWindow.WriteAtomicAsync(target, pdf, client);
         return target;
     }
 

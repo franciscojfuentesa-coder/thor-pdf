@@ -26,10 +26,10 @@ public sealed class SanitizeDialog : Window
         ShowInTaskbar = false;
 
         var found = new StackPanel { Margin = new Thickness(12, 4, 0, 0) };
-        void Add(StackPanel panel, string text) => panel.Children.Add(new TextBlock { Text = "• " + text, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
+        void Add(StackPanel panel, string text) => panel.Children.Add(new TextBlock { Text = "• " + text, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left });
         if (report.InfoFields.Length == 0) Add(found, L.T("Información del documento: vacía."));
         foreach (var f in report.InfoFields) Add(found, f);
-        Add(found, report.HasXmp ? L.T("Metadatos XMP.") : L.T("Metadatos XMP: no hay."));
+        Add(found, report.HasXmp ? L.T("Metadatos XMP.") : report.Incomplete ? L.T("Metadatos XMP: no se pudo revisar todo el archivo.") : L.T("Metadatos XMP: no hay."));
         if (report.PrivateData > 0) Add(found, L.F($"Datos privados de aplicaciones de edición ({report.PrivateData})."));
         if (report.Attachments > 0) Add(found, L.F($"{report.Attachments} archivo(s) adjunto(s)."));
         if (report.Scripts > 0) Add(found, L.F($"{report.Scripts} script(s) de JavaScript."));
@@ -78,7 +78,7 @@ public sealed class SanitizeDialog : Window
         var layerInfo = new TextBlock
         {
             Text = report.Layers > 0 ? L.F($"El documento tiene {report.Layers} capa(s), {report.HiddenLayers} oculta(s) al abrir: lo que está en una capa oculta no se ve, pero sigue en el archivo.") : "",
-            TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Opacity = 0.75, Margin = new Thickness(24, 2, 0, 0),
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Opacity = 0.75, Margin = new Thickness(24, 2, 0, 0),
             Visibility = report.Layers > 0 ? Visibility.Visible : Visibility.Collapsed,
         };
 
@@ -89,7 +89,7 @@ public sealed class SanitizeDialog : Window
             {
                 Text = L.F($"⚠ Firma digital: el documento tiene {report.Signatures} firma(s). Cualquier cambio, también esta limpieza, hace que la firma " +
                        $"deje de ser válida en la copia. Si necesita conservar la firma válida, comparta el original."),
-                TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Foreground = ThemeBrushes.Warning, FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Foreground = ThemeBrushes.Warning, FontWeight = FontWeights.SemiBold,
             });
         }
         if (report.NotAnalyzed.Length > 0)
@@ -120,8 +120,8 @@ public sealed class SanitizeDialog : Window
                 new TextBlock
                 {
                     Text = L.T("El resultado se guarda como un archivo nuevo; el original no se modifica. Al terminar verá un informe de lo " +
-                           "que se hizo, verificado sobre la copia."),
-                    TextWrapping = TextWrapping.Wrap, MaxWidth = 520, Opacity = 0.75, Margin = new Thickness(0, 12, 0, 0),
+                           "que se hizo y de lo que se pudo verificar en la copia."),
+                    TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Opacity = 0.75, Margin = new Thickness(0, 12, 0, 0),
                 },
                 new StackPanel
                 {

@@ -26,6 +26,7 @@ public static class ErrorDialog
             MinHeight = 60,
             Margin = new Thickness(0, 12, 0, 0),
         };
+        System.Windows.Automation.AutomationProperties.SetName(text, L.T("Detalle del error"));
         var copy = new Button { Content = L.T("Copiar detalle"), MinWidth = 110, Margin = new Thickness(0, 0, 8, 0) };
         var close = new Button { Content = L.T("Cerrar"), MinWidth = 88, IsCancel = true, IsDefault = true };
 
@@ -63,8 +64,8 @@ public static class ErrorDialog
         {
             Children =
             {
-                new TextBlock { Text = summary + L.T(" El documento original no se ha modificado."), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
-                new TextBlock { Text = ex.GetType().Name + ": " + L.M(ex.Message), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
+                new TextBlock { Text = ex is OriginalMovedException ? summary : summary + L.T(" El documento original no se ha modificado."), TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold },
+                new TextBlock { Text = SaveProblem.Describe(ex) ?? ex.GetType().Name + ": " + L.M(ex.Message), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) },
             },
         };
         var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };

@@ -118,6 +118,8 @@ public sealed class NoteCardTests : IDisposable
         try
         {
             w.Show();
+            (w.Width, w.Height) = (1280, 860); // el tamaño de estas pruebas, aunque no quepa en la pantalla de la compilación
+            w.Top = (SystemParameters.WorkArea.Height - w.Height) / 2;
             WpfThread.Pump();
             string path = Path.Combine(_dir, "Informe.pdf");
             File.WriteAllBytes(path, pdf ?? Sample());
@@ -802,8 +804,9 @@ public sealed class NoteCardTests : IDisposable
         // Extraer páginas sí crea otro documento: dice qué se pierde antes de hacerlo.
         string? asked = null;
         w.AskPlainResult = text => { asked = text; return false; };
-        var accepted = (bool)Call(w, "AcceptPlainResult", secret, w)!;
-        Assert.False(accepted);
+        var accepted = w.AcceptPlainResultAsync(secret, w, [new PagePick(0, 0, 0), new PagePick(0, 1, 0)]);
+        WpfThread.Wait(accepted);
+        Assert.False(accepted.Result);
         Assert.Contains("contraseña", asked, StringComparison.Ordinal);
         Assert.Contains("formulario", asked, StringComparison.Ordinal);
     });
@@ -831,7 +834,8 @@ public sealed class NoteCardTests : IDisposable
                 string target = Path.Combine(_dir, isCopy ? "Copia grande.pdf" : "Guardar como.pdf");
                 w.ChooseTarget = _ => target;
                 var clock = Stopwatch.StartNew();
-                var save = isCopy ? w.SaveCopyAsync(doc) : (Task<bool>)Call(w, "SaveToAsync", doc, target, 0, false)!;
+                var save = isCopy ? w.SaveCopyAsync(doc) : SaveAsAsync();
+                async Task<bool> SaveAsAsync() => await (Task<string?>)Call(w, "SaveToAsync", doc, target, 0, false)! == target;
                 WpfThread.Wait(save);
                 Assert.True(save.Result);
                 long size = new FileInfo(target).Length;

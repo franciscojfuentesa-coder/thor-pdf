@@ -26,7 +26,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         Tabs.ItemsSource = _documents;
         DocTabStrip.ItemsSource = _documents; // pestañas en la barra de título, misma selección que Tabs
-        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
+        SourceInitialized += (_, _) =>
+        {
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
+            ResponsiveWindows.KeepOnScreen(this);
+        };
         _documents.CollectionChanged += (_, _) =>
         {
             UpdateTabNames();
@@ -73,6 +77,9 @@ public partial class MainWindow : Window
     /// <summary>Prueba de memoria: abre el archivo aunque ya esté abierto y sin anotarlo en los recientes.</summary>
     private bool _memoryTestOpen;
 
+    /// <summary>Se completa cuando le toca agregar su pestaña al siguiente archivo que se esté abriendo.</summary>
+    private Task _lastOpening = Task.CompletedTask;
+
     private async Task OpenFileCoreAsync(string path)
     {
         string fullPath;
@@ -95,31 +102,32 @@ public partial class MainWindow : Window
 
         var openTimer = Stopwatch.StartNew();
         byte[] data = [];
-        long fileSize;
+        long fileSize, diskMs;
         // El archivo queda abierto (solo lectura) mientras esté la pestaña: el motor lo lee del disco por partes, así
         // un PDF grande no ocupa su tamaño en memoria. Otros programas pueden leerlo, pero no modificarlo mientras
         // tanto; sí se puede reemplazar o renombrar (THOR guarda así sobre el mismo archivo).
         FileStream? file = null;
+        FileStamp stamp;
         try
         {
-            var info = new FileInfo(fullPath);
-            if (!info.Exists) { ShowError(L.F($"No se encontró el archivo:\n{fullPath}")); return; }
-            if (info.Length == 0) { ShowError(L.T("El archivo está vacío.")); return; }
-            if (info.Length > Limits.MaxDocumentBytes)
+            // Fuera del hilo de la ventana: con un antivirus que revisa el archivo, un disco dormido o una unidad de red, solo abrirlo puede tardar
+            // segundos, y la ventana quedaba congelada.
+            var reading = Task.Run(() =>
             {
-                ShowError(L.F($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB)."));
-                return;
-            }
-            file = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
+                var disk = Stopwatch.StartNew();
+                var (error, opened) = OpenPdfFile(fullPath);
+                return (error, opened, opened is null ? default : FileStamp.Of(opened.SafeFileHandle), disk.ElapsedMilliseconds);
+            });
+            // Al abrir varios a la vez, las pestañas quedan en el orden en que se pidieron y no en el que respondió el disco.
+            var before = _lastOpening;
+            var turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _lastOpening = turn.Task;
+            await Task.WhenAny(reading); // si falló, se ve abajo
+            await before;
+            turn.SetResult();
+            (var problem, file, stamp, diskMs) = await reading;
+            if (file is null) { ShowError(problem!()); return; }
             fileSize = file.Length;
-            byte[] header = new byte[(int)Math.Min(1024, fileSize)];
-            int read = await RandomAccess.ReadAsync(file.SafeFileHandle, header, 0);
-            if (!LooksLikePdf(header.AsSpan(0, read).ToArray()))
-            {
-                file.Dispose();
-                ShowError(L.T("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá."));
-                return;
-            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -129,7 +137,8 @@ public partial class MainWindow : Window
         }
 
         long readMs = openTimer.ElapsedMilliseconds;
-        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale };
+        var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness };
+        doc.Remember(fullPath, stamp);
         _documents.Add(doc);
         GoToTab(doc);
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
@@ -138,7 +147,8 @@ public partial class MainWindow : Window
         try
         {
             long beforeEngine = openTimer.ElapsedMilliseconds;
-            client = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
+            Stopwatch starting = new(), parsing = new(), typing = new();
+            client = await ClockAsync(starting, () => RenderClient.StartAsync(probeDirectory: null, CancellationToken.None));
             long engineMs = openTimer.ElapsedMilliseconds - beforeEngine;
             long beforeParse = openTimer.ElapsedMilliseconds;
             IsolationText.Text = client.IsAppContainer ? L.T("Motor aislado · sin red") : L.T("⚠ Motor SIN aislamiento");
@@ -154,7 +164,8 @@ public partial class MainWindow : Window
                     {
                         try
                         {
-                            opened = await client.OpenFileAsync(file.SafeFileHandle, fileSize, password, CancellationToken.None);
+                            var (engine, handle, typed) = (client, file.SafeFileHandle, password);
+                            opened = await ClockAsync(parsing, () => engine.OpenFileAsync(handle, fileSize, typed, CancellationToken.None));
                         }
                         catch (Win32Exception)
                         {
@@ -164,11 +175,17 @@ public partial class MainWindow : Window
                             file = null;
                         }
                     }
-                    if (file is null) opened = await client.OpenAsync(data, password, CancellationToken.None);
+                    if (file is null)
+                    {
+                        var (engine, content, typed) = (client, data, password);
+                        opened = await ClockAsync(parsing, () => engine.OpenAsync(content, typed, CancellationToken.None));
+                    }
                 }
                 catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PasswordRequired)
                 {
+                    typing.Start();
                     password = PasswordDialog.Ask(this, doc.Title, wrongPassword: password is not null);
+                    typing.Stop();
                     if (password is null) break;
                 }
             }
@@ -181,7 +198,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            long parseMs = openTimer.ElapsedMilliseconds - beforeParse;
+            long parseMs = Math.Max(0, openTimer.ElapsedMilliseconds - beforeParse - typing.ElapsedMilliseconds);
             string openSummary = L.F($"{doc.Title}: {opened.PageCount} páginas") +
                                  opened.Form switch
                                  {
@@ -191,7 +208,11 @@ public partial class MainWindow : Window
                                  };
             // Los tiempos, en Herramientas → Medir rendimiento.
             doc.OpenDetail = (readMs, engineMs, parseMs);
-            doc.OpenMilliseconds = openTimer.ElapsedMilliseconds;
+            doc.OpenDiskMilliseconds = diskMs;
+            doc.EngineReply = (starting.ElapsedMilliseconds, parsing.ElapsedMilliseconds);
+            doc.PasswordMilliseconds = typing.ElapsedMilliseconds;
+            if (parsing.ElapsedMilliseconds >= SlowParseMilliseconds) doc.ParseCpuMilliseconds = EngineCpu(client.ProcessId);
+            doc.OpenMilliseconds = openTimer.ElapsedMilliseconds - typing.ElapsedMilliseconds;
             doc.FirstPageRendered += (ms, w, h) =>
             {
                 doc.FirstPageMilliseconds = ms;
@@ -199,9 +220,9 @@ public partial class MainWindow : Window
             };
             doc.Load(client, opened);
             ShowCommentsPanel(); // si el panel Comentarios ya estaba a la vista
-            if (file is not null && password is null)
+            if (file is not null)
             {
-                doc.KeepSource(file); // la pestaña conserva el archivo para poder dormir y despertar su motor
+                doc.KeepSource(file); // para dormir y despertar su motor, y para que nadie lo cambie si el motor se detiene
                 file = null;
             }
             if (!_memoryTestOpen) RecentFiles.Add(fullPath);
@@ -237,6 +258,62 @@ public partial class MainWindow : Window
             data = [];
             if (largeRead) ScheduleCollect(returnToWindows: true);
         }
+    }
+
+    /// <summary>Desde aquí, «Medir rendimiento» dice también cuánto calculó el motor durante el análisis.</summary>
+    private const long SlowParseMilliseconds = 1000;
+
+    /// <summary>
+    /// Mide un trabajo del motor hasta que responde, y no hasta que la ventana se entera: si está ocupada con otras pestañas, eso es
+    /// espera de la ventana y no demora del motor.
+    /// </summary>
+    private static async Task<T> ClockAsync<T>(Stopwatch clock, Func<Task<T>> work)
+    {
+        clock.Start();
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            clock.Stop();
+        }
+    }
+
+    private static long EngineCpu(int processId)
+    {
+        try
+        {
+            using var engine = Process.GetProcessById(processId);
+            return (long)engine.TotalProcessorTime.TotalMilliseconds;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return -1;
+        }
+    }
+
+    /// <summary>Abre el archivo para leerlo y mira que sea un PDF que se pueda abrir. Si no, por qué.</summary>
+    private static (Func<string>? Problem, FileStream? File) OpenPdfFile(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) return (() => L.F($"No se encontró el archivo:\n{path}"), null);
+        if (info.Length == 0) return (() => L.T("El archivo está vacío."), null);
+        if (info.Length > Limits.MaxDocumentBytes) return (() => L.F($"El archivo supera el tamaño máximo admitido ({Limits.MaxDocumentBytes / (1024 * 1024)} MB)."), null);
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.None);
+        try
+        {
+            byte[] header = new byte[(int)Math.Min(1024, file.Length)];
+            int read = RandomAccess.Read(file.SafeFileHandle, header, 0);
+            if (LooksLikePdf(header[..read])) return (null, file);
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+        file.Dispose();
+        return (() => L.T("El archivo no tiene la firma de un documento PDF (%PDF-) y no se abrirá."), null);
     }
 
     internal static bool LooksLikePdf(byte[] data)
@@ -361,7 +438,12 @@ public partial class MainWindow : Window
             FocusViewerAfterSwitch();
             if (Current is not null) ShowPageBar();
             // Las pestañas que no se miran guardan pocas páginas dibujadas (cuando ya se descargaron de pantalla).
-            if (_lastCurrent is { } previous && previous != Current) previous.InactiveSince = DateTime.UtcNow;
+            if (_lastCurrent is { } previous && previous != Current)
+            {
+                previous.InactiveSince = DateTime.UtcNow;
+                previous.OnScreen = false;
+            }
+            if (Current is { } shown) shown.OnScreen = true;
             _lastCurrent = Current;
             RenderCache.ActiveOwner = Current;
             ShowCommentsPanel();
@@ -469,9 +551,9 @@ public partial class MainWindow : Window
 
         // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
         double threshold = scroller.ViewportHeight / 3;
-        foreach (var page in doc.Pages.Where(p => p.IsRealized).OrderBy(p => p.Index))
+        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList()) // no todas las del documento: pueden ser miles
         {
-            if (_pageElements.TryGetValue(page, out var c) && c.IsVisible)
+            if (c.IsVisible)
             {
                 if (TopWithin(c, scroller) is not { } top) continue;
                 if (top + c.ActualHeight > threshold)
@@ -617,6 +699,17 @@ public partial class MainWindow : Window
             }
             UpdatePageBox();
         }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Orden para dibujar una página que está en pantalla o cerca: menos es antes. Null si su elemento no está a la vista del visor.</summary>
+    internal int? Nearness(PageViewModel page)
+    {
+        const int Outside = 1_000_000; // más que cualquier posición dentro del visor
+        if (!CheckAccess() || !_pageElements.TryGetValue(page, out var element) || GetScroller() is not { } scroller || TopWithin(element, scroller) is not { } top) return null;
+        double height = scroller.ViewportHeight, bottom = top + element.ActualHeight;
+        if (top >= height) return Outside + (int)Math.Min(top - height, Outside);
+        if (bottom <= 0) return Outside + (int)Math.Min(-bottom, Outside) + 1;
+        return bottom > height / 3 ? (int)Math.Max(top, 0) : (int)height; // de la que ya se fue casi entera solo queda un borde: al final de las visibles
     }
 
     private static double? TopWithin(FrameworkElement element, ScrollViewer scroller)
@@ -1652,23 +1745,9 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Escritura atómica genérica: archivo temporal junto al destino y reemplazo al final.</summary>
-    private static async Task WriteFileAtomicAsync(string target, byte[] data)
-    {
-        string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");
-        try
-        {
-            await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.WriteThrough))
-            {
-                await fs.WriteAsync(data);
-            }
-            ReplaceWith(temp, target);
-        }
-        finally
-        {
-            if (File.Exists(temp)) File.Delete(temp);
-        }
-    }
+    /// <summary>Un archivo que no es PDF (texto, imagen, Office): también entero o nada.</summary>
+    private static async Task WriteFileAtomicAsync(string target, byte[] data) =>
+        await SafeFile.WriteAsync(target, async file => await file.WriteAsync(data));
 
     // ---------------------------------------------------------------- Guardar como (todos los formatos)
 
@@ -1826,7 +1905,7 @@ public partial class MainWindow : Window
     private string? AskTarget(DocumentViewModel doc, string suffix, string title, Window? owner = null)
     {
         string baseName = Path.GetFileNameWithoutExtension(doc.FilePath);
-        if (ChooseTarget is { } choose) return choose(baseName + suffix);
+        if (ChooseTarget is { } choose) return choose(baseName + suffix) is { } chosen && MayReplace(doc, chosen, this) ? chosen : null;
         var dialog = new SaveFileDialog
         {
             FileName = SafeFileName(baseName + suffix) + ".pdf",
@@ -1840,35 +1919,41 @@ public partial class MainWindow : Window
         owner ??= this;
         if (dialog.ShowDialog(owner) != true) return null;
         string target = Path.GetFullPath(dialog.FileName);
-        if (IsOpenElsewhere(target, out bool isThisDocument))
-        {
-            var answer = MessageBox.Show(owner,
-                isThisDocument
-                    ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
-                    : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?"),
-                L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-            if (answer != MessageBoxResult.Yes) return null;
-        }
-        return target;
-
-        bool IsOpenElsewhere(string path, out bool same)
-        {
-            same = string.Equals(path, Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
-            return same || _documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), path, StringComparison.OrdinalIgnoreCase));
-        }
+        return MayReplace(doc, target, owner) ? target : null;
     }
+
+    /// <summary>Pregunta si reemplazar un archivo que está abierto; recibe la pregunta (las pruebas la reemplazan).</summary>
+    internal Func<string, bool>? AskReplace { get; set; }
+
+    /// <summary>Si ese archivo está abierto, pregunta antes de reemplazarlo.</summary>
+    private bool MayReplace(DocumentViewModel doc, string target, Window owner)
+    {
+        bool same = string.Equals(target, Path.GetFullPath(doc.FilePath), StringComparison.OrdinalIgnoreCase);
+        // El original ya no está ahí (se movió o cambió de nombre): no hay nada que reemplazar, y de eso avisa el propio guardado. Preguntar aquí
+        // si reemplazarlo era decir dos cosas distintas de lo mismo. Si volviera a aparecer mientras tanto, guardar lo detecta y no lo pisa.
+        if (same && doc.HasLost(target)) return true;
+        if (!same && !_documents.Any(d => string.Equals(Path.GetFullPath(d.FilePath), target, StringComparison.OrdinalIgnoreCase))) return true;
+        string question = same
+            ? L.T("Eligió el mismo archivo que tiene abierto: el original se reemplazará por el resultado.\n\n¿Desea reemplazar el original?")
+            : L.T("Ese archivo está abierto en otra pestaña y se reemplazará.\n\n¿Desea continuar?");
+        if (AskReplace is { } ask) return ask(question);
+        if (ChooseTarget is not null) return true; // en las pruebas que no miran esto, elegir el archivo ya es decidir
+        return MessageBox.Show(owner, question, L.T("Reemplazar archivo"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+    }
+
+    private static PagePick[] AllPages(DocumentViewModel doc) => [.. Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0))];
 
     private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)
     {
         owner ??= this;
-        if (doc.Client is not { } client || !AcceptPlainResult(doc, owner) || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
+        if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, owner, picks) || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
         _organizing = true;
         try
         {
             StatusText.Text = L.T("Generando el documento en el motor aislado…");
             Mouse.OverrideCursor = Cursors.Wait;
             byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
-            await WriteAtomicAsync(target, pdf);
+            await WriteAtomicAsync(target, pdf, client, doc);
             Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).");
             OfferToOpen(target, owner);
@@ -1897,7 +1982,7 @@ public partial class MainWindow : Window
 
     private async Task SplitAsync(DocumentViewModel doc, int every)
     {
-        if (doc.Client is not { } client || !AcceptPlainResult(doc, this) || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
+        if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, this, AllPages(doc)) || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
         string dir = Path.GetDirectoryName(baseTarget)!;
         string stem = Path.GetFileNameWithoutExtension(baseTarget);
         int parts = (doc.PageCount + every - 1) / every;
@@ -1922,7 +2007,7 @@ public partial class MainWindow : Window
                 int from = n * every, to = Math.Min(doc.PageCount, from + every);
                 var picks = Enumerable.Range(from, to - from).Select(i => new PagePick(0, i, 0)).ToArray();
                 byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
-                await WriteAtomicAsync(targets[n], pdf);
+                await WriteAtomicAsync(targets[n], pdf, client, doc);
                 done++;
             }
             Mouse.OverrideCursor = null;
@@ -2046,7 +2131,7 @@ public partial class MainWindow : Window
     private async void Compress_Click(object sender, RoutedEventArgs e)
     {
         if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        if (!AcceptPlainResult(doc, this) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
+        if (!await AcceptPlainResultAsync(doc, this, AllPages(doc)) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
 
         _organizing = true;
         try
@@ -2077,7 +2162,7 @@ public partial class MainWindow : Window
                 L.T("Comprimir PDF"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
             if (answer != MessageBoxResult.Yes) return;
             if (AskTarget(doc, L.T(" - comprimido"), L.T("Guardar el PDF comprimido como")) is not { } target) return;
-            await WriteAtomicAsync(target, result.Pdf);
+            await WriteAtomicAsync(target, result.Pdf, client, doc);
             StatusText.Text = L.F($"PDF comprimido guardado: {target} ({sizes}).");
             OfferToOpen(target);
         }
@@ -3070,7 +3155,7 @@ public partial class MainWindow : Window
     {
         // Con el motor detenido no se puede guardar: antes se recuperan los cambios en uno nuevo.
         if (doc.EngineStopped && !await ReopenDocumentAsync(doc)) return false;
-        return AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is { } target && await SaveToAsync(doc, target);
+        return AskTarget(doc, L.T(" - comentado"), L.T("Guardar con comentarios")) is { } target && await SaveToAsync(doc, target) is not null;
     }
 
     private async void Sanitize_Click(object sender, RoutedEventArgs e)
@@ -3087,10 +3172,11 @@ public partial class MainWindow : Window
             Mouse.OverrideCursor = Cursors.Wait;
             StatusText.Text = L.T("Limpiando y verificando el resultado…");
             var result = await client.SanitizeAsync(options, CancellationToken.None);
-            await WriteAtomicAsync(target, result.Pdf);
+            await WriteAtomicAsync(target, result.Pdf, client, doc);
             Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"Documento limpio guardado: {target}");
-            if (ReportWindow.Show(this, L.T("Limpieza terminada"), target, result.Notes)) _ = OpenFileAsync(target);
+            bool verified = result.Verification == Verification.Complete;
+            StatusText.Text = verified ? L.F($"Documento limpio guardado: {target}") : UnverifiedStatus(target);
+            if (ReportWindow.Show(this, verified ? L.T("Limpieza terminada") : L.T("Revise la copia"), target, result)) _ = OpenFileAsync(target);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
@@ -3130,11 +3216,15 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("Este documento no está protegido con contraseña."), L.T("Quitar contraseña"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show(this, L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
+        if (MessageBox.Show(this, (doc.IsSigned ? L.T("⚠ El documento tiene firma digital: en la copia la firma dejará de ser válida.\n\n") : "") +
+                L.T("Se guardará una copia sin contraseña ni restricciones; el original seguirá protegido.\n\n¿Continuar?"),
                 L.T("Quitar contraseña"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes) != MessageBoxResult.Yes) return;
         if (AskTarget(doc, L.T(" - sin contraseña"), L.T("Guardar la copia sin contraseña como")) is not { } target) return;
         await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
     }
+
+    /// <summary>Ni «limpio» ni «ocultado»: la copia se guardó, pero no se pudo confirmar que no quede nada.</summary>
+    private static string UnverifiedStatus(string target) => L.F($"Copia guardada sin verificación completa, revísela: {target}");
 
     /// <summary>Genera un PDF en el motor y lo guarda de forma atómica; muestra los errores de forma comprensible.</summary>
     private Task RunFileJobAsync(Func<Task<byte[]>> job, string target, string done, DocumentViewModel doc, bool unlockOwner = false) =>
@@ -3175,12 +3265,13 @@ public partial class MainWindow : Window
                 Mouse.OverrideCursor = Cursors.Wait;
                 pdf = await job();
             }
-            await WriteAtomicAsync(target, pdf.Pdf);
+            await WriteAtomicAsync(target, pdf.Pdf, doc.Client, doc);
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"{done}: {target}";
+            bool doubtful = pdf.Verification is Verification.Partial or Verification.Failed;
+            StatusText.Text = doubtful ? UnverifiedStatus(target) : $"{done}: {target}";
             if (pdf.Notes.Length > 0)
             {
-                if (ReportWindow.Show(this, done, target, pdf.Notes)) _ = OpenFileAsync(target);
+                if (ReportWindow.Show(this, doubtful ? L.T("Revise la copia") : done, target, pdf)) _ = OpenFileAsync(target);
             }
             else
             {
@@ -3237,59 +3328,20 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Pone el temporal en lugar del destino. Si el destino es un PDF abierto en THOR (su motor lo lee del disco), en
-    /// algunos equipos Windows no deja reemplazarlo directamente: entonces se renombra el anterior y se borra (el
-    /// motor sigue leyendo esa versión hasta cerrar la pestaña, y Windows la elimina entonces).
+    /// Guarda un PDF recién generado: se escribe aparte, se comprueba y solo entonces reemplaza al que hubiera.
     /// </summary>
-    internal static void ReplaceWith(string temp, string target)
-    {
-        try
-        {
-            File.Move(temp, target, overwrite: true);
-            return;
-        }
-        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && File.Exists(target))
-        {
-            // sigue abajo
-        }
-        string old = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-old");
-        File.Move(target, old);
-        try
-        {
-            File.Move(temp, target);
-        }
-        catch
-        {
-            File.Move(old, target); // se deja todo como estaba
-            throw;
-        }
-        try
-        {
-            File.Delete(old);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // queda oculto con nombre .thor-old; no afecta al documento guardado
-        }
-    }
-
-    /// <summary>Escribe en un temporal del mismo directorio y lo renombra: nunca queda un archivo a medio escribir.</summary>
-    internal static async Task WriteAtomicAsync(string target, byte[] pdf)
+    /// <param name="engine">El motor que lo generó, para que compruebe el archivo ya escrito.</param>
+    /// <param name="doc">El documento abierto: si el destino es su archivo y otro programa lo cambió, no se reemplaza.</param>
+    internal static async Task WriteAtomicAsync(string target, byte[] pdf, RenderClient? engine = null, DocumentViewModel? doc = null)
     {
         if (pdf.Length == 0 || !LooksLikePdf(pdf)) throw new InvalidDataException(L.T("El motor devolvió un resultado que no es un PDF."));
-        string temp = Path.Combine(Path.GetDirectoryName(target)!, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.thor-tmp");
-        try
-        {
-            await using (var fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, FileOptions.WriteThrough))
+        await SafeFile.WriteAsync(target, async file =>
             {
-                await fs.WriteAsync(pdf);
-            }
-            ReplaceWith(temp, target);
-        }
-        finally
-        {
-            if (File.Exists(temp)) File.Delete(temp);
-        }
+                FrameIO.Reserve(file, pdf.Length); // si no cabe, se sabe antes de escribir nada
+                await file.WriteAsync(pdf);
+            },
+            engine is null ? null : (file, length) => engine.VerifyFileAsync(file, length, CancellationToken.None),
+            doc is null ? null : now => doc.IsAsKnownAsync(target, now));
         if (pdf.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
     }
 

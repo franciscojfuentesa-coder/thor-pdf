@@ -11,7 +11,7 @@
 | Cuenta | Usuario estándar (sin permisos de administrador) | — |
 | Opcional | Microsoft Office o LibreOffice, solo para convertir documentos de Office a PDF | — |
 
-Referencia: la 1.3.5 instalada ocupa 257 MB. Memoria y tiempos en [estado actual](estado-actual.md#rendimiento); inicio en 0,7 s y PDF de 100 páginas
+Referencia: la 1.3.6 instalada ocupa 257 MB. Memoria y tiempos en [estado actual](estado-actual.md#rendimiento); inicio en 0,7 s y PDF de 100 páginas
 en 0,3 s, medidos en Windows 11 con la 0.4.0-beta.9.
 
 **Control inteligente de aplicaciones (Smart App Control).** La versión portable (ZIP) no tiene firma digital. En

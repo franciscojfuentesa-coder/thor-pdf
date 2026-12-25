@@ -581,7 +581,7 @@
                         ToolTip="{local:T 'Cuadro de texto: luego haga clic en la página'}" />
                 <Button local:Tool.Needs="Annotate" local:Tool.Id="dibujo" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE70F;" Content="{local:T 'Dibujo'}" Command="local:AppCommands.Draw"
                         ToolTip="{local:T 'Dibujo a mano alzada (Ctrl+Mayús+D)'}" />
-                <Button local:Tool.Needs="Annotate" local:Tool.Id="formas" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE739;" Click="DropDown_Click" ToolTip="{local:T 'Rectángulo, elipse, flecha o línea'}">
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="formas" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE739;" Click="DropDown_Click" ToolTip="{local:T 'Rectángulo, elipse, flecha o línea'}" AutomationProperties.Name="{local:T 'Formas'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Formas'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -595,7 +595,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button local:Tool.Needs="Annotate" local:Tool.Id="sello" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8EC;" Click="DropDown_Click" ToolTip="{local:T 'Aprobado, revisado, confidencial, borrador, rechazado o urgente'}">
+                <Button local:Tool.Needs="Annotate" local:Tool.Id="sello" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8EC;" Click="DropDown_Click" ToolTip="{local:T 'Aprobado, revisado, confidencial, borrador, rechazado o urgente'}" AutomationProperties.Name="{local:T 'Sello'}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="{local:T 'Sello'}" />
                         <TextBlock Text="&#xE70D;" FontFamily="{StaticResource Thor.IconFont}" FontSize="10" Margin="6,0,0,0" VerticalAlignment="Center" />
@@ -803,19 +803,19 @@
                     </Border>
 
                     <UniformGrid Columns="3" Margin="-6,12,-6,0">
-                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xEB9F;" Click="ImagesToPdf_Click">
+                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xEB9F;" Click="ImagesToPdf_Click" AutomationProperties.Name="{local:T 'Imágenes a PDF'}">
                             <StackPanel>
                                 <TextBlock Text="{local:T 'Imágenes a PDF'}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                 <TextBlock Text="{local:T 'JPG o PNG en un solo PDF'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xE8B5;" Click="OfficeToPdf_Click">
+                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xE8B5;" Click="OfficeToPdf_Click" AutomationProperties.Name="{local:T 'Convertir Office a PDF'}">
                             <StackPanel>
                                 <TextBlock Text="{local:T 'Convertir Office a PDF'}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                 <TextBlock Text="{local:T 'Word, Excel o PowerPoint'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xE8B7;" Click="Batch_Click">
+                        <Button Style="{StaticResource Thor.CardButton}" local:Ui.Glyph="&#xE8B7;" Click="Batch_Click" AutomationProperties.Name="{local:T 'Procesar varios archivos'}">
                             <StackPanel>
                                 <TextBlock Text="{local:T 'Procesar varios archivos'}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                 <TextBlock Text="{local:T 'Comprimir, combinar o dividir en lote'}" FontSize="12" Foreground="{DynamicResource Thor.SubText}" TextWrapping="Wrap" />
@@ -943,6 +943,11 @@
                         </Grid>
                     </ControlTemplate>
                 </TabControl.Template>
+                <TabControl.ItemContainerStyle>
+                    <Style TargetType="TabItem">
+                        <Setter Property="AutomationProperties.Name" Value="{Binding TabTitle}" />
+                    </Style>
+                </TabControl.ItemContainerStyle>
                 <TabControl.ContentTemplate>
                     <DataTemplate>
                         <Grid>
