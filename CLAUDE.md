@@ -147,6 +147,7 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 **Aislamiento y empaquetado**
 - El motor es `WinExe`: uno de consola necesita `conhost.exe` y el Job Object lo impide (0xC0000142).
 - Ninguna DLL de MinGW en la carpeta principal: qpdf y Tesseract traen las mismas con otras versiones, y en MSIX Windows busca primero ahí (error 127).
+- .NET admite **un solo** buscador de DLL por programa (`SetDllImportResolver`): con qpdf y Tesseract en el mismo motor, el segundo fallaba. Todos se registran en `NativeModules`.
 - La Store exige que el cuarto número sea 0 y que suba alguno de los tres primeros.
 
 **WPF**
@@ -166,7 +167,16 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - Windows deja cambiar de nombre un archivo de solo lectura: hay que mirar el atributo antes de reemplazar.
 - Agrandar un búfer nativo de cientos de MB exige el viejo y el nuevo a la vez: pedir el tamaño final desde el principio.
 
+**Motor y conversiones**
+- Cancelar un pedido de `RenderClient` a mitad deja ese motor detenido. Con el del documento abierto se termina el pedido y se mira la cancelación **entre páginas** (`ClientPages`); cortar de inmediato, solo en motores propios y
+  temporales (OCR, traducción, imágenes a PDF).
+- Dos `PdfEngine` abiertos a la vez en un mismo proceso hacen caer a PDFium: en las pruebas, de a uno.
+- Lo que una conversión entrega sale de `GetPageContent`, que descarta lo tapado, invisible, apagado o fuera de la hoja (`InkMap`). No convertir desde `GetPageLayout`, que lo trae todo.
+- Bergamot traduce cada renglón por separado: hay que darle párrafos enteros (`TranslationText`).
+- El conversor se mide con `tools/desarrollo/conversiones/`. Que el archivo abra no prueba nada: mirar validez, parecido y edición por separado.
+
 **Pruebas**
+- Un clic simulado con `RaiseEvent` no cierra los botones `IsCancel`: llamar a `OnClick` (`ConversionWindow.Click`).
 - Un diálogo que nadie cierra cuelga la prueba y arruina las siguientes. `WpfThread` dice cuál era y lo cierra.
 - Mover el cursor real (`SetCursorPos`), no eventos simulados.
 - La memoria privada del proceso de pruebas depende de lo que corrió antes: medir después de una recolección agresiva.

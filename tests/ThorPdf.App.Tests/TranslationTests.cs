@@ -150,7 +150,8 @@ public sealed class TranslationTests(ITestOutputHelper output) : ConversionWindo
             typeof(MainWindow).GetMethod("TranslatePage_Click", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, [w, new System.Windows.RoutedEventArgs()]);
             WpfThread.PumpUntil(() => doc.TranslationText.Length > 0);
             Assert.Contains("450000", doc.TranslationText, StringComparison.Ordinal);
-            Assert.Contains("contract", doc.TranslationText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("tenant", doc.TranslationText, StringComparison.OrdinalIgnoreCase); // «contrato de arriendo» puede salir como «lease»
+            Assert.DoesNotContain("arrendataria", doc.TranslationText, StringComparison.OrdinalIgnoreCase);
             var field = typeof(MainWindow).GetField("_translator", BindingFlags.NonPublic | BindingFlags.Instance)!;
             int pid = ((RenderClient)field.GetValue(w)!).ProcessId;
             WpfThread.PumpUntil(() => field.GetValue(w) is null && Process.GetProcessesByName("ThorPdf.Worker").All(p => p.Id != pid), "El motor del traductor no se cerró.");

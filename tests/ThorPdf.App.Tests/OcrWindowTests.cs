@@ -159,6 +159,7 @@ public sealed class OcrWindowTests : ConversionWindow
             Assert.EndsWith("+2,5 %)", summary.Sizes, StringComparison.Ordinal);
             summary.After = 9_000_000;
             Assert.EndsWith("−10 %)", summary.Sizes, StringComparison.Ordinal);
+            Assert.Equal("85 KB → 88 KB (+3 KB, +3 %)", new OcrSummary { Before = 85 * 1024 + 900, After = 88 * 1024 + 480 }.Sizes);
             summary.Add(1, new OcrPageResult(12, OcrOutcome.Read, 55));
             summary.Add(2, new OcrPageResult(0, OcrOutcome.Read));
             summary.Failed.Add(3);

@@ -171,7 +171,7 @@ public sealed class OtherConversionTests : ConversionWindow
         w.ExportImagesCore(doc, doc.Client!, new ImageExportChoice([0, 1], ImageExportFormat.Png, 100), [png, wide], _dir);
         w.ExportImagesCore(doc, doc.Client!, new ImageExportChoice([0], ImageExportFormat.Jpeg, 100, 95), [good], _dir);
         w.ExportImagesCore(doc, doc.Client!, new ImageExportChoice([0], ImageExportFormat.Jpeg, 100, 40), [poor], _dir);
-        Assert.Equal(["Ficticio.pdf", "a.png", "b.png", "c.jpg", "d.jpg"], Files());
+        Assert.Equal(["a.png", "b.png", "c.jpg", "d.jpg", "Ficticio.pdf"], Files());
         BitmapFrame Open(string path)
         {
             using var s = File.OpenRead(path);

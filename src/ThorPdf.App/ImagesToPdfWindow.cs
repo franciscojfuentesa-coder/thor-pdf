@@ -22,8 +22,8 @@ public sealed class ImagesToPdfWindow : Window
 
     private readonly ObservableCollection<ImageItem> _files = [];
     private readonly ListBox _list = new() { Height = 260, Width = 360, SelectionMode = SelectionMode.Extended };
-    private readonly ComboBox _size = new() { Width = 260 };
-    private readonly ComboBox _side = new() { Width = 260 };
+    private readonly ComboBox _size = new() { Width = 300 };
+    private readonly ComboBox _side = new() { Width = 300 };
     private readonly TextBox _margin = new() { Width = 60, Text = "0", MaxLength = 5 };
     private readonly Image _preview = new() { Stretch = Stretch.Uniform, MaxWidth = 200, MaxHeight = 260 };
     private readonly TextBlock _previewText = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Opacity = 0.75, FontSize = 12, Width = 200, Margin = new Thickness(0, 6, 0, 0) };

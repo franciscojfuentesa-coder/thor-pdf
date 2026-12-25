@@ -8,6 +8,7 @@ using ThorPdf.App.ViewModels;
 using ThorPdf.Core.Imaging;
 using ThorPdf.Core.Ipc;
 using ThorPdf.Core.Pdf;
+using ThorPdf.Engine.Tests;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -47,6 +48,15 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
 
     /// <summary>PDF ilustrado: una foto JPEG distinta de ~1 MB por página, como un libro escaneado o un catálogo.</summary>
     /// <param name="scan">Una página escaneada de 1600 × 2260, que va en la segunda.</param>
+    /// <summary>Una hoja con texto ficticio, tal como la dejaría un escáner, del tamaño de las fotos de <see cref="WriteIllustrated"/>.</summary>
+    internal static byte[] ScannedSheet() => Task.Run(async () =>
+    {
+        await using var engine = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
+        await engine.OpenAsync(ScanPdf.Document(null, ScanPdf.Text([.. ScanPdf.Lines, .. ScanPdf.Lines])), null, CancellationToken.None);
+        return ScanPdf.Scan(await engine.RenderAsync(new RenderPageRequest(0, 1600, 2260, 0), CancellationToken.None));
+    }).GetAwaiter().GetResult();
+
+    /// <param name="scan">Si se da, la segunda página es solo esa imagen.</param>
     internal static void WriteIllustrated(string path, int pages, bool withText = false, byte[]? scan = null)
     {
         const int w = 1600, h = 2260;
@@ -79,7 +89,7 @@ public sealed class EngineMemoryExperiment(ITestOutputHelper helper)
             int n = 3 + i * 3;
             Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 {n + 2} 0 R >> /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> /Contents {n + 1} 0 R >>");
             // Con texto: título, dos párrafos de relleno y la foto en la parte de abajo.
-            string content = !withText ? "q 595 0 0 842 0 0 cm /Im0 Do Q" :
+            string content = !withText || (i == 1 && scan is not null) ? "q 595 0 0 842 0 0 cm /Im0 Do Q" :
                 $"BT 0.8 0.1 0.1 rg /F1 26 Tf 60 770 Td (Catalogo de ejemplo {i + 1}) Tj ET BT 0 g /F1 12 Tf 60 735 Td 16 TL " +
                 string.Concat(Enumerable.Repeat("(Texto de relleno para ver como se lee una pagina en cada modo de lectura.) Tj T* ", 12)) +
                 "ET q 475 0 0 300 60 200 cm /Im0 Do Q";

@@ -195,6 +195,96 @@ public class PageContentTests
         Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("docProps", StringComparison.Ordinal) || e.FullName.Contains("vba", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Lo que se quitó del PDF no vuelve en ninguna conversión: ni lo corregido (que el guardado incremental deja más atrás en el archivo), ni las páginas eliminadas,
+    /// ni lo ocultado de forma permanente, ni lo que solo está en los datos del documento, los comentarios o los adjuntos.
+    /// </summary>
+    [Theory]
+    [InlineData("corregido")]
+    [InlineData("página eliminada")]
+    [InlineData("ocultado")]
+    [InlineData("limpiado")]
+    [InlineData("datos del documento")]
+    public async Task NoConversion_RecoversWhatWasRemoved(string how)
+    {
+        byte[] pdf = Removed(how);
+        using var engine = new PdfEngine();
+        int pages = engine.Open(new OpenDocumentRequest(pdf, null)).PageCount;
+        var source = new Source(engine, pages);
+        var made = new List<(string Name, byte[] File)>
+        {
+            ("Texto", Encoding.UTF8.GetBytes((await TextConversion.ConvertAsync(source, n => $"Página {n}")).Text)),
+            ("PowerPoint", (await SlideConversion.ConvertAsync(source)).Pptx),
+        };
+        foreach (var mode in Enum.GetValues<WordMode>()) made.Add(("Word " + mode, (await WordConversion.ConvertAsync(source, mode)).Docx));
+        made.Add(("Excel", (await SheetConversion.ConvertAsync(source, SheetMode.Pages, NumberRegion.Chile)).Xlsx));
+
+        foreach (var (name, file) in made)
+        {
+            string all = name == "Texto" ? Encoding.UTF8.GetString(file) : Everything(file);
+            Assert.True(all.Contains("visible", StringComparison.Ordinal), $"{name}: falta el texto que sí se ve.");
+            Assert.False(all.Contains("7731", StringComparison.Ordinal), $"{name}: volvió algo {how}.");
+        }
+    }
+
+    private static string Everything(byte[] package)
+    {
+        using var zip = new ZipArchive(new MemoryStream(package));
+        var all = new StringBuilder();
+        foreach (var entry in zip.Entries)
+        {
+            using var reader = new StreamReader(entry.Open(), Encoding.Latin1);
+            all.Append(entry.FullName).Append(reader.ReadToEnd());
+        }
+        return all.ToString();
+    }
+
+    /// <summary>Dos páginas: «7731» está en un párrafo de la primera, en el autor, en una nota y en un adjunto. Se quita como lo haría una persona.</summary>
+    private static byte[] Removed(string how)
+    {
+        static byte[] Sheet(int contents, string annots = "") => MiniPdf.Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {contents} 0 R /Resources << /Font << /F1 7 0 R >> >> {annots} >>");
+        string secret = how == "datos del documento" ? "" : Text(72, 600, "Dato reservado 7731");
+        byte[] pdf = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(clave7731.txt) 9 0 R] >> >> >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>"),
+            Sheet(4, "/Annots [8 0 R]"),
+            MiniPdf.Stream("", Text(72, 760, "Primera hoja visible") + secret),
+            Sheet(6),
+            MiniPdf.Stream("", Text(72, 760, "Segunda hoja visible")),
+            MiniPdf.Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"),
+            MiniPdf.Obj("<< /Type /Annot /Subtype /Text /Rect [500 780 520 800] /Contents (Nota 7731) /T (Autor 7731) /F 4 >>"),
+            MiniPdf.Obj("<< /Type /Filespec /F (clave7731.txt) /EF << /F 10 0 R >> >>"),
+            MiniPdf.Stream("/Type /EmbeddedFile", "7731"),
+            MiniPdf.Obj("<< /Title (Título 7731) /Author (Autor 7731) >>"),
+        ], " /Info 11 0 R");
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(pdf, null));
+        switch (how)
+        {
+            case "corregido":
+                var blocks = engine.GetTextBlocks(0);
+                int at = Array.FindIndex(blocks, b => b.Text.Contains("7731", StringComparison.Ordinal));
+                engine.ReplaceTextBlock(new ReplaceTextRequest(0, at, blocks[at].Text, "Dato general"));
+                byte[] saved = engine.SaveWithChanges();
+                Assert.Contains("Dato reservado 7731", Encoding.Latin1.GetString(saved), StringComparison.Ordinal); // sigue más atrás en el archivo: por eso importa
+                return saved;
+            case "página eliminada":
+                return engine.BuildDocument(new BuildDocumentRequest([new PagePick(0, 1, 0)]));
+            case "ocultado":
+                return engine.Redact(new RedactRequest([new RedactArea(0, 0.05f, 0.25f, 0.95f, 0.32f)])).Pdf;
+            case "limpiado":
+                var block = engine.GetTextBlocks(0);
+                int one = Array.FindIndex(block, b => b.Text.Contains("7731", StringComparison.Ordinal));
+                engine.ReplaceTextBlock(new ReplaceTextRequest(0, one, block[one].Text, "Dato general"));
+                byte[] clean = engine.Sanitize(new SanitizeRequest(RemoveComments: true, KeepOutline: false)).Pdf;
+                Assert.DoesNotContain("7731", Encoding.Latin1.GetString(clean), StringComparison.Ordinal);
+                return clean;
+            default:
+                return pdf;
+        }
+    }
+
     [Fact]
     public async Task ToWord_CanBeCancelled_AndRefusesAScanWithoutText()
     {
