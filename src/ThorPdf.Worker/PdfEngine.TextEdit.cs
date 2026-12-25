@@ -182,7 +182,7 @@ internal sealed partial class PdfEngine
                 if (lines[i].Text.Length == 0) continue;
                 InsertTextLine(page, font, size, main.Rgb, lines[i].Text, i == 0 ? block.FirstX0 : block.Left, baselines[i]);
             }
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+            WriteStep(page);
             return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom, CommitStep());
         }
         catch
