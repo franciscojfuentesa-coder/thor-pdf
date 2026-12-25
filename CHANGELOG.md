@@ -6,6 +6,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 Versión de prueba, sin publicar. Cierra la 1.3.9: sin funciones nuevas.
 
+### Cambiado
+
+- Si el autor de un PDF protegido no permite copiar su contenido, THOR ya no lo convierte a Word, Excel, PowerPoint, texto ni imágenes, y explica por qué.
+  Con la contraseña de permisos se puede, abriéndolo con ella o quitando antes la protección.
+
 ### Comprobado
 
 - Ninguna conversión recupera lo que se corrigió, eliminó, ocultó o limpió en el PDF.

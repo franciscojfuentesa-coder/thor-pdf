@@ -5,7 +5,7 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.9`, creada desde la última compilac
 
 ## Compilación
 
-[La de la beta.5](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51814473412), commit `9d9876d`: **1.068 de 1.068 pruebas** (lógica 436, motor 307 y ventana 325), sin vulnerabilidades conocidas en los paquetes, con su SBOM, el portable y los MSIX de prueba.
+[La de la beta.5](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51819596086), commit `8a09a10`: **1.070 de 1.070 pruebas** (lógica 436, motor 308 y ventana 326), sin vulnerabilidades conocidas en los paquetes, con su SBOM, el portable y los MSIX de prueba.
 
 Antes hubo dos con una falla cada una, y las dos llevaron a corregir el programa: los guiones de la fuente de reemplazo, y un mensaje que quedó en español con la interfaz en inglés. De esta última la causa probable es un límite de tiempo con el equipo muy cargado; no se pudo repetir.
 
@@ -126,8 +126,8 @@ motor del traductor usa unos 380 MB y se cierra solo.
 - Ninguna conversión recupera lo corregido, eliminado, ocultado o limpiado: una prueba lo busca en los cuatro formatos.
 - El motor sigue en su proceso aislado. No hay permisos, dependencias, conexiones ni registros nuevos en el programa.
 - Los archivos de Excel no llevan fórmulas ni vínculos sacados del PDF, y los de Word solo vínculos a direcciones web o de correo.
-- Convertir no respeta la restricción de «no copiar» de un PDF protegido, igual que copiar texto en todas las versiones anteriores: THOR la muestra en Propiedades y dice que es de cortesía. Las imágenes sí la respetan. Cambiarlo es
-  decisión de Francisco.
+- Convertir respeta «no copiar» de un PDF protegido, por decisión de Francisco: Word, Excel, PowerPoint, texto e imágenes, también desde «Guardar como». Se puede con la contraseña de permisos. Seleccionar y copiar texto a mano sigue
+  igual que en las versiones anteriores.
 - El análisis de vulnerabilidades no encontró ninguna conocida en los paquetes NuGet, que solo usan las pruebas. Los motores nativos los revisa `vigilancia.yml` cada lunes.
 
 ## Límites

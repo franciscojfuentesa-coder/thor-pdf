@@ -109,19 +109,11 @@ public sealed class WordConversionTests : ConversionWindow
         string target = Path.Combine(_dir, "Salida.docx");
         bool cancelled = false;
         w.Converted = _ => { };
-        Answer<ProgressDialog>(w, d =>
+        WhenWorking(w, w.WorkBar, 0.02, () =>
         {
-            var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(5) };
-            timer.Tick += (_, _) =>
-            {
-                if (All<ProgressBar>(d).Single() is { IsIndeterminate: true } && d.IsVisible) return; // todavía no lee ninguna página
-                timer.Stop();
-                if (!d.IsVisible) return;
-                LookTests.Save(d, "139-avance-word");
-                Click(d, "Cancelar");
-                cancelled = true;
-            };
-            timer.Start();
+            LookTests.Save(w, "139-avance-word");
+            Press(w.WorkBar.CancelButton);
+            cancelled = true;
         });
         Assert.False(WpfThread.Wait(w.ConvertBuiltInAsync(doc, doc.Client!, BuiltInFormat.Word, target)));
         Assert.True(cancelled);

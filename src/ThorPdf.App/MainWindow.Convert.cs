@@ -29,16 +29,29 @@ public partial class MainWindow
     /// <summary>Las pruebas reciben aquí el aviso final, que de otro modo esperaría una respuesta.</summary>
     internal Action<string>? Converted { get; set; }
 
+    /// <summary>
+    /// Si el autor permite llevarse el contenido; si no, lo explica. Lo mira cada conversión y no solo el botón: también se llega desde «Guardar como».
+    /// </summary>
+    private bool MayConvert(DocumentViewModel doc)
+    {
+        if (doc.CanCopy) return true;
+        string why = L.T("El autor de este PDF no permite copiar su contenido, así que no se puede convertir a otro formato.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y convierta esa copia.");
+        StatusText.Text = L.T("No se convirtió: el autor de este PDF no permite copiar su contenido.");
+        if (Converted is { } told) told(why);
+        else MessageBox.Show(this, why, doc.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
     private async void ExportExcel_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is { IsLoaded: true } && !_organizing && SheetModeDialog.Ask(this) is not null) await AskAndConvertAsync(BuiltInFormat.Excel);
+        if (Current is { IsLoaded: true } doc && !_organizing && MayConvert(doc) && SheetModeDialog.Ask(this) is not null) await AskAndConvertAsync(BuiltInFormat.Excel);
     }
 
     private async void ExportPowerPoint_Click(object sender, RoutedEventArgs e) => await AskAndConvertAsync(BuiltInFormat.PowerPoint);
 
     private async Task AskAndConvertAsync(BuiltInFormat format)
     {
-        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !MayConvert(doc) || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         var (title, filter, ext) = format switch
         {
             BuiltInFormat.Excel => (L.T("Exportar a Excel"), L.T("Libro de Excel (*.xlsx)|*.xlsx"), ".xlsx"),
@@ -60,6 +73,7 @@ public partial class MainWindow
     /// <returns>True si el archivo quedó guardado.</returns>
     internal async Task<bool> ConvertBuiltInAsync(DocumentViewModel doc, RenderClient client, BuiltInFormat format, string target)
     {
+        if (!MayConvert(doc)) return false;
         string what = format switch { BuiltInFormat.Excel => "Excel", BuiltInFormat.PowerPoint => "PowerPoint", BuiltInFormat.Text => L.T("texto"), _ => "Word" };
         string title = format == BuiltInFormat.Text ? L.T("Exportar texto") : L.F($"Exportar a {what}");
         var (words, sheets) = (Preferences.WordMode, Preferences.SheetMode);
@@ -67,14 +81,15 @@ public partial class MainWindow
         try
         {
             var pages = new ClientPages(client, doc.PageCount);
-            var (bytes, notes) = ProgressDialog.Run(this, title, L.T("Leyendo el documento…"), async (show, ct) =>
+            var (bytes, notes) = await WorkAsync(title, L.T("leyendo el documento…"), async (show, ct) =>
             {
-                var told = new Progress<ConversionProgress>(p => show(p.Stage switch
+                // El porcentaje es el de la etapa que se ve: sumar etapas que tardan distinto daría un número inventado.
+                var told = new Progress<ConversionProgress>(p =>
                 {
-                    ConversionStage.Reading => L.F($"Leyendo la página {p.Page} de {p.Total}…"),
-                    ConversionStage.Pictures => L.F($"Preparando la página {p.Page} de {p.Total}…"),
-                    _ => L.T("Armando el archivo…"),
-                }, p.Stage switch { ConversionStage.Reading => 0.4 * p.Page / p.Total, ConversionStage.Pictures => 0.4 + 0.5 * p.Page / p.Total, _ => -1 }));
+                    if (p.Stage == ConversionStage.Reading) show.Say(L.F($"leyendo la página {p.Page} de {p.Total}"), p.Page - 1, p.Total, last: false);
+                    else if (p.Stage == ConversionStage.Pictures) show.Say(L.F($"preparando la página {p.Page} de {p.Total}"), p.Page - 1, p.Total);
+                    else show.Say(L.T("armando el archivo…"));
+                });
                 switch (format)
                 {
                     case BuiltInFormat.Excel:
@@ -94,7 +109,7 @@ public partial class MainWindow
             });
             StatusText.Text = L.F($"Guardando {Path.GetFileName(target)}…");
             await WriteFileAtomicAsync(target, bytes);
-            StatusText.Text = L.F($"Guardado: {target}");
+            ShowDone(L.F($"Guardado: {target}"));
             if (doc.PageCount > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
             if (Converted is { } told) told(notes.ToString());
             else if (ConversionReportDialog.Show(this, title, target, notes)) ShowInFolder(target);

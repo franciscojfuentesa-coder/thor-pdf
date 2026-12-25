@@ -101,6 +101,21 @@ public abstract class ConversionWindow : IDisposable
         timer.Start();
     }
 
+    protected static void Press(Button button) => typeof(ButtonBase).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(button, null);
+
+    /// <summary>Actúa una vez, cuando el trabajo va de verdad por esa parte.</summary>
+    internal static void WhenWorking(MainWindow w, WorkIndicator work, double from, Action act)
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(5) };
+        timer.Tick += (_, _) =>
+        {
+            if (w.IsVisible && !(work.IsRunning && work.Fraction >= from)) return;
+            timer.Stop();
+            if (work.IsRunning) act();
+        };
+        timer.Start();
+    }
+
     /// <summary>Hojas con un título, un párrafo, texto tapado y, en la segunda, ninguna palabra.</summary>
     protected static byte[] Document(int pages)
     {

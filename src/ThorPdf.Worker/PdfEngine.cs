@@ -59,9 +59,10 @@ internal sealed partial class PdfEngine : IDisposable
     {
         int count = _pageCount;
         int formType = FPDF_GetFormType(_document);
+        var (print, sharp) = PrintAllowed(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
-            FormsAllowed(_document), form, IsEncrypted, HasSignature());
+            FormsAllowed(_document), form, IsEncrypted, HasSignature(), CopyAllowed(_document), print, sharp);
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -1112,6 +1113,24 @@ internal sealed partial class PdfEngine : IDisposable
         return (FPDF_GetDocPermissions(document) & (Modify | Assemble)) != 0;
     }
 
+    /// <summary>Con la contraseña de permisos, PDFium los concede todos.</summary>
+    private static bool CopyAllowed(IntPtr document)
+    {
+        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
+        const uint Copy = 1 << 4;
+        return (FPDF_GetDocPermissions(document) & Copy) != 0;
+    }
+
+    private static (bool Print, bool Sharp) PrintAllowed(IntPtr document)
+    {
+        int revision = FPDF_GetSecurityHandlerRevision(document);
+        if (revision == -1) return (true, true);
+        const uint Print = 1 << 2, Sharp = 1 << 11;
+        uint allowed = FPDF_GetDocPermissions(document);
+        bool print = (allowed & Print) != 0;
+        return (print, print && (revision < 3 || (allowed & Sharp) != 0)); // la primera versión del cifrado no distinguía la calidad
+    }
+
     private static bool AnnotationsAllowed(IntPtr document)
     {
         if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
@@ -1252,6 +1271,7 @@ internal sealed partial class PdfEngine : IDisposable
 
     public void CloseDocument()
     {
+        CancelCompression();
         ReleaseSources();
         ExitForms();
         ResetEditJournal(); // antes que las fuentes: los objetos guardados para deshacer pueden usarlas

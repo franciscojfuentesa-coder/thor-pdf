@@ -24,6 +24,12 @@ internal static class PageDialogParts
         return line;
     }
 
+    /// <summary>
+    /// Un campo para un número. Al escribir en él, el tema de Windows pone dentro una «×» para borrar que ocupa 34 puntos: el ancho la cuenta, o taparía lo escrito.
+    /// </summary>
+    /// <param name="digits">Cuántas cifras, con su coma, tienen que verse a la vez.</param>
+    public static TextBox Number(string text, int digits, int maxLength) => new() { Text = text, MaxLength = maxLength, Width = 58 + Math.Ceiling(digits * 8.4) };
+
     public static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 440, Opacity = 0.75, Margin = new Thickness(0, 14, 0, 0) };
 
     public static TextBlock Error()
@@ -69,7 +75,7 @@ public sealed class BlankPageDialog : Window
     private readonly ComboBox _size = new() { Width = 260 };
     private readonly ComboBox _side = new() { Width = 260 };
     private readonly ComboBox _where = new() { Width = 260 };
-    private readonly TextBox _count = new() { Width = 60, Text = "1", MaxLength = 4 };
+    private readonly TextBox _count = PageDialogParts.Number("1", 4, 4);
     private readonly TextBlock _error = PageDialogParts.Error();
     private readonly double _likeWidth, _likeHeight;
 
@@ -152,7 +158,7 @@ public sealed class PageShapeDialog : Window
     /// <summary>Un recorte por página, en el mismo orden. Null en las que quedan como en su documento.</summary>
     public PageShape?[]? Shapes { get; private set; }
 
-    private static TextBox Side() => new() { Width = 60, Text = "0", MaxLength = 8 };
+    private static TextBox Side() => PageDialogParts.Number("0", 7, 8);
 
     internal PageShapeDialog(IReadOnlyList<OrganizerItem> items)
     {

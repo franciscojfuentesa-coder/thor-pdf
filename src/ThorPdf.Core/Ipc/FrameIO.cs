@@ -138,6 +138,14 @@ public enum MessageType : byte
     PageContent = 161,
     /// <summary>Dibuja una parte de la página, con o sin texto y sin fondo. Respuesta: PageBitmap.</summary>
     RenderPart = 162,
+    /// <summary>
+    /// CompressDocument empieza el trabajo y cada ContinueCompression hace un trozo corto, para informar el avance y poder cancelar entre uno y otro.
+    /// Respuesta de los dos: CompressProgress, y al final CompressedDocument.
+    /// </summary>
+    ContinueCompression = 163,
+    CompressProgress = 164,
+    /// <summary>Abandona la compresión en curso. Respuesta: Ok.</summary>
+    CancelCompression = 165,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

@@ -45,6 +45,7 @@ public partial class MainWindow : Window
         InitTools();
         InitRecent();
         InitPageBar();
+        InitWork();
         StartMemoryCare();
         WatchTheme();
         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
@@ -472,6 +473,12 @@ public partial class MainWindow : Window
     {
         if (!_exitConfirmed)
         {
+            if (_working)
+            {
+                e.Cancel = true;
+                MessageBox.Show(this, L.T("Hay un trabajo en curso. Espere a que termine o cancélelo abajo a la izquierda; después podrá cerrar THOR PDF."), "THOR PDF", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             if (_exiting || _askingParagraph)
             {
                 e.Cancel = true; // ya hay una pregunta en pantalla
@@ -1022,9 +1029,8 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _cancelWork is { IsCancellationRequested: false } work)
+        if (RefuseKeyWhileWorking(e))
         {
-            work.Cancel();
             e.Handled = true;
             return;
         }
@@ -1327,7 +1333,7 @@ public partial class MainWindow : Window
                     ReloadEditMarks(doc);
                     if (Current == doc)
                     {
-                        Dispatcher.InvokeAsync(() =>
+                        _ = Dispatcher.InvokeAsync(() =>
                         {
                             if (doc.Mode == ViewMode.Continuous) FitWidth(doc); else FitWhole(doc);
                         }, DispatcherPriority.Loaded);
@@ -1450,11 +1456,17 @@ public partial class MainWindow : Window
                 _translator = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
             }
             var translator = _translator;
-            var progress = new Progress<(int Part, int Parts)>(p =>
+            doc.TranslationStatus = "";
+            // Una traducción a la vez (_translatorGate): el indicador siempre está libre aquí.
+            var result = await _translation.RunAsync(L.T("Traducir"), L.F($"Traduciendo {what}… (la primera vez se carga y verifica el modelo; tarda unos segundos)"), async (show, ct) =>
             {
-                if (p.Parts > 1 && doc.IsTranslating) doc.TranslationStatus = L.F($"Traduciendo {what}… parte {p.Part} de {p.Parts}");
+                using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, doc.Lifetime);
+                var progress = new Progress<(int Part, int Parts)>(p =>
+                {
+                    if (p.Parts > 1) show.Say(L.F($"Traduciendo {what}… parte {p.Part} de {p.Parts}"), p.Part - 1, p.Parts);
+                });
+                return await TranslationText.RunAsync(text, part => translator.TranslateAsync(new TranslateRequest(pair, part), stop.Token), progress, stop.Token);
             });
-            var result = await TranslationText.RunAsync(text, part => translator.TranslateAsync(new TranslateRequest(pair, part), doc.Lifetime), progress, doc.Lifetime);
             doc.IsTranslating = false; // un aviso de avance atrasado ya no debe tapar el resultado
             doc.TranslationText = result.Text.ReplaceLineEndings(Environment.NewLine);
             doc.TranslationStatus = L.F($"Traducido {what} ({(pair == "en-es" ? L.T("inglés → español") : L.T("español → inglés"))}) en {timer.Elapsed.TotalSeconds:0.0} s. " +
@@ -1465,7 +1477,11 @@ public partial class MainWindow : Window
                 doc.TranslationStatus += " " + L.F($"Compare con el original, porque no quedó igual: {list}");
             }
         }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            doc.TranslationStatus = L.T("Traducción cancelada.");
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException)
         {
             doc.TranslationStatus = L.T("No se pudo traducir: ") + ex.Message;
         }
@@ -1541,21 +1557,21 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(source),
         };
         if (save.ShowDialog(this) != true) return;
-        Task<bool> WithLibreOffice() => RunOfficeJobAsync(ct => OfficeConverter.LibreOfficeToPdfAsync(libreOffice!, source, save.FileName, ct),
+        Task<bool> WithLibreOffice() => RunOfficeJobAsync((_, ct) => OfficeConverter.LibreOfficeToPdfAsync(libreOffice!, source, save.FileName, ct),
             L.T("Convertir a PDF"), L.T("Convirtiendo con LibreOffice…"), save.FileName, openResult: true);
         if (engine == OfficeEngine.LibreOffice)
         {
             await WithLibreOffice();
             return;
         }
-        await RunOfficeJobAsync(ct => OfficeConverter.ToPdfAsync(source, save.FileName, ct), L.T("Convertir a PDF"), L.F($"Convirtiendo con Microsoft {app}…"), save.FileName, openResult: true,
+        await RunOfficeJobAsync((tell, ct) => OfficeConverter.ToPdfAsync(source, save.FileName, tell, ct), L.T("Convertir a PDF"), L.F($"Convirtiendo con Microsoft {app}…"), save.FileName, openResult: true,
             instead: libreOffice is null ? null : async () => { if (ConfirmExternalApp("LibreOffice")) await WithLibreOffice(); },
             offer: L.F($"Microsoft {app} no pudo convertir el documento.\n\nEn este equipo también está LibreOffice. ¿Intentarlo con él?"));
     }
 
     private async void ExportWord_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc)) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !MayConvert(doc) || !await ReadyToSaveAsync(doc)) return;
         // Sin Word, con un PDF protegido (que Word no abre) o porque así se prefiere, convierte THOR: Office es opcional.
         if (!UsesWord(doc))
         {
@@ -1577,7 +1593,7 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(doc.FilePath),
         };
         if (save.ShowDialog(this) != true) return;
-        if (!await RunOfficeJobAsync(ct => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName, ct), L.T("Exportar a Word"), L.T("Convirtiendo con Microsoft Word…"), save.FileName, openResult: false,
+        if (!await RunOfficeJobAsync((tell, ct) => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName, tell, ct), L.T("Exportar a Word"), L.T("Convirtiendo con Microsoft Word…"), save.FileName, openResult: false,
                 instead: () => ConvertWithoutWordAsync(doc, save.FileName), offer: WordFailed)) return;
         if (File.Exists(save.FileName))
         {
@@ -1604,19 +1620,18 @@ public partial class MainWindow : Window
     /// <param name="instead">Si el programa de oficina falla, otra forma de obtener el archivo que se le ofrece a la persona.</param>
     /// <param name="offer">La pregunta con que se ofrece.</param>
     /// <returns>True si el programa de oficina hizo el trabajo.</returns>
-    private async Task<bool> RunOfficeJobAsync(Func<CancellationToken, Task> job, string title, string status, string target, bool openResult, Func<Task>? instead = null, string offer = "")
+    private async Task<bool> RunOfficeJobAsync(Func<Action<OfficeState>, CancellationToken, Task> job, string title, string status, string target, bool openResult, Func<Task>? instead = null, string offer = "")
     {
         bool failed = false;
         _organizing = true;
-        StatusText.Text = status;
         try
         {
-            ProgressDialog.Run(this, title, status + L.T(" (puede tardar un poco la primera vez)"), async (_, ct) =>
+            await WorkAsync(title, status + L.T(" (puede tardar un poco la primera vez)"), async (show, ct) =>
             {
-                await job(ct);
+                await job(state => TellOffice(show, state, status), ct);
                 return true;
             });
-            StatusText.Text = L.F($"Guardado: {target}");
+            ShowDone(L.F($"Guardado: {target}"));
             if (openResult) OfferToOpen(target);
             return true;
         }
@@ -1730,7 +1745,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async void ExportImages_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing || !MayConvert(doc)) return;
         if (ExportImagesDialog.Ask(this, [.. doc.Pages.Select(p => (p.WidthPt, p.HeightPt))], doc.CurrentPage) is not { } choice) return;
         var folderDialog = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Carpeta donde guardar las imágenes") };
         if (doc.FilePath is { } path) folderDialog.InitialDirectory = Path.GetDirectoryName(path);
@@ -1748,23 +1763,24 @@ public partial class MainWindow : Window
             return;
         }
 
-        ExportImagesCore(doc, client, choice, names, folder);
+        await ExportImagesAsync(doc, client, choice, names, folder);
     }
 
     /// <summary>De a una página: nunca hay más de una imagen en memoria. Al cancelar quedan las ya terminadas, todas completas.</summary>
-    internal void ExportImagesCore(DocumentViewModel doc, RenderClient client, ImageExportChoice choice, List<string> names, string folder)
+    internal async Task ExportImagesAsync(DocumentViewModel doc, RenderClient client, ImageExportChoice choice, List<string> names, string folder)
     {
+        if (!MayConvert(doc)) return;
         _organizing = true;
         int saved = 0;
         try
         {
-            ProgressDialog.Run(this, L.T("Exportar imágenes"), L.T("Preparando las imágenes…"), async (show, ct) =>
+            await WorkAsync(L.T("Exportar imágenes"), L.T("Preparando las imágenes…"), async (show, ct) =>
             {
                 for (; saved < choice.Pages.Length; saved++)
                 {
                     ct.ThrowIfCancellationRequested();
                     int index = choice.Pages[saved];
-                    show(L.F($"Exportando página {index + 1} ({saved + 1} de {choice.Pages.Length})…"), (double)saved / choice.Pages.Length);
+                    show.Say(L.F($"página {index + 1} ({saved + 1} de {choice.Pages.Length})"), saved, choice.Pages.Length);
                     var page = doc.Pages[index];
                     var (width, height, dpi) = ImageSize.Of(page.WidthPt, page.HeightPt, choice.Dpi);
                     var bitmap = await client.RenderAsync(new RenderPageRequest(index, width, height, 0), CancellationToken.None); // cancelar a medias detendría el motor del documento
@@ -1773,7 +1789,7 @@ public partial class MainWindow : Window
                 }
                 return true;
             });
-            StatusText.Text = L.F($"{saved} imagen(es) guardada(s) en {folder}");
+            ShowDone(L.F($"{saved} imagen(es) guardada(s) en {folder}"));
             if (Converted is { } told) told(StatusText.Text);
             else if (MessageBox.Show(this, L.F($"Se guardaron {saved} imagen(es) en:\n{folder}\n\n¿Abrir la carpeta?"), L.T("Exportar imágenes"),
                     MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
@@ -1842,6 +1858,7 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) != true) return;
         string target = dialog.FileName;
+        if (dialog.FilterIndex is >= 2 and <= 7 && !MayConvert(doc)) return; // antes de preguntar cómo debe quedar
         switch (dialog.FilterIndex)
         {
             case 2:
@@ -1874,7 +1891,7 @@ public partial class MainWindow : Window
                 {
                     return;
                 }
-                ExportImagesCore(doc, client, new ImageExportChoice([.. Enumerable.Range(0, doc.PageCount)], format, 150), names, folder);
+                await ExportImagesAsync(doc, client, new ImageExportChoice([.. Enumerable.Range(0, doc.PageCount)], format, 150), names, folder);
                 break;
             }
             default:
@@ -1900,7 +1917,7 @@ public partial class MainWindow : Window
         {
             byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
             await File.WriteAllBytesAsync(temp, pdf);
-            if (!await RunOfficeJobAsync(ct => OfficeConverter.PdfToWordAsync(temp, target, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
+            if (!await RunOfficeJobAsync((tell, ct) => OfficeConverter.PdfToWordAsync(temp, target, tell, ct), L.T("Guardar como Word"), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
                     instead: () => ConvertWithoutWordAsync(doc, target), offer: WordFailed)) return;
             if (File.Exists(target))
             {
@@ -2028,18 +2045,25 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
-            StatusText.Text = L.T("Generando el documento en el motor aislado…");
-            Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None);
-            await WriteAtomicAsync(target, pdf, client, doc);
-            Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).");
+            byte[] pdf = await WorkAsync(L.T("Crear documento"), L.F($"generando {picks.Length} páginas en el motor aislado…"), async (show, ct) =>
+            {
+                byte[] made = await client.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None);
+                ct.ThrowIfCancellationRequested();
+                show.Finish(L.T("comprobando y guardando…"));
+                await WriteAtomicAsync(target, made, client, doc);
+                return made;
+            }, owner: owner);
+            ShowDone(L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB)."));
             OfferToOpen(target, owner);
             return true;
         }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = L.T("Operación cancelada: no se guardó nada.");
+            return false;
+        }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
-            Mouse.OverrideCursor = null;
             StatusText.Text = L.T("Uno de los documentos no permite reorganizar sus páginas.");
             ShowAssemblyRestricted(owner, doc.Title);
             return false;
@@ -3194,16 +3218,16 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
-            StatusText.Text = L.T("Buscando datos ocultos…");
-            var report = await client.InspectHiddenAsync(CancellationToken.None);
+            var report = await WorkAsync(L.T("Limpiar"), L.T("buscando datos ocultos…"), (_, _) => client.InspectHiddenAsync(CancellationToken.None), canCancel: false);
             StatusText.Text = L.T("Listo.");
             if (SanitizeDialog.Ask(this, doc.Title, report) is not { } options) return;
             if (AskTarget(doc, L.T(" - limpio"), L.T("Guardar el documento limpio como")) is not { } target) return;
-            Mouse.OverrideCursor = Cursors.Wait;
-            StatusText.Text = L.T("Limpiando y verificando el resultado…");
-            var result = await client.SanitizeAsync(options, CancellationToken.None);
-            await WriteAtomicAsync(target, result.Pdf, client, doc);
-            Mouse.OverrideCursor = null;
+            var result = await WorkAsync(L.T("Limpiar"), L.T("limpiando y verificando el resultado…"), async (_, _) =>
+            {
+                var made = await client.SanitizeAsync(options, CancellationToken.None);
+                await WriteAtomicAsync(target, made.Pdf, client, doc);
+                return made;
+            }, canCancel: false);
             bool verified = result.Verification == Verification.Complete;
             StatusText.Text = verified ? L.F($"Documento limpio guardado: {target}") : UnverifiedStatus(target);
             if (ReportWindow.Show(this, verified ? L.T("Limpieza terminada") : L.T("Revise la copia"), target, result)) _ = OpenFileAsync(target);
@@ -3266,16 +3290,15 @@ public partial class MainWindow : Window
         _organizing = true;
         try
         {
-            Mouse.OverrideCursor = Cursors.Wait;
+            Task<ProcessedDocument> Make() => WorkAsync(L.T("Crear copia"), L.T("generando y comprobando el documento…"), (_, _) => job(), canCancel: false);
             ProcessedDocument pdf;
             try
             {
-                pdf = await job();
+                pdf = await Make();
             }
             catch (EngineErrorException ex) when (unlockOwner && doc.IsEncrypted && doc.Client is { } client && ex.Code == WorkerErrorCode.AssemblyNotAllowed)
             {
                 // Documento con restricciones: se pide la contraseña de permisos y se reintenta.
-                Mouse.OverrideCursor = null;
                 bool wrong = false;
                 while (true)
                 {
@@ -3292,11 +3315,9 @@ public partial class MainWindow : Window
                         wrong = true;
                     }
                 }
-                Mouse.OverrideCursor = Cursors.Wait;
-                pdf = await job();
+                pdf = await Make();
             }
             await WriteAtomicAsync(target, pdf.Pdf, doc.Client, doc);
-            Mouse.OverrideCursor = null;
             bool doubtful = pdf.Verification is Verification.Partial or Verification.Failed;
             StatusText.Text = doubtful ? UnverifiedStatus(target) : $"{done}: {target}";
             if (pdf.Notes.Length > 0)
@@ -3538,7 +3559,7 @@ public partial class MainWindow : Window
 
     private async void Print_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: not null } doc || _printing) return;
+        if (Current is not { IsLoaded: true, Client: not null } doc || _printing || !MayPrint(doc)) return;
         _printing = true;
         try
         {
@@ -3551,46 +3572,60 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>El autor puede no permitir imprimir. Con la contraseña de permisos se puede quitar esa restricción.</summary>
+    private bool MayPrint(DocumentViewModel doc)
+    {
+        if (doc.CanPrint) return true;
+        StatusText.Text = L.T("No se imprimió: el autor de este PDF no lo permite.");
+        string why = L.T("El autor de este PDF no permite imprimirlo.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) e imprima esa copia.");
+        if (Converted is { } told) told(why);
+        else MessageBox.Show(this, why, doc.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
+    /// <summary>La ventana donde se elige qué imprimir. Los comentarios se leen después de mostrarla: en un documento muy largo tardan.</summary>
+    /// <param name="threads">Recibe los comentarios, por página, cuando ya se leyeron.</param>
+    internal static Printing.PrintWindow CreatePrintWindow(DocumentViewModel doc, RenderClient client, Size sheet, bool mayHaveComments, List<CommentThread> threads)
+    {
+        var window = new Printing.PrintWindow((choice, n) => PaginatorFor(doc, client, choice, sheet, threads, null).PreviewAsync(n, Printing.PrintWindow.PreviewDpi),
+            choice => choice.Pages.Length + SummaryOf(doc, choice, sheet, threads).Count, doc.PageCount, doc.CurrentPage - 1, doc.HideComments);
+        if (mayHaveComments)
+        {
+            window.Loaded += async (_, _) =>
+            {
+                threads.Clear();
+                threads.AddRange(await doc.ReadAllCommentsAsync());
+                window.ShowComments(threads.Select(t => t.Root.Info.PageIndex));
+            };
+        }
+        return window;
+    }
+
+    private static List<Drawing> SummaryOf(DocumentViewModel doc, Printing.PrintChoice choice, Size sheet, List<CommentThread> threads)
+    {
+        if (!choice.Summary) return [];
+        var pages = choice.Pages.ToHashSet();
+        return Printing.CommentSummary.Draw(doc.Title, threads.Where(t => pages.Contains(t.Root.Info.PageIndex)), sheet);
+    }
+
+    private static Printing.PdfPaginator PaginatorFor(DocumentViewModel doc, RenderClient client, Printing.PrintChoice choice, Size sheet, List<CommentThread> threads, Action<int, int>? progress) =>
+        new(client, doc.Pages, choice.Pages, sheet, progress, choice.Comments, SummaryOf(doc, choice, sheet, threads), doc.CanPrintSharp ? Printing.PdfPaginator.PrintDpi : 150);
+
     private void PrintDocument(DocumentViewModel doc, RenderClient client, bool askComments)
     {
-        var dialog = new PrintDialog
-        {
-            UserPageRangeEnabled = true,
-            CurrentPageEnabled = true,
-            MinPage = 1,
-            MaxPage = (uint)doc.PageCount,
-            PageRange = new PageRange(1, doc.PageCount),
-        };
-        bool comments = true;
-        if (askComments)
-        {
-            var all = Enumerable.Range(0, doc.PageCount).ToList();
-            var sheet = PaperOf(dialog);
-            var ask = new Printing.PrintCommentsWindow(
-                (with, page) => new Printing.PdfPaginator(client, doc.Pages, all, sheet, null, with).PreviewAsync(page, Printing.PrintCommentsWindow.PreviewDpi),
-                doc.PageCount, doc.CurrentPage - 1, doc.HideComments) { Owner = this };
-            if (ask.ShowDialog() != true) return;
-            comments = ask.Comments;
-        }
-        if (dialog.ShowDialog() != true) return;
-
-        IReadOnlyList<int> indices = dialog.PageRangeSelection switch
-        {
-            PageRangeSelection.CurrentPage => [doc.CurrentPage - 1],
-            PageRangeSelection.UserPages => Enumerable.Range(
-                Math.Clamp(dialog.PageRange.PageFrom, 1, doc.PageCount) - 1,
-                Math.Max(1, Math.Clamp(dialog.PageRange.PageTo, 1, doc.PageCount) - Math.Clamp(dialog.PageRange.PageFrom, 1, doc.PageCount) + 1)).ToList(),
-            _ => Enumerable.Range(0, doc.PageCount).ToList(),
-        };
+        var dialog = new PrintDialog(); // las páginas ya se eligieron: aquí, la impresora, las copias y las dos caras
+        var threads = new List<CommentThread>();
+        var window = CreatePrintWindow(doc, client, PaperOf(dialog), askComments, threads);
+        window.Owner = this;
+        if (window.ShowDialog() != true || window.Choice is not { } choice || dialog.ShowDialog() != true) return;
 
         var paper = new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
-        var paginator = new Printing.PdfPaginator(client, doc.Pages, indices, paper,
-            (n, total) => StatusText.Text = L.F($"Preparando página {n} de {total} para imprimir…"), comments);
+        var paginator = PaginatorFor(doc, client, choice, paper, threads, (n, total) => StatusText.Text = L.F($"Preparando la hoja {n} de {total} para imprimir…"));
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
             dialog.PrintDocument(paginator, $"THOR PDF — {doc.Title}");
-            StatusText.Text = L.F($"Enviadas {indices.Count} páginas a la impresora.");
+            ShowDone(L.F($"Enviado a la impresora ({paginator.PageCount} páginas)."));
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or System.Printing.PrintSystemException or InvalidOperationException)
         {

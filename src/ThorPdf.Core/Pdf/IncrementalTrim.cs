@@ -36,7 +36,7 @@ public static partial class IncrementalTrim
         }
     }
 
-    private static bool IsUnreadable(Exception ex) => ex is FormatException or OverflowException or InvalidDataException or IOException;
+    internal static bool IsUnreadable(Exception ex) => ex is FormatException or OverflowException or InvalidDataException or IOException;
 
     /// <param name="Moves">Tramos que se conservan, en orden: dónde están, dónde quedan y cuánto miden.</param>
     /// <param name="Tail">La tabla de referencias nueva, que va a continuación.</param>
@@ -262,11 +262,11 @@ public static partial class IncrementalTrim
 
     // ---------------------------------------------------------------- Leer las tablas
 
-    private enum EntryKind { Free, InUse, Compressed }
+    internal enum EntryKind { Free, InUse, Compressed }
 
-    private readonly record struct Entry(EntryKind Kind, int Offset, int Generation);
+    internal readonly record struct Entry(EntryKind Kind, int Offset, int Generation);
 
-    private sealed class Table
+    internal sealed class Table
     {
         public List<(int First, int Count)> Sections { get; } = [];
         public List<int> Positions { get; } = [];
@@ -320,7 +320,7 @@ public static partial class IncrementalTrim
     private static int Digits(ReadOnlySpan<byte> text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : throw new FormatException();
 
-    private static int StartXref(ReadOnlySpan<byte> pdf)
+    internal static int StartXref(ReadOnlySpan<byte> pdf)
     {
         int from = Math.Max(0, pdf.Length - 1024), at = pdf[from..].LastIndexOf("startxref"u8);
         if (at < 0) throw new FormatException();
@@ -328,7 +328,7 @@ public static partial class IncrementalTrim
         return reader.Integer();
     }
 
-    private static Table ReadTable(ReadOnlySpan<byte> pdf, int offset)
+    internal static Table ReadTable(ReadOnlySpan<byte> pdf, int offset)
     {
         if (offset <= 0 || offset >= pdf.Length) throw new FormatException();
         return pdf[offset..].StartsWith("xref"u8) ? ReadClassic(pdf, offset) : ReadStream(pdf, offset);
@@ -392,7 +392,7 @@ public static partial class IncrementalTrim
         return table;
     }
 
-    private static byte[] Inflate(ReadOnlySpan<byte> data)
+    internal static byte[] Inflate(ReadOnlySpan<byte> data)
     {
         using var zlib = new ZLibStream(new MemoryStream(data.ToArray()), CompressionMode.Decompress);
         using var result = new MemoryStream();
@@ -406,7 +406,7 @@ public static partial class IncrementalTrim
     }
 
     /// <summary>Deshace el predictor PNG, que es como se guardan casi todas estas tablas.</summary>
-    private static byte[] Unpredict(byte[] data, string? parameters, int width)
+    internal static byte[] Unpredict(byte[] data, string? parameters, int width)
     {
         if (parameters is null) return data;
         var reader = new Reader(Encoding.Latin1.GetBytes(parameters), 0);
@@ -437,7 +437,7 @@ public static partial class IncrementalTrim
 
     // ---------------------------------------------------------------- Leer los objetos
 
-    private static string? Value(List<KeyValuePair<string, string>> dictionary, string key)
+    internal static string? Value(List<KeyValuePair<string, string>> dictionary, string key)
     {
         foreach (var (name, value) in dictionary)
         {
@@ -446,7 +446,7 @@ public static partial class IncrementalTrim
         return null;
     }
 
-    private static int? Number(List<KeyValuePair<string, string>> dictionary, string key) =>
+    internal static int? Number(List<KeyValuePair<string, string>> dictionary, string key) =>
         Value(dictionary, key) is not { } text ? null : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : throw new FormatException();
 
     private static int[] Integers(string? list) => list is { Length: > 2 } && list[0] == '['
@@ -455,7 +455,7 @@ public static partial class IncrementalTrim
 
     /// <summary>El valor de un objeto en una forma única (claves ordenadas, sin /Length) y dónde están sus datos, si es un flujo.</summary>
     /// <param name="all">Todo lo que alcanzan <paramref name="tables"/>: el largo de un flujo puede estar en otro objeto.</param>
-    private static (string Value, Range Data, int End) ReadObject(ReadOnlySpan<byte> pdf, int offset, int number, int generation, ReadOnlySpan<byte> all, List<Table> tables,
+    internal static (string Value, Range Data, int End) ReadObject(ReadOnlySpan<byte> pdf, int offset, int number, int generation, ReadOnlySpan<byte> all, List<Table> tables,
         bool directLength = false)
     {
         var reader = new Reader(pdf, offset);
@@ -486,7 +486,7 @@ public static partial class IncrementalTrim
     }
 
     /// <summary>Lector mínimo de la sintaxis PDF. Lanza <see cref="FormatException"/> ante todo lo que no reconoce.</summary>
-    private ref struct Reader(ReadOnlySpan<byte> pdf, int position)
+    internal ref struct Reader(ReadOnlySpan<byte> pdf, int position)
     {
         private readonly ReadOnlySpan<byte> _pdf = pdf;
         private int _budget = MaxText;

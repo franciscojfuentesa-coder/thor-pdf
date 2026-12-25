@@ -429,6 +429,28 @@ public sealed partial class DocumentViewModel
         }
     }
 
+    /// <summary>Todos los comentarios con su texto completo, en el orden de las páginas, sin tocar el panel. Vacío si no se pudieron leer.</summary>
+    internal async Task<List<CommentThread>> ReadAllCommentsAsync()
+    {
+        var all = new List<CommentThread>();
+        if (_client is not { IsFaulted: false } client) return all;
+        try
+        {
+            var list = await client.ListAnnotationsAsync(_lifetime.Token);
+            foreach (var page in list.Items.GroupBy(i => i.PageIndex).OrderBy(g => g.Key))
+            {
+                // De los muy largos la lista trae solo el principio.
+                var items = page.Any(i => i.Incomplete) ? (await client.ListPageAnnotationsAsync(page.Key, _lifetime.Token)).Items : [.. page];
+                all.AddRange(CommentThread.Build(items));
+            }
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException or TimeoutException)
+        {
+            // Se puede imprimir igual, sin las opciones de comentarios; si el motor falló, lo dirá la impresión.
+        }
+        return all;
+    }
+
     /// <summary>La lista está cargada (o cargándose).</summary>
     public bool HasCommentList => _commentsPanelOpen;
 

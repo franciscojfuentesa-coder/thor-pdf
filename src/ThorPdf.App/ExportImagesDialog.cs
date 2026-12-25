@@ -30,7 +30,7 @@ public sealed class ExportImagesDialog : Window
     private readonly Slider _quality = new() { Width = 160, Minimum = 40, Maximum = 100, Value = 90, SmallChange = 1, LargeChange = 10, IsSnapToTickEnabled = true, TickFrequency = 5, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _qualityText = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
     private readonly ComboBox _dpi = new() { Width = 220 };
-    private readonly TextBox _custom = new() { Width = 70, Text = "200", MaxLength = 4 };
+    private readonly TextBox _custom = PageDialogParts.Number("200", 4, 4);
     private readonly StackPanel _customRow, _qualityRow;
     private readonly TextBlock _size = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 440, Opacity = 0.75, Margin = new Thickness(0, 10, 0, 0) };
     private readonly TextBlock _error = PageDialogParts.Error();

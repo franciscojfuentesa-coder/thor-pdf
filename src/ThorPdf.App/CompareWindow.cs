@@ -32,10 +32,9 @@ public sealed class CompareWindow : Window
     internal int Page => _page;
 
     /// <param name="summary">Los tamaños, y lo que haya que saber del resultado.</param>
-    /// <param name="problem">Lo que no se logró, o null.</param>
     /// <param name="size">Tamaño de una página en pantalla al 100 %.</param>
     /// <param name="draw">Una página (después o antes) a esa escala; null si no se puede comparar.</param>
-    public CompareWindow(string summary, string? problem, int pages, int firstPage, Func<int, Size> size, Func<bool, int, double, Task<ImageSource>>? draw)
+    public CompareWindow(string summary, int pages, int firstPage, Func<int, Size> size, Func<bool, int, double, Task<ImageSource>>? draw)
     {
         (_pages, _page, _size, _draw) = (pages, firstPage, size, draw);
         PageDialogParts.Prepare(this, L.T("Comprimir PDF"));
@@ -46,13 +45,6 @@ public sealed class CompareWindow : Window
 
         var panel = new StackPanel { Margin = new Thickness(20), MaxWidth = SideWidth * 2 + 40 };
         panel.Children.Add(new TextBlock { Text = summary, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        if (problem is not null)
-        {
-            var warning = PageDialogParts.Error();
-            warning.MaxWidth = double.PositiveInfinity;
-            warning.Text = problem;
-            panel.Children.Add(warning);
-        }
         if (draw is not null)
         {
             foreach (string name in new[] { L.T("Página entera"), "100 %", "200 %", "400 %" }) _scale.Items.Add(name);
