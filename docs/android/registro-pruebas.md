@@ -4,11 +4,11 @@ Lo que se ejecutó de verdad, con su resultado. Lo que no está aquí no se prob
 
 ## 0.1.0-experimental.2 (2026-12-25)
 
-[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51808422827), commit `c6e02f8`, con el motor y la lógica común de la 1.3.9-beta.5: **todo aprobado**.
+[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51817710955), commit `b821c0d`, con el motor y la lógica común de la 1.3.9-beta.5: **todo aprobado**.
 
 | Qué | Resultado |
 |---|---|
-| APK para teléfonos y tabletas (ARM64) | 10,21 MB (la anterior, 9,05 MB). Permisos: ninguno. Alineado a 16 KB. SHA-256 `ae6d4b195a23f06155bace3c6eec8626fc4a382ad8b69a183f460ea61c5854a0` |
+| APK para teléfonos y tabletas (ARM64) | 10,21 MB (la anterior, 9,05 MB). Permisos: ninguno. Alineado a 16 KB. SHA-256 `bec8eb09642bb90efa1e2869a0242c80fca2c24b59cd4c77ba9c8bcf3e4e8983` |
 | Pruebas unitarias | 42 de 42 |
 | Emuladores con Android 16, 15 y 10 (API 36, 35 y 29) | 26 de 26 en cada uno |
 | Aislamiento del motor | Comprobado en los tres |
@@ -18,13 +18,13 @@ Lo nuevo que se recorrió: lista de resultados sin tildes, índice, miniaturas, 
 
 | Medición (emulador x64, no un teléfono) | Android 16 | Android 15 | Android 10 |
 |---|---|---|---|
-| Abrir 2.000 páginas | 1.381 ms | 886 ms | 1.001 ms |
-| Primera página y siguiente, nítidas | 2.568 ms | 1.964 ms | 1.745 ms |
-| Ir a la página 1.500 | 852 ms | 483 ms | 365 ms |
-| Buscar en 500 páginas (2.500 coincidencias) | 6.226 ms | 2.311 ms | 4.053 ms |
-| Volver a dibujar tras una caída del motor | 1.475 ms | 681 ms | 1.104 ms |
-| Memoria tras 100 saltos: ventana y motor | 174 → 177 MB y 36 → 39 MB | 186 → 177 MB y 36 → 39 MB | No se pudo medir |
-| 8 documentos abiertos: ventana y motor | 89 y 33 MB | 100 y 33 MB | No se pudo medir |
+| Abrir 2.000 páginas | 725 ms | 698 ms | 1.158 ms |
+| Primera página y siguiente, nítidas | 1.451 ms | 1.586 ms | 1.939 ms |
+| Ir a la página 1.500 | 373 ms | 493 ms | 393 ms |
+| Buscar en 500 páginas (2.500 coincidencias) | 2.881 ms | 3.341 ms | 4.049 ms |
+| Volver a dibujar tras una caída del motor | 1.430 ms | 755 ms | 1.199 ms |
+| Memoria tras 100 saltos: ventana y motor | 186 → 177 MB y 36 → 39 MB | 185 → 176 MB y 36 → 39 MB | No se pudo medir |
+| 8 documentos abiertos: ventana y motor | 95 y 33 MB | 87 y 33 MB | No se pudo medir |
 
 Con el mismo código de lectura, estos tiempos variaron más del doble entre compilaciones. No demuestran que esta versión sea más rápida ni más lenta que la primera.
 
