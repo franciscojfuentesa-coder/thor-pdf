@@ -34,7 +34,7 @@ Autorizada por Francisco el 2026-12-25: tres betas con 17 puntos y arreglos de c
 ## En curso: 1.3.8, organización, imágenes, compresión e impresión
 
 Autorizada por Francisco el 2026-12-25, con sus [criterios de aceptación](criterios-1.3.6-a-1.4.0.md) aprobados. Rama propia, a partir de la última compilación correcta de la 1.3.7.
-No espera las pruebas manuales de la 1.3.7, que sigue disponible para él. **Sin fusionar ni publicar hasta que él lo indique.** Resultados: [resultados-1.3.8.md](pruebas/resultados-1.3.8.md).
+No espera las pruebas manuales de la 1.3.7, que sigue disponible para él. Las tres betas están programadas. **Sin fusionar ni publicar hasta que él lo indique.** Resultados: [resultados-1.3.8.md](pruebas/resultados-1.3.8.md).
 
 | Beta | Puntos |
 |---|---|

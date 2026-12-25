@@ -139,6 +139,9 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - Un dibujo de anotación con su `/BBox` lejos del origen no se ve en páginas giradas con MuPDF (SumatraPDF). THOR lo dibuja desde el origen (`DrawNote`).
 - `FPDFText_GetFontSize` da el tamaño declarado, no el que se ve: hay que multiplicarlo por la escala de `FPDFText_GetMatrix`. Sin eso, las conversiones partían palabras.
 - Guardar purga lo eliminado y cambia la numeración de las anotaciones: no conservar índices después.
+- `FPDFPageObj_SetMatrix` no marca una imagen como cambiada: al deshacer volvía su recuadro, pero no ella. Después hay que llamar a `FPDFPageObj_Transform` sin mover nada.
+- Escribe cada transparencia una sola vez y la borra al quitar un objeto que la usaba: otro con la misma quedaba opaco. Lo evita `RenewTransparency`.
+- Reemplazar los datos de una imagen le quita su máscara. `HasMask` lo averigua dibujándola, porque no hay cómo preguntarlo.
 
 **Aislamiento y empaquetado**
 - El motor es `WinExe`: uno de consola necesita `conhost.exe` y el Job Object lo impide (0xC0000142).
@@ -155,11 +158,13 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
 
 **Archivos**
+- Si se generan varios intentos y se guarda uno que no es el último, la comprobación debe conocerlo: el motor recuerda las últimas copias (`_recentCopies`).
 - En FAT32 un archivo borrado conserva su nombre mientras alguien lo tenga abierto; en NTFS no.
 - Windows deja cambiar de nombre un archivo de solo lectura: hay que mirar el atributo antes de reemplazar.
 - Agrandar un búfer nativo de cientos de MB exige el viejo y el nuevo a la vez: pedir el tamaño final desde el principio.
 
 **Pruebas**
+- Un diálogo que nadie cierra cuelga la prueba y arruina las siguientes. `WpfThread` dice cuál era y lo cierra.
 - Mover el cursor real (`SetCursorPos`), no eventos simulados.
 - La memoria privada del proceso de pruebas depende de lo que corrió antes: medir después de una recolección agresiva.
 - Validar los PDF guardados con **otros** programas, no solo con THOR y PDFium.
