@@ -5,14 +5,14 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 
 ## Compilación
 
-[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51750323041) del 2026-12-25, commit `c7c043f`: **807 pruebas aprobadas de 807** (285 de lógica, 242 del motor y 280 de la ventana). La 1.3.7 tenía 662.
+[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51770611764) del 2026-12-25, commit `918509e`: **813 pruebas aprobadas de 813** (285 de lógica, 242 del motor y 286 de la ventana). La 1.3.7 tiene 667.
 
 | Archivo de la compilación | Tamaño | Disponible hasta |
 |---|---|---|
 | `thor-pdf-portable` | 137,5 MB: 0,1 MB más que la 1.3.7 | 2027-03-25 |
 | `thor-pdf-msix` | 414 MB | 2027-03-25 |
 
-SHA-256 de `THOR-PDF-1.3.8-beta.3-win-x64-portable.zip`: `d6a3972f5a6c949189d3462f0e91653e3dcd48a6ec9dcd9b7be8ba25084c4536`. Sin firma, como toda versión de prueba.
+SHA-256 de `THOR-PDF-1.3.8-beta.3-win-x64-portable.zip`: `885ce28d3249013719f8e25ea140163c23c1b7a0aa1c39f51873cfb14172e57a`. Sin firma, como toda versión de prueba.
 
 ## Los 20 puntos
 
@@ -74,6 +74,8 @@ Las dos versiones, alternadas en la misma máquina de GitHub, nueve rondas cada 
 
 **En resumen:** igual en casi todo. Abrir el documento de 100 MB de imágenes tomó unos 45 ms más, y su primera página unos 30: se repitió en la mayoría de las rondas y no se encontró la causa. En los de texto y mixtos la
 apertura no cambió. No se comparó directamente con la 1.3.6; sí la 1.3.7 con ella, en [resultados-1.3.7.md](resultados-1.3.7.md).
+
+Esta tabla se midió antes de las dos últimas correcciones de lectura, que vienen de la 1.3.7. Lo único que ellas tocan, desplazarse, se midió aparte y tarda lo mismo.
 
 **Dos sospechas revisadas.** En las compilaciones, una prueba anotaba más memoria (209 a 262 MB, contra 133 a 135) y otra guardaba más lento que en la 1.3.7. Corridas solas, seis veces cada una y alternadas, la memoria es igual (24,4 y 24,6 MB)
 y «Guardar como PDF» toma 1,9 y 2,0 segundos de mediana, con vueltas de 1,3 a 3,2. La diferencia viene del proceso de pruebas, que corre muchas más. «Guardar una copia» dio 2,2 y 2,6 segundos, con vueltas de 1,4 a 4,3: no alcanza para
