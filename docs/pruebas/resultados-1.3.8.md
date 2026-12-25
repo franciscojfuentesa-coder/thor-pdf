@@ -38,7 +38,7 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 
 | Qué pasaba | Desde | Estado |
 |---|---|---|
-| Comprimir podía dejar opaca, sin aviso, una imagen con transparencia suave | Antes de la 1.3.6 | Corregido aquí. **La 1.3.6 y la 1.3.7 todavía lo tienen** |
+| Comprimir podía dejar opaca, sin aviso, una imagen con transparencia suave | Antes de la 1.3.6 | Corregido aquí y en la 1.3.7. **La 1.3.6 publicada lo tiene** |
 | Mover una imagen que sale en parte de la página la achicaba o la corría de más | Antes de la 1.3.6 | Corregido aquí. **La 1.3.6 y la 1.3.7 todavía lo tienen** |
 | Dividir por tamaño se detenía con un error | beta.1 | Corregido en la beta.3 |
 

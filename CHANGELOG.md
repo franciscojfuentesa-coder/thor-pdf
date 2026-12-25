@@ -15,7 +15,6 @@ Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/re
 
 ### Corregido
 
-- **Comprimir quitaba transparencias suaves:** una imagen con su propia máscara podía quedar opaca sin aviso. Venía de versiones anteriores.
 - **Dividir por tamaño** se detenía con un error si el mejor intento no era el último (beta.1).
 
 ## [1.3.8-beta.2] — 2026-12-25
@@ -63,6 +62,7 @@ Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/re
   anteriores.
 - **Deshacer el movimiento de una imagen:** volvía su recuadro, pero la imagen seguía movida y así se guardaba. Venía de versiones anteriores.
 - **Imágenes transparentes:** al eliminar una, otra con la misma transparencia podía quedar opaca al moverla. Venía de versiones anteriores.
+- **Comprimir:** una imagen con transparencia suave podía quedar opaca sin aviso. Venía de versiones anteriores.
 - **Word y Excel con palabras partidas** («O bj e t i vo s»): pasaba cuando el PDF declara un tamaño de letra y lo escala aparte.
 - **Ícono de las notas en páginas giradas:** algunos lectores no lo dibujaban. Vale para las notas nuevas o a las que se les cambie el color.
 - La barra de página se salía del borde al aparecer «Atrás» y «Adelante», y el texto de algunos botones quedaba corrido.
