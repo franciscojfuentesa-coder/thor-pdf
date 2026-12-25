@@ -333,25 +333,25 @@ public sealed class TabsAndCardsTests : IDisposable
         Assert.True(Named<Border>(w, "NoteCard").IsVisible);
         Assert.Equal("Color de la nota: Azul", AutomationProperties.GetName(button));
 
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         WpfThread.Wait(doc.UndoAnnotationAsync());
         Assert.Equal(0xFFE600, Read(doc)[0].Rgb);
         WpfThread.Wait(doc.UndoAnnotationAsync());
         Assert.Equal(before, Read(doc));
-        Assert.True(doc.CanRedoAnnotation);
+        Assert.True(doc.CanRedo);
         var root = Named<Grid>(w, "RootGrid");
         ApplicationCommands.Redo.Execute(null, root);
-        WpfThread.PumpUntil(() => Read(doc)[0].Contents == "Revisar todo" && doc.CanRedoAnnotation); // el pedido terminó del todo
+        WpfThread.PumpUntil(() => Read(doc)[0].Contents == "Revisar todo" && doc.CanRedo); // el pedido terminó del todo
         ApplicationCommands.Redo.Execute(null, root);
         WpfThread.PumpUntil(() => Read(doc)[0].Rgb == 0x5AB4FF);
         Assert.Equal(after, Read(doc)); // con la misma fecha
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         // Otro cambio después de deshacer: ya no se puede rehacer.
         WpfThread.Wait(doc.UndoAnnotationAsync());
         WpfThread.Wait(doc.AddNoteAsync(doc.Pages[1], 0.5, 0.5, "Otra", 0xFFE600));
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         WpfThread.Wait(doc.UndoAnnotationAsync());
-        Assert.True(doc.CanRedoAnnotation);
+        Assert.True(doc.CanRedo);
         ApplicationCommands.Redo.Execute(null, root);
         WpfThread.PumpUntil(() => Read(doc, 1).Length == 1);
 
@@ -360,7 +360,7 @@ public sealed class TabsAndCardsTests : IDisposable
         w.ChooseTarget = _ => target;
         ApplicationCommands.Save.Execute(null, root);
         WpfThread.PumpUntil(() => File.Exists(target) && !doc.HasUnsavedChanges);
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         WpfThread.Wait(w.CloseSeveralAsync(keep: null));
         WpfThread.Wait(w.OpenFileAsync(target));
         var again = Documents(w).Single();

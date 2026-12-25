@@ -2,6 +2,185 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.6] — 2026-12-25
+
+Versión de prueba, sin publicar. Corrige lo observado por Francisco en las 53 pruebas manuales de la 1.3.8-beta.3.
+
+### Añadido
+
+- **Avance de los trabajos**, abajo a la izquierda: qué se está haciendo, página, porcentaje, tiempo y cancelar. Es el mismo para conversiones, OCR, compresión, traducción, imágenes, dividir, combinar y guardar documentos
+  pesados. Si el otro programa no informa cuánto lleva, la barra solo se mueve: nunca un porcentaje inventado.
+- **Imprimir por páginas:** todas, la actual, las que se escriban (`1-5,8,11`), solo las que tienen comentarios, pares o impares, con vista previa. Y un resumen de los comentarios con su texto, al final.
+- **Tamaño no alcanzado:** al comprimir hasta un tamaño, un aviso aparte compara lo pedido, lo original y lo logrado, y hay que elegir entre guardar, ajustar o cancelar.
+- **Cancelar al último momento:** al comprimir, convertir o crear un PDF desde imágenes, se respeta aunque el resultado ya esté listo. Antes se ofrecía igual.
+
+### Cambiado
+
+- **Comprimir, rehecho.** Achica también las fotos repetidas y las que tienen transparencia. Más reducción nunca da un archivo más pesado, y el modo por tamaño busca entre muchas más calidades. Si una foto cambia demasiado, se
+  devuelve esa foto y no la página entera.
+- **Office:** si Word, Excel o PowerPoint preguntan algo, su ventana pasa adelante y THOR lo avisa. El tiempo máximo ya no corre mientras se espera una respuesta.
+- Imprimir respeta «no imprimir» de un PDF protegido, y «solo en baja calidad».
+
+### Corregido
+
+- Los campos de número angostos tapaban lo escrito con la «×» de borrar: barra de página, recorte, imágenes, compresión y otros.
+- Una palabra escrita hacia abajo, letra por letra, se metía entre los párrafos al convertir, o formaba una tabla falsa. Ahora va aparte, en su lugar.
+
+## [1.3.9-beta.5] — 2026-12-25
+
+Versión de prueba, sin publicar. Cierra la 1.3.9: sin funciones nuevas.
+
+### Cambiado
+
+- Si el autor de un PDF protegido no permite copiar su contenido, THOR ya no lo convierte a Word, Excel, PowerPoint, texto ni imágenes, y explica por qué.
+  Con la contraseña de permisos se puede, abriéndolo con ella o quitando antes la protección.
+
+### Comprobado
+
+- Ninguna conversión recupera lo que se corrigió, eliminó, ocultó o limpió en el PDF.
+- Convertir un documento largo con fotos devuelve la memoria al terminar.
+- Conversiones medidas otra vez con 21 documentos ficticios; rendimiento comparado con la 1.3.6 y la 1.3.8.
+
+### Corregido
+
+- Al arrastrar la barra de desplazamiento en documentos largos, las pausas más largas casi se habían duplicado desde la 1.3.7. Vuelven a ser parecidas
+  a las de la 1.3.6, sin perder la exactitud del número de página.
+- En inglés, con el equipo muy ocupado, un mensaje del motor podía quedar en español: buscar su traducción toma ahora mucho menos trabajo.
+- Al editar un párrafo o agregar texto con la fuente de reemplazo (Arial, Times o Courier), los espacios y guiones quedaban con otro código. Se veían
+  bien, pero un RUT o un correo con guion no se encontraba al buscarlo, y al copiarlo salía distinto. Pasaba desde antes de la 1.3.6.
+- En «Imágenes a PDF», la lista de tamaños cortaba su texto (beta.3).
+- En el resultado del OCR, la diferencia en KB no coincidía con los tamaños mostrados (beta.4).
+
+## [1.3.9-beta.4] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **OCR por páginas:** todo el documento, la actual o las que se escriban (`1,3,8-10`).
+- **OCR con avance real:** página en curso, cuánto falta y cancelar de inmediato.
+- **Resultado antes de agregar:** palabras, páginas omitidas, dudosas y con problemas, y tamaño del PDF antes y después. Se puede descartar.
+- **Traducción:** avisa si una cifra, un correo o una dirección no quedó igual que en el original.
+
+### Cambiado
+
+- **OCR: qué páginas se omiten.** Un escaneo con encabezado o número de página digital ya no se da por hecho, y uno ya reconocido no se reconoce otra vez.
+- **Traducción por párrafos.** Antes cada renglón se traducía suelto, con las frases cortadas. La página conserva párrafos, columnas y tablas.
+
+### Corregido
+
+- Repetir el OCR sobre una página ya reconocida dejaba su texto dos veces. Ahora lo reemplaza.
+- El OCR repetía el texto digital que tuviera la página, y podía incluir el de los comentarios y los campos.
+- Una página dañada detenía el OCR de todo el documento.
+- La traducción cortaba sin avisar los textos de más de 30.000 letras.
+
+## [1.3.9-beta.3] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Convertir a Excel, rehecho.** Encuentra las tablas, también sin líneas, y conserva filas, columnas, celdas unidas, anchos, bordes y colores. Montos, porcentajes, fechas y horas quedan como
+  tales; códigos, RUT y lo dudoso, como texto. Cuatro modalidades: una hoja por página, solo las tablas, tablas unidas entre páginas y conservar diseño.
+- **Texto plano en orden de lectura,** con columnas, tablas, encabezados y pies.
+- **Exportar imágenes:** calidad del JPEG, 600 ppp u otra resolución, tamaño en píxeles antes de exportar, avance y Cancelar.
+- **Imágenes a PDF:** vista de cómo quedará, giro de cada imagen, orientación de la hoja, oficio y margen en milímetros.
+- **Office a PDF:** se puede cancelar. Si Office falla y LibreOffice está instalado, se ofrece intentarlo con él.
+
+### Seguridad
+
+- El texto tapado o invisible ya no pasa a Excel, a las notas de PowerPoint ni al archivo de texto.
+
+### Corregido
+
+- Convertir una presentación con PowerPoint abierto podía cerrar la que estaba en uso.
+- Si Office no respondía, su proceso podía quedar abierto sin que se viera.
+- Un documento de Office con contraseña dejaba la conversión esperando hasta cuatro minutos.
+- Exportar páginas muy largas a mucha resolución fallaba; una imagen reducida decía una resolución que no tenía.
+
+## [1.3.9-beta.2] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Convertir a Word, rehecho.** Reconstruye párrafos, títulos, listas, tablas con y sin líneas, columnas, encabezados y pies, numeración, vínculos, imágenes y el tamaño de cada página.
+- **Tres modalidades:** editable, equilibrada y conservar diseño.
+- **Informe al terminar:** qué se convirtió y qué conviene revisar.
+- **Avance por página y Cancelar**, sin dejar archivos a medias.
+- **Con qué convertir**, en Preferencias: automático, THOR PDF o Microsoft Word.
+
+### Seguridad
+
+- El texto tapado, recortado, en capas apagadas o del color del fondo ya no pasa al documento de Word. Antes sí pasaba. Las imágenes tampoco recuperan lo tapado o recortado.
+- Solo se conservan vínculos a páginas web y correos.
+
+### Corregido
+
+- En el cuadro de texto, las listas de tamaño y color cortaban su contenido (beta.1).
+
+## [1.3.9-beta.1] — 2026-12-25
+
+Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7 y la 1.3.8.
+
+### Añadido
+
+- **Editar un cuadro de texto ya puesto:** doble clic, también después de guardar, cerrar y volver a abrir. Conserva el lugar, el autor, el tamaño y el color. Con la herramienta Texto, un clic
+  sobre un cuadro lo edita en vez de poner otro encima.
+- **Símbolos en los cuadros de texto** (Ω, ≤, →…), dibujados con una fuente de Windows.
+- **Aviso antes de cambiar una fuente:** si a la del párrafo le faltan letras, THOR dice cuáles y muestra el reemplazo. Se puede cambiar solo esas letras o todo el párrafo.
+- **Rehacer (Ctrl+Y o Ctrl+Mayús+Z)** también para textos e imágenes. Antes, solo para comentarios.
+
+### Corregido
+
+- Al alternar textos y comentarios, el segundo Ctrl+Z podía deshacer algo que no era lo último.
+- Cada edición de un párrafo lo corría una fracción de punto a la derecha y podía cambiar apenas el tamaño de la letra. Venía de versiones anteriores.
+- Agrandar un cuadro de texto estiraba las letras. Ahora se acomoda el texto.
+- El dibujo anterior de un cuadro cambiado ya no queda oculto dentro del archivo guardado.
+- El panel perdía el color de los cuadros con mucho texto.
+
+## [1.3.8-beta.3] — 2026-12-25
+
+Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
+
+### Añadido
+
+- **Comprimir hasta un tamaño:** por ejemplo, que pese menos de 5 MB. Prueba hasta tres calidades y mide cada archivo. Si no cabe, dice cuánto pesa exactamente lo que logró.
+- **Compresión personalizada:** resolución y calidad a mano, con una estimación del tamaño.
+- **Comparar antes de guardar** una página comprimida con la original, a la misma escala.
+- **Guardar una copia más liviana**, en la flecha de Guardar. Guardar nunca comprime por su cuenta.
+
+### Corregido
+
+- **Dividir por tamaño** se detenía con un error si el mejor intento no era el último (beta.1).
+
+## [1.3.8-beta.2] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Imágenes:** ancho y alto en milímetros con bloqueo de proporciones, ajuste fino con las flechas, giro, transparencia, recorte, y alineación con otras imágenes, los párrafos y el centro de
+  la página.
+- **Copiar imágenes** a otra página o a otro documento.
+- **Imprimir con o sin comentarios**, con vista previa, si el documento tiene.
+
+### Corregido
+
+- Mover una imagen que sale en parte de la página la achicaba o la corría de más. Venía de versiones anteriores.
+- Después de cada cambio la imagen sigue elegida.
+
+## [1.3.8-beta.1] — 2026-12-25
+
+Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7. Resultados: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
+
+### Añadido
+
+- **Organizar con miniaturas:** páginas en blanco y duplicadas, recortar, cambiar el tamaño del papel, copiar páginas entre documentos, elegir pares o impares, y deshacer y rehacer cada paso.
+- **Dividir por tamaño o según el índice.** Cada archivo se mide de verdad, y se avisa si una página sola ya supera el máximo.
+- **Intercalar** dos documentos, con el segundo al revés si hace falta.
+- **Pares e impares** dentro de un intervalo al extraer, eliminar y girar.
+
 ## [1.3.7-beta.3] — 2026-12-25
 
 Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.7.md](docs/pruebas/resultados-1.3.7.md).

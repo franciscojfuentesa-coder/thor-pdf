@@ -107,7 +107,7 @@ public class IncrementalTrimTests
             int table = rows.Max(r => r.Number) + 90;
             rows.Add((table, start));
             byte[] data = [.. rows.SelectMany(r => BitConverter.GetBytes((int)r.Offset).Reverse())];
-            W($"{table} 0 obj\n<</Type/XRef/W[0 4 0]/Index[{string.Join(' ', rows.Select(r => $"{r.Number} 1"))}]/Length {data.Length}/Root 1 0 R /Size {table + 1}/Prev {previous}>>\nstream\n");
+            W($"{table} 0 obj\n<</Type/XRef/W[0 4 0]/Index[{string.Join(' ', rows.Select(r => $"{r.Number} 1"))}]/Length {data.Length}/Root 1 0 R /Info 8 0 R /Size {table + 1}/Prev {previous}>>\nstream\n");
             ms.Write(data);
             W("\nendstream\nendobj\n");
         }
@@ -115,7 +115,7 @@ public class IncrementalTrimTests
         {
             W("xref\r\n0 1\r\n0000000000 65535 f\r\n");
             foreach (var (number, offset) in rows) W($"{number} 1\r\n{offset:D10} 00000 n\r\n");
-            W($"trailer\r\n<</Root 1 0 R /Size 9/Prev {previous}>>\r\n");
+            W($"trailer\r\n<</Root 1 0 R /Info 8 0 R /Size {objects.Max(o => Math.Max(8, o.Number)) + 1}/Prev {previous}>>\r\n");
         }
         W($"startxref\r\n{start}\r\n%%EOF\r\n");
         byte[] all = ms.ToArray(), result = [.. all];
@@ -164,6 +164,21 @@ public class IncrementalTrimTests
     public void WhatChangedOrIsNotUnderstood_Stays(int number, string body)
     {
         foreach (bool stream in new[] { false, true }) Assert.Equal([number, 8], Append(Base, stream, (1, "<</Pages 2 0 R /Type/Catalog>>"), (number, body), New).Kept);
+    }
+
+    /// <summary>Lo que PDFium creó y descartó (el dibujo anterior de un cuadro de texto) no queda escondido en el archivo.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NewObjectsThatNothingUses_AreRemoved(bool stream)
+    {
+        const string Old = "<</Length 5/Type/XObject>>stream\r\nviejo\r\nendstream";
+        var (result, kept) = Append(Base, stream, (3, "<</Type/Page/Parent 2 0 R /Annots[8 0 R ]>>"), (8, "<</Type/Annot/AP<</N 9 0 R >>>>"), (9, Old), (10, Old), (11, "<</Otro 10 0 R >>"));
+        Assert.Equal([3, 8, 9], kept);
+        _ = QpdfDump.Uncompressed(result, null, strict: true);
+        // Si uno no se entiende, podría ser justo el que los usa: quedan todos.
+        Assert.Equal([3, 8, 10], Append(Base, stream, (3, "<</Type/Page/Parent 2 0 R >> basura"), (8, "<<>>"), (10, Old)).Kept);
+        Assert.Equal([3, 8, 10], Append(Base, stream, (3, "<</Type/Page/Parent 2 0 R >>"), (8, "<</Length 10 0 R >>stream\r\nviejo\r\nendstream"), (10, "5")).Kept);
     }
 
     /// <summary>Con miles de objetos pequeños solo se miran los pesados, y solo si hay bastante que ahorrar.</summary>

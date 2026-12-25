@@ -24,11 +24,12 @@ internal sealed partial class PdfEngine
         public int Page { get; } = page;
         public List<(IntPtr Object, FS_MATRIX Matrix)> Matrices { get; } = [];
         public List<IntPtr> Inserted { get; } = [];
+        public List<(IntPtr Object, uint Alpha)> Opacities { get; } = [];
 
         /// <summary>Objetos quitados (siguen vivos, son nuestros) y en qué posición estaban, en el orden en que se quitaron.</summary>
         public List<(IntPtr Object, int Index)> Removed { get; } = [];
 
-        public bool IsEmpty => Matrices.Count == 0 && Inserted.Count == 0 && Removed.Count == 0;
+        public bool IsEmpty => Matrices.Count == 0 && Opacities.Count == 0 && Inserted.Count == 0 && Removed.Count == 0;
     }
 
     /// <summary>Cuántos pasos se pueden deshacer.</summary>
@@ -113,7 +114,7 @@ internal sealed partial class PdfEngine
     /// </summary>
     private void RenewTransparency(EditStep step)
     {
-        foreach (IntPtr obj in step.Matrices.Select(m => m.Object).Concat(step.Inserted).Concat(step.Removed.Select(r => r.Object)))
+        foreach (IntPtr obj in step.Matrices.Select(m => m.Object).Concat(step.Opacities.Select(o => o.Object)).Concat(step.Inserted).Concat(step.Removed.Select(r => r.Object)))
         {
             if (FPDFPageObj_HasTransparency(obj) == 0) continue;
             const int FillText = 0;
@@ -173,6 +174,7 @@ internal sealed partial class PdfEngine
     private void Revert(EditStep step)
     {
         IntPtr page = EditPage(step.Page);
+        foreach (var (obj, alpha) in step.Opacities) SetAlpha(obj, alpha);
         RenewTransparency(step);
         for (int i = step.Inserted.Count - 1; i >= 0; i--)
         {
@@ -192,6 +194,7 @@ internal sealed partial class PdfEngine
             FPDFPageObj_Transform(obj, 1, 0, 0, 1, 0, 0); // con las imágenes, PDFium no anota que cambiaron: volvía su recuadro, pero no ellas
         }
         step.Matrices.Clear();
+        step.Opacities.Clear();
         if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo deshacer el cambio en la página.");
     }
 

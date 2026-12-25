@@ -122,6 +122,15 @@ public class AnnotationCodecTests
         var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m));
         Assert.False(back.CanAssemble);
         Assert.True(back.CanAnnotate);
+        Assert.True(back.CanCopy);
+        back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanCopy = false, IsEncrypted = true, IsSigned = true }));
+        Assert.Equal((false, true, true, true), (back.CanCopy, back.CanAnnotate, back.IsEncrypted, back.IsSigned));
+        Assert.Equal((true, true), (back.CanPrint, back.CanPrintSharp));
+        back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanPrint = true, CanPrintSharp = false }));
+        Assert.Equal((true, false), (back.CanPrint, back.CanPrintSharp));
+        byte[] strange = MessageCodec.Encode(m);
+        strange[^1] = 4;
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeDocumentInfo(strange));
     }
 }
 
@@ -284,6 +293,11 @@ public class ImagesToPdfCodecTests
         Assert.Equal(2, back.Images.Length);
         Assert.Equal(m.Images[1], back.Images[1]);
         Assert.Equal(ImagePageSize.Letter, back.PageSize);
+        Assert.Equal((ImagePageSide.Automatic, 2), (back.Side, back.Turns!.Length));
+        var turned = MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { Side = ImagePageSide.Landscape, Turns = [0, 3], PageSize = ImagePageSize.Oficio }));
+        Assert.Equal((ImagePageSide.Landscape, ImagePageSize.Oficio, (byte)3), (turned.Side, turned.PageSize, turned.Turns![1]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { Turns = [0, 4] })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { Side = (ImagePageSide)9 })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(m with { MarginPt = 500 })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImagesToPdf(MessageCodec.Encode(new ImagesToPdfRequest([], ImagePageSize.A4, 0))));
     }
@@ -299,8 +313,13 @@ public class OcrCodecTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "deu" })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "spa+spa" })));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPage(MessageCodec.Encode(m with { Languages = "../x" })));
-        var r = new OcrPageResult(120, false);
-        Assert.Equal(r, MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(r)));
+        foreach (var outcome in Enum.GetValues<OcrOutcome>())
+        {
+            var r = new OcrPageResult(120, outcome, 87);
+            Assert.Equal(r, MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(r)));
+        }
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(new OcrPageResult(1, (OcrOutcome)9))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeOcrPageResult(MessageCodec.Encode(new OcrPageResult(1, OcrOutcome.Read, 101))));
     }
 }
 

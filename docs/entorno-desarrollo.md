@@ -57,6 +57,9 @@ SDK de .NET 10, `gh`, Python 3, `qpdf` y `poppler-utils`; en Python: `pip instal
 | `vistas-en-el-registro.ps1` | Bloque temporal para ver capturas de la interfaz desde el registro |
 | `verificar-lectores.py` | Abre PDF guardados por THOR con qpdf, MuPDF, pypdf, Poppler y pyHanko |
 
+**Android:** el APK se compila en GitHub, porque su SDK se descarga de `dl.google.com`, que esta sesión puede tener bloqueado. Las pruebas unitarias
+(`dotnet test tests/ThorPdf.Android.Tests`) corren en cualquier equipo. Ver [docs/android](android/arquitectura.md).
+
 No forman parte del programa, de la solución ni de la compilación.
 
 La revisión de C# necesita las DLL de cualquier versión portable (sirve el ZIP de la última publicada):

@@ -28,7 +28,7 @@ internal sealed partial class PdfEngine
     /// páginas lleva en <c>Batch</c> la parte de cada una.
     /// </summary>
     private sealed record UndoEntry(int Page, int Added, List<(int Index, int Flags)> Removed, int MovedIndex = -1, int MovedSubtype = 0,
-        FS_RECTF OldRect = default, OldText? Text = null, OldColor? Color = null, List<UndoEntry>? Batch = null);
+        FS_RECTF OldRect = default, OldText? Text = null, OldColor? Color = null, List<UndoEntry>? Batch = null, OldBox? Box = null);
 
     private readonly LinkedList<UndoEntry> _annotUndo = new();
 
@@ -649,6 +649,11 @@ internal sealed partial class PdfEngine
                     float w = Math.Abs(old.Right - old.Left), h = Math.Abs(old.Top - old.Bottom);
                     rect = new FS_RECTF { Left = rect.Left, Top = rect.Top, Right = rect.Left + w, Bottom = rect.Top - h };
                 }
+                if (subtype == FPDF_ANNOT_FREETEXT && ResizeBox(page, annot, request.Index, rect) is { } box)
+                {
+                    PushUndo(new UndoEntry(request.PageIndex, 0, [], Box: box));
+                    return;
+                }
                 if (FPDFAnnot_SetRect(annot, ref rect) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo mover el comentario.");
                 PushUndo(new UndoEntry(request.PageIndex, 0, [], request.Index, subtype, old));
             }
@@ -711,6 +716,7 @@ internal sealed partial class PdfEngine
             foreach (var (index, flags) in entry.Removed) Restore(page, pageIndex, index, flags);
             if (entry.Text is { } text) RestoreText(page, text);
             if (entry.Color is { } color) RestoreColor(page, color);
+            if (entry.Box is { } box) RestoreBox(page, box);
         }
         finally
         {

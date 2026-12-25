@@ -1,5 +1,13 @@
 namespace ThorPdf.Core;
 
+/// <summary>Cuáles de las páginas indicadas, según su número en el documento.</summary>
+public enum PageParity
+{
+    All,
+    Odd,
+    Even,
+}
+
 /// <summary>
 /// Interpreta listas de páginas escritas por el usuario, como «1-3, 5, 8-» o «todas».
 /// Los números son de 1 en adelante; el resultado son índices desde 0, en el orden escrito y sin repetir.
@@ -69,6 +77,17 @@ public static class PageRanges
         }
         indices = [.. result];
         return true;
+    }
+
+    /// <summary>Como el anterior, pero solo las impares o solo las pares de lo indicado, sin cambiar su orden.</summary>
+    public static bool TryParse(string? text, int pageCount, PageParity parity, out int[] indices, out string error)
+    {
+        if (!TryParse(text, pageCount, out indices, out error)) return false;
+        if (parity == PageParity.All) return true;
+        indices = [.. indices.Where(i => i % 2 == (parity == PageParity.Odd ? 0 : 1))]; // la página 1 es el índice 0
+        if (indices.Length > 0) return true;
+        error = parity == PageParity.Odd ? L.T("No hay páginas impares en lo que indicó.") : L.T("No hay páginas pares en lo que indicó.");
+        return false;
     }
 
     private static bool TryPage(string s, int pageCount, out int page, out string error)

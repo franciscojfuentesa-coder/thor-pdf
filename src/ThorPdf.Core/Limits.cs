@@ -106,6 +106,9 @@ public static class Limits
     /// <summary>Imagen que reemplaza a otra en una página (Editar → Imágenes → Reemplazar).</summary>
     public const int MaxImageBytes = 100 * 1024 * 1024;
 
+    /// <summary>Al comprimir: resolución de las imágenes, en ppp, y calidad JPEG.</summary>
+    public const int MinCompressDpi = 50, MaxCompressDpi = 600, MinCompressQuality = 20, MaxCompressQuality = 95;
+
     /// <summary>Campos propuestos o creados de una vez en una página (identificar formularios).</summary>
     public const int MaxProposedFields = 2_000;
 
@@ -147,7 +150,15 @@ public static class Limits
     /// <summary>Palabras con posición por página para convertir a Excel, Word o PowerPoint.</summary>
     public const int MaxLayoutWords = 40_000;
     public const int MaxLayoutWordChars = 256;
+
+    /// <summary>Líneas, fondos, dibujos e imágenes que se entregan de una página al convertirla, y estilos de letra distintos.</summary>
+    public const int MaxContentShapes = 20_000;
+    public const int MaxContentStyles = 2_000;
+    public const int MaxFontNameChars = 256;
     public const long MaxImagePixels = 120_000_000;
+
+    /// <summary>Lado máximo de una imagen que se recorta o se copia entre documentos.</summary>
+    public const int MaxImageSide = 60_000;
     public const float MinFreeTextSize = 6;
     public const float MaxFreeTextSize = 72;
 

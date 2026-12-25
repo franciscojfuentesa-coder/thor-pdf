@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="thor_base">#EEF0F4</color>
+  <color name="thor_accent">#2457D6</color>
+  <bool name="thor_claro">true</bool>
+  <style name="Thor" parent="android:Theme.DeviceDefault.DayNight">
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowActionBar">false</item>
+    <item name="android:windowBackground">@color/thor_base</item>
+    <item name="android:colorAccent">@color/thor_accent</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+    <item name="android:windowLightStatusBar">@bool/thor_claro</item>
+    <item name="android:windowLightNavigationBar">@bool/thor_claro</item>
+  </style>
+</resources>

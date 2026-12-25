@@ -40,7 +40,7 @@ internal sealed class ShortcutsWindow : Window
         [
             ("Ctrl+Mayús+H", L.T("Resaltar")), ("Ctrl+Mayús+U", L.T("Subrayar")), ("Ctrl+Mayús+X", L.T("Tachar")), ("Ctrl+Mayús+N", L.T("Nota adhesiva")),
             ("Ctrl+Mayús+D", L.T("Dibujo a mano alzada")), ("Ctrl+Mayús+O", L.T("Organizar páginas")), ("Ctrl+Enter", L.T("Aplicar el párrafo que se está editando")),
-            ("Ctrl+Z", L.T("Deshacer")), ("Ctrl+Y / Ctrl+Mayús+Z", L.T("Rehacer un comentario deshecho")), ("Esc", L.T("Terminar o cancelar la herramienta actual")),
+            ("Flechas / Mayús+Flechas", L.T("Mover la imagen elegida 0,5 o 5 mm")), ("Ctrl+Z", L.T("Deshacer")), ("Ctrl+Y / Ctrl+Mayús+Z", L.T("Rehacer lo que se deshizo")), ("Esc", L.T("Terminar o cancelar la herramienta actual")),
         ]),
         ("THOR PDF",
         [
@@ -51,6 +51,7 @@ internal sealed class ShortcutsWindow : Window
     internal static string KeyText(string keys) => !L.IsTranslated ? keys : keys
         .Replace("Mayús", L.T("Mayús"), StringComparison.Ordinal).Replace("Espacio", L.T("Espacio"), StringComparison.Ordinal)
         .Replace("RePág", L.T("RePág"), StringComparison.Ordinal).Replace("AvPág", L.T("AvPág"), StringComparison.Ordinal)
+        .Replace("Flechas", L.T("Flechas"), StringComparison.Ordinal)
         .Replace("Inicio", L.T("Inicio (tecla)"), StringComparison.Ordinal).Replace("Fin", L.T("Fin (tecla)"), StringComparison.Ordinal);
 
     public ShortcutsWindow()

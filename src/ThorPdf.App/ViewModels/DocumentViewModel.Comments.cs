@@ -411,6 +411,46 @@ public sealed partial class DocumentViewModel
         }
     }
 
+    /// <summary>
+    /// Si hay algún comentario que imprimir. Recorrer un documento muy largo puede tardar: pasado un momento se responde que sí, y se pregunta igual.
+    /// </summary>
+    internal async Task<bool> MayHaveCommentsAsync()
+    {
+        if (_client is not { IsFaulted: false } client) return false;
+        if (_threads.Count > 0) return true;
+        var list = client.ListAnnotationsAsync(_lifetime.Token);
+        try
+        {
+            return await Task.WhenAny(list, Task.Delay(1500)) != list || (await list).Items.Length > 0;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException or TimeoutException)
+        {
+            return false; // si el motor falló, lo dirá la impresión
+        }
+    }
+
+    /// <summary>Todos los comentarios con su texto completo, en el orden de las páginas, sin tocar el panel. Vacío si no se pudieron leer.</summary>
+    internal async Task<List<CommentThread>> ReadAllCommentsAsync()
+    {
+        var all = new List<CommentThread>();
+        if (_client is not { IsFaulted: false } client) return all;
+        try
+        {
+            var list = await client.ListAnnotationsAsync(_lifetime.Token);
+            foreach (var page in list.Items.GroupBy(i => i.PageIndex).OrderBy(g => g.Key))
+            {
+                // De los muy largos la lista trae solo el principio.
+                var items = page.Any(i => i.Incomplete) ? (await client.ListPageAnnotationsAsync(page.Key, _lifetime.Token)).Items : [.. page];
+                all.AddRange(CommentThread.Build(items));
+            }
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException or TimeoutException)
+        {
+            // Se puede imprimir igual, sin las opciones de comentarios; si el motor falló, lo dirá la impresión.
+        }
+        return all;
+    }
+
     /// <summary>La lista está cargada (o cargándose).</summary>
     public bool HasCommentList => _commentsPanelOpen;
 
@@ -537,12 +577,12 @@ public sealed partial class DocumentViewModel
     /// <summary>El motor quitó de verdad lo eliminado (antes de generar un archivo): otra numeración, y nada de eso se deshace.</summary>
     private void NotesRenumbered()
     {
-        ForgetUndo();
+        _edits.Forget(EditKind.Comment);
+        HistoryChanged();
         _pageAnnotations.Clear();
         _expanded.Clear();
         _chosen.Clear();
         SelectComment(null);
-        OnPropertyChanged(nameof(CanUndoAnnotation));
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
 }

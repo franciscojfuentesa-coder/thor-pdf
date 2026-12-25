@@ -20,16 +20,28 @@ internal sealed partial class PdfEngine
 
     private Expectation? _expected;
 
+    /// <summary>Copias anteriores que se recuerdan: al buscar un tamaño, la que sirve puede no ser la última que se generó.</summary>
+    private const int MaxRecentCopies = 12;
+    private readonly List<Expectation> _recentCopies = [];
+
     /// <param name="Sizes">Tamaño de cada página, o null si solo importa cuántas son.</param>
     /// <param name="OriginalFirst">El resultado empieza con el documento abierto, byte por byte (guardado incremental).</param>
     /// <param name="Hash">Huella SHA-256 de los bytes generados: cubre lo que no se mira por dentro (páginas sin comparar, contenido cifrado).</param>
     private sealed record Expectation(int Pages, bool Encrypted, bool NeedsPassword, PageSize[]? Sizes = null, uint Permissions = 0, int Form = 0,
-        int Signatures = 0, int Attachments = 0, bool Outline = false, bool OriginalFirst = false, PageDigest[]? Changed = null, byte[]? Hash = null);
+        int Signatures = 0, int Attachments = 0, bool Outline = false, bool OriginalFirst = false, PageDigest[]? Changed = null, byte[]? Hash = null, bool IsCopy = false);
 
     private sealed record PageDigest(int Page, string[] Annotations, string Text, int Images);
 
     /// <summary>Un documento nuevo, que no es el abierto con cambios: basta con que se abra, esté sano y tenga estas páginas.</summary>
-    public void ExpectCopy(int pages, bool encrypted = false, bool needsPassword = false) => _expected = new Expectation(pages, encrypted, needsPassword);
+    public void ExpectCopy(int pages, bool encrypted = false, bool needsPassword = false)
+    {
+        if (_expected is { IsCopy: true, Hash: not null } last)
+        {
+            if (_recentCopies.Count == MaxRecentCopies) _recentCopies.RemoveAt(0);
+            _recentCopies.Add(last);
+        }
+        _expected = new Expectation(pages, encrypted, needsPassword, IsCopy: true);
+    }
 
     /// <summary>Un documento nuevo con todas las páginas del abierto.</summary>
     public void ExpectCopy(bool encrypted = false, bool needsPassword = false) => ExpectCopy(_pageCount, encrypted, needsPassword);
@@ -40,6 +52,7 @@ internal sealed partial class PdfEngine
     /// <summary>El documento abierto, tal como está en este momento.</summary>
     private void ExpectCurrent(bool incremental)
     {
+        _recentCopies.Clear();
         _expected = Describe(_document, _pageCount) with
         {
             NeedsPassword = _openedWithPassword,
@@ -140,8 +153,15 @@ internal sealed partial class PdfEngine
         }
         var (original, hash) = reading.GetAwaiter().GetResult();
         if (!original) throw Failed("el contenido original no quedó intacto.");
+        bool same = expected.Hash is not { } made || made.AsSpan().SequenceEqual(hash);
+        // Puede ser una copia anterior, entera y byte por byte. Guardar el documento abierto nunca pasa por aquí.
+        if (!same && expected.IsCopy && _recentCopies.FindLast(c => c.Hash.AsSpan().SequenceEqual(hash)) is { } earlier)
+        {
+            OpenAndCompare(file, request.Length, earlier);
+            return;
+        }
         if (problem is not null) throw problem;
-        if (expected.Hash is { } made && !made.AsSpan().SequenceEqual(hash)) throw Failed("lo que quedó en el disco no es lo que se generó.");
+        if (!same) throw Failed("lo que quedó en el disco no es lo que se generó.");
     }
 
     private unsafe void OpenAndCompare(Microsoft.Win32.SafeHandles.SafeFileHandle file, long length, Expectation expected)

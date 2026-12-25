@@ -59,9 +59,10 @@ internal sealed partial class PdfEngine : IDisposable
     {
         int count = _pageCount;
         int formType = FPDF_GetFormType(_document);
+        var (print, sharp) = PrintAllowed(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
-            FormsAllowed(_document), form, IsEncrypted, HasSignature());
+            FormsAllowed(_document), form, IsEncrypted, HasSignature(), CopyAllowed(_document), print, sharp);
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -715,12 +716,12 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     /// <summary>Lee una cadena UTF-16LE con el patrón de PDFium: primero la longitud en bytes, luego el contenido.</summary>
-    private static string ReadUtf16(Func<IntPtr, uint, uint> call)
+    private static string ReadUtf16(Func<IntPtr, uint, uint> call, int max = Limits.MaxMessageChars)
     {
         uint bytes = call(IntPtr.Zero, 0);
         if (bytes <= 2) return string.Empty;
         // PDFium no escribe nada si el búfer es menor que lo requerido: no se puede truncar.
-        if (bytes > (uint)Limits.MaxMessageChars * 2 + 2) return "(texto demasiado largo)";
+        if (bytes > (uint)max * 2 + 2) return "(texto demasiado largo)";
         IntPtr buffer = Marshal.AllocHGlobal((int)bytes);
         try
         {
@@ -931,40 +932,19 @@ internal sealed partial class PdfEngine : IDisposable
             RequireAssemblyAllowed(_document);
             PurgeAnnotations();
             OwnObjects();
-            foreach (var pick in request.Pages)
-            {
-                int pages = pick.Source == 0 ? _pageCount
-                    : pick.Source <= _sources.Count ? _sources[pick.Source - 1].PageCount
-                    : throw new EngineException(WorkerErrorCode.InvalidRequest, "Documento de origen no cargado.");
-                if (pick.PageIndex >= pages)
-                {
-                    throw new EngineException(WorkerErrorCode.InvalidRequest, "Página fuera de rango.");
-                }
-            }
+            RequirePicks(request.Pages);
 
             IntPtr dest = FPDF_CreateNewDocument();
             if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");
             try
             {
-                // Se importan tramos consecutivos del mismo origen en una sola llamada: así los recursos
-                // compartidos (fuentes, imágenes) se copian una vez y el archivo no crece de más.
                 var pages = request.Pages;
-                int start = 0;
-                while (start < pages.Length)
+                ImportPages(dest, pages);
+
+                var scaled = new Dictionary<int, FS_MATRIX>();
+                for (int i = 0; i < pages.Length; i++)
                 {
-                    int end = start;
-                    while (end + 1 < pages.Length && pages[end + 1].Source == pages[start].Source) end++;
-                    int[] indices = new int[end - start + 1];
-                    for (int i = 0; i < indices.Length; i++) indices[i] = pages[start + i].PageIndex;
-                    IntPtr src = pages[start].Source == 0 ? _document : _sources[pages[start].Source - 1].Document;
-                    fixed (int* p = indices)
-                    {
-                        if (FPDF_ImportPagesByIndex(dest, src, p, (uint)indices.Length, start) == 0)
-                        {
-                            throw new EngineException(WorkerErrorCode.PageError, "PDFium no pudo copiar las páginas.");
-                        }
-                    }
-                    start = end + 1;
+                    if (!pages[i].IsBlank && pages[i].Shape is { } shape && (shape.Crops || shape.Resizes) && Reshape(dest, i, shape) is { } matrix) scaled[i] = matrix;
                 }
 
                 for (int i = 0; i < pages.Length; i++)
@@ -979,8 +959,9 @@ internal sealed partial class PdfEngine : IDisposable
                 var (buffer, length) = SaveNative(dest, FPDF_NO_INCREMENTAL, (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10));
                 FPDF_CloseDocument(dest); // antes de agregar el índice: lo importado ya no hace falta en memoria
                 dest = IntPtr.Zero;
+                if (scaled.Count > 0) (buffer, length) = ScaleAnnotationPoints(buffer, length, scaled);
                 var result = WithOutlineAndInfoNative(buffer, length, pages);
-                ReleaseSources();
+                if (!request.KeepSources) ReleaseSources();
                 ExpectCopy(pages.Length);
                 return result;
             }
@@ -1132,6 +1113,24 @@ internal sealed partial class PdfEngine : IDisposable
         return (FPDF_GetDocPermissions(document) & (Modify | Assemble)) != 0;
     }
 
+    /// <summary>Con la contraseña de permisos, PDFium los concede todos.</summary>
+    private static bool CopyAllowed(IntPtr document)
+    {
+        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
+        const uint Copy = 1 << 4;
+        return (FPDF_GetDocPermissions(document) & Copy) != 0;
+    }
+
+    private static (bool Print, bool Sharp) PrintAllowed(IntPtr document)
+    {
+        int revision = FPDF_GetSecurityHandlerRevision(document);
+        if (revision == -1) return (true, true);
+        const uint Print = 1 << 2, Sharp = 1 << 11;
+        uint allowed = FPDF_GetDocPermissions(document);
+        bool print = (allowed & Print) != 0;
+        return (print, print && (revision < 3 || (allowed & Sharp) != 0)); // la primera versión del cifrado no distinguía la calidad
+    }
+
     private static bool AnnotationsAllowed(IntPtr document)
     {
         if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
@@ -1259,7 +1258,8 @@ internal sealed partial class PdfEngine : IDisposable
         return 1;
     }
 
-    private void ReleaseSources()
+    /// <summary>Suelta los documentos cargados para combinar.</summary>
+    public void ReleaseSources()
     {
         foreach (var (buffer, document, _) in _sources)
         {
@@ -1271,6 +1271,7 @@ internal sealed partial class PdfEngine : IDisposable
 
     public void CloseDocument()
     {
+        CancelCompression();
         ReleaseSources();
         ExitForms();
         ResetEditJournal(); // antes que las fuentes: los objetos guardados para deshacer pueden usarlas
@@ -1292,6 +1293,7 @@ internal sealed partial class PdfEngine : IDisposable
         _openedWithPassword = false;
         _changedPages.Clear();
         _expected = null;
+        _recentCopies.Clear();
         ForgetNotes();
     }
 

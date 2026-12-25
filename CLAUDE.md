@@ -8,6 +8,7 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 |---|---|
 | Qué está hecho, probado y pendiente | [docs/estado-actual.md](docs/estado-actual.md) |
 | Qué sigue, aprobado o propuesto | [docs/hoja-de-ruta.md](docs/hoja-de-ruta.md) |
+| Los 84 puntos y sus criterios de aceptación | [docs/criterios-1.3.6-a-1.4.0.md](docs/criterios-1.3.6-a-1.4.0.md) |
 | Herramientas, permisos y límites de una sesión de Claude | [docs/entorno-desarrollo.md](docs/entorno-desarrollo.md) |
 | Publicar en GitHub y en la Store | [docs/publicacion.md](docs/publicacion.md) |
 | Seguridad, riesgos y contraseñas | [SECURITY.md](SECURITY.md), [docs/riesgos.md](docs/riesgos.md), [docs/contrasenas.md](docs/contrasenas.md) |
@@ -19,7 +20,8 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 ## Reglas que no se negocian
 
 1. **No publicar sin autorización expresa de Francisco.** Un push a `main` con un número de versión nuevo **publica solo** (ver «Compilación»).
-2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique.
+2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique. La 1.3.9 está autorizada con sus cinco betas (2026-12-25), sin fusionar ni
+   publicar.
 3. **Costo cero.** Sin servicios externos ni dependencias nuevas innecesarias. Una dependencia nueva exige licencia compatible (nada de GPL ni AGPL),
    versión y SHA-256 fijados, y registro en `docs/dependencias.md` antes de agregarla.
 4. **La integridad del PDF va primero.** Si una operación no se puede hacer de forma segura, se avisa y no se guarda.
@@ -136,12 +138,17 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - El guardado incremental vuelve a escribir **todo objeto que se haya leído**, no solo lo cambiado: ver veinte páginas con fotos y poner una nota sumaba 14 MB. Lo
   corrige `IncrementalTrim`.
 - Un dibujo de anotación con su `/BBox` lejos del origen no se ve en páginas giradas con MuPDF (SumatraPDF). THOR lo dibuja desde el origen (`DrawNote`).
+- Al incrustar una fuente anota un solo código por dibujo, el último: con Arial, los espacios quedaban como U+00A0 y los guiones como U+00AD. Lo evita `FontCodes`.
 - `FPDFText_GetFontSize` da el tamaño declarado, no el que se ve: hay que multiplicarlo por la escala de `FPDFText_GetMatrix`. Sin eso, las conversiones partían palabras.
 - Guardar purga lo eliminado y cambia la numeración de las anotaciones: no conservar índices después.
+- `FPDFPageObj_SetMatrix` no marca una imagen como cambiada: al deshacer volvía su recuadro, pero no ella. Después hay que llamar a `FPDFPageObj_Transform` sin mover nada.
+- Escribe cada transparencia una sola vez y la borra al quitar un objeto que la usaba: otro con la misma quedaba opaco. Lo evita `RenewTransparency`.
+- Reemplazar los datos de una imagen le quita su máscara. `HasMask` lo averigua dibujándola, porque no hay cómo preguntarlo.
 
 **Aislamiento y empaquetado**
 - El motor es `WinExe`: uno de consola necesita `conhost.exe` y el Job Object lo impide (0xC0000142).
 - Ninguna DLL de MinGW en la carpeta principal: qpdf y Tesseract traen las mismas con otras versiones, y en MSIX Windows busca primero ahí (error 127).
+- .NET admite **un solo** buscador de DLL por programa (`SetDllImportResolver`): con qpdf y Tesseract en el mismo motor, el segundo fallaba. Todos se registran en `NativeModules`.
 - La Store exige que el cuarto número sea 0 y que suba alguno de los tres primeros.
 
 **WPF**
@@ -151,16 +158,28 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - El visor es uno solo para todas las pestañas, y al volver de Inicio se arma de nuevo: anotar el lugar **antes** de cambiar y restaurarlo cuando esté listo (`ShowLastPlace`).
 - La página actual se busca por la posición de las filas (`PageInView`), no por las páginas que avisaron `Loaded`: ese aviso llega después de moverse la vista.
 - Cambiar entre claro y oscuro devuelve la vista al comienzo, con el mismo visor y el mismo panel. Se detecta con un pincel del tema (`WatchTheme`) y se repone el lugar.
+- Escribir un texto de la ventana dentro de `ScrollChanged` obliga a distribuirla otra vez: las pausas al arrastrar la barra casi se duplicaban. Se escribe una vez, con prioridad `Background`.
 - `VirtualizingStackPanel` deja un momento las filas que ya no se ven colocadas a continuación de las visibles: su posición no sirve (`ShownRow`).
 - Un elemento con `Margin.Left` queda recortado si crece y no cabe: medir lo que piden sus hijos (`PlacePageBar`).
 - Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
 
 **Archivos**
+- Si se generan varios intentos y se guarda uno que no es el último, la comprobación debe conocerlo: el motor recuerda las últimas copias (`_recentCopies`).
 - En FAT32 un archivo borrado conserva su nombre mientras alguien lo tenga abierto; en NTFS no.
 - Windows deja cambiar de nombre un archivo de solo lectura: hay que mirar el atributo antes de reemplazar.
 - Agrandar un búfer nativo de cientos de MB exige el viejo y el nuevo a la vez: pedir el tamaño final desde el principio.
 
+**Motor y conversiones**
+- Cancelar un pedido de `RenderClient` a mitad deja ese motor detenido. Con el del documento abierto se termina el pedido y se mira la cancelación **entre páginas** (`ClientPages`); cortar de inmediato, solo en motores propios y
+  temporales (OCR, traducción, imágenes a PDF).
+- Dos `PdfEngine` abiertos a la vez en un mismo proceso hacen caer a PDFium: en las pruebas, de a uno.
+- Lo que una conversión entrega sale de `GetPageContent`, que descarta lo tapado, invisible, apagado o fuera de la hoja (`InkMap`). No convertir desde `GetPageLayout`, que lo trae todo.
+- Bergamot traduce cada renglón por separado: hay que darle párrafos enteros (`TranslationText`).
+- El conversor se mide con `tools/desarrollo/conversiones/`. Que el archivo abra no prueba nada: mirar validez, parecido y edición por separado.
+
 **Pruebas**
+- Un clic simulado con `RaiseEvent` no cierra los botones `IsCancel`: llamar a `OnClick` (`ConversionWindow.Click`).
+- Un diálogo que nadie cierra cuelga la prueba y arruina las siguientes. `WpfThread` dice cuál era y lo cierra.
 - Mover el cursor real (`SetCursorPos`), no eventos simulados.
 - La memoria privada del proceso de pruebas depende de lo que corrió antes: medir después de una recolección agresiva.
 - Validar los PDF guardados con **otros** programas, no solo con THOR y PDFium.

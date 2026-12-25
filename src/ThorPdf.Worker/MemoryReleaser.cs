@@ -15,17 +15,14 @@ internal static class MemoryReleaser
     /// <summary>Libera ya (antes de reservar una copia grande para deshacer).</summary>
     public static void ReleaseNow()
     {
-        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        // El .NET de Android no sabe compactar los objetos grandes: al pedírselo lanza una excepción, y el motor se caía.
+        if (!OperatingSystem.IsAndroid()) GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
         _baseline = GC.GetTotalMemory(false);
     }
 
     public static void ReleaseIfLarge()
     {
-        long now = GC.GetTotalMemory(false);
-        if (now - _baseline < Threshold) return;
-        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
-        _baseline = GC.GetTotalMemory(false);
+        if (GC.GetTotalMemory(false) - _baseline >= Threshold) ReleaseNow();
     }
 }

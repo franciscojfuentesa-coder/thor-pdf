@@ -22,63 +22,50 @@ internal sealed partial class PdfEngine
         RequireDocument();
         RequirePage(request.PageIndex);
         if (!TesseractNative.IsAvailable) throw new EngineException(WorkerErrorCode.Unknown, "No se encontró el motor de OCR (carpeta «ocr») junto al programa.");
-        EnsureTesseract(request.Languages);
         ResetEditJournal(); // el OCR escribe en la página por otro camino: el historial de Editar ya no correspondería
 
         IntPtr page = FPDF_LoadPage(_document, request.PageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {request.PageIndex + 1}.");
         try
         {
-            if (request.SkipIfText && PageHasText(page)) return new OcrPageResult(0, Skipped: true);
+            var state = CheckOcr(page, request.PageIndex);
+            if (state.Need == OcrNeed.Nothing) return new OcrPageResult(0, OcrOutcome.Nothing);
+            if (request.SkipIfText && state.Need == OcrNeed.HasText) return new OcrPageResult(0, OcrOutcome.HasText);
+            if (request.SkipIfText && state.Need == OcrNeed.AlreadyRead) return new OcrPageResult(0, OcrOutcome.AlreadyRead);
+            if (state.Layer is null) return new OcrPageResult(0, OcrOutcome.AlreadyRead); // otra capa encima lo dejaría dos veces
+            if (!state.HasPictures && !state.Garbled) return new OcrPageResult(0, OcrOutcome.HasText); // todo es texto digital
+            EnsureTesseract(request.Languages);
 
             // Igual que en la redacción: se dibuja sin el giro propio de la página para trabajar en sus coordenadas.
             int pageRotation = ((FPDFPage_GetRotation(page) % 4) + 4) % 4;
             int rot = (4 - pageRotation) % 4;
-            if (FPDF_GetPageBoundingBox(page, out var box) == 0) return new OcrPageResult(0, false);
+            if (FPDF_GetPageBoundingBox(page, out var box) == 0) return new OcrPageResult(0, OcrOutcome.Read);
             float bw = box.Right - box.Left, bh = box.Top - box.Bottom;
             double scale = OcrDpi / 72.0;
             if (bw * scale * bh * scale > 60_000_000) scale = Math.Sqrt(60_000_000 / (double)(bw * bh));
             int pw = Math.Max(1, (int)Math.Ceiling(bw * scale)), ph = Math.Max(1, (int)Math.Ceiling(bh * scale));
-            bool odd = rot % 2 == 1;
-            byte[] render = Render(_document, new RenderPageRequest(request.PageIndex, odd ? ph : pw, odd ? pw : ph, rot), _form);
-
-            var gray = new byte[pw * ph];
-            for (int i = 0, s = MessageCodec.PageBitmapHeaderSize; i < gray.Length; i++, s += 4)
-            {
-                gray[i] = (byte)((render[s] * 29 + render[s + 1] * 150 + render[s + 2] * 77) >> 8);
-            }
+            byte[] gray = DrawForOcr(request.PageIndex, pw, ph, rot, withText: state.Garbled);
             TesseractNative.TessBaseAPISetImage(_tess, gray, pw, ph, 1, pw);
             TesseractNative.TessBaseAPISetSourceResolution(_tess, (int)Math.Round(scale * 72));
             if (TesseractNative.TessBaseAPIRecognize(_tess, IntPtr.Zero) != 0)
             {
                 throw new EngineException(WorkerErrorCode.PageError, $"El OCR falló en la página {request.PageIndex + 1}.");
             }
-            int words = AddInvisibleWords(page, pw, ph, rot);
+            var (words, confidence) = AddInvisibleWords(page, pw, ph, rot);
             TesseractNative.TessBaseAPIClear(_tess);
-            if (words > 0 && FPDFPage_GenerateContent(page) == 0)
+            if (words == 0) return new OcrPageResult(0, OcrOutcome.Read);
+            foreach (IntPtr old in state.Layer) // el de un OCR anterior, solo cuando ya hay con qué reemplazarlo
             {
-                throw new EngineException(WorkerErrorCode.PageError, $"No se pudo escribir el texto en la página {request.PageIndex + 1}.");
+                if (FPDFPage_RemoveObject(page, old) != 0) FPDFPageObj_Destroy(old);
             }
-            if (words > 0) _annotUndo.Clear(); // el historial de comentarios ya no corresponde
-            return new OcrPageResult(words, false);
+            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo escribir el texto en la página {request.PageIndex + 1}.");
+            _changedPages.Add(request.PageIndex);
+            _annotUndo.Clear(); // el historial de comentarios ya no corresponde
+            return new OcrPageResult(words, OcrOutcome.Read, confidence);
         }
         finally
         {
             FPDF_ClosePage(page);
-        }
-    }
-
-    private static bool PageHasText(IntPtr page)
-    {
-        IntPtr text = FPDFText_LoadPage(page);
-        if (text == IntPtr.Zero) return false;
-        try
-        {
-            return FPDFText_CountChars(text) > 20;
-        }
-        finally
-        {
-            FPDFText_ClosePage(text);
         }
     }
 
@@ -109,10 +96,10 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>Agrega cada palabra reconocida como texto invisible (modo de dibujo 3) sobre su recuadro.</summary>
-    private int AddInvisibleWords(IntPtr page, int pw, int ph, int rot)
+    private (int Words, byte Confidence) AddInvisibleWords(IntPtr page, int pw, int ph, int rot)
     {
         IntPtr iterator = TesseractNative.TessBaseAPIGetIterator(_tess);
-        if (iterator == IntPtr.Zero) return 0;
+        if (iterator == IntPtr.Zero) return (0, 0);
         IntPtr font = FPDFText_LoadStandardFont(_document, "Helvetica");
         if (font == IntPtr.Zero)
         {
@@ -120,6 +107,7 @@ internal sealed partial class PdfEngine
             throw new EngineException(WorkerErrorCode.PageError, "No se pudo cargar la fuente para el texto reconocido.");
         }
         int words = 0;
+        double sure = 0;
         try
         {
             IntPtr pageIterator = TesseractNative.TessResultIteratorGetPageIterator(iterator);
@@ -137,7 +125,8 @@ internal sealed partial class PdfEngine
                     TesseractNative.TessDeleteText(raw);
                 }
                 if (word.Length == 0 || word.Length > 200) continue;
-                if (TesseractNative.TessResultIteratorConfidence(iterator, TesseractNative.RIL_WORD) < 20) continue; // ruido
+                float confidence = TesseractNative.TessResultIteratorConfidence(iterator, TesseractNative.RIL_WORD);
+                if (confidence < 20) continue; // ruido
                 if (TesseractNative.TessPageIteratorBoundingBox(pageIterator, TesseractNative.RIL_WORD, out int l, out int t, out int r, out int b) == 0) continue;
                 if (r <= l || b <= t) continue;
 
@@ -161,6 +150,7 @@ internal sealed partial class PdfEngine
                 FPDFPageObj_Transform(obj, ux, uy, vx, vy, ox, oy);
                 FPDFPage_InsertObject(page, obj);
                 words++;
+                sure += confidence;
             }
             while (TesseractNative.TessResultIteratorNext(iterator, TesseractNative.RIL_WORD) != 0);
         }
@@ -169,7 +159,7 @@ internal sealed partial class PdfEngine
             FPDFFont_Close(font);
             TesseractNative.TessResultIteratorDelete(iterator);
         }
-        return words;
+        return (words, words == 0 ? (byte)0 : (byte)Math.Clamp(sure / words, 0, 100));
     }
 
     private static (double X, double Y) DeviceToPage(IntPtr page, int pw, int ph, int rot, int x, int y)

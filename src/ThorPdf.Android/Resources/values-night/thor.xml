@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="thor_base">#14161B</color>
+  <color name="thor_accent">#7AA2FF</color>
+  <bool name="thor_claro">false</bool>
+</resources>

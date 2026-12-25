@@ -11,6 +11,7 @@ using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Engine.Tests;
 using Xunit;
 
 namespace ThorPdf.App.Tests;
@@ -362,7 +363,8 @@ public sealed class RecoveryLimitsTests : IDisposable
     [Fact]
     public void OcrOfALargeDocument_StaysProtected() => WithWindow(w =>
     {
-        string path = Illustrated("Escaneo.pdf", 100);
+        string path = Path.Combine(_dir, "Escaneo.pdf");
+        EngineMemoryExperiment.WriteIllustrated(path, 100, scan: EngineMemoryExperiment.ScannedSheet());
         long size = new FileInfo(path).Length;
         Assert.True(size > ChangeLog.MaxBytes, $"El documento de prueba pesa {size}.");
         var doc = Open(w, path);
@@ -372,7 +374,7 @@ public sealed class RecoveryLimitsTests : IDisposable
         {
             await using var engine = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
             await engine.OpenAsync(current, null, CancellationToken.None);
-            var result = await engine.OcrPageAsync(new OcrPageRequest(1, "spa+eng", false), CancellationToken.None);
+            var result = await engine.OcrPageAsync(new OcrPageRequest(1, "spa+eng", true), CancellationToken.None);
             Assert.True(result.Words > 20);
             return await engine.SaveWithChangesAsync(CancellationToken.None);
         }));
@@ -476,6 +478,11 @@ public sealed class RecoveryLimitsTests : IDisposable
         Report($"8 pestañas sin cambios: ventana {start:0} MB");
         for (int i = 0; i < docs.Count; i++)
         {
+            // En un equipo lento, una pestaña que nadie mira pudo quedar en reposo mientras se llenaban las otras: elegirla la despierta, como en la ventana.
+            ((TabControl)w.FindName("Tabs")).SelectedItem = docs[i];
+            var awake = docs[i].WakeAsync();
+            WpfThread.Wait(awake);
+            Assert.True(awake.Result, docs[i].Error);
             for (int k = 0; k < 8; k++) WpfThread.Wait(docs[i].AddImageAsync(docs[i].Pages[k % 2], 0.1f, 0.75f, 0.2f, Noise(5 * 1024, i * 10 + k), false));
             double now = Settled();
             Report($"{i + 1} con 40 MB de cambios: ventana {now:0} MB (+{now - start:0}); registro {ChangeLog.TotalBytes / 1048576.0:0} MB; con protección {docs.Count(d => d.CanRecoverChanges)} de 8");

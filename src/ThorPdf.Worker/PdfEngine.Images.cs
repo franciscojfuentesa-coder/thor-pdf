@@ -15,8 +15,6 @@ namespace ThorPdf.Worker;
 /// </summary>
 internal sealed partial class PdfEngine
 {
-    private const double A4W = 595.28, A4H = 841.89, LetterW = 612, LetterH = 792;
-
     public static unsafe byte[] CreatePdfFromImages(ImagesToPdfRequest request)
     {
         IntPtr doc = FPDF_CreateNewDocument();
@@ -27,15 +25,16 @@ internal sealed partial class PdfEngine
             for (int i = 0; i < request.Images.Length; i++)
             {
                 byte[] data = request.Images[i];
+                int turns = request.Turns is { } all && i < all.Length ? all[i] : 0;
                 if (JpegInfo.TryParse(data, out var jpeg) && jpeg.Components != 4) // CMYK: mejor por los códecs de Windows
                 {
-                    AddJpegPage(doc, pageIndex++, data, jpeg, request);
+                    AddJpegPage(doc, pageIndex++, data, jpeg, ImagePlacement.Turn(jpeg.Orientation, turns), request);
                     continue;
                 }
                 foreach (var frame in DecodeFrames(data, i))
                 {
                     if (pageIndex >= Limits.MaxPages) break;
-                    AddBitmapPage(doc, pageIndex++, frame, request);
+                    AddBitmapPage(doc, pageIndex++, frame, ImagePlacement.Turn(1, turns), request);
                 }
             }
             if (pageIndex == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "Ninguna de las imágenes se pudo leer.");
@@ -47,41 +46,13 @@ internal sealed partial class PdfEngine
         }
     }
 
-    /// <summary>Página y rectángulo de la imagen (medidas tal como se ve), centrada dentro de los márgenes.</summary>
-    private static (double PageW, double PageH, double X, double Y, double W, double H) Layout(double imageW, double imageH, ImagesToPdfRequest request)
-    {
-        bool landscape = imageW > imageH;
-        double pageW, pageH, margin = request.MarginPt;
-        switch (request.PageSize)
-        {
-            case ImagePageSize.Letter:
-                (pageW, pageH) = landscape ? (LetterH, LetterW) : (LetterW, LetterH);
-                break;
-            case ImagePageSize.Image:
-            {
-                // Tamaño real según su resolución, sin pasar de un A4 (las fotos de teléfono dirían 1,4 m de ancho).
-                double maxW = landscape ? A4H : A4W, maxH = landscape ? A4W : A4H;
-                double s = Math.Min(1, Math.Min(maxW / imageW, maxH / imageH));
-                return (imageW * s + 2 * margin, imageH * s + 2 * margin, margin, margin, imageW * s, imageH * s);
-            }
-            default:
-                (pageW, pageH) = landscape ? (A4H, A4W) : (A4W, A4H);
-                break;
-        }
-        double availW = Math.Max(10, pageW - 2 * margin), availH = Math.Max(10, pageH - 2 * margin);
-        double scale = Math.Min(availW / imageW, availH / imageH);
-        double w = imageW * scale, h = imageH * scale;
-        return (pageW, pageH, (pageW - w) / 2, (pageH - h) / 2, w, h);
-    }
-
     private static double PointsPerPixel(double dpi) => 72 / (dpi is >= 30 and <= 2400 ? dpi : 96);
 
-    private static unsafe void AddJpegPage(IntPtr doc, int index, byte[] data, JpegInfo jpeg, ImagesToPdfRequest request)
+    private static unsafe void AddJpegPage(IntPtr doc, int index, byte[] data, JpegInfo jpeg, int orientation, ImagesToPdfRequest request)
     {
-        bool swap = ImagePlacement.SwapsAxes(jpeg.Orientation);
         double w = jpeg.Width * PointsPerPixel(jpeg.DpiX), h = jpeg.Height * PointsPerPixel(jpeg.DpiY);
-        if (swap) (w, h) = (h, w);
-        var (pageW, pageH, x, y, dw, dh) = Layout(w, h, request);
+        if (ImagePlacement.SwapsAxes(orientation)) (w, h) = (h, w);
+        var (pageW, pageH, x, y, dw, dh) = ImagePageLayout.Of(w, h, request.PageSize, request.Side, request.MarginPt);
 
         IntPtr page = FPDFPage_New(doc, index, pageW, pageH);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear la página.");
@@ -104,7 +75,7 @@ internal sealed partial class PdfEngine
             {
                 s_jpeg = null;
             }
-            var (a, b, c, d, e, f) = ImagePlacement.Matrix(jpeg.Orientation, x, y, dw, dh);
+            var (a, b, c, d, e, f) = ImagePlacement.Matrix(orientation, x, y, dw, dh);
             _ = FPDFImageObj_SetMatrix(image, a, b, c, d, e, f);
             FPDFPage_InsertObject(page, image);
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir la página.");
@@ -156,10 +127,11 @@ internal sealed partial class PdfEngine
         return frames;
     }
 
-    private static unsafe void AddBitmapPage(IntPtr doc, int index, DecodedFrame frame, ImagesToPdfRequest request)
+    private static unsafe void AddBitmapPage(IntPtr doc, int index, DecodedFrame frame, int orientation, ImagesToPdfRequest request)
     {
         double w = frame.Width * PointsPerPixel(frame.DpiX), h = frame.Height * PointsPerPixel(frame.DpiY);
-        var (pageW, pageH, x, y, dw, dh) = Layout(w, h, request);
+        if (ImagePlacement.SwapsAxes(orientation)) (w, h) = (h, w);
+        var (pageW, pageH, x, y, dw, dh) = ImagePageLayout.Of(w, h, request.PageSize, request.Side, request.MarginPt);
         IntPtr page = FPDFPage_New(doc, index, pageW, pageH);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear la página.");
         IntPtr bitmap = IntPtr.Zero;
@@ -177,7 +149,8 @@ internal sealed partial class PdfEngine
                     FPDFPageObj_Destroy(image);
                     throw new EngineException(WorkerErrorCode.PageError, "No se pudo poner la imagen en la página.");
                 }
-                _ = FPDFImageObj_SetMatrix(image, dw, 0, 0, dh, x, y);
+                var (a, b, c, d, e, f) = ImagePlacement.Matrix(orientation, x, y, dw, dh);
+                _ = FPDFImageObj_SetMatrix(image, a, b, c, d, e, f);
                 FPDFPage_InsertObject(page, image);
             }
             if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir la página.");

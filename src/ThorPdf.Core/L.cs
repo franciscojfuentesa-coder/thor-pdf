@@ -49,8 +49,8 @@ public static class L
 
     private static readonly (string Many, string One)[] Nouns =
     [
-        ("páginas", "página"), ("campos", "campo"), ("comentarios", "comentario"), ("caracteres", "carácter"), ("respuestas", "respuesta"), ("pendientes", "pendiente"), ("elegidos", "elegido"),
-        ("pages", "page"), ("fields", "field"), ("comments", "comment"), ("characters", "character"), ("replies", "reply"),
+        ("páginas", "página"), ("campos", "campo"), ("comentarios", "comentario"), ("caracteres", "carácter"), ("respuestas", "respuesta"), ("pendientes", "pendiente"), ("elegidos", "elegido"), ("elegidas", "elegida"), ("eliminadas", "eliminada"), ("insertadas", "insertada"), ("archivos", "archivo"),
+        ("pages", "page"), ("fields", "field"), ("comments", "comment"), ("characters", "character"), ("replies", "reply"), ("files", "file"),
     ];
 
     /// <summary>«{0} páginas» con un 1 es «{0} página». No si sigue otra palabra, que también tendría que cambiar.</summary>
@@ -100,7 +100,17 @@ public static class L
 /// <summary>Un diccionario de textos y sus plantillas con datos.</summary>
 internal sealed class Translator(IReadOnlyDictionary<string, string> map)
 {
-    private List<(Regex Pattern, string Key, string Text)>? _templates;
+    /// <summary>Un texto con datos. Mirar primero cómo empieza y termina descarta casi todas sin usar la expresión, que es lo lento.</summary>
+    private sealed record Template(string Start, string End, Regex Pattern, string Key, string Text)
+    {
+        public Match? Match(string text)
+        {
+            if (!text.StartsWith(Start, StringComparison.Ordinal) || !text.AsSpan().TrimEnd('\n').EndsWith(End.AsSpan().TrimEnd('\n'), StringComparison.Ordinal)) return null;
+            return Pattern.Match(text) is { Success: true } match ? match : null;
+        }
+    }
+
+    private List<Template>? _templates;
 
     public string Text(string text) => map.TryGetValue(text, out string? translated) ? translated : text;
 
@@ -133,19 +143,18 @@ internal sealed class Translator(IReadOnlyDictionary<string, string> map)
         if (map.TryGetValue(text, out string? translated)) return translated;
         var templates = _templates ??= BuildTemplates();
         long start = Environment.TickCount64;
-        foreach (var (pattern, key, template) in templates)
+        foreach (var template in templates)
         {
             if (Environment.TickCount64 - start > 200) break; // mensaje raro: sin traducir antes que esperar
             try
             {
-                var match = pattern.Match(text);
-                if (!match.Success) continue;
-                return L.Fill(L.Singular(template, i => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : ""), i =>
+                if (template.Match(text) is not { } match) continue;
+                return L.Fill(L.Singular(template.Text, i => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : ""), i =>
                 {
                     if (i + 1 >= match.Groups.Count) return "";
                     string value = match.Groups[i + 1].Value;
                     // Un dato entre comillas es texto del documento o un nombre de archivo: nunca se traduce.
-                    return key.Contains($"«{{{i}}}»", StringComparison.Ordinal) || key.Contains($"“{{{i}}}”", StringComparison.Ordinal) ? value : Inner(value, templates);
+                    return template.Key.Contains($"«{{{i}}}»", StringComparison.Ordinal) || template.Key.Contains($"“{{{i}}}”", StringComparison.Ordinal) ? value : Inner(value, templates);
                 });
             }
             catch (RegexMatchTimeoutException)
@@ -157,23 +166,22 @@ internal sealed class Translator(IReadOnlyDictionary<string, string> map)
     }
 
     /// <summary>Un dato que a su vez es un mensaje («en el texto de la página 3»).</summary>
-    private string Inner(string value, List<(Regex Pattern, string Key, string Text)> templates)
+    private string Inner(string value, List<Template> templates)
     {
         if (value.Length < 3) return value;
         if (map.TryGetValue(value, out string? whole)) return whole;
-        foreach (var (pattern, _, template) in templates)
+        foreach (var template in templates)
         {
-            var match = pattern.Match(value);
-            if (!match.Success) continue;
+            if (template.Match(value) is not { } match) continue;
             string Group(int i) => i + 1 < match.Groups.Count ? match.Groups[i + 1].Value : "";
-            return L.Fill(L.Singular(template, Group), Group);
+            return L.Fill(L.Singular(template.Text, Group), Group);
         }
         return value;
     }
 
-    private List<(Regex, string, string)> BuildTemplates()
+    private List<Template> BuildTemplates()
     {
-        var list = new List<(int Fixed, Regex Pattern, string Key, string Text)>();
+        var list = new List<(int Fixed, Template Template)>();
         foreach (var (key, value) in map)
         {
             var holes = Regex.Matches(key, @"\{(\d+)\}");
@@ -191,9 +199,10 @@ internal sealed class Translator(IReadOnlyDictionary<string, string> map)
                 pattern.Append(seen.Add(number) ? $"(?<{group}>.*?)" : $"\\k<{group}>");
             }
             pattern.Append('$');
-            list.Add((fixedLength, new Regex(pattern.ToString(), RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)), key, value));
+            var regex = new Regex(pattern.ToString(), RegexOptions.Singleline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+            list.Add((fixedLength, new Template(parts[0], parts[^1], regex, key, value)));
         }
-        return list.OrderByDescending(t => t.Fixed).Select(t => (t.Pattern, t.Key, t.Text)).ToList(); // la más específica primero
+        return list.OrderByDescending(t => t.Fixed).Select(t => t.Template).ToList(); // la más específica primero
     }
 }
 

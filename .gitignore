@@ -9,3 +9,5 @@ native/pdfium/win-x64/
 native/qpdf/win-x64/
 native/tesseract/win-x64/
 native/bergamot/win-x64/
+native/pdfium/android-*/
+__pycache__/

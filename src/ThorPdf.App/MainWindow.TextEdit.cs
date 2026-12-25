@@ -195,19 +195,23 @@ public partial class MainWindow
         {
             await doc.UndoTextEditAsync();
             StatusText.Text = L.T("Cambio deshecho.");
-            if (_textDoc == doc || _imageDoc == doc)
-            {
-                await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
-                foreach (var page in doc.Pages.Where(p => p.IsRealized))
-                {
-                    if (_textDoc == doc) _ = LoadTextBlocksAsync(doc, page);
-                    if (_imageDoc == doc) _ = LoadImagesAsync(doc, page);
-                }
-            }
+            await ReloadPageMarksAsync(doc);
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException)
         {
             ErrorDialog.Show(this, L.T("No se pudo deshacer la edición de texto."), ex);
+        }
+    }
+
+    /// <summary>Tras deshacer o rehacer, los párrafos y las imágenes marcados pueden estar en otro lugar.</summary>
+    private async Task ReloadPageMarksAsync(DocumentViewModel doc)
+    {
+        if (_textDoc != doc && _imageDoc != doc) return;
+        await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+        foreach (var page in doc.Pages.Where(p => p.IsRealized))
+        {
+            if (_textDoc == doc) _ = LoadTextBlocksAsync(doc, page);
+            if (_imageDoc == doc) _ = LoadImagesAsync(doc, page);
         }
     }
 
@@ -248,7 +252,9 @@ public partial class MainWindow
         StatusText.Text = L.T("Aplicando el texto…");
         try
         {
-            var result = await doc.ReplaceTextAsync(page, block.Info, newText, PushBelowCheck.IsChecked == true);
+            var plan = await doc.PlanFontAsync(page, block.Info, newText);
+            if (AskAboutLetters(block.Info.FontName, plan, newText) is not { } onlyMissing) return;
+            var result = await doc.ReplaceTextAsync(page, block.Info, newText, PushBelowCheck.IsChecked == true, plan, onlyMissing);
             block.IsEditing = false;
             SetEditingBlock(null);
             _editingPage = null;
@@ -266,7 +272,8 @@ public partial class MainWindow
             };
             if (result.SubstituteFont.Length > 0)
             {
-                notes.Add(L.F($"La fuente original no tenía todas las letras: se usó {result.SubstituteFont}."));
+                notes.Add(onlyMissing ? L.F($"Las letras que faltaban en la fuente original quedaron en {result.SubstituteFont}.")
+                    : L.F($"La fuente original no tenía todas las letras: se usó {result.SubstituteFont}."));
             }
             if (result.NoRoom)
             {
@@ -293,6 +300,33 @@ public partial class MainWindow
             _applyingText = false;
             TextApplyButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>
+    /// Avisa antes de cambiar la fuente. No pregunta si no falta nada, ni si el reemplazo es la misma fuente: una Arial incompleta por la Arial de Windows, o
+    /// una Helvetica que el PDF no trae y que Windows ya mostraba con Arial.
+    /// </summary>
+    /// <returns>Si se reemplazan solo las letras que faltan; null: seguir editando.</returns>
+    private bool? AskAboutLetters(string fontName, DocumentViewModel.FontPlan plan, string text)
+    {
+        if (plan.Missing.Length == 0) return false;
+        if (plan.Only is not { Missing.Length: 0 } only)
+        {
+            string absent = MissingLettersDialog.Spaced(plan.Only?.Missing ?? plan.Missing);
+            StatusText.Text = L.F($"Ninguna fuente de este equipo tiene: {absent}. Quite o cambie esas letras; el documento no se tocó.");
+            ShowError(StatusText.Text);
+            return null;
+        }
+        bool canReplaceAll = plan.Whole is { Missing.Length: 0 };
+        string family = only.Name.Split(' ')[0];
+        if (canReplaceAll && plan.Whole!.Name == only.Name &&
+            (fontName.Contains(family, StringComparison.OrdinalIgnoreCase) || (!plan.Partial && family == "Arial" && fontName.StartsWith("Helvetica", StringComparison.OrdinalIgnoreCase))))
+        {
+            return false;
+        }
+        var choice = MissingLettersDialog.Ask(this, fontName, plan.Partial, plan.Missing, only.Name, text, canReplaceAll);
+        if (choice == LetterChoice.KeepEditing) StatusText.Text = L.T("El documento no cambió: puede seguir escribiendo.");
+        return choice switch { LetterChoice.OnlyMissing => true, LetterChoice.Whole => false, _ => null };
     }
 
     private void EndTextEdit(bool askToApply = true)
@@ -506,7 +540,9 @@ public partial class MainWindow
         try
         {
             var info = block.Info;
-            var result = await doc.AddTextAsync(page, info.X, info.Y, info.W, text, _newTextStyle, PushBelowCheck.IsChecked == true);
+            var plan = await doc.PlanFontAsync(page, _newTextStyle, text);
+            if (AskAboutLetters(info.FontName, plan, text) is not { } onlyMissing) return;
+            var result = await doc.AddTextAsync(page, info.X, info.Y, info.W, text, _newTextStyle, PushBelowCheck.IsChecked == true, plan, onlyMissing);
             block.IsEditing = false;
             page.TextBlocks.Remove(block);
             SetEditingBlock(null);

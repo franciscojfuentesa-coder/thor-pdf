@@ -106,6 +106,24 @@ public sealed partial class LocalizationTests : IDisposable
         Assert.Equal("algo que nadie tradujo", L.M("algo que nadie tradujo"));
     }
 
+    /// <summary>Cada texto con datos se reconoce ya armado, también si termina en un cambio de línea. Los que son casi todo datos no se buscan.</summary>
+    [Fact]
+    public void English_RecognizesEveryTextWithData()
+    {
+        L.Use(_english);
+        var missing = new List<string>();
+        foreach (var (es, en) in _english)
+        {
+            if (es == en || !Placeholder().IsMatch(es) || Placeholder().Replace(es, "").Length < 6) continue;
+            string message = Placeholder().Replace(es, m => $"z{m.Value[1..^1]}z");
+            // Una segunda vez: hay un límite de tiempo a propósito, y si el equipo se detiene un cuarto de segundo justo ahí, el texto queda sin traducir.
+            if (!Recognized(message) && !Recognized(message)) missing.Add(es);
+        }
+        Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing.Take(40)));
+
+        static bool Recognized(string message) => L.M(message) != message && L.M(message + "\n") != message + "\n";
+    }
+
     /// <summary>Al cambiar de idioma con la ventana abierta, lo ya escrito pasa al idioma nuevo y vuelve igual.</summary>
     [Fact]
     public void SwitchingLanguage_ConvertsTextsAlreadyShown_BothWays()
@@ -134,6 +152,8 @@ public sealed partial class LocalizationTests : IDisposable
         string name = "Notas de 1 páginas.pdf";
         Assert.Equal("Notas de 1 páginas.pdf: 1 página", L.F($"{name}: {1} páginas"));
         Assert.Equal("Notas de 1 páginas.pdf: 21 páginas", L.F($"{name}: {21} páginas"));
+        Assert.Equal(" · 1 elegida", L.F($" · {1} elegidas"));
+        Assert.Equal(" · 2 elegidas", L.F($" · {2} elegidas"));
         var toEnglish = L.Use(_english);
         Assert.Equal("1 page", L.F($"{1} páginas"));
         Assert.Equal("Informe.pdf: 1 page", toEnglish("Informe.pdf: 1 página"));

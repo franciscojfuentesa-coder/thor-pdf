@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- enableOnBackInvokedCallback: desde Android 16 el gesto de atrás deja de avisar a OnBackPressed y cerraría THOR en vez de volver al documento. -->
+<!-- Sin permisos: ni internet ni almacenamiento. Android solo entrega los documentos que la persona elige. El CI rechaza cualquier permiso nuevo. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-sdk android:targetSdkVersion="36" />
+  <application android:label="THOR PDF" android:icon="@mipmap/icono" android:theme="@style/Thor" android:allowBackup="false" android:fullBackupContent="false"
+               android:usesCleartextTraffic="false" android:supportsRtl="false" android:resizeableActivity="true"
+               android:enableOnBackInvokedCallback="false">
+    <!-- El motor: proceso con identidad propia y sin ningún permiso, ni siquiera los archivos de THOR. -->
+    <service android:name="thorpdf.motor.EngineService" android:exported="false" android:isolatedProcess="true" />
+  </application>
+</manifest>

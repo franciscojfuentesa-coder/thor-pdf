@@ -22,16 +22,15 @@ internal static class TesseractNative
 
     private static IntPtr s_handle;
 
-    static TesseractNative() => NativeLibrary.SetDllImportResolver(typeof(TesseractNative).Assembly, Resolve);
+    static TesseractNative() => NativeModules.Register(Lib, Load);
 
     public static bool IsAvailable => File.Exists(Path.Combine(Folder, "libtesseract-5.dll"));
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     private static extern IntPtr LoadLibraryExW(string fileName, IntPtr reserved, uint flags);
 
-    private static IntPtr Resolve(string name, System.Reflection.Assembly assembly, DllImportSearchPath? path)
+    private static IntPtr Load()
     {
-        if (name != Lib) return IntPtr.Zero;
         if (s_handle == IntPtr.Zero)
         {
             s_handle = LoadLibraryExW(Path.Combine(Folder, "libtesseract-5.dll"), IntPtr.Zero,

@@ -7,99 +7,39 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using ThorPdf.App.ViewModels;
+using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pages;
 
 namespace ThorPdf.App;
 
-/// <summary>Una página en la ventana de organizar: de qué documento viene, qué página es y cuánto se gira.</summary>
-public sealed class OrganizerItem : ObservableObject
+/// <summary>Lo que la ventana de organizar le pide a la principal: archivos, otras pestañas, preguntas y guardar.</summary>
+internal sealed record OrganizerActions(
+    Func<Window, PagePick[], Task<bool>> Save,
+    Func<Window, Task<(SourceInfo Info, string Name)?>> FromFile,
+    Func<Window, Task<(SourceInfo Info, string Name)?>> FromTab,
+    Func<Window, PagePick[], Task<bool>> Copy,
+    Func<Window, Task<(SourceInfo Info, string Name)?>> Paste,
+    Func<string?> Copied)
 {
-    public const double Box = 120;
-
-    private int _turns;
-    private int _position;
-    private ImageSource? _thumb;
-
-    public OrganizerItem(int source, int pageIndex, string sourceName, double widthPt, double heightPt, int turns)
-    {
-        Source = source;
-        PageIndex = pageIndex;
-        SourceName = sourceName;
-        double s = Box / Math.Max(1, Math.Max(widthPt, heightPt));
-        ThumbWidth = Math.Max(16, widthPt * s);
-        ThumbHeight = Math.Max(16, heightPt * s);
-        _turns = turns;
-    }
-
-    public int Source { get; }
-    public int PageIndex { get; }
-    public string SourceName { get; }
-    public double ThumbWidth { get; }
-    public double ThumbHeight { get; }
-    public bool IsInserted => Source != 0;
-    public Visibility PlaceholderVisibility => Source != 0 && _thumb is null ? Visibility.Visible : Visibility.Collapsed;
-    public string Placeholder => L.F($"{SourceName}\npágina {PageIndex + 1}");
-
-    public int Turns
-    {
-        get => _turns;
-        set
-        {
-            if (Set(ref _turns, ((value % 4) + 4) % 4))
-            {
-                OnPropertyChanged(nameof(Angle));
-                OnPropertyChanged(nameof(AccessibleName));
-            }
-        }
-    }
-
-    public double Angle => _turns * 90;
-
-    public ImageSource? Thumb
-    {
-        get => _thumb;
-        set
-        {
-            if (Set(ref _thumb, value)) OnPropertyChanged(nameof(PlaceholderVisibility));
-        }
-    }
-
-    public int Position
-    {
-        get => _position;
-        set
-        {
-            if (Set(ref _position, value))
-            {
-                OnPropertyChanged(nameof(Caption));
-                OnPropertyChanged(nameof(AccessibleName));
-            }
-        }
-    }
-
-    public string Caption => Source == 0
-        ? (Position == PageIndex + 1 ? $"{Position}" : L.F($"{Position}  (era {PageIndex + 1})"))
-        : L.F($"{Position}  (insertada)");
-
-    public string AccessibleName => Source == 0
-        ? L.F($"Posición {Position}: página {PageIndex + 1} del original{(Turns != 0 ? L.F($", girada {Turns * 90}°") : "")}")
-        : L.F($"Posición {Position}: página {PageIndex + 1} de {SourceName}");
+    /// <summary>Preguntas de esta ventana (las pruebas las reemplazan).</summary>
+    public Func<Window, OrganizerItem, bool, BlankPageChoice?> AskBlank { get; init; } = BlankPageDialog.Ask;
+    public Func<Window, IReadOnlyList<OrganizerItem>, PageShape?[]?> AskShape { get; init; } = PageShapeDialog.Ask;
 }
 
 /// <summary>
-/// Vista de miniaturas para reorganizar: arrastrar para mover, selección múltiple con Ctrl o Mayús,
-/// girar, eliminar, insertar páginas de otro PDF y deshacer. Al guardar se genera un archivo nuevo;
-/// el documento abierto no cambia.
+/// Vista de miniaturas para reorganizar: arrastrar para mover, selección múltiple con Ctrl o Mayús, girar, eliminar, duplicar, recortar,
+/// insertar páginas en blanco o de otros PDF, copiarlas a otra pestaña y deshacer. Al guardar se genera un archivo nuevo; el documento abierto
+/// no cambia.
 /// </summary>
 public sealed class OrganizerWindow : Window
 {
     private const string DragFormat = "ThorPdf.OrganizerItems";
 
     private readonly DocumentViewModel _doc;
-    private readonly Func<Window, PagePick[], Task<bool>> _save;
-    private readonly Func<Window, Task<(SourceInfo Info, string Name)?>> _loadSource;
+    private readonly OrganizerActions _actions;
     private readonly ObservableCollection<OrganizerItem> _items = [];
-    private readonly Stack<(OrganizerItem Item, int Turns)[]> _undo = new();
+    private readonly Stack<ItemState[]> _undo = new(), _redo = new();
     private readonly ListBox _list;
     private readonly Canvas _overlay = new() { IsHitTestVisible = false };
     private readonly Rectangle _marker = new() { Width = 3, Fill = SystemColors.HighlightBrush, Visibility = Visibility.Collapsed };
@@ -110,13 +50,18 @@ public sealed class OrganizerWindow : Window
     private bool _deferSingleSelect;
     private bool _busy;
 
-    public OrganizerWindow(DocumentViewModel doc,
-        Func<Window, PagePick[], Task<bool>> save,
-        Func<Window, Task<(SourceInfo Info, string Name)?>> loadSource)
+    /// <summary>El avance al guardar.</summary>
+    internal WorkIndicator Work { get; } = new();
+    private bool _choosing;
+    private readonly MenuItem _paste;
+
+    /// <summary>Cómo estaba una página al anotar un paso: con esto, deshacer devuelve también lo que estaba elegido.</summary>
+    private readonly record struct ItemState(OrganizerItem Item, int Turns, PageShape? Shape, bool Selected);
+
+    internal OrganizerWindow(DocumentViewModel doc, OrganizerActions actions)
     {
         _doc = doc;
-        _save = save;
-        _loadSource = loadSource;
+        _actions = actions;
         Title = L.F($"Organizar páginas — {doc.Title}");
         Width = 980;
         Height = 700;
@@ -155,21 +100,42 @@ public sealed class OrganizerWindow : Window
         _list.DragOver += List_DragOver;
         _list.DragLeave += (_, _) => _marker.Visibility = Visibility.Collapsed;
         _list.Drop += List_Drop;
-        _list.SelectionChanged += (_, _) => UpdateStatus();
+        _list.SelectionChanged += (_, _) =>
+        {
+            if (!_choosing) UpdateStatus();
+        };
         _overlay.Children.Add(_marker);
 
         var toolbar = new ToolBar();
         toolbar.Items.Add(ToolButton("\uE7AD", L.T("Girar a la izquierda (Ctrl+L)"), (_, _) => RotateSelected(-1), mirror: true));
         toolbar.Items.Add(ToolButton("\uE7AD", L.T("Girar a la derecha (Ctrl+R)"), (_, _) => RotateSelected(1)));
+        toolbar.Items.Add(ToolButton("\uE7A8", L.T("Recortar o cambiar el tamaño de las páginas elegidas"), (_, _) => ShapeSelected()));
+        toolbar.Items.Add(ToolButton("\uE8C8", L.T("Duplicar las páginas elegidas (Ctrl+D)"), (_, _) => DuplicateSelected()));
         toolbar.Items.Add(ToolButton("\uE74D", L.T("Eliminar las páginas elegidas (Supr)"), (_, _) => DeleteSelected()));
         toolbar.Items.Add(new Separator());
         toolbar.Items.Add(ToolButton("\uE76B", L.T("Mover a la izquierda (Ctrl+←)"), (_, _) => MoveSelectedBy(-1)));
         toolbar.Items.Add(ToolButton("\uE76C", L.T("Mover a la derecha (Ctrl+→)"), (_, _) => MoveSelectedBy(1)));
         toolbar.Items.Add(new Separator());
-        toolbar.Items.Add(TextButton(L.T("Insertar PDF…"), L.T("Inserta todas las páginas de otro PDF después de las elegidas (o al final)"), async (_, _) => await InsertAsync()));
-        toolbar.Items.Add(ToolButton("\uE7A7", L.T("Deshacer (Ctrl+Z)"), (_, _) => Undo()));
+        _paste = MenuItem(L.T("Páginas _copiadas"), "Ctrl+V", async () => await InsertAsync(_actions.Paste));
+        toolbar.Items.Add(MenuButton(L.T("Insertar"), L.T("Agrega páginas después de las elegidas (o al final)"),
+        [
+            MenuItem(L.T("Página en _blanco…"), "", InsertBlank),
+            MenuItem(L.T("De un _archivo…"), "", async () => await InsertAsync(_actions.FromFile)),
+            MenuItem(L.T("De otra _pestaña…"), "", async () => await InsertAsync(_actions.FromTab)),
+            _paste,
+        ]));
+        toolbar.Items.Add(ToolButton("\uF413", L.T("Copiar las páginas elegidas, para pegarlas en otro documento (Ctrl+C)"), async (_, _) => await CopyAsync()));
         toolbar.Items.Add(new Separator());
-        toolbar.Items.Add(ToolButton("\uE8B3", L.T("Elegir todas (Ctrl+A)"), (_, _) => _list.SelectAll()));
+        toolbar.Items.Add(ToolButton("\uE7A7", L.T("Deshacer (Ctrl+Z)"), (_, _) => Undo()));
+        toolbar.Items.Add(ToolButton("\uE7A6", L.T("Rehacer (Ctrl+Y)"), (_, _) => Redo()));
+        toolbar.Items.Add(new Separator());
+        toolbar.Items.Add(MenuButton(L.T("Elegir"), L.T("Elige varias páginas a la vez, según el orden que se ve"),
+        [
+            MenuItem(L.T("_Todas"), L.T("Ctrl+A"), () => _list.SelectAll()),
+            MenuItem(L.T("_Impares"), "", () => Choose(i => i.Position % 2 == 1)),
+            MenuItem(L.T("_Pares"), "", () => Choose(i => i.Position % 2 == 0)),
+            MenuItem(L.T("In_vertir la selección"), "", () => { var was = SelectedSet(); Choose(i => !was.Contains(i)); }),
+        ]));
 
         var saveButton = new Button { Content = L.T("Guardar como…"), IsDefault = false, MinWidth = 120, Margin = new Thickness(0, 0, 8, 0) };
         saveButton.Click += async (_, _) => await SaveAsync();
@@ -189,7 +155,10 @@ public sealed class OrganizerWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { saveButton, close } };
         DockPanel.SetDock(buttons, Dock.Right);
         bottom.Children.Add(buttons);
-        bottom.Children.Add(_status);
+        bottom.Children.Add(new Grid { Children = { _status, Work } });
+        Work.Margin = _status.Margin;
+        Work.IsVisibleChanged += (_, _) => _status.Visibility = Work.IsVisible ? Visibility.Hidden : Visibility.Visible;
+        Closing += (_, e) => e.Cancel |= Work.IsRunning;
 
         var center = new Grid();
         center.Children.Add(_list);
@@ -221,19 +190,27 @@ public sealed class OrganizerWindow : Window
 
     private const string PanelXaml = "<ItemsPanelTemplate " + Ns + "><WrapPanel IsItemsHost='True' Margin='6' /></ItemsPanelTemplate>";
 
-    private const string ItemTemplateXaml = "<DataTemplate " + Ns + ">" +
-        "<StackPanel Width='150'>" +
+    /// <summary>La miniatura sola, con su giro, su recorte y su tamaño: la usa también la ventana de recortar.</summary>
+    internal const string PageXaml =
         "  <Grid Width='140' Height='140'>" +
         "    <Border Background='White' BorderBrush='#55000000' BorderThickness='1' HorizontalAlignment='Center' VerticalAlignment='Center'" +
-        "            Width='{Binding ThumbWidth}' Height='{Binding ThumbHeight}'>" +
+        "            Width='{Binding ThumbWidth}' Height='{Binding ThumbHeight}' ToolTip='{Binding SizeText}'>" +
         "      <Border.LayoutTransform><RotateTransform Angle='{Binding Angle}' /></Border.LayoutTransform>" +
         "      <Grid>" +
-        "        <Image Source='{Binding Thumb}' Stretch='Fill' RenderOptions.BitmapScalingMode='HighQuality' />" +
+        "        <Canvas ClipToBounds='True'>" +
+        "          <Image Source='{Binding Thumb}' Stretch='Fill' RenderOptions.BitmapScalingMode='HighQuality' Clip='{Binding ImageClip}'" +
+        "                 Canvas.Left='{Binding ImageLeft}' Canvas.Top='{Binding ImageTop}' Width='{Binding ImageWidth}' Height='{Binding ImageHeight}' />" +
+        "        </Canvas>" +
         "        <TextBlock Text='{Binding Placeholder}' Visibility='{Binding PlaceholderVisibility}' Foreground='#444' FontSize='11'" +
         "                   TextWrapping='Wrap' TextAlignment='Center' VerticalAlignment='Center' Margin='4' />" +
         "      </Grid>" +
         "    </Border>" +
-        "  </Grid>" +
+        "  </Grid>";
+
+    internal static DataTemplate PageTemplate => (DataTemplate)XamlReader.Parse("<DataTemplate " + Ns + ">" + PageXaml + "</DataTemplate>");
+
+    private const string ItemTemplateXaml = "<DataTemplate " + Ns + ">" +
+        "<StackPanel Width='150'>" + PageXaml +
         "  <TextBlock Text='{Binding Caption}' HorizontalAlignment='Center' Margin='0,4,0,0' FontSize='12' />" +
         "</StackPanel></DataTemplate>";
 
@@ -258,7 +235,42 @@ public sealed class OrganizerWindow : Window
         return b;
     }
 
+    private static MenuItem MenuItem(string text, string keys, Action click)
+    {
+        var item = new MenuItem { Header = text, InputGestureText = keys };
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    private Button MenuButton(string text, string tip, MenuItem[] items)
+    {
+        var menu = new ContextMenu { ItemsSource = items, Placement = PlacementMode.Bottom };
+        var content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                new TextBlock { Text = text },
+                new TextBlock { Text = "\uE70D", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        var b = new Button { Content = content, ToolTip = tip, Padding = new Thickness(8, 4, 8, 4), ContextMenu = menu };
+        System.Windows.Automation.AutomationProperties.SetName(b, text);
+        b.Click += (_, _) =>
+        {
+            _paste.IsEnabled = _actions.Copied() is not null;
+            _paste.Header = _actions.Copied() is { } copied ? copied.Replace("_", "__", StringComparison.Ordinal) : L.T("Páginas _copiadas");
+            menu.PlacementTarget = b;
+            menu.IsOpen = true;
+        };
+        return b;
+    }
+
     // ---------------------------------------------------------------- Estado
+
+    internal IReadOnlyList<OrganizerItem> Items => _items;
+    internal ListBox List => _list;
+    internal string StatusText => _status.Text;
 
     private void Renumber()
     {
@@ -268,8 +280,8 @@ public sealed class OrganizerWindow : Window
     private void UpdateStatus()
     {
         int selected = _list?.SelectedItems.Count ?? 0;
-        int inserted = _items.Count(i => i.IsInserted);
-        int removed = _doc.PageCount - _items.Count(i => !i.IsInserted);
+        int inserted = _items.Count(i => i.IsInserted || i.IsBlank || i.IsCopy);
+        int removed = _doc.PageCount - _items.Where(i => i.Source == 0).Select(i => i.PageIndex).Distinct().Count();
         string text = L.F($"{_items.Count} páginas");
         if (selected > 0) text += L.F($" · {selected} elegidas");
         if (removed > 0) text += L.F($" · {removed} eliminadas");
@@ -277,9 +289,16 @@ public sealed class OrganizerWindow : Window
         _status.Text = text;
     }
 
+    private ItemState[] State()
+    {
+        var selected = SelectedSet();
+        return [.. _items.Select(i => new ItemState(i, i.Turns, i.Shape, selected.Contains(i)))];
+    }
+
     private void Snapshot()
     {
-        _undo.Push([.. _items.Select(i => (i, i.Turns))]);
+        _redo.Clear();
+        _undo.Push(State());
         if (_undo.Count > 200)
         {
             var keep = _undo.Take(100).Reverse().ToArray();
@@ -288,31 +307,54 @@ public sealed class OrganizerWindow : Window
         }
     }
 
-    private void Undo()
+    private void Undo() => Restore(_undo, _redo, L.T("No hay nada que deshacer."));
+    private void Redo() => Restore(_redo, _undo, L.T("No hay nada que rehacer."));
+
+    private void Restore(Stack<ItemState[]> from, Stack<ItemState[]> to, string nothing)
     {
-        if (_undo.Count == 0)
+        if (from.Count == 0)
         {
-            _status.Text = L.T("No hay nada que deshacer.");
+            _status.Text = nothing;
             return;
         }
-        var state = _undo.Pop();
+        to.Push(State());
+        var state = from.Pop();
         _items.Clear();
-        foreach (var (item, turns) in state)
+        foreach (var (item, turns, shape, _) in state)
         {
             item.Turns = turns;
+            item.Shape = shape;
             _items.Add(item);
         }
         Renumber();
+        Reselect(state.Where(s => s.Selected).Select(s => s.Item));
         UpdateStatus();
     }
 
-    private List<OrganizerItem> SelectedInOrder() =>
-        [.. _items.Where(i => _list.SelectedItems.Contains(i))];
+    private HashSet<OrganizerItem> SelectedSet() => [.. _list.SelectedItems.Cast<OrganizerItem>()];
+
+    private List<OrganizerItem> SelectedInOrder()
+    {
+        var selected = SelectedSet();
+        return [.. _items.Where(selected.Contains)];
+    }
+
+    /// <summary>Dónde van las páginas nuevas: después de las elegidas o, sin ninguna, al final.</summary>
+    private int InsertionPoint() => SelectedInOrder() is [.., var last] ? _items.IndexOf(last) + 1 : _items.Count;
+
+    private void Choose(Func<OrganizerItem, bool> which)
+    {
+        Reselect([.. _items.Where(which)]);
+        UpdateStatus();
+        _list.Focus();
+    }
 
     private void Reselect(IEnumerable<OrganizerItem> items)
     {
+        _choosing = true; // con miles de páginas, contar las elegidas después de cada una se nota
         _list.SelectedItems.Clear();
         foreach (var i in items) _list.SelectedItems.Add(i);
+        _choosing = false;
         if (_list.SelectedItems.Count > 0) _list.ScrollIntoView(_list.SelectedItems[0]);
     }
 
@@ -379,28 +421,84 @@ public sealed class OrganizerWindow : Window
         UpdateStatus();
     }
 
-    private async Task InsertAsync()
+    private void DuplicateSelected()
+    {
+        var sel = SelectedInOrder();
+        if (sel.Count == 0)
+        {
+            _status.Text = L.T("Elija primero las páginas que quiere duplicar.");
+            return;
+        }
+        Insert([.. sel.Select(i => i.Copy())]);
+    }
+
+    private void InsertBlank()
+    {
+        var sel = SelectedInOrder();
+        var like = sel.Count > 0 ? sel[^1] : _items[^1];
+        if (_actions.AskBlank(this, like, sel.Count > 0) is not { } choice) return;
+        Insert([.. Enumerable.Range(0, choice.Count).Select(_ => OrganizerItem.Blank(choice.WidthPt, choice.HeightPt))], choice.Before && sel.Count > 0 ? _items.IndexOf(sel[0]) : null);
+    }
+
+    private void ShapeSelected()
+    {
+        var sel = SelectedInOrder();
+        if (sel.Count == 0)
+        {
+            _status.Text = L.T("Elija primero las páginas que quiere recortar o cambiar de tamaño.");
+            return;
+        }
+        if (_actions.AskShape(this, sel) is not { } shapes) return;
+        Snapshot();
+        for (int i = 0; i < sel.Count; i++) sel[i].Shape = shapes[i];
+        UpdateStatus();
+    }
+
+    private bool Insert(List<OrganizerItem> added, int? at = null)
+    {
+        if (_items.Count + added.Count > Limits.MaxPages)
+        {
+            _status.Text = L.F($"El documento no puede pasar de {Limits.MaxPages:N0} páginas.");
+            return false;
+        }
+        int index = at ?? InsertionPoint();
+        Snapshot();
+        for (int i = 0; i < added.Count; i++) _items.Insert(index + i, added[i]);
+        Renumber();
+        Reselect(added);
+        UpdateStatus();
+        return true;
+    }
+
+    /// <summary>Guarda en memoria las páginas elegidas, para pegarlas en este documento o en otro.</summary>
+    private async Task CopyAsync()
+    {
+        var sel = SelectedInOrder();
+        if (_busy || sel.Count == 0)
+        {
+            if (!_busy) _status.Text = L.T("Elija primero las páginas que quiere copiar.");
+            return;
+        }
+        _busy = true;
+        try
+        {
+            if (await _actions.Copy(this, [.. sel.Select(i => i.Pick)])) _status.Text = L.F($"Copiadas: {sel.Count} páginas. Para pegarlas en otro documento, abra ahí esta ventana y pulse Ctrl+V.");
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task InsertAsync(Func<Window, Task<(SourceInfo Info, string Name)?>> load)
     {
         if (_busy) return;
         _busy = true;
         try
         {
-            if (await _loadSource(this) is not { } loaded) return;
-            var sel = SelectedInOrder();
-            int at = sel.Count > 0 ? _items.IndexOf(sel[^1]) + 1 : _items.Count;
-            Snapshot();
-            var added = new List<OrganizerItem>();
-            for (int p = 0; p < loaded.Info.PageCount; p++)
-            {
-                var size = loaded.Info.Pages[p];
-                var item = new OrganizerItem(loaded.Info.SourceId, p, loaded.Name, size.WidthPt, size.HeightPt, 0);
-                _items.Insert(at + p, item);
-                added.Add(item);
-            }
-            Renumber();
-            Reselect(added);
-            UpdateStatus();
-            _ = LoadSourceThumbnailsAsync(added, loaded.Info);
+            if (await load(this) is not { } loaded) return;
+            var added = loaded.Info.Pages.Select((size, p) => new OrganizerItem(loaded.Info.SourceId, p, loaded.Name, size.WidthPt, size.HeightPt, 0)).ToList();
+            if (Insert(added)) _ = LoadSourceThumbnailsAsync(added, loaded.Info);
         }
         finally
         {
@@ -415,13 +513,20 @@ public sealed class OrganizerWindow : Window
             foreach (var item in items)
             {
                 if (_closing.IsCancellationRequested) return;
-                item.Thumb = await _doc.RenderSourceThumbAsync(info.SourceId, item.PageIndex, info.Pages[item.PageIndex], OrganizerItem.Box, _closing.Token);
+                ShowThumb(item, await _doc.RenderSourceThumbAsync(info.SourceId, item.PageIndex, info.Pages[item.PageIndex], OrganizerItem.Box, _closing.Token));
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or Engine.EngineFaultedException)
         {
             // Sin miniatura se muestra la tarjeta con el nombre del archivo y el número de página.
         }
+    }
+
+    /// <summary>También en las copias que se hayan hecho mientras se dibujaba.</summary>
+    private void ShowThumb(OrganizerItem item, ImageSource? thumb)
+    {
+        item.Thumb = thumb;
+        foreach (var copy in _items.Where(i => i.IsCopy && i.Thumb is null && i.Source == item.Source && i.PageIndex == item.PageIndex)) copy.Thumb = thumb;
     }
 
     private async Task SaveAsync()
@@ -435,8 +540,8 @@ public sealed class OrganizerWindow : Window
         _busy = true;
         try
         {
-            var picks = _items.Select(i => new PagePick(i.Source, i.PageIndex, i.Turns)).ToArray();
-            if (await _save(this, picks)) Close();
+            var picks = _items.Select(i => i.Pick).ToArray();
+            if (await _actions.Save(this, picks)) Close();
         }
         finally
         {
@@ -449,10 +554,11 @@ public sealed class OrganizerWindow : Window
         try
         {
             // Una a la vez y en orden: el motor atiende primero las páginas visibles de la ventana principal.
-            foreach (var item in _items.Where(i => i.Source == 0).ToArray())
+            foreach (var item in _items.Where(i => i.Source == 0 && i.Thumb is null).ToArray())
             {
                 if (_closing.IsCancellationRequested) return;
-                item.Thumb = await _doc.RenderOrganizerThumbAsync(item.PageIndex, OrganizerItem.Box, _closing.Token);
+                var thumb = await _doc.RenderOrganizerThumbAsync(item.PageIndex, OrganizerItem.Box, _closing.Token);
+                ShowThumb(item, thumb);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or Engine.EngineFaultedException)
@@ -474,6 +580,23 @@ public sealed class OrganizerWindow : Window
                 break;
             case Key.Z when ctrl:
                 Undo();
+                e.Handled = true;
+                break;
+            case Key.Y when ctrl:
+                Redo();
+                e.Handled = true;
+                break;
+            case Key.D when ctrl:
+                DuplicateSelected();
+                e.Handled = true;
+                break;
+            case Key.C when ctrl:
+                _ = CopyAsync();
+                e.Handled = true;
+                break;
+            case Key.V when ctrl:
+                if (_actions.Copied() is null) _status.Text = L.T("No hay páginas copiadas.");
+                else _ = InsertAsync(_actions.Paste);
                 e.Handled = true;
                 break;
             case Key.L when ctrl:

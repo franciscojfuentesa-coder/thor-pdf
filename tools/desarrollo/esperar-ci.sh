@@ -12,7 +12,7 @@ until [ "$(gh api "$repo/actions/runs/$id" -q .status)" = completed ]; do sleep 
 gh api "$repo/actions/runs/$id" -q '.conclusion+" "+.html_url'
 job=$(gh api "$repo/actions/runs/$id/jobs" -q '.jobs[]|select(.name=="build").id')
 gh api "$repo/actions/jobs/$job/logs" > "$log"
-grep -a -E "error [A-Z]+[0-9]+|\[FAIL\]|Passed!|Failed!" "$log" | sed 's/^.\{29\}//' | sort -u | cut -c1-400 | head -40
+grep -a -E "error [A-Z]+[0-9]+|\[FAIL\]|Passed!|Failed!|Test Run Aborted|test run was aborted" "$log" | sed 's/^.\{29\}//' | sort -u | cut -c1-400 | head -40
 grep -a -n "Error Message" -A9 "$log" | sed 's/^[0-9]*.\{29\}//' | cut -c1-230 | head -50
 grep -a "\[MEDICION\]" "$log" | cut -c30-260
 # Imágenes de la interfaz, si build.ps1 lleva el bloque temporal de vistas-en-el-registro.ps1.

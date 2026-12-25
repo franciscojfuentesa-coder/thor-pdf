@@ -1,0 +1,16 @@
+{
+  "source": "https://github.com/bblanchon/pdfium-binaries",
+  "tag": "chromium/8206",
+  "pdfiumVersion": "161.0.8206.0",
+  "buildArgs": "pdf_enable_v8 = false, pdf_enable_xfa = false",
+  "pinnedOn": "2026-12-25",
+  "android-arm64": {
+    "archiveSha256": "d8112248d71d55a8a6d95377ae3fb9a683fdc795f29577d41c11fc6d9646ff9f",
+    "librarySha256": "01f1516a939a9605ac03956d45f5a441819adf23610405e094030a7f8c2086f4"
+  },
+  "android-x64": {
+    "archiveSha256": "19d6d72a623590912d43ffddbdc07fc34904d91932c143f2b7829b182a2b9ce0",
+    "librarySha256": "9dc9bd7e15581b6a5e7d2126e6bc6f2d8b12e6aca16cc6437aa32bf37056bdff"
+  },
+  "note": "La misma versión que Windows (pdfium.lock.json): se actualizan juntas. x64 solo para el emulador de las pruebas."
+}

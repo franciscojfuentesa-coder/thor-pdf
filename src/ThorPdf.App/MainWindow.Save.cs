@@ -99,6 +99,10 @@ public partial class MainWindow
 
     private bool _saving;
 
+    /// <summary>Un documento pesado tarda en guardarse: pasado un momento se dice qué falta. No se puede cancelar, porque comprobar y reemplazar van juntos.</summary>
+    private Task<T> ShowSavingAsync<T>(string target, Func<WorkReport?, Task<T>> save) => WorkBar.IsRunning ? save(null)
+        : WorkBar.RunAsync(L.T("Guardar"), L.F($"escribiendo {Path.GetFileName(target)}…"), (show, _) => save(show), canCancel: false, after: TimeSpan.FromMilliseconds(700));
+
     private async Task<string?> SaveUntilDoneAsync(DocumentViewModel doc, string target, int quarterTurns, bool isCopy)
     {
         bool signatureLoss = false, verify = true, recreate = false;
@@ -110,13 +114,14 @@ public partial class MainWindow
                 Mouse.OverrideCursor = Cursors.Wait;
                 bool verifiable = false;
                 string path = target;
-                var written = await SafeFile.WriteAsync(target, async file =>
+                var written = await ShowSavingAsync(path, show => SafeFile.WriteAsync(path, async file =>
                     {
                         if (await ProduceAsync(doc, file, quarterTurns, signatureLoss) is not { } made) throw new OperationCanceledException();
                         (verifiable, signatureLoss) = made;
                     },
                     async (file, length) =>
                     {
+                        show?.Say(L.F($"comprobando el archivo ({FormatSize(length)})…"));
                         byte[] head = new byte[(int)Math.Min(1024, length)];
                         if (await RandomAccess.ReadAsync(file, head, 0) == 0 || !LooksLikePdf(head)) throw new InvalidDataException(L.T("El motor devolvió un resultado que no es un PDF."));
                         if (verify && verifiable && doc.Client is { } client) await client.VerifyFileAsync(file, length, CancellationToken.None);
@@ -126,7 +131,7 @@ public partial class MainWindow
                     () =>
                     {
                         if (!recreate && doc.HasLost(path)) throw new OriginalMissingException();
-                    });
+                    }));
                 Mouse.OverrideCursor = null;
                 if (!verify)
                 {
@@ -260,7 +265,7 @@ public partial class MainWindow
             }
         }
         string text = PlainResultText(doc.IsEncrypted || _sources.Any(s => s.IsEncrypted), doc.IsSigned || _sources.Any(s => s.IsSigned),
-            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, losses);
+            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, WithPastedLosses(losses, pages));
         return text.Length == 0 || (AskPlainResult?.Invoke(text) ?? MessageBox.Show(owner, text, L.T("Crear un documento nuevo"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
     }
