@@ -32,6 +32,9 @@ internal sealed class OpenedPdf : IDisposable
     internal EngineLink Engine => _engine;
     internal int Restarts => _restarts;
 
+    /// <summary>Por qué se detuvo el motor la última vez, y con qué pedido. Solo para las pruebas: no se guarda ni se muestra.</summary>
+    internal string LastStop { get; private set; } = "";
+
     /// <param name="file">Pasa a ser de este objeto solo si se abre: si falla, sigue siendo de quien llama (para pedir la contraseña y reintentar).</param>
     public static async Task<OpenedPdf> OpenAsync(Context context, ParcelFileDescriptor file, string title, string? password)
     {
@@ -63,9 +66,10 @@ internal sealed class OpenedPdf : IDisposable
                 var drawn = await engine.RenderAsync(new RenderPageRequest(page, width, height, 0, mode));
                 return await Task.Run(() => ToBitmap(drawn));
             }
-            catch (EngineStoppedException) when (!_disposed && _restarts < MaxRestarts)
+            catch (EngineStoppedException ex) when (!_disposed && _restarts < MaxRestarts)
             {
                 _restarts++;
+                LastStop = $"página {page + 1} a {width} × {height}: {ex.InnerException?.GetType().Name ?? "el proceso terminó"} {ex.InnerException?.Message}";
                 engine.Dispose();
                 _engine = await EngineLink.StartAsync(_context);
                 var again = await _engine.OpenAsync(_file, _length, _password);

@@ -139,11 +139,14 @@ jobs:
           adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
           adb install -r pruebas-x64.apk
           adb shell cmd locale set-app-locales $PAQUETE --locales es-CL 2>/dev/null || true # desde Android 13; antes, en inglés
+          # En Android 10 solo el administrador del emulador puede cambiar el tema desde la prueba. La aplicación sigue con sus permisos de siempre.
+          if [ "${{ matrix.api }}" = 29 ]; then adb root; sleep 3; adb wait-for-device; fi
           adb logcat -c
           timeout 900 adb shell am instrument -w $PAQUETE/thorpdf.pruebas.Pruebas | tee resultado.txt
           mkdir -p capturas; adb pull /sdcard/Android/data/$PAQUETE/files/. capturas/ || true
           for f in capturas/*.jpg; do [ -f "$f" ] && base64 -w 4000 "$f" | sed "s/^/[VISTA] $(basename "$f") /"; done
           if ! grep -q "\[RESULTADO\] .* 0 fallidas" resultado.txt; then
+            adb logcat -d | grep -E "ActivityManager.*thorpdf" | tail -n 60
             adb logcat -d | grep -iE "thorpdf|mono|dotnet|AndroidRuntime|libc  |DEBUG  |avc: denied" | grep -v "avc:.*untrusted_app" | tail -n 200
             echo "::error::Hay pruebas de Android que no pasaron (API ${{ matrix.api }})."; exit 1
           fi

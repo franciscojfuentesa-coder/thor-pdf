@@ -48,6 +48,7 @@ public sealed class Pruebas : Instrumentation
         Try("Tocar dos veces acerca y vuelve", DoubleTap);
         Try("Separar los dedos acerca", Pinch);
         Try("Girar conserva la línea que se lee", Turns);
+        Try("El motor no se cayó en todo lo anterior", Steady);
         Try("Si el motor cae, la lectura sigue", Survives);
         Try("Modo oscuro de lectura y tema oscuro", DarkModes);
         Try("Leer mucho no acumula memoria", Memory);
@@ -334,15 +335,19 @@ public sealed class Pruebas : Instrumentation
         Check(OnWindow(() => Strip.Current.Page) == page, "Al volver, la misma página");
     }
 
+    private void Steady() => Check(OnWindow(() => _window.Pdf!.Restarts) == 0, OnWindow(() => $"{_window.Pdf!.Restarts} reinicios; el último, {_window.Pdf.LastStop}"));
+
     private void Survives()
     {
+        int before = OnWindow(() => _window.Pdf!.Restarts);
         OnWindow(() => _window.Pdf!.Engine.Quit());
         Thread.Sleep(500);
         var clock = Stopwatch.StartNew();
         OnWindow(() => _window.Pages.GoToPage(900));
         Sharp();
         Say($"[MEDICION] Recuperarse de una caída del motor y dibujar: {clock.ElapsedMilliseconds} ms.");
-        Check(OnWindow(() => _window.Pdf!.Restarts) == 1 && OnWindow(() => Strip.CurrentPage) == 900, "Debía seguir en la página 901 con un motor nuevo.");
+        int after = OnWindow(() => _window.Pdf!.Restarts), page = OnWindow(() => Strip.CurrentPage);
+        Check(after == before + 1 && page == 900, $"Debía seguir en la página 901 con un motor nuevo: página {page + 1}, reinicios {before} → {after}.");
     }
 
     private void DarkModes()
