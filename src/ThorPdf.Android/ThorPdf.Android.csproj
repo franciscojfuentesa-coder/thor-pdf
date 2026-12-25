@@ -35,6 +35,8 @@
              Exclude="..\ThorPdf.Worker\Program.cs;..\ThorPdf.Worker\Mitigations.cs;..\ThorPdf.Worker\SandboxSelfTest.cs;..\ThorPdf.Worker\PdfEngine.Images.cs" />
     <AndroidJavaSource Update="**\*.java" Bind="false" />
     <AndroidAsset Include="..\ThorPdf.App\Idiomas\en.json" Link="Assets\en.json" />
+    <AndroidAsset Include="..\..\native\pdfium\android-arm64\LICENSE" Link="Assets\LICENSE-pdfium.txt" />
+    <AndroidAsset Include="..\..\native\pdfium\android-arm64\licenses\*" LinkBase="Assets\licencias-pdfium" />
     <AndroidAsset Include="Idiomas\en-android.json" Link="Assets\en-android.json" />
     <AndroidAsset Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.md" LinkBase="Assets" />
     <AndroidAsset Include="..\..\tests\ThorPdf.Android.Tests\datos\con-clave.pdf" Link="Assets\con-clave.pdf" Condition="'$(ThorPruebas)' == 'true'" />

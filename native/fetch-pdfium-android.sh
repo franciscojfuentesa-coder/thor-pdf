@@ -12,6 +12,7 @@ for target in "$@"; do
     curl -fsSL --retry 3 -o "$target/pdfium.tgz" "$(lock source)/releases/download/$(lock tag | sed 's#/#%2F#')/pdfium-$target.tgz"
     echo "$(lock "$target" archiveSha256)  $target/pdfium.tgz" | sha256sum -c --quiet
     tar -xzf "$target/pdfium.tgz" -C "$target" --strip-components=1 lib/libpdfium.so
+    tar -xzf "$target/pdfium.tgz" -C "$target" LICENSE licenses # se entregan con el APK
     rm "$target/pdfium.tgz"
     echo "$(lock "$target" librarySha256)  $target/libpdfium.so" | sha256sum -c --quiet
   fi

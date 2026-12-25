@@ -6,6 +6,8 @@ Toda dependencia nueva se registra aquí antes de añadirse, con licencia, orige
 | --- | --- | --- | --- | --- | --- |
 | .NET SDK / Runtime | 10.0 (LTS) | Plataforma | MIT | Sí (portable) | Firmado por Microsoft |
 | PDFium (pdfium-binaries) | chromium/8206 (PDFium 161.0.8206.0), sin V8 ni XFA; fijada en `native/pdfium/pdfium.lock.json` | Nativa | BSD-3 / Apache-2.0 | Sí | SHA-256 fijado |
+| PDFium para Android (experimental) | La misma, para ARM64; fijada en `native/pdfium/pdfium-android.lock.json` | Nativa | BSD-3 / Apache-2.0 | Solo en el APK | SHA-256 fijado del paquete y de la biblioteca. x64 solo para el emulador de las pruebas |
+| .NET para Android (componente del SDK) | La del SDK 10.0 | Plataforma | MIT | Solo en el APK | Firmado por Microsoft. Incluye el compilador de Android `r8` (BSD-3), que no se distribuye |
 | xunit | 2.9.3 | Pruebas | Apache-2.0 | No | Archivo de bloqueo NuGet |
 | xunit.runner.visualstudio | 2.8.2 | Pruebas | Apache-2.0 | No | Archivo de bloqueo NuGet |
 | Microsoft.NET.Test.Sdk | 17.12.0 | Pruebas | MIT | No | Archivo de bloqueo NuGet |

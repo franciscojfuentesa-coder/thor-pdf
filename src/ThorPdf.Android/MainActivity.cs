@@ -479,7 +479,11 @@ public sealed class MainActivity : Activity
 
     private void Notices()
     {
-        using var reader = new StreamReader(Assets!.Open("THIRD-PARTY-NOTICES.md"));
-        new AlertDialog.Builder(this).SetTitle(L.T("Avisos de terceros"))!.SetMessage(reader.ReadToEnd())!.SetPositiveButton(L.T("Cerrar"), (_, _) => { })!.Show();
+        string Read(string name)
+        {
+            using var reader = new StreamReader(Assets!.Open(name));
+            return reader.ReadToEnd();
+        }
+        new AlertDialog.Builder(this).SetTitle(L.T("Avisos de terceros"))!.SetMessage(Read("THIRD-PARTY-NOTICES.md") + "\n\n" + Read("LICENSE-pdfium.txt"))!.SetPositiveButton(L.T("Cerrar"), (_, _) => { })!.Show();
     }
 }

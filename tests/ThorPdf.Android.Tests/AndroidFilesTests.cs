@@ -69,6 +69,19 @@ public sealed partial class AndroidFilesTests
         Assert.Empty(missing);
     }
 
+    /// <summary>El avance que se informa sale de la tabla, no de una impresión.</summary>
+    [Fact]
+    public void Progress_MatchesTheParityTable()
+    {
+        string text = File.ReadAllText(Path.Combine(s_root, "docs", "android", "paridad-funcional.md"));
+        string[] known = ["Pendiente", "En investigación", "En desarrollo", "Implementado", "Compilado", "Verificado automáticamente", "Validado manualmente", "Limitación técnica", "No aplicable"];
+        var states = text[..text.IndexOf("## Lo nuevo", StringComparison.Ordinal)].Split('\n').Where(l => l.StartsWith("| ", StringComparison.Ordinal) && !l.StartsWith("| Área", StringComparison.Ordinal))
+            .Select(l => l.Split('|')[3].Trim()).ToList();
+        Assert.All(states, s => Assert.Contains(s, known));
+        int all = states.Count(s => s != "No aplicable"), done = states.Count(s => s is "Verificado automáticamente" or "Validado manualmente");
+        Assert.Contains($"Avance: {done} de {all} funciones verificadas ({Math.Round(100.0 * done / all)} %)", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Pixels_ChangeTheirOrder_AndBecomeOpaque()
     {
