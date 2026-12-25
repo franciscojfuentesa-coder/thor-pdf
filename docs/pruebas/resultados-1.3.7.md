@@ -49,6 +49,19 @@ Aparecieron al preparar la 1.3.8 y están también en la 1.3.6 publicada. Los cu
 | Al comprimir, una imagen con transparencia suave podía quedar opaca | Si traía su propia máscara |
 | Una imagen transparente quedaba opaca | Al eliminar otra con la misma transparencia y mover la primera |
 
+## Lectura: dos defectos más, también de antes
+
+Aparecieron por dos pruebas que fallaron en las compilaciones de cierre. Las dos causas se midieron en Windows, con el código anterior y el corregido.
+
+| Qué pasaba | Cuándo | Antes | Ahora |
+|---|---|---|---|
+| El número de «página actual» quedaba en una anterior a la que se veía. Lo usan girar, imprimir y exportar esa página | Al saltar a otra página en un equipo lento | 8 de 529 saltos, con demoras simuladas | 0 de 623 |
+| La vista volvía al comienzo, y el número seguía igual | Al cambiar entre claro y oscuro, desde THOR o desde Windows | Siempre | Se queda en su lugar |
+
+Buscar la página actual sigue costando centésimas de milisegundo por paso, y desplazarse tarda lo mismo. Se descartó una primera idea, corregir más veces la posición después de un salto: la falla seguía.
+
+En la 1.3.6 publicada el código es el mismo en lo esencial, pero no se midió ahí.
+
 ## Conversión
 
 | Punto | Resultado |
