@@ -14,6 +14,8 @@ Versión de prueba, sin publicar. Cierra la 1.3.9: sin funciones nuevas.
 
 ### Corregido
 
+- Al arrastrar la barra de desplazamiento en documentos largos, las pausas más largas casi se habían duplicado desde la 1.3.7. Vuelven a ser parecidas
+  a las de la 1.3.6, sin perder la exactitud del número de página.
 - Al editar un párrafo o agregar texto con la fuente de reemplazo (Arial, Times o Courier), los espacios y guiones quedaban con otro código. Se veían
   bien, pero un RUT o un correo con guion no se encontraba al buscarlo, y al copiarlo salía distinto. Pasaba desde antes de la 1.3.6.
 - En «Imágenes a PDF», la lista de tamaños cortaba su texto (beta.3).

@@ -61,7 +61,49 @@ La misma compilación prueba junto todo lo de la 1.3.6, la 1.3.7, la 1.3.8 y la 
 
 ## Rendimiento frente a la 1.3.6 y la 1.3.8
 
-**Pendiente:** medición en curso.
+Medianas de 9 rondas alternadas en la misma máquina de GitHub, con documentos ficticios. Los tiempos solo se comparan dentro de cada fila: otra máquina da otros.
+
+| Medida | 1.3.6 | 1.3.8 | 1.3.9 |
+|---|---|---|---|
+| Arranque sin PDF, en caliente | 842 ms | 884 ms | 882 ms |
+| Arranque con PDF, en caliente | 1.222 ms | 1.277 ms | 1.267 ms |
+| Arranque en frío (varía mucho) | 4.436 ms | 5.994 ms | 4.559 ms |
+| Abrir y ver 2.000 páginas de texto | 541 ms | 552 ms | 591 ms |
+| Abrir y ver 1.000 páginas con imágenes | 536 ms | 571 ms | 549 ms |
+| 100 imágenes grandes: primera página | 373 ms | 382 ms | 447 ms |
+| 100 imágenes grandes: guardar | 676 ms | 677 ms | 678 ms |
+| Ventana vacía | 52 MB | 53 MB | 52 MB |
+| Memoria máxima, 1.000 páginas con imágenes | 213 MB | 203 MB | 194 MB |
+| 10 pestañas abiertas y luego en reposo | 407 y 227 MB | 410 y 228 MB | 406 y 225 MB |
+| Volver a una pestaña en reposo | 177 ms | 186 ms | 186 ms |
+| Después de 12 ciclos de abrir y cerrar | 72 MB | 83 MB | 84 MB |
+| Lugares o cambios perdidos | 0 | 0 | 0 |
+
+**Abrir es algo más lento que en la 1.3.6:** entre 10 y 75 ms según el documento. En la medición por cambios ya aparece en la 1.3.7 y no viene de uno solo. No se corrigió.
+
+### Pausas al desplazarse
+
+Las más largas habían crecido. Se midió cada etapa por separado hasta dar con la causa: la corrección de la 1.3.7 que mantiene exacto el número de página escribía el casillero a mitad de la distribución de la ventana, y obligaba
+a repetirla. Ahora el número se sabe en el acto y se escribe una vez, después de dibujar.
+
+| Pausa, 9 rondas | 1.3.6 | Antes del arreglo | 1.3.9 |
+|---|---|---|---|
+| 2.000 páginas de texto: la más larga con rueda y barra | 65 ms | 121 ms | 76 ms |
+| 2.000 páginas de texto: 95 % al arrastrar la barra | 58 ms | 96 ms | 63 ms |
+| 1.000 páginas con imágenes: la más larga con rueda y barra | 49 ms | 96 ms | 51 ms |
+| 1.000 páginas con imágenes: 95 % al arrastrar la barra | 39 ms | 70 ms | 39 ms |
+
+El trabajo diferido está incluido en esas pausas: la medición espera a que la ventana termine todo. A cambio, el procesador de la ventana trabaja entre 5 y 12 % más que en la 1.3.6 en el mismo recorrido, porque ahora sí sigue el
+número de página mientras se arrastra.
+
+### Conversiones y otros
+
+| Medida (compilación de la beta.5) | Resultado |
+|---|---|
+| 60 páginas con fotos (50 MB) a Word | 4,4 a 6,8 s; 0,8 MB; como máximo 299 MB más en la ventana y 84 en el motor; al terminar, se devuelven |
+| Lo mismo a PowerPoint | 10,5 a 16 s; 20,7 MB; 390 y 95 MB más; al terminar, quedan entre 3 y 6 MB |
+| Guardar una copia de 133 MB | 2,1 s |
+| Buscar en 2.000 páginas | 18,3 s, y la ventana nunca espera más de 2 ms |
 
 ## OCR y traducción
 
@@ -83,7 +125,7 @@ motor del traductor usa unos 380 MB y se cierra solo.
 - Los archivos de Excel no llevan fórmulas ni vínculos sacados del PDF, y los de Word solo vínculos a direcciones web o de correo.
 - Convertir no respeta la restricción de «no copiar» de un PDF protegido, igual que copiar texto en todas las versiones anteriores: THOR la muestra en Propiedades y dice que es de cortesía. Las imágenes sí la respetan. Cambiarlo es
   decisión de Francisco.
-- **Pendiente:** el análisis de vulnerabilidades de la beta.5.
+- El análisis de vulnerabilidades no encontró ninguna conocida en los paquetes NuGet, que solo usan las pruebas. Los motores nativos los revisa `vigilancia.yml` cada lunes.
 
 ## Límites
 
