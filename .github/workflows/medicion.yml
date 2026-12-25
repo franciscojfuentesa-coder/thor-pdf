@@ -25,4 +25,9 @@ jobs:
           dotnet build tests/ThorPdf.App.Tests -c Release -v quiet -clp:ErrorsOnly
           dotnet test tests/ThorPdf.App.Tests -c Release --no-build --logger "console;verbosity=normal" --filter "FullyQualifiedName~Repetir_Salto"
           Get-ChildItem artifacts/mediciones -Filter *.txt | ForEach-Object { Get-Content $_ -Encoding utf8 | ForEach-Object { Write-Host "[SALTO] $_" } }
+          foreach ($antes in '1', '0') {
+            $env:SALTO_ANTES = $antes
+            $r = dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter "FullyQualifiedName~ReadingPlaceTests&FullyQualifiedName!~Repetir" | Select-String 'Passed!|Failed|Expected|Actual'
+            Write-Host "[HISTORIAL] antes=$antes $($r -join ' / ')"
+          }
           exit 0

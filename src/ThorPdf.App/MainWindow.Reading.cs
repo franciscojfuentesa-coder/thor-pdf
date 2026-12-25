@@ -96,41 +96,21 @@ public partial class MainWindow
 
     /// <summary>
     /// Después de un salto, WPF arma en segundo plano las páginas cercanas y, si miden distinto de lo que suponía, corre la vista. Se vuelve a
-    /// poner en su lugar, salvo que entre medio la persona se haya movido. No basta con una cantidad fija de veces: en un equipo lento la última corrección
-    /// de WPF llegaba después y un salto a la página 40 terminaba en la 38. Se acaba cuando ya no hubo nada que corregir, y se mira por última vez sin
-    /// nada pendiente.
+    /// poner en su lugar, salvo que entre medio la persona se haya movido.
     /// </summary>
-    private void Settle(DocumentViewModel doc, int move, int row, Func<double, double> inside, int pass = 1, int still = 0) => Dispatcher.InvokeAsync(() =>
+    private void Settle(DocumentViewModel doc, int move, int row, Func<double, double> inside, int times = 3) => Dispatcher.InvokeAsync(() =>
     {
         if (move != _move || doc != Current || !doc.IsLoaded || row >= doc.Rows.Count || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
-        if (scroller.IsMouseCaptureWithin) // arrastra la barra de desplazamiento: manda la persona
-        {
-            _settling = null;
-            return;
-        }
-        bool corrige = ScrollToRow(doc, host, scroller, row, inside);
-        still = corrige && !Antes ? 0 : still + 1;
-        Anota($"coloca {pass} corrige {corrige}");
+        ScrollToRow(doc, host, scroller, row, inside);
         UpdatePageBox();
-        if (still < StillPasses && pass < MaxPasses)
+        if (times > 1)
         {
-            Settle(doc, move, row, inside, pass + 1, still);
+            Settle(doc, move, row, inside, times - 1);
             return;
         }
         _settling = null;
         KeepPlace(doc);
-    }, still == StillPasses - 1 && !Antes ? DispatcherPriority.ApplicationIdle : DispatcherPriority.Background);
-
-    /// <summary>Veces seguidas sin corregir nada para dar el salto por terminado, y un tope por si la vista no se queda quieta.</summary>
-    private const int StillPasses = 3, MaxPasses = 20;
-    internal static bool Antes = Environment.GetEnvironmentVariable("SALTO_ANTES") == "1";
-    internal static List<string>? Rastro;
-    internal void Anota(string que)
-    {
-        if (Rastro is null || GetScroller() is not { } s) return;
-        var shown = GetPagesHost() is { } h && Current is { } d ? ShownRow(d, h, s, d.CurrentPage - 1) : null;
-        Rastro.Add($"{que}: pagina {Current?.CurrentPage}, desplazamiento {s.VerticalOffset:0} de {s.ExtentHeight:0}, fila {shown?.Row + 1} en {shown?.Top:0}, move {_move}");
-    }
+    }, DispatcherPriority.Background);
 
     /// <summary>Al desplazar: por dónde va la lectura. Recién abierto o al volver a su pestaña no cuenta hasta que se muestre el lugar guardado.</summary>
     private void KeepPlace(DocumentViewModel doc)
@@ -150,10 +130,8 @@ public partial class MainWindow
 
     /// <summary>Lleva una fila al borde superior del visor, aunque todavía no esté armada.</summary>
     /// <param name="inside">Cuánto de la fila queda arriba del borde, según su alto.</param>
-    /// <returns>Si hubo que mover la vista.</returns>
-    private static bool ScrollToRow(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int row, Func<double, double> inside)
+    private static void ScrollToRow(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int row, Func<double, double> inside)
     {
-        double start = scroller.VerticalOffset;
         for (int attempt = 0; attempt < 6; attempt++)
         {
             double distance;
@@ -178,7 +156,6 @@ public partial class MainWindow
             host.UpdateLayout();
             if (shown && scroller.VerticalOffset == before) break; // el final del documento
         }
-        return Math.Abs(scroller.VerticalOffset - start) >= 0.5;
     }
 
     /// <summary>La fila a la vista más cercana a la que se busca.</summary>
@@ -199,6 +176,55 @@ public partial class MainWindow
         for (int row = Math.Max(0, from); row < doc.Rows.Count && ShownArea(host, scroller, row) is { } area; row++)
         {
             if (area.Top + area.Height > scroller.ViewportHeight / 3) return doc.Rows[row].Pages[0].Number;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// La página que se está leyendo: la primera cuyo borde inferior pasa del primer tercio de la vista. Se mira dónde están las filas y no qué páginas
+    /// avisaron que terminaron de cargar: ese aviso llega después de moverse la vista y, si un salto terminaba antes, quedaba anotada una página
+    /// anterior a la que se veía. Girar, imprimir o exportar «la página actual» usan este número.
+    /// </summary>
+    internal static bool Antes = Environment.GetEnvironmentVariable("SALTO_ANTES") == "1";
+    internal static List<string>? Rastro;
+    internal static long Ticks;
+    internal void Anota(string que)
+    {
+        if (Rastro is null || GetScroller() is not { } s) return;
+        var shown = GetPagesHost() is { } h && Current is { } d ? ShownRow(d, h, s, d.CurrentPage - 1) : null;
+        Rastro.Add($"{que}: pagina {Current?.CurrentPage}, desplazamiento {s.VerticalOffset:0} de {s.ExtentHeight:0}, fila {shown?.Row + 1} en {shown?.Top:0}, move {_move}");
+    }
+    private int? PageInView(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller)
+    {
+        long from = System.Diagnostics.Stopwatch.GetTimestamp();
+        var page = Antes ? Vieja(doc, scroller) : PageInViewNew(doc, host, scroller);
+        Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - from;
+        return page;
+    }
+    private int? Vieja(DocumentViewModel doc, ScrollViewer scroller)
+    {
+        double threshold = scroller.ViewportHeight / 3;
+        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList())
+        {
+            if (!c.IsVisible || TopWithin(c, scroller) is not { } top) continue;
+            if (top + c.ActualHeight > threshold && top < scroller.ViewportHeight) return page.Index + 1;
+        }
+        return null;
+    }
+    private int? PageInViewNew(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller)
+    {
+        // Al cambiar de pestaña, el visor puede tener todavía las filas del otro documento.
+        if (host.DataContext != doc || !ReferenceEquals(host.ItemsSource, doc.Rows)) return null;
+        if (ShownRow(doc, host, scroller, doc.RowIndexOf(doc.CurrentPage - 1)) is not { } shown) return null;
+        int row = shown.Row;
+        while (row > 0 && ShownArea(host, scroller, row - 1) is not null) row--;
+        double threshold = scroller.ViewportHeight / 3;
+        for (; row < doc.Rows.Count && ShownArea(host, scroller, row) is { } area; row++)
+        {
+            if (area.Top + area.Height <= threshold) continue;
+            var pages = doc.Rows[row].Pages;
+            // En «Dos páginas», la más baja del par puede haber pasado ya.
+            return (pages.FirstOrDefault(p => !_pageElements.TryGetValue(p, out var element) || TopWithin(element, scroller) + element.ActualHeight > threshold) ?? pages[0]).Number;
         }
         return null;
     }

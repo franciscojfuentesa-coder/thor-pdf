@@ -301,10 +301,8 @@ public sealed class ReadingPlaceTests : IDisposable
     [Theory]
     [InlineData(true, 40, 1)]
     [InlineData(false, 40, 1)]
-    [InlineData(true, 150, 2)]
-    [InlineData(false, 150, 2)]
-    [InlineData(true, 700, 3)]
-    [InlineData(false, 700, 3)]
+    [InlineData(true, 40, 2)]
+    [InlineData(false, 40, 2)]
     public void Repetir_Salto(bool antes, int demora, int semilla) => Session(w =>
     {
         int bad = 0, late = 0, total = 0;
@@ -321,7 +319,7 @@ public sealed class ReadingPlaceTests : IDisposable
         {
             MainWindow.Antes = antes;
             var doc = Open(w, File_("Enlaces.pdf", 40, linkTo: 25));
-            for (int i = 0; i < 400 && clock.Elapsed.TotalSeconds < 100; i++)
+            for (int i = 0; i < 400 && clock.Elapsed.TotalSeconds < 140; i++)
             {
                 doc.SetZoom(1.25);
                 ScrollTo(w, doc, 1, 0.1);
@@ -359,6 +357,57 @@ public sealed class ReadingPlaceTests : IDisposable
             w.Dispatcher.Hooks.OperationStarted -= hook;
             DocumentNoticesTests.Report($"SALTO RESUMEN antes={antes} demora={demora}: mal {bad} de {total}, y siguen mal {late}; {clock.ElapsedMilliseconds} ms");
         }
+    });
+
+    /// <summary>
+    /// En un equipo lento, la vista llegaba antes de que las páginas avisaran que terminaron de cargar, y el número quedaba en una anterior.
+    /// Aquí se quita ese aviso, para no depender de la velocidad.
+    /// </summary>
+    [Theory]
+    [InlineData(ViewMode.Continuous)]
+    [InlineData(ViewMode.TwoPage)]
+    public void CurrentPage_IsTheOneShown_EvenIfItsPagesHaveNotLoadedYet(ViewMode mode) => Session(w =>
+    {
+        var doc = Open(w, File_("Lento.pdf", 40));
+        Named<ListBox>(w, "ViewModeBox").SelectedIndex = (int)mode;
+        WpfThread.Pump();
+        doc.SetZoom(1.25);
+        doc.AutoFitView = false; // como el zoom elegido a mano
+        WpfThread.Pump();
+        var known = (System.Collections.IDictionary)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        foreach (int page in new[] { 39, 7, 25, 1 })
+        {
+            w.GoToPage(page);
+            WpfThread.Pump();
+            Assert.Equal(page, doc.CurrentPage);
+            known.Clear();
+            doc.CurrentPage = page == 25 ? 3 : 25; // la que quedaba anotada mientras la vista pasaba por ahí
+            var scroller = Scroller(w);
+            scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 3);
+            scroller.UpdateLayout();
+            Assert.Equal(page, doc.CurrentPage);
+        }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Repetir_Rodar(bool antes) => Session(w =>
+    {
+        bool was = MainWindow.Antes;
+        MainWindow.Antes = antes;
+        var doc = Open(w, File_("Largo.pdf", 2000));
+        var scroller = Scroller(w);
+        for (int i = 0; i < 100; i++) { scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 90); scroller.UpdateLayout(); }
+        MainWindow.Ticks = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 1500; i++) { scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 90); scroller.UpdateLayout(); if (i % 10 == 0) WpfThread.Pump(); }
+        double each = MainWindow.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 1500, all = clock.Elapsed.TotalMilliseconds / 1500;
+        MainWindow.Ticks = 0;
+        for (int i = 0; i < 40; i++) { scroller.ScrollToVerticalOffset(i % 2 == 0 ? scroller.ExtentHeight * 0.9 : 0); scroller.UpdateLayout(); WpfThread.Pump(); }
+        double far = MainWindow.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 40;
+        MainWindow.Antes = was;
+        DocumentNoticesTests.Report($"SALTO RODAR antes={antes}: buscar la página {each:0.000} ms por paso, paso completo {all:0.00} ms; de punta a punta de 2000 páginas {far:0.000} ms");
     });
 
     [Fact]

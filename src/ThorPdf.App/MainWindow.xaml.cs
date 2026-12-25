@@ -551,7 +551,6 @@ public partial class MainWindow : Window
 
     private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
-        Anota($"cambio {e.VerticalChange:0} alto {e.ExtentHeightChange:0}");
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller) return;
         HideNoteTip();
         PlaceNoteCard();
@@ -570,22 +569,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
-        double threshold = scroller.ViewportHeight / 3;
-        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList()) // no todas las del documento: pueden ser miles
-        {
-            if (c.IsVisible)
-            {
-                if (TopWithin(c, scroller) is not { } top) continue;
-                // Una que ya no se muestra puede seguir armada un momento, puesta después de las visibles: no es la que se lee.
-                if (top + c.ActualHeight > threshold && top < scroller.ViewportHeight)
-                {
-                    doc.CurrentPage = page.Index + 1;
-                    break;
-                }
-            }
-        }
+        if (GetPagesHost() is { } host && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
         KeepPlace(doc);
+        Anota($"cambio {e.VerticalChange:0}");
         UpdatePageBox();
     }
 
