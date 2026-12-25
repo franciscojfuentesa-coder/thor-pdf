@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    THOR PDF para Android (experimental). Comparte con Windows ThorPdf.Core y el código del motor; no está en ThorPdf.slnx ni lo toca build.ps1:
+    la compilación de Windows no necesita nada de Android. Compila en .github/workflows/android.yml.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>29</SupportedOSPlatformVersion> <!-- Android 10: un proceso aislado por documento (bindIsolatedService) -->
+    <RuntimeIdentifiers Condition="'$(ThorEmulador)' != 'true'">android-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifiers Condition="'$(ThorEmulador)' == 'true'">android-x64</RuntimeIdentifiers>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ThorPdf.Movil</RootNamespace>
+    <AssemblyName>ThorPdf.Android</AssemblyName>
+    <Version>0.1.0-experimental.1</Version>
+    <!-- Provisional: el definitivo se elige con Francisco antes de publicar, porque después no se puede cambiar. -->
+    <ApplicationId>cl.thorpdf.experimental</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.0-experimental.1</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <AndroidUseInterpreter>false</AndroidUseInterpreter>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Sin paquetes NuGet: no hay nada que bloquear, y los componentes de Android de .NET no admiten el bloqueo. -->
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <RestoreLockedMode>false</RestoreLockedMode>
+    <!-- CA1416: el motor es el mismo de Windows y las partes propias de ese sistema no se usan aquí. -->
+    <NoWarn>$(NoWarn);CA1416;CS8981;XA4218</NoWarn>
+    <DefineConstants Condition="'$(ThorPruebas)' == 'true'">$(DefineConstants);THOR_PRUEBAS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
+    <!-- El motor, sin su arranque ni sus defensas de Windows y sin los códecs de imagen de Windows (ver EngineAndroid.cs). -->
+    <Compile Include="..\ThorPdf.Worker\*.cs" LinkBase="Motor"
+             Exclude="..\ThorPdf.Worker\Program.cs;..\ThorPdf.Worker\Mitigations.cs;..\ThorPdf.Worker\SandboxSelfTest.cs;..\ThorPdf.Worker\PdfEngine.Images.cs" />
+    <AndroidJavaSource Update="**\*.java" Bind="false" />
+    <AndroidAsset Include="..\ThorPdf.App\Idiomas\en.json" Link="Assets\en.json" />
+    <AndroidAsset Include="Idiomas\en-android.json" Link="Assets\en-android.json" />
+    <AndroidAsset Include="..\..\LICENSE;..\..\THIRD-PARTY-NOTICES.md" LinkBase="Assets" />
+    <AndroidAsset Include="..\..\tests\ThorPdf.Android.Tests\datos\con-clave.pdf" Link="Assets\con-clave.pdf" Condition="'$(ThorPruebas)' == 'true'" />
+    <!-- Descargada y verificada por native/fetch-pdfium-android.sh -->
+    <AndroidNativeLibrary Include="..\..\native\pdfium\android-arm64\libpdfium.so" Abi="arm64-v8a" Condition="'$(ThorEmulador)' != 'true'" />
+    <AndroidNativeLibrary Include="..\..\native\pdfium\android-x64\libpdfium.so" Abi="x86_64" Condition="'$(ThorEmulador)' == 'true'" />
+  </ItemGroup>
+</Project>
