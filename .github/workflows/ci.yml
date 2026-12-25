@@ -5,11 +5,12 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
-    # Lo que es solo de Android se compila en android.yml: aquí no cambia nada. En main y en las etiquetas se compila siempre.
+    # Lo que es solo de Android se compila en android.yml, y la documentación no cambia el programa. En main y en las etiquetas se compila siempre.
     paths-ignore:
       - 'src/ThorPdf.Android/**'
       - 'tests/ThorPdf.Android.Tests/**'
-      - 'docs/android/**'
+      - 'docs/**'
+      - '.gitignore'
       - 'native/fetch-pdfium-android.sh'
       - 'native/pdfium/pdfium-android.lock.json'
       - '.github/workflows/android.yml'
