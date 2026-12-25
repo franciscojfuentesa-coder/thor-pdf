@@ -103,7 +103,7 @@ internal sealed partial class PdfEngine
                     (moved, noRoom) = MakeRoom(page, L, R, T, B, ImageSpacing(page), exclude);
                 }
             }
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+            WriteStep(page);
             return new PlaceResult(true, moved, noRoom, UndoDepth: CommitStep());
         }
         catch
@@ -124,7 +124,7 @@ internal sealed partial class PdfEngine
         try
         {
             RemoveRecorded(page, FindImage(page, from));
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+            WriteStep(page);
             CommitStep();
             return true;
         }
@@ -164,7 +164,7 @@ internal sealed partial class PdfEngine
             int index = RemoveRecorded(page, old);
             InsertRecorded(page, image, index); // en el mismo lugar del orden: lo que estaba encima sigue encima
             image = IntPtr.Zero; // ahora pertenece a la página
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+            WriteStep(page);
             CommitStep();
             return true;
         }

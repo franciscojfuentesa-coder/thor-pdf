@@ -98,6 +98,38 @@ internal sealed partial class PdfEngine
         return index;
     }
 
+    /// <summary>Escribe en la página lo que cambió el paso en curso.</summary>
+    private void WriteStep(IntPtr page)
+    {
+        if (_step is { } step) RenewTransparency(step);
+        if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+    }
+
+    private uint _strokeAlpha = 255;
+
+    /// <summary>
+    /// PDFium escribe una sola vez cada transparencia y la reutiliza, pero la borra al quitar el objeto que la usaba: el siguiente con la misma quedaba
+    /// opaco. Con otra transparencia de contorno, que en estos objetos no se dibuja, la escribe de nuevo.
+    /// </summary>
+    private void RenewTransparency(EditStep step)
+    {
+        foreach (IntPtr obj in step.Matrices.Select(m => m.Object).Concat(step.Inserted).Concat(step.Removed.Select(r => r.Object)))
+        {
+            if (FPDFPageObj_HasTransparency(obj) == 0) continue;
+            const int FillText = 0;
+            bool noOutline = FPDFPageObj_GetType(obj) switch
+            {
+                FPDF_PAGEOBJ_IMAGE => true,
+                FPDF_PAGEOBJ_TEXT => FPDFTextObj_GetTextRenderMode(obj) == FillText,
+                FPDF_PAGEOBJ_PATH => FPDFPath_GetDrawMode(obj, out _, out int stroke) != 0 && stroke == 0,
+                _ => false,
+            };
+            if (!noOutline) continue;
+            _strokeAlpha = _strokeAlpha > 100 ? _strokeAlpha - 1 : 254;
+            _ = FPDFPageObj_SetStrokeColor(obj, 0, 0, 0, _strokeAlpha);
+        }
+    }
+
     /// <summary>Cierra el paso: queda en el historial (si cambió algo). Devuelve cuántos se pueden deshacer.</summary>
     private int CommitStep()
     {
@@ -141,6 +173,7 @@ internal sealed partial class PdfEngine
     private void Revert(EditStep step)
     {
         IntPtr page = EditPage(step.Page);
+        RenewTransparency(step);
         for (int i = step.Inserted.Count - 1; i >= 0; i--)
         {
             if (FPDFPage_RemoveObject(page, step.Inserted[i]) != 0) FPDFPageObj_Destroy(step.Inserted[i]);
@@ -153,7 +186,11 @@ internal sealed partial class PdfEngine
             if (index < 0 || index > count || FPDFPage_InsertObjectAtIndex(page, obj, (UIntPtr)index) == 0) FPDFPage_InsertObject(page, obj);
         }
         step.Removed.Clear(); // ahora son de la página
-        foreach (var (obj, matrix) in step.Matrices) _ = FPDFPageObj_SetMatrix(obj, matrix);
+        foreach (var (obj, matrix) in step.Matrices)
+        {
+            _ = FPDFPageObj_SetMatrix(obj, matrix);
+            FPDFPageObj_Transform(obj, 1, 0, 0, 1, 0, 0); // con las imágenes, PDFium no anota que cambiaron: volvía su recuadro, pero no ellas
+        }
         step.Matrices.Clear();
         if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo deshacer el cambio en la página.");
     }

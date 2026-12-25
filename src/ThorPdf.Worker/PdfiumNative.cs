@@ -355,6 +355,7 @@ internal static class PdfiumNative
 
     public const int FPDF_PAGEOBJ_IMAGE = 3;
     public const int FPDF_PAGEOBJ_TEXT = 1;
+    public const int FPDF_PAGEOBJ_PATH = 2;
     public const int FPDF_PAGEOBJ_FORM = 5;
 
     [DllImport(Lib, ExactSpelling = true)]
@@ -435,6 +436,12 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFPageObj_GetType(IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_HasTransparency(IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPath_GetDrawMode(IntPtr path, out int fillMode, out int stroke);
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFImageObj_GetImageMetadata(IntPtr imageObject, IntPtr page, out FPDF_IMAGEOBJ_METADATA metadata);
