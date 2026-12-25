@@ -118,7 +118,7 @@ devolución solo bajaría la cifra.
 
 ## Android
 
-Lo compartido (compresión, lectura de páginas y permisos de impresión) se llevó a la rama experimental. [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51847057168): 42 de 42 pruebas de lógica y 26 de 26 en Android 29, 35 y 36 (niveles de API), sin permisos. No se agregaron funciones: siguen 20 de 52.
+Lo compartido (compresión, lectura de páginas y permisos de impresión) se llevó a la rama experimental. [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51860125501): 42 de 42 pruebas de lógica y 26 de 26 en Android 29, 35 y 36 (niveles de API), sin permisos. No se agregaron funciones: siguen 20 de 52.
 
 ## Pruebas manuales pendientes
 
