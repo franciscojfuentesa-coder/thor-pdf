@@ -37,6 +37,25 @@ public static class OfficeConverter
 
     public static bool IsInstalled(OfficeApp app) => Type.GetTypeFromProgID(ProgId(app)) is not null;
 
+    /// <summary>Word abre PDF desde la versión 2013 (la 15). Si no se puede saber cuál es, se intenta con él.</summary>
+    public static bool WordOpensPdf => IsInstalled(OfficeApp.Word) && OpensPdf(CurrentVersion("Word.Application"));
+
+    internal static bool OpensPdf(string? progId) =>
+        progId is null || !int.TryParse(progId.AsSpan(progId.LastIndexOf('.') + 1), System.Globalization.CultureInfo.InvariantCulture, out int version) || version >= 15;
+
+    private static string? CurrentVersion(string progId)
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(progId + @"\CurVer");
+            return key?.GetValue(null) as string;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
     private static string ProgId(OfficeApp app) => app switch
     {
         OfficeApp.Excel => "Excel.Application",

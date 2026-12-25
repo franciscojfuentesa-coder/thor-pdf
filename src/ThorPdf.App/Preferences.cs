@@ -41,6 +41,9 @@ internal static class Preferences
     /// <summary>La rueda, el panel táctil y las flechas deslizan la página en vez de saltar. Apagado mientras no se pida.</summary>
     public static bool SmoothScrolling { get => Read(d => d.SmoothScrolling); set => Write(d => d.SmoothScrolling = value); }
 
+    /// <summary>Avisar antes de convertir a Word sin tener Word.</summary>
+    public static bool NoWordNotice { get => Read(d => d.NoWordNotice); set => Write(d => d.NoWordNotice = value); }
+
     public static CommentSize CommentSize { get => Read(d => d.CommentSize); set => Write(d => d.CommentSize = value); }
 
     /// <summary>La tarjeta de comentarios quedó ampliada. Como el ancho del panel, se cambia con su botón y no es parte de «Restablecer».</summary>
@@ -91,10 +94,12 @@ internal static class Preferences
         d.RecentCount = normal.RecentCount;
         d.SmoothScrolling = normal.SmoothScrolling;
         d.CommentSize = normal.CommentSize;
+        d.NoWordNotice = normal.NoWordNotice;
     });
 
     public static bool AreDefaults => Read(d => new Data() is var n && d.Language == n.Language && d.Theme == n.Theme && d.Accent == n.Accent &&
-        d.Reading == n.Reading && d.RecentCount == n.RecentCount && d.SmoothScrolling == n.SmoothScrolling && d.CommentSize == n.CommentSize);
+        d.Reading == n.Reading && d.RecentCount == n.RecentCount && d.SmoothScrolling == n.SmoothScrolling && d.CommentSize == n.CommentSize &&
+        d.NoWordNotice == n.NoWordNotice);
 
     /// <summary>Vuelve a leer el archivo (pruebas).</summary>
     internal static void Reset()
@@ -179,6 +184,7 @@ internal static class Preferences
         public int RecentCount { get; set; } = 10;
         public bool SmoothScrolling { get; set; }
         public CommentSize CommentSize { get; set; }
+        public bool NoWordNotice { get; set; } = true;
         public bool NoteCardWide { get; set; }
         public bool SidePanelOpen { get; set; } = true;
         public int SidePanelWidth { get; set; } = NormalPanelWidth;

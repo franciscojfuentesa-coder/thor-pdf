@@ -628,6 +628,10 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern double FPDFText_GetFontSize(IntPtr textPage, int index);
 
+    /// <summary>Escala y giro con que se dibuja el carácter.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetMatrix(IntPtr textPage, int index, out FS_MATRIX matrix);
+
     /// <summary>Texto dentro de un rectángulo (coordenadas de página). Devuelve los caracteres escritos o necesarios.</summary>
     [DllImport(Lib, ExactSpelling = true)]
     public static extern unsafe int FPDFText_GetBoundedText(IntPtr textPage, double left, double top, double right, double bottom, char* buffer, int length);

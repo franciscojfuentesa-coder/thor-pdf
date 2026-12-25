@@ -111,6 +111,37 @@ public class ConversionTests
         Assert.Contains("Viña del Mar", doc.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>Una página sin texto va como imagen, entera y dentro de los márgenes; las demás no cambian.</summary>
+    [Theory]
+    [InlineData(595, 842)]
+    [InlineData(1920, 1080)]
+    [InlineData(200, 14000)]
+    public void Docx_CarriesPagesWithoutText_AsPictures(float width, float height)
+    {
+        byte[] jpeg = Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDACgcHiMeGSgjISMtKygwPGRBPDc3PHtYXUlkkYCZlo+AjIqgtObDoKrarYqMyP/L2u71////m8H////6/+b9//j/wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AO//Z");
+        byte[] docx = OoxmlWriter.Docx([new WordPage(TextLayout.Blocks(SampleTable()), 595, 842), new WordPage([], width, height, jpeg), new WordPage([], 595, 842)]);
+        if (Environment.GetEnvironmentVariable("THOR_MUESTRAS") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, $"imagen-{width}x{height}.docx"), docx);
+        using var zip = new ZipArchive(new MemoryStream(docx));
+        using (var image = zip.GetEntry("word/media/pagina2.jpg")!.Open())
+        {
+            var back = new MemoryStream();
+            image.CopyTo(back);
+            Assert.Equal(jpeg, back.ToArray());
+        }
+        var relation = Assert.Single(Load(zip, "word/_rels/document.xml.rels").Root!.Elements());
+        var doc = Load(zip, "word/document.xml");
+        Assert.Equal((string?)relation.Attribute("Id"), doc.Descendants().Single(e => e.Name.LocalName == "blip").Attributes().Single(a => a.Name.LocalName == "embed").Value);
+        Assert.Equal("media/pagina2.jpg", (string?)relation.Attribute("Target"));
+        Assert.Contains("jpg", Load(zip, "[Content_Types].xml").Root!.Elements().Select(e => (string?)e.Attribute("Extension")));
+
+        var size = doc.Descendants().Single(e => e.Name.LocalName == "extent");
+        double cx = (double)size.Attribute("cx")! / 12700, cy = (double)size.Attribute("cy")! / 12700;
+        Assert.InRange(cx, 1, 595 - 72);
+        Assert.InRange(cy, 1, 842 - 72);
+        Assert.Equal(width / height, cx / cy, 0.02 * width / height); // sin deformarla
+        Assert.Equal(2, doc.Descendants().Count(e => e.Name.LocalName == "br")); // tres páginas
+    }
+
     [Fact]
     public void Pptx_HasOneSlidePerPage_WithImageAndNotes()
     {

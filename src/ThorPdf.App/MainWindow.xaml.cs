@@ -1523,9 +1523,9 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc)) return;
         // Sin Word, o con un PDF protegido (que Word no abre), se usa la conversión integrada: Office es opcional.
-        if (!OfficeConverter.IsInstalled(OfficeApp.Word) || doc.IsEncrypted)
+        if (!OfficeConverter.WordOpensPdf || doc.IsEncrypted)
         {
-            await AskAndConvertAsync(BuiltInFormat.Word);
+            if (AcceptsNoWord()) await AskAndConvertAsync(BuiltInFormat.Word);
             return;
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;
@@ -1543,7 +1543,8 @@ public partial class MainWindow : Window
             InitialDirectory = Path.GetDirectoryName(doc.FilePath),
         };
         if (save.ShowDialog(this) != true) return;
-        await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName), L.T("Convirtiendo con Microsoft Word…"), save.FileName, openResult: false);
+        if (!await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(doc.FilePath, save.FileName), L.T("Convirtiendo con Microsoft Word…"), save.FileName, openResult: false,
+                instead: () => ConvertWithoutWordAsync(doc, save.FileName))) return;
         if (File.Exists(save.FileName))
         {
             MessageBox.Show(this, L.T("Documento de Word guardado:\n") + save.FileName + L.T("\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, ") +
@@ -1551,8 +1552,19 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task RunOfficeJobAsync(Func<Task> job, string status, string target, bool openResult)
+    /// <summary>Con Word compatible no se avisa nada: el aviso es solo para cuando falta.</summary>
+    private bool AcceptsNoWord() => OfficeConverter.WordOpensPdf || NoWordDialog.Ask(this, tooOld: OfficeConverter.IsInstalled(OfficeApp.Word));
+
+    private async Task ConvertWithoutWordAsync(DocumentViewModel doc, string target)
     {
+        if (doc.Client is { } client) await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target);
+    }
+
+    /// <param name="instead">Si el programa de oficina falla, otra forma de obtener el archivo que se le ofrece a la persona.</param>
+    /// <returns>True si el programa de oficina hizo el trabajo.</returns>
+    private async Task<bool> RunOfficeJobAsync(Func<Task> job, string status, string target, bool openResult, Func<Task>? instead = null)
+    {
+        bool offer = false;
         _organizing = true;
         Mouse.OverrideCursor = Cursors.Wait;
         StatusText.Text = status + L.T(" (puede tardar un poco la primera vez)");
@@ -1562,6 +1574,7 @@ public partial class MainWindow : Window
             Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"Guardado: {target}");
             if (openResult) OfferToOpen(target);
+            return true;
         }
         catch (System.Runtime.InteropServices.COMException ex) when (ex.Message.Contains("impresora", StringComparison.OrdinalIgnoreCase) ||
                                                                        ex.Message.Contains("printer", StringComparison.OrdinalIgnoreCase))
@@ -1584,13 +1597,21 @@ public partial class MainWindow : Window
         {
             Mouse.OverrideCursor = null;
             StatusText.Text = L.T("No se pudo convertir.");
-            ErrorDialog.Show(this, L.T("El programa de oficina no pudo convertir el documento (¿está protegido con contraseña o dañado?)."), ex);
+            if (instead is null) ErrorDialog.Show(this, L.T("El programa de oficina no pudo convertir el documento (¿está protegido con contraseña o dañado?)."), ex);
+            else offer = true;
         }
         finally
         {
             Mouse.OverrideCursor = null;
             _organizing = false;
         }
+        if (offer && MessageBox.Show(this,
+                L.T("Microsoft Word no pudo convertir el documento.\n\nTHOR PDF puede hacerlo con su propio motor. Algunas imágenes, tablas, colores y elementos del diseño original podrían no conservarse.\n\n¿Convertir con THOR PDF?"),
+                L.T("Exportar a Word"), MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        {
+            await instead!();
+        }
+        return false;
     }
 
     private void ImagesToPdf_Click(object sender, RoutedEventArgs e) =>
@@ -1869,9 +1890,9 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task SaveAsWordAsync(DocumentViewModel doc, RenderClient client, string target)
     {
-        if (!OfficeConverter.IsInstalled(OfficeApp.Word) || doc.IsEncrypted)
+        if (!OfficeConverter.WordOpensPdf || doc.IsEncrypted)
         {
-            await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target); // sin Word: conversión integrada
+            if (AcceptsNoWord()) await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target); // sin Word: conversión integrada
             return;
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;
@@ -1880,7 +1901,8 @@ public partial class MainWindow : Window
         {
             byte[] pdf = await client.SaveWithChangesAsync(CancellationToken.None);
             await File.WriteAllBytesAsync(temp, pdf);
-            await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(temp, target), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false);
+            if (!await RunOfficeJobAsync(() => OfficeConverter.PdfToWordAsync(temp, target), L.T("Convirtiendo con Microsoft Word…"), target, openResult: false,
+                    instead: () => ConvertWithoutWordAsync(doc, target))) return;
             if (File.Exists(target))
             {
                 MessageBox.Show(this, L.T("Documento de Word guardado:\n") + target + L.T("\n\nRevise el formato: la conversión de PDF a Word nunca es perfecta, ") +

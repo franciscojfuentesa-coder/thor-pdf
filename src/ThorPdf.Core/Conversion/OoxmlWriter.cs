@@ -9,7 +9,8 @@ namespace ThorPdf.Core.Conversion;
 public sealed record SheetData(string Name, IReadOnlyList<string?[]> Rows);
 
 /// <summary>Página para Word: bloques de texto y tamaño de la página en puntos.</summary>
-public sealed record WordPage(IReadOnlyList<TextBlock> Blocks, float WidthPt, float HeightPt);
+/// <param name="Jpeg">La página como imagen, si no tiene texto (null: no hace falta).</param>
+public sealed record WordPage(IReadOnlyList<TextBlock> Blocks, float WidthPt, float HeightPt, byte[]? Jpeg = null);
 
 /// <summary>Diapositiva: imagen PNG de la página, su tamaño en puntos y el texto de la página para las notas.</summary>
 public sealed record SlideData(byte[] Png, float WidthPt, float HeightPt, string Notes);
@@ -193,16 +194,25 @@ public static class OoxmlWriter
                 w.WriteStartElement("Types", NsCt);
                 Default(w, "rels", "application/vnd.openxmlformats-package.relationships+xml");
                 Default(w, "xml", "application/xml");
+                if (pages.Any(p => p.Jpeg is not null)) Default(w, "jpg", "image/jpeg");
                 Override(w, "/word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml");
                 w.WriteEndElement();
             });
             Rels(zip, "_rels/.rels", [("rId1", RelDoc, "word/document.xml")]);
+            var pictures = Enumerable.Range(0, pages.Count).Where(p => pages[p].Jpeg is not null).ToList();
+            if (pictures.Count > 0) Rels(zip, "word/_rels/document.xml.rels", pictures.Select(p => ($"rId{p + 1}", RelBase + "image", $"media/pagina{p + 1}.jpg")));
+            foreach (int p in pictures)
+            {
+                using var image = zip.CreateEntry($"word/media/pagina{p + 1}.jpg", CompressionLevel.NoCompression).Open(); // ya viene comprimida
+                image.Write(pages[p].Jpeg);
+            }
             Part(zip, "word/document.xml", w =>
             {
                 w.WriteStartElement("w", "document", NsW);
                 w.WriteStartElement("w", "body", NsW);
                 for (int p = 0; p < pages.Count; p++)
                 {
+                    if (pages[p].Jpeg is not null) WordPicture(w, pages[p], p + 1, pages[0].WidthPt, pages[0].HeightPt);
                     foreach (var block in pages[p].Blocks)
                     {
                         if (block.Table is { Count: > 0 } table) WordTable(w, table, block.FontSize, pages[p].WidthPt);
@@ -239,6 +249,67 @@ public static class OoxmlWriter
             });
         }
         return ms.ToArray();
+    }
+
+    /// <summary>La página entera como imagen, lo más grande que cabe entre los márgenes sin empujar nada a la página siguiente.</summary>
+    private static void WordPicture(XmlWriter w, WordPage page, int number, float paperWidth, float paperHeight)
+    {
+        const string NsWp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing", NsPic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+        const double Emu = 12700, Margins = 72, NextLine = 48; // el salto de página va en el renglón de abajo
+        double width = Math.Clamp(page.WidthPt, 1, 14400), height = Math.Clamp(page.HeightPt, 1, 14400);
+        double scale = Math.Min((Math.Clamp(paperWidth, 144, 1584) - Margins) / width, (Math.Clamp(paperHeight, 144, 1584) - Margins - NextLine) / height);
+        string cx = ((long)(width * scale * Emu)).ToString(CultureInfo.InvariantCulture), cy = ((long)(height * scale * Emu)).ToString(CultureInfo.InvariantCulture);
+        string name = L.F($"Página {number}");
+
+        void Start(string prefix, string element, string ns, params (string Name, string Value)[] attributes)
+        {
+            w.WriteStartElement(prefix, element, ns);
+            foreach (var (attribute, value) in attributes) w.WriteAttributeString(attribute, value);
+        }
+        void Empty(string prefix, string element, string ns, params (string Name, string Value)[] attributes)
+        {
+            Start(prefix, element, ns, attributes);
+            w.WriteEndElement();
+        }
+
+        Start("w", "p", NsW);
+        Start("w", "pPr", NsW);
+        w.WriteStartElement("w", "spacing", NsW);
+        w.WriteAttributeString("w", "after", NsW, "0");
+        w.WriteEndElement();
+        w.WriteStartElement("w", "jc", NsW);
+        w.WriteAttributeString("w", "val", NsW, "center");
+        w.WriteEndElement();
+        w.WriteEndElement();
+        Start("w", "r", NsW);
+        Start("w", "drawing", NsW);
+        Start("wp", "inline", NsWp, ("distT", "0"), ("distB", "0"), ("distL", "0"), ("distR", "0"));
+        Empty("wp", "extent", NsWp, ("cx", cx), ("cy", cy));
+        Empty("wp", "docPr", NsWp, ("id", number.ToString(CultureInfo.InvariantCulture)), ("name", name), ("descr", name));
+        Start("a", "graphic", NsA);
+        Start("a", "graphicData", NsA, ("uri", NsPic));
+        Start("pic", "pic", NsPic);
+        Start("pic", "nvPicPr", NsPic);
+        Empty("pic", "cNvPr", NsPic, ("id", number.ToString(CultureInfo.InvariantCulture)), ("name", name), ("descr", name));
+        Empty("pic", "cNvPicPr", NsPic);
+        w.WriteEndElement();
+        Start("pic", "blipFill", NsPic);
+        w.WriteStartElement("a", "blip", NsA);
+        w.WriteAttributeString("r", "embed", NsRel, $"rId{number}");
+        w.WriteEndElement();
+        Start("a", "stretch", NsA);
+        Empty("a", "fillRect", NsA);
+        w.WriteEndElement();
+        w.WriteEndElement();
+        Start("pic", "spPr", NsPic);
+        Start("a", "xfrm", NsA);
+        Empty("a", "off", NsA, ("x", "0"), ("y", "0"));
+        Empty("a", "ext", NsA, ("cx", cx), ("cy", cy));
+        w.WriteEndElement();
+        Start("a", "prstGeom", NsA, ("prst", "rect"));
+        Empty("a", "avLst", NsA);
+        w.WriteEndElement();
+        for (int i = 0; i < 8; i++) w.WriteEndElement(); // spPr, pic, graphicData, graphic, inline, drawing, r, p
     }
 
     private static void WordParagraph(XmlWriter w, string text, float size, int after)

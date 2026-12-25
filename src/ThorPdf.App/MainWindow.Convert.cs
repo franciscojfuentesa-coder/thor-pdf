@@ -27,6 +27,9 @@ public partial class MainWindow
 {
     private const int SlideDpi = 150;
 
+    /// <summary>Las páginas sin texto van a Word como imagen; hasta aquí, para que un libro escaneado no agote la memoria ni dé un archivo inmanejable.</summary>
+    private const long MaxWordPictures = 200L * 1024 * 1024;
+
     /// <summary>Las pruebas reciben aquí el aviso final, que de otro modo esperaría una respuesta.</summary>
     internal Action<string>? Converted { get; set; }
 
@@ -62,7 +65,8 @@ public partial class MainWindow
         Mouse.OverrideCursor = Cursors.Wait;
         try
         {
-            int total = doc.PageCount, withoutText = 0;
+            int total = doc.PageCount, withoutText = 0, asPicture = 0;
+            long pictureBytes = 0;
             var sheets = new List<SheetData>();
             var wordPages = new List<WordPage>();
             var slides = new List<SlideData>();
@@ -78,16 +82,23 @@ public partial class MainWindow
                         sheets.Add(await Task.Run(() => new SheetData(L.F($"Página {sheetNumber}"), [.. TextLayout.Grid(layout).Select(r => (string?[])r)])));
                         break;
                     case BuiltInFormat.Word:
-                        wordPages.Add(await Task.Run(() => new WordPage(TextLayout.Blocks(layout), layout.WidthPt, layout.HeightPt)));
+                        byte[]? picture = null;
+                        if (layout.Words.Length == 0 && pictureBytes < MaxWordPictures)
+                        {
+                            var shown = await RenderForExportAsync(client, doc.Pages[i]);
+                            picture = await Task.Run(() => IsOneColor(shown) ? null : EncodeImage(shown, ImageExportFormat.Jpeg, SlideDpi));
+                            if (picture is not null)
+                            {
+                                asPicture++;
+                                pictureBytes += picture.Length;
+                            }
+                        }
+                        wordPages.Add(await Task.Run(() => new WordPage(TextLayout.Blocks(layout), layout.WidthPt, layout.HeightPt, picture)));
                         break;
                     default:
                     {
                         var page = doc.Pages[i];
-                        double scale = SlideDpi / 72.0;
-                        double w = page.WidthPt * scale, h = page.HeightPt * scale;
-                        if (w * h > Limits.MaxBitmapPixels) scale *= Math.Sqrt(Limits.MaxBitmapPixels / (w * h));
-                        int pw = Math.Max(1, (int)(page.WidthPt * scale)), ph = Math.Max(1, (int)(page.HeightPt * scale));
-                        var bitmap = await client.RenderAsync(new RenderPageRequest(i, pw, ph, 0), CancellationToken.None);
+                        var bitmap = await RenderForExportAsync(client, page);
                         float slideW = (float)page.WidthPt, slideH = (float)page.HeightPt;
                         // Codificar la imagen y ordenar el texto es trabajo de CPU: fuera del hilo de la ventana.
                         slides.Add(await Task.Run(() =>
@@ -126,12 +137,16 @@ public partial class MainWindow
             {
                 BuiltInFormat.Excel => L.T("Cada página quedó en una hoja. Las columnas se reconstruyen por la posición del texto: revise tablas con celdas " +
                                        "combinadas. Los números claros quedan como números; códigos, fechas y montos con símbolo, como texto."),
-                BuiltInFormat.Word => L.T("Se conservan el texto, los párrafos, los tamaños de letra y las tablas. No se incluyen imágenes, colores ni " +
-                                      "fuentes del original."),
+                BuiltInFormat.Word => L.T("Se conservan el texto, los párrafos, los tamaños de letra y las tablas. En las páginas con texto no se incluyen imágenes, " +
+                                      "colores ni fuentes del original."),
                 _ => L.T("Cada página es una diapositiva con la imagen exacta de la página y su texto en las notas del orador. " +
                      "El texto de la diapositiva no es editable."),
             };
-            if (format != BuiltInFormat.PowerPoint && withoutText > 0)
+            if (format == BuiltInFormat.Word && asPicture > 0)
+            {
+                note += L.F($"\n\n{asPicture} página(s) sin texto quedaron como imagen: para poder editarlas, aplique OCR antes de convertir.");
+            }
+            else if (format == BuiltInFormat.Excel && withoutText > 0)
             {
                 note += L.F($"\n\n{withoutText} página(s) no tienen texto (¿escaneadas?): aplique OCR para incluirlas.");
             }
@@ -155,5 +170,21 @@ public partial class MainWindow
             Mouse.OverrideCursor = null;
             _organizing = false;
         }
+    }
+
+    private static Task<PageBitmap> RenderForExportAsync(RenderClient client, PageViewModel page)
+    {
+        double scale = SlideDpi / 72.0;
+        double w = page.WidthPt * scale, h = page.HeightPt * scale;
+        if (w * h > Limits.MaxBitmapPixels) scale *= Math.Sqrt(Limits.MaxBitmapPixels / (w * h));
+        int pw = Math.Max(1, (int)(page.WidthPt * scale)), ph = Math.Max(1, (int)(page.HeightPt * scale));
+        return client.RenderAsync(new RenderPageRequest(page.Index, pw, ph, 0), CancellationToken.None);
+    }
+
+    /// <summary>Una página en blanco no necesita imagen.</summary>
+    private static bool IsOneColor(PageBitmap bitmap)
+    {
+        var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bitmap.Pixels.AsSpan(bitmap.Offset, bitmap.Width * bitmap.Height * 4));
+        return !pixels.ContainsAnyExcept(pixels[0]);
     }
 }
