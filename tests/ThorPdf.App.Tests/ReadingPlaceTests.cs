@@ -298,6 +298,73 @@ public sealed class ReadingPlaceTests : IDisposable
         Read(other, 4, expected: 1);
     }
 
+    /// <summary>Cambiar entre claro y oscuro devolvía la vista al comienzo, con el número de la página que se leía todavía escrito.</summary>
+    [Theory]
+    [InlineData(ViewMode.Continuous)]
+    [InlineData(ViewMode.SinglePage)]
+    [InlineData(ViewMode.Book)]
+    public void Theme_DoesNotMoveTheView(ViewMode mode) => Session(w =>
+    {
+        var doc = Open(w, File_("Tema.pdf", 40));
+        Named<ListBox>(w, "ViewModeBox").SelectedIndex = (int)mode;
+        WpfThread.Pump();
+        doc.SetZoom(1.25);
+        doc.AutoFitView = false;
+        ScrollTo(w, doc, 22, 0.3);
+        var place = w.CapturePlace(doc)!;
+        double offset = Scroller(w).VerticalOffset;
+        Assert.Equal(22, doc.CurrentPage);
+        Assert.True(offset > 100);
+        var was = Preferences.Theme;
+        try
+        {
+            foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light, AppTheme.Dark })
+            {
+                Preferences.Theme = theme;
+                ThorTheme.Refresh(Application.Current);
+                WpfThread.Pump();
+                Assert.Equal(offset, Scroller(w).VerticalOffset, 2.0);
+                Same(place, w.CapturePlace(doc));
+                Assert.Equal(22, doc.CurrentPage);
+            }
+        }
+        finally
+        {
+            Preferences.Theme = was;
+            ThorTheme.Refresh(Application.Current);
+        }
+    });
+
+    /// <summary>
+    /// En un equipo lento, la vista llegaba antes de que las páginas avisaran que terminaron de cargar, y el número quedaba en una anterior.
+    /// Aquí se quita ese aviso, para no depender de la velocidad.
+    /// </summary>
+    [Theory]
+    [InlineData(ViewMode.Continuous)]
+    [InlineData(ViewMode.TwoPage)]
+    public void CurrentPage_IsTheOneShown_EvenIfItsPagesHaveNotLoadedYet(ViewMode mode) => Session(w =>
+    {
+        var doc = Open(w, File_("Lento.pdf", 40));
+        Named<ListBox>(w, "ViewModeBox").SelectedIndex = (int)mode;
+        WpfThread.Pump();
+        doc.SetZoom(1.25);
+        doc.AutoFitView = false; // como el zoom elegido a mano
+        WpfThread.Pump();
+        var known = (System.Collections.IDictionary)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+        foreach (int page in new[] { 39, 7, 25, 1 })
+        {
+            w.GoToPage(page);
+            WpfThread.Pump();
+            Assert.Equal(page, doc.CurrentPage);
+            known.Clear();
+            doc.CurrentPage = page == 25 ? 3 : 25; // la que quedaba anotada mientras la vista pasaba por ahí
+            var scroller = Scroller(w);
+            scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 3);
+            scroller.UpdateLayout();
+            Assert.Equal(page, doc.CurrentPage);
+        }
+    });
+
     [Fact]
     public void History_GoesBackAndForward_InEachTab() => Session(w =>
     {

@@ -16,7 +16,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         var total = new DocumentLosses();
-        foreach (var group in request.Pages.GroupBy(p => p.Source))
+        foreach (var group in request.Pages.Where(p => !p.IsBlank).GroupBy(p => p.Source))
         {
             if (group.Key > _sources.Count) throw new EngineException(WorkerErrorCode.InvalidRequest, "Documento de origen no cargado.");
             IntPtr document = group.Key == 0 ? _document : _sources[group.Key - 1].Document;

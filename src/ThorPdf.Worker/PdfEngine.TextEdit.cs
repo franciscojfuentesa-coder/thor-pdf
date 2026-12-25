@@ -22,7 +22,7 @@ internal sealed partial class PdfEngine
         _editFonts.Clear();
     }
 
-    private sealed record PieceObject(TextBlockBuilder.Piece Piece, IntPtr Object, IntPtr Font, bool Bold, bool Italic, uint Rgb, string FontName);
+    private sealed record PieceObject(TextBlockBuilder.Piece Piece, IntPtr Object, IntPtr Font, bool Bold, bool Italic, uint Rgb, string FontName, float Stretch, float Origin);
 
     public TextBlockInfo[] GetTextBlocks(int pageIndex)
     {
@@ -90,7 +90,7 @@ internal sealed partial class PdfEngine
                           name.Contains("Italic", StringComparison.OrdinalIgnoreCase) || name.Contains("Oblique", StringComparison.OrdinalIgnoreCase);
             uint rgb = FPDFPageObj_GetFillColor(obj, out uint cr, out uint cg, out uint cb, out _) != 0 ? (cr << 16) | (cg << 8) | cb : 0;
             var piece = new TextBlockBuilder.Piece(i, value, l, r, b, t, m.F, size, $"{name}|{(bold ? 1 : 0)}{(italic ? 1 : 0)}");
-            list.Add(new PieceObject(piece, obj, font, bold, italic, rgb, name));
+            list.Add(new PieceObject(piece, obj, font, bold, italic, rgb, name, Math.Clamp(m.A / m.D, 0.2f, 5f), m.E));
         }
         return list;
     }
@@ -129,12 +129,12 @@ internal sealed partial class PdfEngine
             var byIndex = pieces.ToDictionary(p => p.Piece.Index);
             var members = block.Pieces.Select(p => byIndex[p.Index]).ToList();
             var main = members.First(p => p.Piece.FontKey == block.FontKey);
-            float size = (float)block.Size;
+            float size = (float)main.Piece.Size; // el del párrafo viene redondeado: usarlo cambiaba la letra en cada edición
 
             // Fuente: la misma si tiene todas las letras nuevas; si no, una estándar parecida (cubre español).
             string newText = request.NewText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\t', ' ');
-            var (font, substitute) = ResolveFont(main.Font, StyleChars(members, block), newText, request.FallbackName, request.FallbackFont);
-            double Measure(string s) => MeasureText(font, size, s);
+            var pen = MakePen(main.Font, KnownLetters(pieces, main.Font), newText, size, main.Stretch, request.FallbackName, request.FallbackFont, request.OnlyMissing);
+            double Measure(string s) => pen.Measure(s);
 
             double width = (block.MaxWidth + Math.Max(0, block.FirstX0 - block.Left)) * 1.01;
             double indent = Math.Max(0, block.FirstX0 - block.Left);
@@ -153,6 +153,11 @@ internal sealed partial class PdfEngine
             double oldLast = block.Lines[^1].Baseline;
             double newLast = lines.Count > 0 ? baselines[^1] : block.FirstBaseline + gap;
             double delta = oldLast - newLast; // > 0: el párrafo creció hacia abajo; < 0: se achicó
+
+            // Una letra no se dibuja justo donde parte: deja un aire a su izquierda. Poner el texto nuevo donde se ve la primera letra lo corría un poco en cada cambio.
+            double Start(double seen) => members.Where(p => Math.Abs(p.Piece.X0 - seen) < 0.01).Select(p => p.Piece.X0 - p.Origin).Where(d => d > -size && d < size).Select(d => seen - d)
+                .DefaultIfEmpty(seen).Min();
+            double firstX = Start(block.FirstX0), leftX = Start(block.Left);
 
             // Copia para deshacer, antes de tocar la página (solo en documentos de tamaño normal).
             const bool undoable = true;
@@ -180,10 +185,10 @@ internal sealed partial class PdfEngine
             for (int i = 0; i < lines.Count; i++)
             {
                 if (lines[i].Text.Length == 0) continue;
-                InsertTextLine(page, font, size, main.Rgb, lines[i].Text, i == 0 ? block.FirstX0 : block.Left, baselines[i]);
+                InsertTextLine(page, pen, main.Rgb, lines[i].Text, i == 0 ? firstX : leftX, baselines[i]);
             }
             WriteStep(page);
-            return new TextEditResult(substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom, CommitStep());
+            return new TextEditResult(pen.Substitute, block.Lines.Count, lines.Count, undoable, moved, noRoom, CommitStep());
         }
         catch
         {
@@ -197,60 +202,120 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private static HashSet<char> StyleChars(IEnumerable<PieceObject> members, TextBlockBuilder.Block block) =>
-        new(members.Where(p => p.Piece.FontKey == block.FontKey).SelectMany(p => p.Piece.Text)) { ' ' };
+    /// <summary>Las letras que esa fuente ya escribe en la página: si están ahí, seguro que las tiene.</summary>
+    private static HashSet<char> KnownLetters(IEnumerable<PieceObject> pieces, IntPtr font) =>
+        [' ', .. pieces.Where(p => p.Font == font).SelectMany(p => p.Piece.Text)];
 
     /// <summary>
-    /// La fuente del párrafo si tiene todas las letras del texto; si no, la TrueType de Windows que envió la ventana
-    /// (incrustada una sola vez por documento). Devuelve también su nombre cuando se usó la de reemplazo.
+    /// Si la fuente original puede escribir esta letra. No hay cómo preguntárselo a una incrustada, que suele venir incompleta: solo cuentan las letras que ya
+    /// escribió. Sin incrustar sirve además el ASCII imprimible (toda codificación lo tiene); una tilde, ñ o € que no aparecía puede no estar en su codificación.
     /// </summary>
-    private (IntPtr Font, string Substitute) ResolveFont(IntPtr original, HashSet<char> known, string text, string fallbackName, byte[]? fallback)
+    private static bool CanWrite(char c, IntPtr font, HashSet<char> known) =>
+        font != IntPtr.Zero && (known.Contains(c) || c == '\n' || (c is >= ' ' and <= '~' && FPDFFont_GetIsEmbedded(font) == 0));
+
+    public CheckLettersResult CheckLetters(CheckLettersRequest request)
     {
-        bool embedded = original != IntPtr.Zero && FPDFFont_GetIsEmbedded(original) != 0;
-        // Fuente no incrustada: además de las letras ya usadas, sirve el ASCII imprimible (toda codificación lo tiene);
-        // una tilde, ñ o € que no aparecía puede no estar en su codificación, y entonces se usa una fuente estándar.
-        bool sameFont = original != IntPtr.Zero && text.Where(c => c != '\n').All(c => known.Contains(c) ||
-            (!embedded && c is >= ' ' and <= '~'));
-        if (sameFont) return (original, "");
+        RequireDocument();
+        RequirePage(request.PageIndex);
+        var (page, owned) = ReadPage(request.PageIndex);
+        IntPtr text = FPDFText_LoadPage(page);
+        try
+        {
+            var pieces = ReadTextPieces(page, text);
+            var blocks = TextBlockBuilder.Build([.. pieces.Select(p => p.Piece)]);
+            if (request.BlockId >= blocks.Count) throw new EngineException(WorkerErrorCode.InvalidRequest, "La página cambió mientras se editaba. Vuelva a hacer clic en el párrafo.");
+            var block = blocks[request.BlockId];
+            var used = block.Pieces.Select(p => p.Index).ToHashSet();
+            IntPtr font = pieces.First(p => used.Contains(p.Piece.Index) && p.Piece.FontKey == block.FontKey).Font;
+            var known = KnownLetters(pieces, font);
+            var missing = new StringBuilder();
+            foreach (var rune in request.Text.EnumerateRunes())
+            {
+                string letter = rune.ToString();
+                if (Rune.IsControl(rune) || Rune.IsWhiteSpace(rune) || letter.All(c => CanWrite(c, font, known)) || missing.ToString().Contains(letter, StringComparison.Ordinal)) continue;
+                missing.Append(letter);
+            }
+            return new CheckLettersResult(missing.ToString(), font != IntPtr.Zero && FPDFFont_GetIsEmbedded(font) != 0);
+        }
+        finally
+        {
+            if (text != IntPtr.Zero) FPDFText_ClosePage(text);
+            if (owned) FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>
+    /// Con qué se escribe: una fuente para todo o, si se pidió, la original y otra solo para las letras que le faltan. <see cref="Stretch"/> es lo ancho que venía
+    /// el texto (1: normal): muchos PDF estrechan un poco la letra para que quepa.
+    /// </summary>
+    private sealed record Pen(IntPtr Main, IntPtr Other, HashSet<char> Known, float Size, float Stretch, string Substitute)
+    {
+        // El tamaño que se informa es el promedio de alto y ancho; aquí hace falta el alto.
+        public float Height { get; } = Size / MathF.Sqrt(Stretch);
+
+        public IntPtr For(char c) => Other == IntPtr.Zero || CanWrite(c, Main, Known) ? Main : Other;
+
+        public double Measure(string s)
+        {
+            double total = 0;
+            foreach (char c in s) total += FPDFFont_GetGlyphWidth(For(c), c, Height, out float w) != 0 && w > 0 ? w : Height * 0.5;
+            return total * Stretch;
+        }
+
+        /// <summary>Tramos seguidos con la misma fuente. Un espacio sigue en la del tramo donde está.</summary>
+        public IEnumerable<(IntPtr Font, string Text)> Runs(string line)
+        {
+            int from = 0;
+            for (int i = 1; i <= line.Length; i++)
+            {
+                if (i < line.Length && (line[i] == ' ' || For(line[i]) == For(line[from]))) continue;
+                yield return (For(line[from]), line[from..i]);
+                from = i;
+            }
+        }
+    }
+
+    /// <summary>
+    /// La fuente original si puede escribir todo; si no, la TrueType de Windows que envió la ventana (incrustada una sola vez por documento), para todo el texto o solo
+    /// para lo que falta. Si esa tampoco tiene alguna letra se dice cuál y no se cambia nada: quedaría un cuadrito o un hueco.
+    /// </summary>
+    private Pen MakePen(IntPtr original, HashSet<char> known, string text, float size, float stretch, string fallbackName, byte[]? fallback, bool onlyMissing)
+    {
+        if (text.All(c => CanWrite(c, original, known))) return new Pen(original, IntPtr.Zero, known, size, stretch, "");
         // Las fuentes estándar del PDF no sirven aquí: según la página, PDFium puede leer sus tildes con otra
         // codificación. Una TrueType incrustada (Unicode) escribe y se lee igual en cualquier lector.
         if (fallback is not { Length: > 0 } data || fallbackName.Length == 0)
         {
             throw new EngineException(WorkerErrorCode.InvalidRequest, "La fuente del párrafo no tiene todas las letras nuevas y no se encontró otra para reemplazarla.");
         }
+        bool mixed = onlyMissing && original != IntPtr.Zero;
+        using (var letters = new BoxLetters("Helvetica", data)) letters.Require(text.Where(c => !mixed || !CanWrite(c, original, known)), standard: false);
         if (!_editFonts.TryGetValue(fallbackName, out IntPtr font))
         {
             font = FPDFText_LoadFont(_document, data, (uint)data.Length, FPDF_FONT_TRUETYPE, 1);
             if (font == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo usar la fuente {fallbackName}.");
             _editFonts[fallbackName] = font;
         }
-        return (font, fallbackName);
-    }
-
-    private static double MeasureText(IntPtr font, float size, string s)
-    {
-        double total = 0;
-        foreach (char c in s)
-        {
-            if (FPDFFont_GetGlyphWidth(font, c, size, out float w) != 0 && w > 0) total += w;
-            else total += size * 0.5;
-        }
-        return total;
+        return mixed ? new Pen(original, font, known, size, stretch, fallbackName) : new Pen(font, IntPtr.Zero, known, size, stretch, fallbackName);
     }
 
     /// <summary>Escribe una línea de texto con su línea base en (x, baseline).</summary>
-    private void InsertTextLine(IntPtr page, IntPtr font, float size, uint rgb, string line, double x, double baseline)
+    private void InsertTextLine(IntPtr page, Pen pen, uint rgb, string line, double x, double baseline)
     {
-        IntPtr obj = FPDFPageObj_CreateTextObj(_document, font, size);
-        if (obj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
-        if (FPDFText_SetText(obj, line) == 0)
+        foreach (var (font, part) in pen.Runs(line))
         {
-            FPDFPageObj_Destroy(obj);
-            throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
+            IntPtr obj = FPDFPageObj_CreateTextObj(_document, font, pen.Height);
+            if (obj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
+            if (FPDFText_SetText(obj, part) == 0)
+            {
+                FPDFPageObj_Destroy(obj);
+                throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
+            }
+            FPDFPageObj_SetFillColor(obj, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
+            FPDFPageObj_Transform(obj, pen.Stretch, 0, 0, 1, x, baseline);
+            InsertRecorded(page, obj);
+            x += pen.Measure(part);
         }
-        FPDFPageObj_SetFillColor(obj, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, 255);
-        FPDFPageObj_Transform(obj, 1, 0, 0, 1, x, baseline);
-        InsertRecorded(page, obj);
     }
 
     /// <summary>

@@ -116,6 +116,28 @@ public enum MessageType : byte
     RecolorAnnotation = 148,
     /// <summary>Pone el mismo estado a varios comentarios, todos o ninguno. Respuesta: Ok.</summary>
     SetStates = 149,
+    /// <summary>Suelta los documentos que se cargaron para combinar. Respuesta: Ok.</summary>
+    ReleaseSources = 150,
+    /// <summary>Gira, recorta o hace transparente una imagen. Respuesta: Placed.</summary>
+    AdjustImage = 151,
+    /// <summary>Una imagen con sus datos, para copiarla a otro documento (la carga es la de DeleteImage). Respuesta: ImageContent.</summary>
+    GetImageContent = 152,
+    ImageContent = 153,
+    /// <summary>Pone en la página una imagen copiada. Respuesta: Placed.</summary>
+    PasteImage = 154,
+    /// <summary>Cuánto pesaría el documento comprimido así, sin comprimirlo (la carga es la de CompressDocument). Respuesta: CompressEstimate.</summary>
+    EstimateCompression = 155,
+    CompressEstimate = 156,
+    /// <summary>Cambiar un cuadro de texto ya puesto. Respuesta: Ok.</summary>
+    EditFreeText = 157,
+    /// <summary>Qué letras de un texto no tiene la fuente de un párrafo, antes de cambiarlo. Respuesta: LettersChecked.</summary>
+    CheckLetters = 158,
+    LettersChecked = 159,
+    /// <summary>Lo que se ve en una página, con estilos, líneas e imágenes, para convertirla (la carga es la de ExtractText). Respuesta: PageContent.</summary>
+    GetPageContent = 160,
+    PageContent = 161,
+    /// <summary>Dibuja una parte de la página, con o sin texto y sin fondo. Respuesta: PageBitmap.</summary>
+    RenderPart = 162,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

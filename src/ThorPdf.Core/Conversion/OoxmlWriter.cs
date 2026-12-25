@@ -12,8 +12,8 @@ public sealed record SheetData(string Name, IReadOnlyList<string?[]> Rows);
 /// <param name="Jpeg">La página como imagen, si no tiene texto (null: no hace falta).</param>
 public sealed record WordPage(IReadOnlyList<TextBlock> Blocks, float WidthPt, float HeightPt, byte[]? Jpeg = null);
 
-/// <summary>Diapositiva: imagen PNG de la página, su tamaño en puntos y el texto de la página para las notas.</summary>
-public sealed record SlideData(byte[] Png, float WidthPt, float HeightPt, string Notes);
+/// <summary>Diapositiva: imagen de la página, su tamaño en puntos y el texto de la página para las notas.</summary>
+public sealed record SlideData(byte[] Picture, float WidthPt, float HeightPt, string Notes, bool IsJpeg = false);
 
 /// <summary>
 /// Escritores mínimos de Office Open XML (.xlsx, .docx, .pptx) sin dependencias externas. No incluyen metadatos
@@ -414,6 +414,7 @@ public static class OoxmlWriter
                 Default(w, "rels", "application/vnd.openxmlformats-package.relationships+xml");
                 Default(w, "xml", "application/xml");
                 Default(w, "png", "image/png");
+                if (slides.Any(s => s.IsJpeg)) Default(w, "jpeg", "image/jpeg");
                 Override(w, "/ppt/presentation.xml", Pml + "presentation.main+xml");
                 Override(w, "/ppt/presProps.xml", Pml + "presProps+xml");
                 Override(w, "/ppt/slideMasters/slideMaster1.xml", Pml + "slideMaster+xml");
@@ -488,11 +489,11 @@ public static class OoxmlWriter
                 Rels(zip, $"ppt/slides/_rels/slide{i + 1}.xml.rels",
                 [
                     ("rId1", RelBase + "slideLayout", "../slideLayouts/slideLayout1.xml"),
-                    ("rId2", RelBase + "image", $"../media/image{i + 1}.png"),
+                    ("rId2", RelBase + "image", $"../media/image{i + 1}.{(s.IsJpeg ? "jpeg" : "png")}"),
                     ("rId3", RelBase + "notesSlide", $"../notesSlides/notesSlide{i + 1}.xml"),
                 ]);
-                var entry = zip.CreateEntry($"ppt/media/image{i + 1}.png", CompressionLevel.NoCompression); // PNG ya comprimido
-                using (var es = entry.Open()) es.Write(s.Png);
+                var entry = zip.CreateEntry($"ppt/media/image{i + 1}.{(s.IsJpeg ? "jpeg" : "png")}", CompressionLevel.NoCompression); // ya viene comprimida
+                using (var es = entry.Open()) es.Write(s.Picture);
 
                 var notes = new StringBuilder();
                 notes.Append($"<p:notes {ns}><p:cSld><p:spTree>{EmptyTree}<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Notas\"/>" +

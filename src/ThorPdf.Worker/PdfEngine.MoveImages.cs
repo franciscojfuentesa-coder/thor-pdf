@@ -27,7 +27,7 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private static List<(PageImageInfo Info, IntPtr Object)> MovableImages(IntPtr page)
+    private List<(PageImageInfo Info, IntPtr Object)> MovableImages(IntPtr page)
     {
         var list = new List<(PageImageInfo, IntPtr)>();
         int count = Math.Min(FPDFPage_CountObjects(page), 200_000);
@@ -36,12 +36,23 @@ internal sealed partial class PdfEngine
             IntPtr obj = FPDFPage_GetObject(page, i);
             if (obj == IntPtr.Zero || FPDFPageObj_GetType(obj) != FPDF_PAGEOBJ_IMAGE) continue;
             if (FPDFPageObj_GetBounds(obj, out float l, out float b, out float r, out float t) == 0) continue;
-            var n = Normalize(page, l, t, r, b, 0);
+            var n = VisibleBox(page, l, t, r, b);
             if (n.Width <= 0.002f || n.Height <= 0.002f) continue;
             if (n.Width * n.Height > 0.9f) continue; // fondo o página escaneada
-            list.Add((new PageImageInfo(list.Count, n.X, n.Y, n.Width, n.Height), obj));
+            list.Add((new PageImageInfo(list.Count, n.X, n.Y, n.Width, n.Height, SeenAngle(page, obj), Opacity(page, obj)), obj));
         }
         return list;
+    }
+
+    /// <summary>La parte de un recuadro que queda dentro de la página, relativa a ella tal como se ve.</summary>
+    private static (float X, float Y, float Width, float Height) VisibleBox(IntPtr page, double l, double t, double r, double b)
+    {
+        FPDF_PageToDevice(page, 0, 0, NormScale, NormScale, 0, l, t, out int x1, out int y1);
+        FPDF_PageToDevice(page, 0, 0, NormScale, NormScale, 0, r, b, out int x2, out int y2);
+        float left = Unit(Math.Min(x1, x2)), top = Unit(Math.Min(y1, y2));
+        return (left, top, Unit(Math.Max(x1, x2)) - left, Unit(Math.Max(y1, y2)) - top);
+
+        static float Unit(int at) => Math.Clamp(at / (float)NormScale, 0f, 1f);
     }
 
     public PlaceResult MoveImage(MoveImageRequest request)
@@ -68,14 +79,23 @@ internal sealed partial class PdfEngine
             var (x1, y1) = ToPage(page, request.X, request.Y);
             var (x2, y2) = ToPage(page, request.X + request.W, request.Y + request.H);
             double L = Math.Min(x1, x2), R = Math.Max(x1, x2), B = Math.Min(y1, y2), T = Math.Max(y1, y2);
-            double sx = (R - L) / (r - l), sy = (T - B) / (t - b);
+            // Desde su recuadro visible: si la imagen sale de la página, crece o se achica en la misma proporción que él.
+            var (fx1, fy1) = ToPage(page, request.From.X, request.From.Y);
+            var (fx2, fy2) = ToPage(page, request.From.X + request.From.W, request.From.Y + request.From.H);
+            double fl = Math.Min(fx1, fx2), fb = Math.Min(fy1, fy2);
+            double sx = (R - L) / Math.Abs(fx2 - fx1), sy = (T - B) / Math.Abs(fy2 - fy1);
             if (!double.IsFinite(sx) || !double.IsFinite(sy) || sx <= 0 || sy <= 0 || sx > 50 || sy > 50)
             {
                 throw new EngineException(WorkerErrorCode.InvalidRequest, "Tamaño de imagen inválido.");
             }
 
             // Escalar desde su esquina y llevarla al destino: la imagen conserva su giro o inclinación propios.
-            TransformRecorded(obj, sx, 0, 0, sy, L - l * sx, B - b * sy);
+            if (Math.Abs(request.W - request.From.W) < 1e-6f && Math.Abs(request.H - request.From.H) < 1e-6f)
+            {
+                // Solo se mueve: conserva su tamaño exacto, también si una parte queda fuera de la página (ahí el recuadro visible es más chico).
+                TransformRecorded(obj, 1, 0, 0, 1, x1 - fx1, y1 - fy1);
+            }
+            else TransformRecorded(obj, sx, 0, 0, sy, L - fl * sx, B - fb * sy);
 
             // Lo que sigue debajo se acomoda: si solo cambió el tamaño (el borde de arriba quedó igual), sube o baja
             // lo mismo que cambió el borde de abajo; si se movió, se corre solo si quedaría encimado.
@@ -227,7 +247,7 @@ internal sealed partial class PdfEngine
         }
     }
 
-    private static IntPtr FindImage(IntPtr page, PageImageInfo from)
+    private IntPtr FindImage(IntPtr page, PageImageInfo from)
     {
         var images = MovableImages(page);
         if (from.Id >= images.Count || !Same(images[from.Id].Info, from))

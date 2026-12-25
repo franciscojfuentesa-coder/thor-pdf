@@ -31,6 +31,17 @@ De la beta 2, Francisco decidió dos cosas: la comprobación al guardar queda co
 Autorizada por Francisco el 2026-12-25: tres betas con 17 puntos y arreglos de conversión. **Sin fusionar ni publicar hasta que él lo indique.** Estado de cada punto:
 [resultados-1.3.7.md](pruebas/resultados-1.3.7.md). En paralelo, un inicio experimental de Android: [arquitectura y avance](android/hoja-de-ruta.md).
 
+## En curso: 1.3.8, organización, imágenes, compresión e impresión
+
+Autorizada por Francisco el 2026-12-25, con sus [criterios de aceptación](criterios-1.3.6-a-1.4.0.md) aprobados. Rama propia, a partir de la última compilación correcta de la 1.3.7.
+No espera las pruebas manuales de la 1.3.7, que sigue disponible para él. Las tres betas están programadas. **Sin fusionar ni publicar hasta que él lo indique.** Resultados: [resultados-1.3.8.md](pruebas/resultados-1.3.8.md).
+
+| Beta | Puntos |
+|---|---|
+| 1, páginas | T36, T37, T38, T39, T40, T41, T42, T43 |
+| 2, imágenes e impresión | T17, T18, T19, T20, T21, T22, T32 |
+| 3, compresión | T23, T64, T65, T66, T67 |
+
 ### Conversiones: objetivo de la 1.3.9
 
 Pedido el 2026-12-24 y ampliado el 2026-12-25. **Objetivo: que convertir en un equipo sin Office dé un resultado lo más parecido posible al de uno con Office.** No está empezado, salvo lo
@@ -54,8 +65,7 @@ Francisco aprobó este orden. **Aprobado el rumbo, no el inicio:** cada etapa em
 
 | Versión | Tema | Alcance conocido |
 |---|---|---|
-| 1.3.8 | Organización, imágenes, compresión e impresión | 20 puntos de la revisión de Francisco |
-| 1.3.9 | Texto, conversiones, OCR y consolidación | 14 puntos, más el objetivo de conversiones de arriba |
+| 1.3.9 | Texto, conversiones, OCR y consolidación | [14 puntos](criterios-1.3.6-a-1.4.0.md), más el objetivo de conversiones de arriba |
 | **1.4.0** | **Comparar dos PDF.** Número reservado para esto | Ver abajo |
 | 1.4.1 | Productividad | Por definir |
 | 1.4.2 | Sesiones y recuperación persistente | Por redefinir: la 1.3.5 ya recupera los cambios si el motor se detiene y avisa al apagar Windows |

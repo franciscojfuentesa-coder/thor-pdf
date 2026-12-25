@@ -114,7 +114,7 @@ public sealed class ToolBarTests : IDisposable
         Refresh(w);
         var off = tools.Where(b => !b.IsEnabled).ToDictionary(b => ToolRow.Label(b) + Rows(w).FindIndex(r => r.Buttons.Contains(b)), b => (string)b.ToolTip);
         Assert.Equal(["Aplicar ocultación…4", "Deshacer1", "Deshacer2", "Marcar texto4", "Quitar contraseña4", "Quitar marcado2", "Quitar todas4",
-            "Quitar última4", "Rehacer2", "Resaltar2", "Subrayar2", "Tachar2"], off.Keys.Order(StringComparer.Ordinal));
+            "Quitar última4", "Rehacer1", "Rehacer2", "Resaltar2", "Subrayar2", "Tachar2"], off.Keys.Order(StringComparer.Ordinal));
         Assert.Contains("seleccione primero texto", off["Resaltar2"], StringComparison.Ordinal);
         Assert.Contains("no tiene contraseña", off["Quitar contraseña4"], StringComparison.Ordinal);
         Assert.Contains("no hay zonas marcadas", off["Quitar todas4"], StringComparison.Ordinal);
@@ -164,7 +164,7 @@ public sealed class ToolBarTests : IDisposable
         var save = Named<Button>(w, "SaveButton");
         var more = Named<Button>(w, "SaveMoreButton");
         Assert.Same(System.Windows.Input.ApplicationCommands.Save, save.Command);
-        Assert.Equal(["_Guardar", "Guardar _como…", "Guardar una co_pia…"], more.ContextMenu!.Items.OfType<MenuItem>().Select(i => i.Header));
+        Assert.Equal(["_Guardar", "Guardar _como…", "Guardar una co_pia…", "Guardar una copia más _liviana…"], more.ContextMenu!.Items.OfType<MenuItem>().Select(i => i.Header));
         Assert.False(save.IsEnabled || more.IsEnabled);
         Assert.InRange(more.TranslatePoint(new Point(), w).X - save.TranslatePoint(new Point(save.ActualWidth, 0), w).X, -0.5, 0.5);
     });

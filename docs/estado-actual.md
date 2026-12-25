@@ -10,7 +10,8 @@ Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
 | Microsoft Store | La 1.3.5 entró en certificación el 2026-12-24 a la 01:03; falta confirmar su aprobación. La 1.3.6 la envía Francisco |
 | Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas |
-| **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [662 de 662 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51745363345). La 1.3.8 sigue en su propia rama; la 1.3.9 y la 1.4 no están empezadas |
+| **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [667 de 667 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51768588852). La 1.3.9 y la 1.4 no están empezadas |
+| **También en revisión** | **1.3.8-beta.3**, con sus tres betas, en el pull request [#20](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/20), rama `claude/windows-1.3.8`. Incluye la 1.3.7. Sin fusionar ni publicar. [813 de 813 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51770611764) |
 | Android | Experimental, sin publicar: pull request [#19](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/19), rama `claude/android-experimental`. Se apoya en la #18 y se fusiona después de ella |
 
 La 1.3.5 se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
@@ -18,6 +19,9 @@ aprobada y la 1.3.5 solo cambiaron el número y los textos.
 
 **La 1.3.7** programa sus 17 puntos y tres mejoras de conversión: lugar de lectura, búsqueda sin tildes con lista de resultados, atrás y adelante, pestañas que se mueven y se recuperan, color de las notas, y orden, filtros y acciones en
 lote en el panel de comentarios. Estado de cada punto, mediciones, límites y pruebas manuales: [resultados-1.3.7.md](pruebas/resultados-1.3.7.md).
+
+**La 1.3.8** programa sus 20 puntos: organizar con miniaturas, copiar páginas e imágenes entre documentos, dividir por tamaño o por índice, intercalar, medidas, giro, recorte y transparencia de las imágenes, imprimir con o sin
+comentarios, y comprimir hasta un tamaño comparando antes y después. Resultados, límites y pruebas manuales: [resultados-1.3.8.md](pruebas/resultados-1.3.8.md).
 
 **La 1.3.6** reúne tres betas. Resultados, estado de los 16 puntos y validaciones pendientes: [resultados-1.3.6.md](pruebas/resultados-1.3.6.md).
 
@@ -39,9 +43,9 @@ El uso de cada una está en el [manual](manual-usuario.md).
   modos sepia, oscuro y gris suave.
 - **Comentar:** resaltar, subrayar, tachar, notas, dibujo, formas, sellos, cuadros de texto y firma manuscrita. Respuestas, estados con historial, panel
   con búsqueda y filtros, autor opcional.
-- **Editar:** párrafos, texto nuevo, imágenes; deshacer.
+- **Editar:** párrafos, texto nuevo e imágenes: mover, medir, girar, recortar, transparencia y copiar; deshacer.
 - **Formularios:** rellenar, y crear campos detectándolos en la página.
-- **Organizar:** ordenar, girar, extraer, eliminar, dividir, combinar, comprimir y procesar varios archivos.
+- **Organizar:** ordenar, girar, recortar, duplicar, extraer, eliminar, dividir, combinar, intercalar, comprimir y procesar varios archivos.
 - **Proteger:** AES-256, permisos, limpieza de datos ocultos y ocultación permanente con verificación.
 - **Convertir:** a Word, Excel, PowerPoint, texto e imágenes; desde imágenes y Office.
 - **Herramientas:** OCR en español e inglés, traducción inglés ↔ español, prueba de rendimiento, autoprueba de aislamiento.
@@ -86,6 +90,7 @@ Más detalle: [memoria](pruebas/memoria-1.3-beta8.md), [validación](pruebas/val
 - **Recuperación:** 64 MB de cambios por documento y 256 MB en total; al pasarlos, THOR avisa que guarde. No sobrevive a un cierre forzado de THOR.
 - **Comentarios:** los de solo lectura no admiten respuesta ni estado. Las respuestas no llevan estado propio. Al reabrir, otros lectores pueden mostrar
   «Ninguno». Las respuestas que **otro** programa puso a una nota sin `/Type` se ven sueltas.
+- **Compresión:** las fotos repetidas en varias páginas y las que tienen transparencia se dejan como están.
 - **Páginas:** organizar, dividir, combinar o comprimir crea un documento nuevo sin contraseña, firma, formulario, adjuntos, estado de las capas ni enlaces internos. THOR avisa de lo que haya.
 - **Nota en una página girada:** las que puso la 1.3.6 o una anterior no se ven en MuPDF (y es probable que tampoco en SumatraPDF); están en el archivo. Desde la 1.3.7 las nuevas sí se ven.
 - **A Word sin Office:** las imágenes de las páginas que además tienen texto no pasan. Es de la [1.3.9](hoja-de-ruta.md#conversiones-objetivo-de-la-139).
