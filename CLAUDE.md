@@ -12,6 +12,7 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 | Publicar en GitHub y en la Store | [docs/publicacion.md](docs/publicacion.md) |
 | Seguridad, riesgos y contraseñas | [SECURITY.md](SECURITY.md), [docs/riesgos.md](docs/riesgos.md), [docs/contrasenas.md](docs/contrasenas.md) |
 | Dependencias y cómo actualizarlas | [docs/dependencias.md](docs/dependencias.md) |
+| Android: arquitectura, paridad y pendientes | [docs/android/](docs/android/) |
 | Decisiones de arquitectura | [docs/adr/](docs/adr/) |
 | Mediciones y registros | [docs/pruebas/](docs/pruebas/) |
 
@@ -80,6 +81,22 @@ oculta con `/State`. La marca verde o gris se pinta sobre los píxeles: no va al
 **Idiomas.** El texto en español es la clave: `L.T("…")`, `L.F($"…")` y, en XAML, `{local:T '…'}`. El inglés va en `App/Idiomas/en.json`. Un texto sin traducir hace
 fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los plurales simples los arregla `L`.
 
+## Android (experimental)
+
+Windows es la plataforma principal. Android busca primero igualar a la 1.3.6 y después seguir a Windows; la versión pública es la 2.0. Mismo repositorio, compilaciones
+independientes (`android.yml`) y nada de Android en `ThorPdf.slnx`, `build.ps1`, el portable ni los MSIX. Publicar en Google Play, solo con autorización expresa.
+
+Por cada función nueva de Windows:
+
+1. Decidir si corresponde a Android.
+2. Separar la lógica que se puede compartir y ponerla en `ThorPdf.Core` o en el motor, sin Windows. No copiarla: dos versiones terminan distintas.
+3. Hacer el equivalente móvil si ya existe lo necesario, pensado para los dedos y no como copia de la ventana.
+4. Si no se hace ahora, anotarlo como pendiente.
+5. Agregar pruebas automáticas.
+6. Actualizar la [matriz de paridad](docs/android/paridad-funcional.md), con su evidencia. «Compilado» no es «verificado», y «verificado» no es «validado por Francisco».
+
+La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba en el APK. El motor corre en un proceso aislado por documento.
+
 ## Diseño de la interfaz
 
 - Colores solo por recursos `Thor.*` (`ThorTheme.cs`), nunca fijos: hay claro, oscuro, siete acentos y alto contraste de Windows. Contraste de
@@ -118,6 +135,8 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
   se reescribe entero, salvo con firma o contraseña.
 - El guardado incremental vuelve a escribir **todo objeto que se haya leído**, no solo lo cambiado: ver veinte páginas con fotos y poner una nota sumaba 14 MB. Lo
   corrige `IncrementalTrim`.
+- Un dibujo de anotación con su `/BBox` lejos del origen no se ve en páginas giradas con MuPDF (SumatraPDF). THOR lo dibuja desde el origen (`DrawNote`).
+- `FPDFText_GetFontSize` da el tamaño declarado, no el que se ve: hay que multiplicarlo por la escala de `FPDFText_GetMatrix`. Sin eso, las conversiones partían palabras.
 - Guardar purga lo eliminado y cambia la numeración de las anotaciones: no conservar índices después.
 
 **Aislamiento y empaquetado**
@@ -129,6 +148,9 @@ fallar la compilación, salvo los mensajes del motor, que se agregan a mano. Los
 - Asignar una lista nueva en cada cambio deja miles de elementos vivos en las vistas de WPF. Usar una sola colección y avisar `Reset` (`CommentList`).
 - `Measure` con las mismas medidas devuelve un tamaño viejo si solo cambió un hijo. Recolocar en `SizeChanged`.
 - Durante un apagado, WPF ignora «Cancelar»: se atiende `WM_QUERYENDSESSION`.
+- El visor es uno solo para todas las pestañas, y al volver de Inicio se arma de nuevo: anotar el lugar **antes** de cambiar y restaurarlo cuando esté listo (`ShowLastPlace`).
+- `VirtualizingStackPanel` deja un momento las filas que ya no se ven colocadas a continuación de las visibles: su posición no sirve (`ShownRow`).
+- Un elemento con `Margin.Left` queda recortado si crece y no cabe: medir lo que piden sus hijos (`PlacePageBar`).
 - Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
 
 **Archivos**
@@ -172,6 +194,7 @@ Windows**: en la práctica, en GitHub. Antes de subir, usar las revisiones local
 | Pull request (abrir o actualizar) | `ci.yml`: compila, prueba y analiza. **No publica** |
 | Push a `main` o etiqueta `v*` | Lo mismo y, si la versión de `Directory.Build.props` no existe como *release*, **la publica** |
 | `[skip ci]` en el último commit | No se compila. Útil para documentación |
+| Pull request que toca Android, el motor o `Core` | `android.yml`: APK de prueba, permisos y emulador. Aparte: no detiene a Windows |
 | Lunes | `vigilancia.yml`: vulnerabilidades y versiones nuevas de los motores |
 
 Dura entre 10 y 12 minutos. Las pruebas escriben mediciones en el registro (`[MEDICION]`).

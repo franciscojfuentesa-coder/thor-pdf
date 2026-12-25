@@ -13,7 +13,9 @@
 | I want to… | Where |
 |---|---|
 | Open a PDF | Home › Open (Ctrl+O), or drag the file into the window |
-| Search for text | Ctrl+F |
+| Search for text | Ctrl+F. Below the box, the list of results with their page |
+| Continue where I was | Open the file: it returns to the same place, with its zoom |
+| Go back after following a link | Alt+←, the mouse side button or the arrow in the page bar |
 | Highlight, comment, draw, add text boxes | Comment |
 | Change the document's text or images | Edit › Edit text / Images |
 | Sign with my handwritten signature | Comment › Sign |
@@ -39,6 +41,11 @@
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Fit page / actual size / fit width |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next or previous tab |
 | Ctrl+G | Go to a page |
+| Alt+← / Alt+→ | Back and forward: returns to where you were before a link, the outline, a result or a page jump |
+| F3 / Shift+F3 | Next or previous result |
+| Ctrl+Shift+T | Reopen the last closed tab |
+| Ctrl+Shift+Page Up / Page Down | Move the tab left or right |
+| Ctrl+Y | Redo an undone comment |
 | Ctrl+W | Close the tab (also with the middle mouse button) |
 | Ctrl+F1 | See all shortcuts |
 | F4 | Collapse or expand the side panel |
@@ -52,6 +59,12 @@
   below the document. The page, zoom and view mode are always shown in the status bar.
 - **Side panel:** drag its right edge to change the width; double-click restores it.
 - **Tabs:** a dot before the name means unsaved changes. Right-click to close several, copy the path or open the file location.
+  Drag them to change their order (Esc cancels). Ctrl+Shift+T reopens the last one you closed, at the same place, but not the changes you chose not to save. THOR
+  forgets closed tabs when you exit.
+- **Reading place:** when you reopen a PDF it continues where you left it. It is stored with the recent files: removing a file from the list, clearing it or not
+  remembering it also deletes it. If the file changed, it opens from the start.
+- **Search:** “pagina” also finds “página”; check “Match accents” for exact text. The letter ñ is never confused with n. The list shows a fragment of each result,
+  and you can stop the search and keep what was found.
 - **Recent files:** the search box on Home looks at the name and folder of the last 20 files. What you type is not saved.
 
 ## Notes and comments
@@ -59,6 +72,13 @@
 - **Read or change a comment:** click the note, or choose the comment in the Comments panel. Ctrl+Enter applies, Esc cancels. If you click
   elsewhere, what you wrote is applied too; Ctrl+Z undoes it. The double arrow in the card enlarges it.
 - **Move a note:** drag it.
+- **Change a note’s color:** in its card. Author, replies and status are kept. Icons drawn by another program are not changed.
+- **Sort the list:** by page, by date (newest or oldest first) or by author.
+- **Resolve several together:** “Select several comments”, check the ones you want and press Resolve or Reopen. THOR says how many changed and whether any was
+  locked. A single Ctrl+Z undoes them all.
+- **Pending by page:** the thumbnail shows how many conversations are still unresolved.
+- **Stop seeing comments:** “Hide comments” removes them from the screen only. They stay in the PDF, when printing and when sharing it: to remove them use Protect ›
+  Clean hidden data.
 - **Reply:** the Reply button, in the card or in the panel. Replies stay under the comment and can be collapsed, changed or deleted.
 - **Resolve and reopen:** in the card or in the panel. On the page the comment keeps its color and gets a green mark (on screen only: it is
   not printed). “History” shows who changed the state and when. Closing the card does not resolve it.
@@ -82,7 +102,9 @@ Open them with the gear in the title bar or from Tools › Preferences.
 - **Document reading:** original, sepia, dark or soft gray (also in Home › Reading). Only the screen changes: the PDF,
   printing and exports do not. In dark mode, photographs are not inverted.
 - **Accent color:** seven tones, all with verified contrast in light and dark.
-- **Comments:** the name new ones will carry (optional).
+- **Smooth scrolling:** the wheel, the touchpad and the arrow keys glide the page. It is off by default, and is not used if animations are turned off in Windows.
+- **Comments:** the name new ones will carry (optional) and their size on screen: normal, large or extra large. The PDF does not change.
+- **Conversion to Word:** whether to tell you before converting on a computer without Microsoft Word.
 - **Recent files:** remember them or not, how many to show (5, 10, 15 or 20) and clear the list.
 
 They are stored only on your computer. “Restore defaults” goes back to the initial settings.

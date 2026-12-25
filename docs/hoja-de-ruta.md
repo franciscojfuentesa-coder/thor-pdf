@@ -26,12 +26,21 @@ Francisco aprobó la beta.3.1 el 2026-12-24 y autorizó preparar la definitiva s
 
 De la beta 2, Francisco decidió dos cosas: la comprobación al guardar queda como está, aunque agregue 0,3 s con miles de páginas, y no se quitan los textos de .NET en otros idiomas.
 
-Reparto **propuesto** de los 84 puntos de su revisión, que no autoriza a iniciar nada: 1.3.7 lectura, pestañas y comentarios (17); 1.3.8 organización, imágenes,
-compresión e impresión (20); 1.3.9 texto, conversiones y OCR (14); 1.4.0 comparador; después, 1.4.1 (2), 1.4.2 (3), 1.5 (7) y 1.7 (5).
+## En curso: 1.3.7, lectura, pestañas y comentarios
 
-### Mejoras de Word y Excel anotadas para la 1.3.9
+Autorizada por Francisco el 2026-12-25: tres betas con 17 puntos y arreglos de conversión. **Sin fusionar ni publicar hasta que él lo indique.** Estado de cada punto:
+[resultados-1.3.7.md](pruebas/resultados-1.3.7.md). En paralelo, un inicio experimental de Android: [arquitectura y avance](android/hoja-de-ruta.md).
 
-Registradas por pedido de Francisco el 2026-12-24. No están empezadas.
+### Conversiones: objetivo de la 1.3.9
+
+Pedido el 2026-12-24 y ampliado el 2026-12-25. **Objetivo: que convertir en un equipo sin Office dé un resultado lo más parecido posible al de uno con Office.** No está empezado, salvo lo
+que la 1.3.7 adelantó: palabras que ya no se parten y páginas sin texto que pasan a Word como imagen.
+
+- Párrafos reconstruidos, títulos, varias columnas, encabezados y pies.
+- Imágenes, fuentes y colores; tablas con su forma.
+- Fechas y números según la región; documentos escaneados con OCR.
+- Tres modalidades: editable, equilibrada y conservación visual.
+- Hecho en `ThorPdf.Core` y el motor, para que sirva también en Android.
 
 | Punto | Qué falta hoy | Qué se busca |
 |---|---|---|
@@ -39,23 +48,23 @@ Registradas por pedido de Francisco el 2026-12-24. No están empezadas.
 | T48, PDF a Excel | Los números salen como números y lo que parece fórmula queda como texto. Moneda chilena, coma decimal, fechas, códigos y ceros iniciales, sin medir | Reconstruir columnas y encabezados, y distinguir esos tipos de datos |
 | T46, comprobación | Los archivos se revisaron con el validador de Microsoft y LibreOffice | Francisco los abrió en Office 2021 con la beta.3.1: funciona, con las limitaciones de T47 y T48 |
 
-Candidato para la 1.3.7: el ícono de las notas en páginas giradas, que algunos lectores no dibujan.
-
 ## Aprobado
 
 Francisco aprobó este orden. **Aprobado el rumbo, no el inicio:** cada etapa empieza solo cuando él lo indica, y su alcance se acuerda antes de programar.
 
 | Versión | Tema | Alcance conocido |
 |---|---|---|
+| 1.3.8 | Organización, imágenes, compresión e impresión | 20 puntos de la revisión de Francisco |
+| 1.3.9 | Texto, conversiones, OCR y consolidación | 14 puntos, más el objetivo de conversiones de arriba |
 | **1.4.0** | **Comparar dos PDF.** Número reservado para esto | Ver abajo |
 | 1.4.1 | Productividad | Por definir |
-| 1.4.2 | Recuperación | Por redefinir: la 1.3.5 ya recupera los cambios si el motor se detiene y avisa al apagar Windows |
+| 1.4.2 | Sesiones y recuperación persistente | Por redefinir: la 1.3.5 ya recupera los cambios si el motor se detiene y avisa al apagar Windows |
 | 1.5 | Edición profesional | Por definir |
 | 1.6 | Libros y cómics | Ver abajo |
-| 1.7 | Traducción completa | PDF traducido que conserve el diseño. Por definir |
+| 1.7 | Traducción completa y OCR avanzado | PDF traducido que conserve el diseño. Por definir |
 | 1.8 | Firma digital | Firmar y validar con certificado. Por definir |
-| 1.9 | ARM64 y accesibilidad | Por definir |
-| 2.0 | Android | Por definir. La interfaz (WPF) no sirve allí; de lo actual se podría aprovechar `ThorPdf.Core` |
+| 1.9 | ARM64 y accesibilidad avanzada | Por definir |
+| 2.0 | Android | Primera versión pública. Se prepara desde la 1.3.7, en paralelo: [hoja de ruta](android/hoja-de-ruta.md) y [paridad](android/paridad-funcional.md) |
 
 ### 1.4.0 — Comparar dos PDF
 
