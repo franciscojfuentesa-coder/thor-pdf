@@ -44,7 +44,7 @@ No espera las pruebas manuales de la 1.3.7, que sigue disponible para él. Las t
 
 ## En curso: 1.3.9, texto, conversiones, OCR y consolidación
 
-Autorizada por Francisco el 2026-12-25, con cinco betas. Las cinco están programadas. **Sin fusionar ni publicar hasta que él lo indique.** Resultados: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md).
+Autorizada por Francisco el 2026-12-25, con cinco betas, y ampliada con una sexta. Las seis están programadas. **Sin fusionar ni publicar hasta que él lo indique.** Resultados: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md).
 
 | Beta | Puntos |
 |---|---|
@@ -53,6 +53,7 @@ Autorizada por Francisco el 2026-12-25, con cinco betas. Las cinco están progra
 | 3, las demás conversiones | T48, T50, T51, T52, T53 y PowerPoint |
 | 4, OCR y traducción | T54, T55, T56, T62, T63 |
 | 5, consolidación | Repaso de la 1.3.6 a la 1.3.9, sin funciones nuevas |
+| 6, observaciones | Lo que salió de las 53 pruebas manuales de la 1.3.8, avance de los trabajos e impresión por páginas: [resultados](pruebas/resultados-1.3.9-beta6.md) |
 
 ### Conversiones: objetivo de la 1.3.9
 
