@@ -575,8 +575,18 @@ public partial class MainWindow : Window
 
         if (GetPagesHost() is { } host && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
         KeepPlace(doc);
-        UpdatePageBox();
+        // El número de página queda al día en el acto; lo que lo muestra, una vez y después de dibujar. Escribirlo aquí, a mitad de la distribución de
+        // la ventana, obligaba a repetirla: al arrastrar la barra, las pausas largas casi se duplicaban (docs/pruebas/resultados-1.3.9.md).
+        if (_pageBoxQueued) return;
+        _pageBoxQueued = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            _pageBoxQueued = false;
+            UpdatePageBox();
+        }, DispatcherPriority.Background);
     }
+
+    private bool _pageBoxQueued;
 
     private void Pages_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {

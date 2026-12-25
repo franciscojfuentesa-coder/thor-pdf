@@ -210,6 +210,35 @@ public sealed class ReadingAreaTests : IDisposable
         Assert.EndsWith("Libro", info.Text, StringComparison.Ordinal);
     });
 
+    /// <summary>
+    /// El número de página se sabe en el acto, pero el casillero se escribe una sola vez, después de dibujar: hacerlo en cada paso obligaba a
+    /// distribuir la ventana de nuevo y alargaba las pausas al arrastrar la barra.
+    /// </summary>
+    [Fact]
+    public void DraggingTheBar_KnowsThePageAtOnce_AndWritesItOnlyOnce() => WithWindow((w, documents) =>
+    {
+        Open(w, "Ejemplo.pdf", 60);
+        var doc = documents[0];
+        var scroller = Scroller(w);
+        var box = Named<TextBox>(w, "PageBox");
+        WpfThread.Pump();
+        int written = 0;
+        box.TextChanged += (_, _) => written++;
+        var pages = new List<int>();
+        foreach (double at in new[] { 0.3, 0.6, 0.9 })
+        {
+            scroller.ScrollToVerticalOffset(scroller.ScrollableHeight * at);
+            scroller.UpdateLayout();
+            pages.Add(doc.CurrentPage);
+        }
+        Assert.True(pages[0] > 1 && pages[0] < pages[1] && pages[1] < pages[2], string.Join(", ", pages));
+        Assert.Equal(0, written);
+        WpfThread.Pump();
+        Assert.Equal(1, written);
+        Assert.Equal(doc.CurrentPage.ToString(System.Globalization.CultureInfo.CurrentCulture), box.Text);
+        Assert.StartsWith($"Página {doc.CurrentPage} de 60", Named<TextBlock>(w, "DocumentInfoText").Text, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void DrawingOrder_IsWhatIsSeen_AfterDraggingTheBar() => WithWindow((w, documents) =>
     {
