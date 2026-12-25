@@ -4,18 +4,21 @@ Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
 
 | | |
 |---|---|
-| Versión estable | **1.3.5** |
+| **Definitiva preparada** | **1.3.6**, rama `claude/project-thread-0d2c4t`, pull request #17 en borrador. Es la beta.3.1 (commit e82b8b3) con el número final. **Falta la autorización de Francisco para fusionar y publicar** |
+| Versión publicada | **1.3.5** |
 | Rama y commit | `main`, `62e6769294246c1184c622ccdd263a366c2349e1` (etiqueta `v1.3.5`) |
 | Desarrollo | Rama `v1.3.1`, commit `d922848`, pull request #12, ya fusionada |
 | Compilación | [51500895027](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51500895027), correcta |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.5) el 2026-12-24 |
 | Microsoft Store | Actualización **en certificación** el 2026-12-24 a la 01:03. Falta confirmar que el paquete enviado sea el 1.3.5.0 y su aprobación |
-| Trabajo en curso | **1.3.6-beta.3.1**, rama `claude/project-thread-0d2c4t`, pull request #17 en borrador, sobre la de la beta.2 (rama `claude/project-thread-v3rm3e`, #16, commit 0d7409f, aprobada) y la de la beta.1 (#15, commit fd4b160). Espera la validación de Francisco. Ni la candidata ni la 1.3.7 ni la 1.4 están empezadas |
+| Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas. La 1.3.7 y la 1.4 no están empezadas |
 
 La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.
 
-**En la beta.3 de la 1.3.6:** avisos con lo que de verdad se pierde al crear un documento nuevo, limpieza que llega a adjuntos y metadatos fuera de los lugares habituales, informe por partes, tiempos de
+**La 1.3.6** reúne tres betas. Resultados, estado de los 16 puntos y validaciones pendientes: [resultados-1.3.6.md](pruebas/resultados-1.3.6.md).
+
+**En la beta.3 de la 1.3.6**, aprobada por Francisco con la corrección beta.3.1: avisos con lo que de verdad se pierde al crear un documento nuevo, limpieza que llega a adjuntos y metadatos fuera de los lugares habituales, informe por partes, tiempos de
 apertura sin lo que nadie esperó, y accesibilidad. Resultados y pendientes: [avisos-1.3.6-beta3.md](pruebas/avisos-1.3.6-beta3.md).
 
 **En la beta.2 de la 1.3.6**, aprobada por Francisco en Windows Sandbox: se dibuja primero lo que se ve, los guardados no repiten imágenes, un solo aviso al guardar con el nombre de un original que ya no está, y «Medir rendimiento» con el
@@ -23,7 +26,7 @@ motor de cada documento. Pestañas, memoria, arranque y tamaño se midieron y ya
 
 **En la beta.1 de la 1.3.6**, aprobada por Francisco en Windows Sandbox: guardado comprobado antes de reemplazar (con huella SHA-256), avisos con botones propios, cambios externos, original eliminado, disco lleno
 o desconectado, copia para revisión, menos memoria al guardar. 483 pruebas aprobadas. Resultados,
-limitaciones y estado de los 16 puntos: [integridad-1.3.6-beta1.md](pruebas/integridad-1.3.6-beta1.md). Lo de más abajo describe la 1.3.5.
+limitaciones y estado de los 16 puntos: [integridad-1.3.6-beta1.md](pruebas/integridad-1.3.6-beta1.md). 
 
 ## Funciones
 
@@ -99,7 +102,8 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 - [x] Un PDF real de más de 400 MB (426 MB, 200 páginas): beta.1 en Windows Sandbox, 2026-12-24.
 - [x] Guardar y reabrir después de recuperar el motor: Francisco, beta.2, 2026-12-24.
 - [x] La beta.2 en Windows Sandbox. Falta el equipo físico.
-- [ ] La beta.3: lista en [avisos-1.3.6-beta3.md](pruebas/avisos-1.3.6-beta3.md).
+- [x] La beta.3.1: aprobada por Francisco el 2026-12-24.
+- [ ] Las comprobaciones externas de la 1.3.6: [lista](pruebas/resultados-1.3.6.md#validaciones-externas-pendientes).
 - [ ] Respuestas y estados en Foxit y PDF-XChange.
 - [ ] Accessibility Insights y Narrador. Los nombres que Windows entrega al lector ya los comprueba una prueba.
 - [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación.

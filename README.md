@@ -7,7 +7,7 @@ Creado por **Francisco Caudillo Fuentes**.
 
 Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que procesa los documentos solo en el equipo y dentro de un motor aislado. Sin cuentas, sin telemetría, sin publicidad y sin conexiones de red.
 
-> **Versión estable: 1.3.5** (2026-12-24), en [GitHub](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/latest) y en la
+> **Versión estable: 1.3.6**, en [GitHub](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/latest) y en la
 > [Microsoft Store](https://apps.microsoft.com/detail/9PCGN08WX336), donde cada versión llega después de su certificación. Sigue la 1.4 (comparar dos PDF).
 > [Requisitos](docs/requisitos.md) · Manual: [español](docs/manual-usuario.md) · [English](docs/user-manual.md)
 
@@ -53,6 +53,11 @@ Lector y editor de PDF para Windows 11, de código abierto (Apache-2.0), que pro
 - Recuperar los cambios sin guardar si el motor se detiene; aviso al apagar Windows.
 - Leer con el teclado, panel lateral que se contrae, barra de página que se oculta y pantalla completa.
 - Guardar una copia sin perder contraseña, permisos, firma ni formulario.
+
+**Guardado, avisos y privacidad (1.3.6)**
+- El archivo guardado se comprueba entero antes de reemplazar al anterior; aviso si otro programa lo cambió, si se eliminó o si falta espacio.
+- Aviso de lo que se perdería al organizar, dividir, combinar o comprimir.
+- Limpieza más profunda, con un informe que dice si la verificación fue completa, parcial o fallida.
 
 Todavía no: firma digital con certificado, instalador `.exe`, versión ARM64.
 Ver la [hoja de ruta](docs/hoja-de-ruta.md).

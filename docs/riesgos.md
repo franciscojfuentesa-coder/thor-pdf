@@ -1,7 +1,7 @@
 # Registro de riesgos de THOR PDF
 
 Riesgos conocidos y aceptados temporalmente, con su mitigación y la condición para cerrarlos. Revisado en la versión
-1.3.5 (2026-12-24).
+1.3.6 (2026-12-24).
 
 | # | Riesgo | Nivel residual | Mitigación vigente | Se cierra cuando |
 |---|---|---|---|---|

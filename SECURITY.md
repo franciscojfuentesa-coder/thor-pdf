@@ -1,6 +1,6 @@
 # Seguridad de THOR PDF
 
-Estado a la versión 1.3.5. Riesgos aceptados y su mitigación: `docs/riesgos.md`. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
+Estado a la versión 1.3.6. Riesgos aceptados y su mitigación: `docs/riesgos.md`. Este documento describe qué protege THOR PDF, cómo, y qué no protege.
 
 ## Modelo
 
@@ -61,9 +61,9 @@ el informe final dice lo que se quitó, lo que se conservó y **lo que no se pud
 ejemplo, el contenido visible de las páginas, formularios XFA o errores de estructura reparados). THOR no afirma que un
 documento quedó completamente limpio.
 
-Desde la 1.3.6-beta.3 la limpieza recorre todos los objetos del archivo, hasta 1.000.000. Antes no quitaba los adjuntos enlazados solo por `/AF` (por
+Desde la 1.3.6 la limpieza recorre todos los objetos del archivo, hasta 1.000.000. Antes no quitaba los adjuntos enlazados solo por `/AF` (por
 ejemplo, los de una factura electrónica) ni los metadatos de las imágenes, y el informe no lo decía. Aplicar ocultación no quita adjuntos, capas ni
-metadatos: su informe avisa si quedan. **Las versiones publicadas hasta la 1.3.5 tienen este defecto.**
+metadatos: su informe avisa si quedan. **Las versiones hasta la 1.3.5 tienen este defecto.**
 
 El resultado de la comprobación es uno de tres, y solo el primero dice que no se encontró nada:
 

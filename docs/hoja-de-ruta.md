@@ -13,20 +13,32 @@ Lo publicado y lo que sigue. El detalle de lo hecho está en [CHANGELOG.md](../C
 | 1.3.0 | 2026-12-22 | Preferencias, inglés, modos de lectura, menos memoria |
 | 1.3.5 | 2026-12-24 | Comentarios con respuestas y estados, recuperación de cambios, lectura con el teclado, guardado sin pérdidas |
 
-## En curso: 1.3.6, estabilidad y rendimiento
+## Preparada, sin publicar: 1.3.6, estabilidad, integridad y privacidad
 
-Francisco aprobó el alcance el 2026-12-24. Cada beta empieza solo con su visto bueno.
+Francisco aprobó la beta.3.1 el 2026-12-24 y autorizó preparar la definitiva sin versión candidata. **Falta su autorización para fusionar y publicar.** Los 16 puntos: [resultados](pruebas/resultados-1.3.6.md).
 
 | Beta | Puntos | Estado |
 |---|---|---|
 | 1 | T75, T76, T77, T78, T74: guardado, recuperación y archivos grandes | Aprobada por Francisco en Windows Sandbox |
 | 2 | T09, T68, T70, T71, T72, T73: navegación, memoria, arranque y tamaño | Aprobada por Francisco en Windows Sandbox |
-| 3 | T44, T46, T82, T83, T84: avisos, exportación, limpieza, compatibilidad y accesibilidad | Programada; espera validación |
+| 3 | T44, T46, T82, T83, T84: avisos, exportación, limpieza, compatibilidad y accesibilidad | Aprobada por Francisco, con la corrección beta.3.1 |
 
 De la beta 2, Francisco decidió dos cosas: la comprobación al guardar queda como está, aunque agregue 0,3 s con miles de páginas, y no se quitan los textos de .NET en otros idiomas.
 
 Reparto **propuesto** de los 84 puntos de su revisión, que no autoriza a iniciar nada: 1.3.7 lectura, pestañas y comentarios (17); 1.3.8 organización, imágenes,
 compresión e impresión (20); 1.3.9 texto, conversiones y OCR (14); 1.4.0 comparador; después, 1.4.1 (2), 1.4.2 (3), 1.5 (7) y 1.7 (5).
+
+### Mejoras de Word y Excel anotadas para la 1.3.9
+
+Registradas por pedido de Francisco el 2026-12-24. No están empezadas.
+
+| Punto | Qué falta hoy | Qué se busca |
+|---|---|---|
+| T47, PDF a Word | Sin imágenes ni colores; todas las páginas toman el tamaño de la primera. Párrafos, saltos, fuentes, tablas y orden de columnas, sin medir | Medirlos con documentos de referencia, mejorar lo que falle e informar lo que no se pudo reconstruir |
+| T48, PDF a Excel | Los números salen como números y lo que parece fórmula queda como texto. Moneda chilena, coma decimal, fechas, códigos y ceros iniciales, sin medir | Reconstruir columnas y encabezados, y distinguir esos tipos de datos |
+| T46, comprobación | Los archivos se revisaron con el validador de Microsoft y LibreOffice | Abrirlos en Microsoft Office |
+
+Candidato para la 1.3.7: el ícono de las notas en páginas giradas, que algunos lectores no dibujan.
 
 ## Aprobado
 
