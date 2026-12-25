@@ -152,7 +152,7 @@ public sealed partial class OrganizerTests : IDisposable
         Choose(o, 3);
         Step(() => Call(o, "Insert", new List<OrganizerItem> { OrganizerItem.Blank(612, 936) }, null));
         Assert.Equal("2 3 4 b! 2> 5> 5 6", Order(o));
-        Assert.Equal("8 páginas · 1 elegidas · 1 eliminadas · 3 insertadas", o.StatusText);
+        Assert.Equal("8 páginas · 1 elegida · 1 eliminada · 3 insertadas", o.StatusText);
         string last = Order(o);
 
         for (int i = states.Count - 1; i >= 0; i--)
