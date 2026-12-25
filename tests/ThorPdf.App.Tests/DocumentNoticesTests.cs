@@ -337,6 +337,100 @@ public sealed class DocumentNoticesTests : IDisposable
         Assert.Single(PerformanceWindow.OpeningParts(doc));
     });
 
+    /// <summary>Una portada que es solo una imagen llega a Word como imagen; una página en blanco no lleva nada.</summary>
+    [Fact]
+    public void PagesWithoutText_GoToWord_AsPictures() => WithWindow((w, documents) =>
+    {
+        string path = Path.Combine(_dir, "Portada.pdf");
+        string[] pages = ["0.1 0.3 0.8 rg 80 200 400 400 re f", "BT /F1 1 Tf 30 0 0 30 60 700 Tm (Objetivos) Tj ET", ""];
+        var pdf = new System.Text.StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>();
+        void Obj(string s) { offsets.Add(pdf.Length); pdf.Append($"{offsets.Count} 0 obj\n{s}\nendobj\n"); }
+        Obj("<< /Type /Catalog /Pages 2 0 R >>");
+        Obj("<< /Type /Pages /Count 3 /Kids [4 0 R 6 0 R 8 0 R] >>");
+        Obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        foreach (string content in pages)
+        {
+            Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {offsets.Count + 2} 0 R >>");
+            Obj($"<< /Length {content.Length} >>\nstream\n{content}\nendstream");
+        }
+        int xref = pdf.Length;
+        pdf.Append($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
+        foreach (int o in offsets) pdf.Append($"{o:D10} 00000 n \n");
+        pdf.Append($"trailer\n<< /Size {offsets.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        File.WriteAllText(path, pdf.ToString(), System.Text.Encoding.Latin1);
+
+        WpfThread.Wait(w.OpenFileAsync(path));
+        var doc = documents.Single();
+        string? note = null, target = Path.Combine(_dir, "Portada.docx");
+        w.Converted = n => note = n;
+        var task = w.ConvertBuiltInAsync(doc, doc.Client!, BuiltInFormat.Word, target);
+        WpfThread.Wait(task);
+        Assert.True(task.Result);
+        using var zip = ZipFile.OpenRead(target);
+        Assert.Equal("word/media/pagina1.jpg", Assert.Single(zip.Entries, e => e.FullName.StartsWith("word/media/", StringComparison.Ordinal)).FullName);
+        using var xml = zip.GetEntry("word/document.xml")!.Open();
+        Assert.Contains(XDocument.Load(xml).Descendants(), e => e.Name.LocalName == "t" && e.Value == "Objetivos");
+        Assert.Contains("1 página(s) sin texto quedaron como imagen", note!, StringComparison.Ordinal);
+    });
+
+    /// <summary>El aviso de que no hay Word: cancela con Esc, recuerda «No volver a mostrar» solo si se continúa, y vuelve desde Preferencias.</summary>
+    [Fact]
+    public void WithoutWord_TheNotice_CanBeSilenced_AndRestored() => WithWindow((w, _) =>
+    {
+        string previous = Preferences.FilePath;
+        Preferences.FilePath = Path.Combine(_dir, "preferencias.json");
+        Preferences.Reset();
+        try
+        {
+            bool Ask(bool accept, bool never, string? look = null)
+            {
+                w.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () =>
+                {
+                    var dialog = w.OwnedWindows.OfType<NoWordDialog>().Single();
+                    if (look is not null) LookTests.Save(dialog, look);
+                    var buttons = All<System.Windows.Controls.Button>(dialog).ToList();
+                    Assert.Same(buttons[0], System.Windows.Input.FocusManager.GetFocusedElement(dialog));
+                    Assert.True(buttons[0].IsDefault && buttons[1].IsCancel);
+                    All<System.Windows.Controls.CheckBox>(dialog).Single().IsChecked = never;
+                    buttons[accept ? 0 : 1].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                });
+                return NoWordDialog.Ask(w, tooOld: false);
+            }
+            Assert.False(Ask(accept: false, never: true, "sin-word-es"));
+            Assert.True(Preferences.NoWordNotice); // canceló: se le vuelve a preguntar
+            Assert.True(Ask(accept: true, never: false));
+            Assert.True(Preferences.NoWordNotice);
+            Assert.True(Ask(accept: true, never: true));
+            Assert.False(Preferences.NoWordNotice);
+            Assert.True(NoWordDialog.Ask(w, tooOld: false)); // ya no abre nada
+            Preferences.Reset();
+            Assert.False(Preferences.NoWordNotice); // y sigue así al volver a abrir el programa
+
+            var preferences = new PreferencesWindow { ShowActivated = false };
+            preferences.Show();
+            WpfThread.Pump();
+            All<System.Windows.Controls.CheckBox>(preferences)
+                .Single(c => System.Windows.Automation.AutomationProperties.GetAutomationId(c) == "aviso-sin-word").IsChecked = true;
+            preferences.Close();
+            Assert.True(Preferences.NoWordNotice);
+        }
+        finally
+        {
+            Preferences.FilePath = previous;
+            Preferences.Reset();
+        }
+    });
+
+    [Theory]
+    [InlineData("Word.Application.16", true)]
+    [InlineData("Word.Application.15", true)]
+    [InlineData("Word.Application.14", false)]
+    [InlineData("Word.Application.11", false)]
+    [InlineData("Word.Application", true)] // no se sabe cuál es: se intenta
+    [InlineData(null, true)]
+    public void OnlyWord2013OrLater_OpensPdf(string? version, bool opens) => Assert.Equal(opens, OfficeConverter.OpensPdf(version));
+
     /// <summary>
     /// Exportación con el motor aislado y sin Office: se leen los archivos con las bibliotecas de .NET, no con THOR. La validación contra
     /// los esquemas de Microsoft y con LibreOffice está en docs/pruebas.

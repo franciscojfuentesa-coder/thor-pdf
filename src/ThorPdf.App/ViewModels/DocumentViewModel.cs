@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using ThorPdf.App.Engine;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Reading;
 
 namespace ThorPdf.App.ViewModels;
 
@@ -138,7 +139,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     private readonly RenderTurns _renderGate = new();
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly List<(int Page, int Match)> _matches = [];
 
     // Caché de páginas que salieron de pantalla: volver atrás no exige dibujarlas de nuevo.
 
@@ -149,19 +149,14 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private readonly Stopwatch _watched = new();
     private bool _firstPageReported;
     private bool _onScreen;
-    private CancellationTokenSource? _searchCts;
     private RenderClient? _client;
     private double _zoom = 1.0;
     private int _rotation;
     private int _currentPage = 1;
-    private int _currentMatch = -1;
     private string _status = L.T("Abriendo…");
     private string? _error;
     private bool _isLoaded;
     private bool _isSidePanelOpen = Preferences.SidePanelOpen;
-    private bool _isSearchOpen;
-    private bool _matchCase;
-    private string _searchStatus = "";
     private bool _hasOutline;
 
     public DocumentViewModel(string filePath, long fileSize)
@@ -220,6 +215,18 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     /// <summary>La vista se mantiene encajada (página o par completo) al cambiar el área visible.</summary>
     public bool AutoFitView { get; set; }
+
+    /// <summary>El zoom es «Ajustar al ancho»: al volver a abrir se calcula para la ventana de ese momento.</summary>
+    public bool FitsWidth { get; set; }
+
+    /// <summary>Por dónde iba la lectura la última vez que se vio esta pestaña o, recién abierta, la última vez que se leyó el archivo.</summary>
+    internal ReadingPlace? Place { get; set; }
+
+    /// <summary>Está a la vista y ya en su lugar: desde aquí, desplazar cambia <see cref="Place"/>.</summary>
+    internal bool PlaceShown { get; set; }
+
+    /// <summary>Atrás y adelante de esta pestaña.</summary>
+    internal NavigationHistory History { get; } = new();
 
     public void SetMode(ViewMode mode)
     {
@@ -294,11 +301,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public bool IsLoaded { get => _isLoaded; private set => Set(ref _isLoaded, value); }
     public bool HasOutline { get => _hasOutline; private set => Set(ref _hasOutline, value); }
     public bool IsSidePanelOpen { get => _isSidePanelOpen; set => Set(ref _isSidePanelOpen, value); }
-    public bool IsSearchOpen { get => _isSearchOpen; set => Set(ref _isSearchOpen, value); }
-    public bool MatchCase { get => _matchCase; set => Set(ref _matchCase, value); }
-    public string SearchStatus { get => _searchStatus; private set => Set(ref _searchStatus, value); }
-    public string? SearchQuery { get; private set; }
-    public bool SearchMatchCase { get; private set; }
 
     public double Zoom
     {
@@ -769,12 +771,14 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         if (recovery.Applied < recovery.Total)
         {
             Changes.KeepFirst(recovery.Applied);
-            _undoDepth = _textUndoDepth = 0;
+            ForgetUndo();
+            _textUndoDepth = 0;
             _unsavedAnnotations = recovery.Applied + (Changes.IsRebased ? 1 : 0);
         }
         else if (Changes.IsIncomplete)
         {
-            _undoDepth = _textUndoDepth = _unsavedAnnotations = 0;
+            ForgetUndo();
+            _textUndoDepth = _unsavedAnnotations = 0;
             _contentIsSource = true; // el motor volvió a abrir el archivo tal como está
             Changes.Clear();
         }
@@ -791,6 +795,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                 page.ApplyZoom(_zoom, _rotation);
             }
             page.RenderedZoom = -1;
+            page.PendingKnown = false;
             if (page.IsRealized) RequestRender(page);
             page.Thumb = null;
             if (page.IsThumbRealized) RequestThumbnail(page);
@@ -889,25 +894,30 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         FormStatus = convert(FormStatus);
         CommentsStatus = convert(CommentsStatus);
         SearchStatus = convert(SearchStatus);
+        RefreshSearchTexts();
         TranslationStatus = convert(TranslationStatus);
         if (Error is { } error) Error = convert(error);
         foreach (var p in Pages) p.RefreshLanguage(_rotation, convert);
         foreach (var f in FormFields) f.RefreshLanguage();
-        if (_threads.Count > 0) ShowComments();
+        OnPropertyChanged(nameof(CommentSortText));
         for (int i = 0; i < Attachments.Count; i++) Attachments[i] = Attachments[i] with { };
         for (int i = 0; i < Outline.Count; i++) Outline[i] = Outline[i] with { Title = Outline[i].Untitled ? L.T("(sin título)") : Outline[i].Title };
+        if (_threads.Count == 0) return;
+        Comments.Forget(); // son los mismos comentarios, con otros textos
+        ShowComments();
     }
 
     /// <summary>El motor cargó otro contenido (OCR, campos nuevos, deshacer texto): páginas, caché y paneles de nuevo.</summary>
     private void ReloadFrom(DocumentInfo info)
     {
         ClearSearch();
+        History.Clear(); // las páginas anotadas ya pueden ser otras
         ClearImageCache();
         _selectionPoints = null;
         ResetFormFields();
         _textBlocks.Clear();
         ApplyInfo(info);
-        _undoDepth = 0; // el historial de deshacer era del contenido anterior
+        ForgetUndo(); // el historial de deshacer era del contenido anterior
         OnPropertyChanged(nameof(CanUndoAnnotation));
         Status = L.F($"{info.PageCount} páginas");
         _ = LoadOutlineAsync();
@@ -1371,7 +1381,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, Math.Clamp(old.Bounds.X, 0f, 0.98f), Math.Clamp(old.Bounds.Y, 0f, 0.98f),
             Math.Max(0.02f, width), fontSize, rgb, text, new AnnotationMark(old.Author, old.Created, "")), _lifetime.Token);
         await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(page.Index, old.Index, old.Subtype), _lifetime.Token);
-        _undoDepth = 0; // al quitar un comentario el motor vacía el historial de deshacer
+        ForgetUndo(); // al quitar un comentario el motor vacía el historial de deshacer
         _unsavedAnnotations++;
         UnsavedChanged();
         RefreshPage(page);
@@ -1391,6 +1401,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task UndoAnnotationAsync()
     {
         if (_client is not { } client || _undoDepth == 0) return;
+        bool inARow = CanRedoAnnotation; // antes de pedirlo: deshacer también cuenta como un cambio del motor
         int index;
         try
         {
@@ -1398,29 +1409,89 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
         {
-            _undoDepth = 0; // el motor ya no tiene nada que deshacer
+            ForgetUndo(); // el motor ya no tiene nada que deshacer
             throw;
         }
         _undoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
+        int[] pages = [index];
+        if (_undoSteps.Count > 0)
+        {
+            var (step, changed) = _undoSteps[^1];
+            _undoSteps.RemoveAt(_undoSteps.Count - 1);
+            pages = [.. changed.Append(index).Distinct()]; // una operación puede haber cambiado varias páginas
+            if (!inARow) _redoSteps.Clear(); // hubo otro cambio entremedio: lo anterior ya no se puede rehacer
+            _redoSteps.Add((step, changed));
+            _redoAfter = (client, client.ChangeCount);
+        }
         UnsavedChanged();
-        if (index >= 0 && index < Pages.Count) RefreshPage(Pages[index]);
-        _ = RefreshCommentsAsync(index);
+        RefreshPages(pages);
     }
 
-    private void AnnotationAdded(PageViewModel page)
+    // Lo que se hizo y lo que se deshizo, del más antiguo al más reciente: el pedido y las páginas que cambió.
+    private readonly List<(ChangeStep Step, int[] Pages)> _undoSteps = [], _redoSteps = [];
+    private (RenderClient Client, int Changes)? _redoAfter;
+
+    /// <summary>
+    /// Rehacer es repetir el mismo pedido, con su autor y su fecha. Solo vale si el documento sigue justo como quedó al deshacer: cualquier
+    /// otro cambio, guardar o abrir otro motor lo descarta.
+    /// </summary>
+    public bool CanRedoAnnotation => _redoSteps.Count > 0 && _client is { IsFaulted: false } client && _redoAfter == (client, client.ChangeCount);
+
+    public async Task RedoAnnotationAsync()
     {
-        _undoDepth = Math.Min(_undoDepth + 1, 200); // el motor guarda las últimas 200 operaciones
+        if (_client is not { } client || !CanRedoAnnotation) return;
+        var (step, pages) = _redoSteps[^1];
+        _redoSteps.RemoveAt(_redoSteps.Count - 1);
+        try
+        {
+            await client.RedoAsync(step, _lifetime.Token);
+        }
+        catch (EngineErrorException)
+        {
+            _redoSteps.Clear();
+            throw;
+        }
+        AnnotationsChanged(pages, redone: true);
+        _redoAfter = (client, client.ChangeCount);
+        OnPropertyChanged(nameof(CanRedoAnnotation));
+    }
+
+    private void ForgetUndo()
+    {
+        _undoDepth = 0;
+        _undoSteps.Clear();
+        _redoSteps.Clear();
+    }
+
+    private void AnnotationAdded(PageViewModel page) => AnnotationsChanged([page.Index]);
+
+    /// <summary>El motor aplicó un cambio en los comentarios de esas páginas: una sola operación para deshacer.</summary>
+    private void AnnotationsChanged(int[] pages, bool redone = false)
+    {
+        const int Max = 200; // las que guarda el motor
+        if (!redone) _redoSteps.Clear();
+        if (_undoDepth == 0) _undoSteps.Clear();
+        if (_client?.LastChange is { } step) _undoSteps.Add((step, pages));
+        if (_undoSteps.Count > Max) _undoSteps.RemoveAt(0);
+        _undoDepth = Math.Min(_undoDepth + 1, Max);
         _unsavedAnnotations++;
         UnsavedChanged();
-        RefreshPage(page);
-        _ = RefreshCommentsAsync(page.Index);
+        RefreshPages(pages);
+    }
+
+    private void RefreshPages(int[] pages)
+    {
+        foreach (int index in pages.Where(i => i >= 0 && i < Pages.Count)) RefreshPage(Pages[index]);
+        if (pages is [var only]) _ = RefreshCommentsAsync(only);
+        else if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
 
     /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>
     private void RefreshPage(PageViewModel page)
     {
         _pageAnnotations.Remove(page.Index);
+        page.PendingKnown = false;
         RenderCache.Invalidate(this, page.Index);
         page.RenderedZoom = -1; // la imagen actual sigue visible hasta que llegue la nueva
         if (page.IsRealized) RequestRender(page);
@@ -1432,6 +1503,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     public void SetZoom(double zoom)
     {
+        FitsWidth = false; // lo vuelve a poner quien ajusta al ancho
         zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
         if (Math.Abs(zoom - _zoom) < 0.001) return;
         Zoom = zoom;
@@ -1619,13 +1691,11 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         _rotation = ((_rotation + quarterTurns) % 4 + 4) % 4;
         ClearImageCache();
         OnPropertyChanged(nameof(Rotation));
-        int current = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Match : -1;
-        int currentPage = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Page : -1;
         foreach (var p in Pages)
         {
             p.ApplyZoom(_zoom, _rotation);
             p.Thumb = null;
-            if (p.SearchHits is not null) p.RefreshHighlights(_rotation, p.Index == currentPage ? current : -1);
+            if (p.SearchHits is not null) ShowHighlights(p);
             if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
             if (p.CommentFocus is not null) p.CommentFocus = FocusRect(p.CommentFocus.Bounds);
             if (p.RedactionHits.Count > 0) p.RefreshRedactions(_rotation);
@@ -1711,7 +1781,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.RenderedComments == CommentsOnPage;
 
     /// <summary>Las miniaturas, después de cualquier página.</summary>
-    private const int AfterPages = int.MaxValue - 1;
+    private const int AfterPages = int.MaxValue - 2, AfterThumbs = int.MaxValue - 1;
 
     /// <summary>
     /// A qué distancia de lo que se ve está una página en este instante; null si no se sabe. Lo pone la ventana. No basta con
@@ -1799,11 +1869,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     public void RequestThumbnail(PageViewModel page)
     {
+        if (page.Thumb is not null) _ = CountPendingAsync(page);
         if (_client is null || page.IsThumbRendering || page.Thumb is not null) return;
         if (RenderCache.Take(this, true, page.Index, 0, _rotation) is { } cached)
         {
             page.Thumb = cached;
             page.ThumbRotation = _rotation;
+            _ = CountPendingAsync(page);
             return;
         }
         _ = ThumbnailAsync(page);
@@ -1857,6 +1929,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         {
             page.IsThumbRendering = false;
             if (again) _ = ThumbnailAsync(page);
+            else if (page.IsThumbRealized) _ = CountPendingAsync(page);
         }
     }
 
@@ -1923,111 +1996,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         scale = Math.Min(scale, Limits.MaxBitmapDimension / Math.Max(w, h));
         scale = Math.Min(scale, Math.Sqrt(Limits.MaxBitmapPixels / (w * h)));
         return (Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
-    }
-
-    // ---------------------------------------------------------------- Búsqueda
-
-    /// <summary>
-    /// Busca página por página sin bloquear la interfaz. <paramref name="firstHit"/> se llama con la primera coincidencia.
-    /// Cancelar una búsqueda no cancela la solicitud en curso al motor (eso desincronizaría el canal): se detiene entre páginas.
-    /// </summary>
-    public async Task SearchAsync(string query, bool matchCase, Action firstHit)
-    {
-        ClearSearch();
-        query = query.Trim();
-        if (query.Length == 0 || _client is null) return;
-        if (query.Length > Limits.MaxSearchQueryChars) query = query[..Limits.MaxSearchQueryChars];
-
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        _searchCts = cts;
-        SearchQuery = query;
-        SearchMatchCase = matchCase;
-
-        _searching++;
-        try
-        {
-            for (int i = 0; i < Pages.Count; i++)
-            {
-                if (cts.IsCancellationRequested) return;
-                SearchStatus = L.F($"Buscando… página {i + 1} de {Pages.Count} · {_matches.Count} coincidencias");
-                if (_client is not { IsFaulted: false } client) return;
-                var hits = await client.SearchPageAsync(new SearchPageRequest(i, query, matchCase, false), _lifetime.Token);
-                if (cts.IsCancellationRequested) return;
-                if (hits.MatchCount == 0) continue;
-
-                var page = Pages[i];
-                page.SearchHits = hits.Rects;
-                for (int m = 0; m < hits.MatchCount; m++) _matches.Add((i, m));
-                page.RefreshHighlights(_rotation, -1);
-                if (_currentMatch < 0)
-                {
-                    SetCurrentMatch(0);
-                    firstHit();
-                }
-            }
-            SearchStatus = _matches.Count == 0 ? L.T("Sin coincidencias") : L.F($"{_currentMatch + 1} de {_matches.Count}");
-        }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
-        {
-        }
-        catch (EngineErrorException ex)
-        {
-            SearchStatus = L.T("Error en la búsqueda: ") + ex.Message;
-        }
-        catch (EngineFaultedException ex)
-        {
-            MarkEngineStopped(ex.Message);
-        }
-        finally
-        {
-            _searching--;
-        }
-    }
-
-    /// <summary>Avanza o retrocede entre coincidencias. Devuelve la página (base 0) y la posición vertical relativa, o null.</summary>
-    public (int Page, double Top)? NavigateMatch(int delta)
-    {
-        if (_matches.Count == 0) return null;
-        SetCurrentMatch(((_currentMatch + delta) % _matches.Count + _matches.Count) % _matches.Count);
-        if (_searchCts is null || _searchCts.IsCancellationRequested || !SearchStatus.StartsWith(L.T("Buscando"), StringComparison.Ordinal))
-        {
-            SearchStatus = L.F($"{_currentMatch + 1} de {_matches.Count}");
-        }
-        return CurrentMatchLocation();
-    }
-
-    public (int Page, double Top)? CurrentMatchLocation()
-    {
-        if (_currentMatch < 0 || _currentMatch >= _matches.Count) return null;
-        var (page, match) = _matches[_currentMatch];
-        return (page, Pages[page].MatchTop(match, _rotation));
-    }
-
-    private void SetCurrentMatch(int index)
-    {
-        if (_currentMatch >= 0 && _currentMatch < _matches.Count)
-        {
-            Pages[_matches[_currentMatch].Page].RefreshHighlights(_rotation, -1);
-        }
-        _currentMatch = index;
-        var (page, match) = _matches[index];
-        Pages[page].RefreshHighlights(_rotation, match);
-    }
-
-    public void ClearSearch()
-    {
-        _searchCts?.Cancel();
-        _searchCts = null;
-        _matches.Clear();
-        _currentMatch = -1;
-        SearchQuery = null;
-        SearchStatus = "";
-        foreach (var p in Pages)
-        {
-            if (p.SearchHits is null) continue;
-            p.SearchHits = null;
-            p.Highlights.Clear();
-        }
     }
 
     public async ValueTask DisposeAsync()

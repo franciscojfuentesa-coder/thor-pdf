@@ -402,8 +402,8 @@ public sealed class ReadingAreaTests : IDisposable
         {
             foreach (var gesture in ((RoutedUICommand)field.GetValue(null)!).InputGestures.OfType<KeyGesture>().Take(1))
             {
-                string key = gesture.Key switch { Key.D0 => "0", Key.D1 => "1", Key.D2 => "2", Key.OemComma => ",", _ => gesture.Key.ToString() };
-                string text = (gesture.Modifiers.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (gesture.Modifiers.HasFlag(ModifierKeys.Shift) ? "Mayús+" : "") + key;
+                string key = gesture.Key switch { Key.D0 => "0", Key.D1 => "1", Key.D2 => "2", Key.OemComma => ",", Key.Left => "←", Key.Right => "→", Key.PageUp => "RePág", Key.PageDown => "AvPág", _ => gesture.Key.ToString() };
+                string text = (gesture.Modifiers.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (gesture.Modifiers.HasFlag(ModifierKeys.Shift) ? "Mayús+" : "") + (gesture.Modifiers.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + key;
                 Assert.Contains(text, listed);
             }
         }

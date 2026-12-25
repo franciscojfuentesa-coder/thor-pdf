@@ -112,6 +112,10 @@ public enum MessageType : byte
     /// <summary>Qué tienen las páginas elegidas que un documento nuevo no conserva (la carga es la de BuildDocument). Respuesta: Losses.</summary>
     InspectLosses = 146,
     Losses = 147,
+    /// <summary>Cambia el color de una nota conservando lo demás. Respuesta: Ok.</summary>
+    RecolorAnnotation = 148,
+    /// <summary>Pone el mismo estado a varios comentarios, todos o ninguno. Respuesta: Ok.</summary>
+    SetStates = 149,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

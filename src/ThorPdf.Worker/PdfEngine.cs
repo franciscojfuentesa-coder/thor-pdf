@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
 using ThorPdf.Core.Pdf;
+using ThorPdf.Core.Reading;
 using static ThorPdf.Worker.PdfiumNative;
 
 namespace ThorPdf.Worker;
@@ -362,7 +363,7 @@ internal sealed partial class PdfEngine : IDisposable
         foreach (var (tag, name) in tags)
         {
             string value = ReadUtf16((buf, len) => FPDF_GetMetaText(_document, tag, buf, len));
-            entries.Add(new PropertyEntry(name, tag.EndsWith("Date", StringComparison.Ordinal) ? FormatPdfDate(value) : value));
+            entries.Add(new PropertyEntry(name, value)); // las fechas, como están escritas: la ventana las muestra según la región de Windows
         }
 
         entries.Add(new PropertyEntry("Versión PDF",
@@ -385,19 +386,6 @@ internal sealed partial class PdfEngine : IDisposable
 
     private static string Allowed(uint permissions, int bit) => (permissions & (uint)bit) != 0 ? "permitido" : "no";
 
-    /// <summary>Convierte "D:AAAAMMDDHHmmSS+HH'mm'" en "AAAA-MM-DD HH:mm:SS +HH:mm"; si no encaja, devuelve el texto original.</summary>
-    private static string FormatPdfDate(string raw)
-    {
-        string s = raw.StartsWith("D:", StringComparison.Ordinal) ? raw[2..] : raw;
-        if (s.Length < 8 || !s[..8].All(char.IsAsciiDigit)) return raw;
-        string Part(int start, int len, string fallback) => s.Length >= start + len ? s.Substring(start, len) : fallback;
-        string date = $"{s[..4]}-{s.Substring(4, 2)}-{s.Substring(6, 2)}";
-        if (s.Length < 12) return date;
-        string time = $"{Part(8, 2, "00")}:{Part(10, 2, "00")}:{Part(12, 2, "00")}";
-        string zone = s.Length > 14 ? " " + s[14..].Replace("'", ":", StringComparison.Ordinal).TrimEnd(':') : "";
-        return $"{date} {time}{zone}";
-    }
-
     public unsafe SearchHits Search(SearchPageRequest request)
     {
         RequireDocument();
@@ -411,20 +399,18 @@ internal sealed partial class PdfEngine : IDisposable
             text = FPDFText_LoadPage(page);
             if (text == IntPtr.Zero) return new SearchHits(0, []);
 
-            uint flags = (request.MatchCase ? FPDF_MATCHCASE : 0) | (request.WholeWord ? FPDF_MATCHWHOLEWORD : 0);
-            string query = request.Query + "\0";
-            fixed (char* q = query)
-            {
-                find = FPDFText_FindStart(text, q, flags, 0);
-            }
-            if (find == IntPtr.Zero) return new SearchHits(0, []);
-
             var rects = new List<HitRect>();
+            var excerpts = new List<SearchExcerpt>();
+            uint[]? chars = null;
             int matches = 0;
-            while (FPDFText_FindNext(find) != 0 && matches < Limits.MaxSearchRectsPerPage && rects.Count < Limits.MaxSearchRectsPerPage)
+            foreach (var (start, count) in FindIn(text, request, ref find, ref chars))
             {
-                int start = FPDFText_GetSchResultIndex(find);
-                int count = FPDFText_GetSchCount(find);
+                if (matches >= Limits.MaxSearchRectsPerPage || rects.Count >= Limits.MaxSearchRectsPerPage) break;
+                if (excerpts.Count < request.Excerpts)
+                {
+                    var (around, at, length) = SearchText.Excerpt(chars ??= CodePoints(text), start, count);
+                    excerpts.Add(new SearchExcerpt(around, at, length));
+                }
                 int n = FPDFText_CountRects(text, start, count);
                 for (int i = 0; i < n && rects.Count < Limits.MaxSearchRectsPerPage; i++)
                 {
@@ -433,7 +419,7 @@ internal sealed partial class PdfEngine : IDisposable
                 }
                 matches++;
             }
-            return new SearchHits(matches, rects.ToArray());
+            return new SearchHits(matches, rects.ToArray(), excerpts.ToArray());
         }
         finally
         {
@@ -441,6 +427,34 @@ internal sealed partial class PdfEngine : IDisposable
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
         }
+    }
+
+    /// <summary>
+    /// Dónde está lo buscado, en caracteres de la página. Lo normal lo busca PDFium. Sin distinguir tildes, o con letras que no son inglesas
+    /// sin distinguir mayúsculas, lo hace THOR: PDFium no sabe lo primero y, en Windows, no ve que «PÁGINA» es «página».
+    /// </summary>
+    private static unsafe List<(int Start, int Count)> FindIn(IntPtr text, SearchPageRequest request, ref IntPtr find, ref uint[]? chars)
+    {
+        bool own = request.IgnoreAccents || (!request.MatchCase && request.Query.Any(c => c > 127));
+        if (own && SearchText.Query(request.Query, request.MatchCase, !request.IgnoreAccents) is { Length: > 0 } plain)
+        {
+            chars = CodePoints(text);
+            return SearchText.From(chars, request.MatchCase, !request.IgnoreAccents).Find(plain, request.WholeWord, Limits.MaxSearchRectsPerPage);
+        }
+        var found = new List<(int, int)>();
+        uint flags = (request.MatchCase ? FPDF_MATCHCASE : 0) | (request.WholeWord ? FPDF_MATCHWHOLEWORD : 0);
+        fixed (char* q = request.Query + "\0") find = FPDFText_FindStart(text, q, flags, 0);
+        if (find == IntPtr.Zero) return found;
+        while (FPDFText_FindNext(find) != 0 && found.Count < Limits.MaxSearchRectsPerPage) found.Add((FPDFText_GetSchResultIndex(find), FPDFText_GetSchCount(find)));
+        return found;
+    }
+
+    /// <summary>Los caracteres de la página, uno por índice de PDFium: con ellos se vuelve de una coincidencia a su lugar.</summary>
+    private static uint[] CodePoints(IntPtr text)
+    {
+        var chars = new uint[Math.Max(0, FPDFText_CountChars(text))];
+        for (int i = 0; i < chars.Length; i++) chars[i] = FPDFText_GetUnicode(text, i);
+        return chars;
     }
 
     private const int NormScale = 100_000;
@@ -884,7 +898,10 @@ internal sealed partial class PdfEngine : IDisposable
         }
         catch
         {
-            ReleaseSources();
+            // Solo este: los que ya estaban siguen en uso. Si se quitaran, el siguiente tomaría su número y el documento nuevo llevaría páginas de otro archivo.
+            _sources.RemoveAt(_sources.Count - 1);
+            FPDF_CloseDocument(document);
+            Marshal.FreeHGlobal(buffer);
             throw;
         }
         return new SourceInfo(_sources.Count, count, PageSizes(document, count),

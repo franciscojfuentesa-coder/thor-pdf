@@ -241,6 +241,23 @@ public sealed class RenderClient : IAsyncDisposable
     public Task AddReplyAsync(AddReplyRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.AddReply, MessageCodec.Encode(request), ct);
 
+    public Task RecolorAnnotationAsync(RecolorAnnotationRequest request, CancellationToken ct) =>
+        SendOkAsync(MessageType.RecolorAnnotation, MessageCodec.Encode(request), ct);
+
+    public async Task SetStatesAsync(SetStatesRequest request, CancellationToken ct)
+    {
+        byte[] payload = MessageCodec.Encode(request);
+        var (type, _) = await ChangeAsync(MessageType.SetStates, () => payload, Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
+    /// <summary>Hace otra vez un cambio que se deshizo: el documento está como cuando se hizo, así que el mismo pedido da lo mismo.</summary>
+    public async Task RedoAsync(ChangeStep step, CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(step.Type, step.Encode(), Limits.BuildTimeout, ct, change: step).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.DeleteAnnotation, MessageCodec.Encode(request), ct);
 
@@ -523,6 +540,10 @@ public sealed class RenderClient : IAsyncDisposable
     // Cambios aplicados, y cuántos eran al generar el último archivo. Solo se tocan con el turno del motor tomado.
     private volatile int _changes, _changesWhenSaved;
 
+    /// <summary>Cuántos cambios aplicó este motor, y el último: para saber si lo deshecho todavía se puede rehacer.</summary>
+    public int ChangeCount => _changes;
+    public ChangeStep? LastChange { get; private set; }
+
     /// <summary>Hubo cambios después de generar el último archivo guardado: no están en él.</summary>
     public bool ChangedSinceSave => _changes != _changesWhenSaved;
 
@@ -612,6 +633,7 @@ public sealed class RenderClient : IAsyncDisposable
                 if (type is MessageType.DeleteAnnotation or MessageType.AddMarkup) _mayHaveDeleted = true;
                 if (change is not null)
                 {
+                    LastChange = change;
                     _changes++;
                     Changed?.Invoke(change);
                 }

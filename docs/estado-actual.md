@@ -9,10 +9,15 @@ Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
 | Compilación | La de `main` que creó la etiqueta. La revisada antes por Francisco: [51715028753](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51715028753), 543 de 543 pruebas |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
 | Microsoft Store | La 1.3.5 entró en certificación el 2026-12-24 a la 01:03; falta confirmar su aprobación. La 1.3.6 la envía Francisco |
-| Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas. La 1.3.7 y la 1.4 no están empezadas |
+| Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas |
+| **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [667 de 667 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51768588852). La 1.3.8 sigue en su propia rama; la 1.3.9 y la 1.4 no están empezadas |
+| Android | Experimental, sin publicar: pull request [#19](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/19), rama `claude/android-experimental`. Se apoya en la #18 y se fusiona después de ella |
 
 La 1.3.5 se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.
+
+**La 1.3.7** programa sus 17 puntos y tres mejoras de conversión: lugar de lectura, búsqueda sin tildes con lista de resultados, atrás y adelante, pestañas que se mueven y se recuperan, color de las notas, y orden, filtros y acciones en
+lote en el panel de comentarios. Estado de cada punto, mediciones, límites y pruebas manuales: [resultados-1.3.7.md](pruebas/resultados-1.3.7.md).
 
 **La 1.3.6** reúne tres betas. Resultados, estado de los 16 puntos y validaciones pendientes: [resultados-1.3.6.md](pruebas/resultados-1.3.6.md).
 
@@ -82,7 +87,8 @@ Más detalle: [memoria](pruebas/memoria-1.3-beta8.md), [validación](pruebas/val
 - **Comentarios:** los de solo lectura no admiten respuesta ni estado. Las respuestas no llevan estado propio. Al reabrir, otros lectores pueden mostrar
   «Ninguno». Las respuestas que **otro** programa puso a una nota sin `/Type` se ven sueltas.
 - **Páginas:** organizar, dividir, combinar o comprimir crea un documento nuevo sin contraseña, firma, formulario, adjuntos, estado de las capas ni enlaces internos. THOR avisa de lo que haya.
-- **Nota en una página girada:** MuPDF (y por eso es probable que SumatraPDF) no dibuja su ícono; Poppler, Ghostscript y PDFium sí. La nota está en el archivo.
+- **Nota en una página girada:** las que puso la 1.3.6 o una anterior no se ven en MuPDF (y es probable que tampoco en SumatraPDF); están en el archivo. Desde la 1.3.7 las nuevas sí se ven.
+- **A Word sin Office:** las imágenes de las páginas que además tienen texto no pasan. Es de la [1.3.9](hoja-de-ruta.md#conversiones-objetivo-de-la-139).
 - **PDF firmado o con contraseña:** editar texto puede aumentar mucho el tamaño, porque no se reescribe entero.
 - **Cuadros de texto:** no se puede cambiar el texto de uno ya puesto.
 - **Firma digital con certificado:** no se puede firmar.
@@ -94,6 +100,7 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 
 ## Validaciones pendientes
 
+- [ ] La 1.3.7-beta.3 en Windows Sandbox, en el equipo físico y con Office: [lista](pruebas/resultados-1.3.7.md#pruebas-manuales-de-francisco).
 - [ ] La Store aprueba la 1.3.6 y muestra esa versión.
 - [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.

@@ -21,7 +21,12 @@ public partial class MainWindow
     /// </summary>
     private bool _focusFromMouse;
 
-    private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e) => _focusFromMouse = true;
+    private void Window_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        _focusFromMouse = true;
+        StopGlide(); // un clic detiene el desplazamiento: si no, la página seguiría moviéndose bajo el mouse
+        if (HandleSideButton(e.ChangedButton)) e.Handled = true;
+    }
 
     /// <returns>Si la tecla se atendió.</returns>
     internal bool HandleNavigationKey(Key key, ModifierKeys modifiers, IInputElement? focus)
@@ -43,8 +48,8 @@ public partial class MainWindow
             case Key.PageUp: ScrollScreen(-1); return true;
             case Key.PageDown: ScrollScreen(1); return true;
             case Key.Space: ScrollScreen(modifiers == ModifierKeys.Shift ? -1 : 1); return true;
-            case Key.Home: GoToPage(1); return true;
-            case Key.End: GoToPage(Current.PageCount); return true;
+            case Key.Home: JumpTo(1); return true;
+            case Key.End: JumpTo(Current.PageCount); return true;
             default: return false;
         }
     }
@@ -78,7 +83,7 @@ public partial class MainWindow
     {
         if (Current is not { } doc || GetScroller() is not { } scroller) return;
         if (doc.Mode == ViewMode.SinglePage && (doc.AutoFitView || AtEdge(scroller, direction))) StepPage(direction);
-        else scroller.ScrollToVerticalOffset(scroller.VerticalOffset + direction * LineStep);
+        else ScrollBy(scroller, direction * LineStep);
     }
 
     /// <summary>Una pantalla, dejando a la vista un poco de lo anterior. Con la página (o el par) encajada, la página siguiente.</summary>
@@ -87,7 +92,7 @@ public partial class MainWindow
         if (Current is not { } doc || GetScroller() is not { } scroller) return;
         if (doc.Mode != ViewMode.Continuous && doc.AutoFitView) StepPage(direction); // ya se ve entera
         else if (AtEdge(scroller, direction) && doc.Mode == ViewMode.SinglePage) StepPage(direction);
-        else scroller.ScrollToVerticalOffset(scroller.VerticalOffset + direction * scroller.ViewportHeight * 0.9);
+        else ScrollBy(scroller, direction * scroller.ViewportHeight * 0.9);
     }
 
     /// <summary>← y →: página anterior y siguiente. Si la página ampliada no cabe a lo ancho, primero se recorre hasta el borde.</summary>

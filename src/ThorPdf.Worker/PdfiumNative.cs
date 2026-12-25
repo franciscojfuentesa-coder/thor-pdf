@@ -355,6 +355,7 @@ internal static class PdfiumNative
 
     public const int FPDF_PAGEOBJ_IMAGE = 3;
     public const int FPDF_PAGEOBJ_TEXT = 1;
+    public const int FPDF_PAGEOBJ_PATH = 2;
     public const int FPDF_PAGEOBJ_FORM = 5;
 
     [DllImport(Lib, ExactSpelling = true)]
@@ -437,6 +438,12 @@ internal static class PdfiumNative
     public static extern int FPDFPageObj_GetType(IntPtr pageObject);
 
     [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_HasTransparency(IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPath_GetDrawMode(IntPtr path, out int fillMode, out int stroke);
+
+    [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFImageObj_GetImageMetadata(IntPtr imageObject, IntPtr page, out FPDF_IMAGEOBJ_METADATA metadata);
 
     [DllImport(Lib, ExactSpelling = true)]
@@ -450,6 +457,10 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFImageObj_GetBitmap(IntPtr imageObject);
+
+    /// <summary>La imagen como se dibuja (con su transparencia), del tamaño que indique su matriz.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFImageObj_GetRenderedBitmap(IntPtr document, IntPtr page, IntPtr imageObject);
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern unsafe int FPDFImageObj_LoadJpegFileInline(IntPtr* pages, int count, IntPtr imageObject, FPDF_FILEACCESS* fileAccess);
@@ -627,6 +638,10 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern double FPDFText_GetFontSize(IntPtr textPage, int index);
+
+    /// <summary>Escala y giro con que se dibuja el carácter.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetMatrix(IntPtr textPage, int index, out FS_MATRIX matrix);
 
     /// <summary>Texto dentro de un rectángulo (coordenadas de página). Devuelve los caracteres escritos o necesarios.</summary>
     [DllImport(Lib, ExactSpelling = true)]

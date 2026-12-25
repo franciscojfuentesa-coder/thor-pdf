@@ -14,6 +14,9 @@ public sealed partial class DocumentViewModel
 
     internal void Remember(string path, FileStamp stamp) => _known[Path.GetFullPath(path)] = stamp;
 
+    /// <summary>Cómo era el archivo de la pestaña la última vez que THOR lo vio.</summary>
+    internal FileStamp? KnownStamp => _known.TryGetValue(FilePath, out var stamp) ? stamp : null;
+
     /// <summary>
     /// En esa ruta estaba un archivo de este documento y ya no hay ninguno, pero la carpeta sigue ahí. Si tampoco está la carpeta, el
     /// problema es otro: una unidad desconectada.
@@ -139,7 +142,7 @@ public sealed partial class DocumentViewModel
         }
         _unsavedAnnotations = 0;
         _recoveryLostHidden = false;
-        _undoDepth = 0; // lo guardado ya no se deshace desde aquí
+        ForgetUndo(); // lo guardado ya no se deshace desde aquí
         UnsavedChanged();
         return true;
     }

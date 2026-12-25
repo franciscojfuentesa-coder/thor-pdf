@@ -27,6 +27,9 @@ internal sealed partial class PdfEngine
     /// <summary>El texto que tenía una nota antes de cambiarlo. Nulo: no tenía esa clave.</summary>
     private sealed record OldText(int Index, string Contents, string? Rich, string? Modified);
 
+    /// <summary>El color que tenía una nota antes de cambiarlo (-1: ninguno).</summary>
+    private sealed record OldColor(int Index, int Rgb, string? Modified);
+
     /// <summary>
     /// Comentarios eliminados que todavía se pueden recuperar. PDFium no sabe volver a poner uno que se quitó, así que mientras
     /// tanto quedan ocultos y fuera de las listas; antes de guardar o copiar el documento se quitan de verdad.
@@ -212,20 +215,26 @@ internal sealed partial class PdfEngine
     [GeneratedRegex(@"(?<![\w.])(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+(?:rg|RG)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex DrawingColors();
 
-    /// <summary>El ícono de una nota, con la misma forma que el de PDFium y del color dado.</summary>
+    /// <summary>
+    /// El ícono de una nota, con la misma forma que el de PDFium y del color dado. El dibujo parte del origen y no del lugar de la nota en
+    /// la página: así también lo muestran MuPDF y los lectores que lo usan (SumatraPDF) cuando la página está girada.
+    /// </summary>
     private static void DrawNote(IntPtr annot, int rgb)
     {
         if (FPDFAnnot_GetRect(annot, out var rect) == 0) return;
-        double left = Math.Min(rect.Left, rect.Right), top = Math.Max(rect.Top, rect.Bottom);
-        double size = Math.Min(Math.Abs(rect.Right - rect.Left), Math.Abs(rect.Top - rect.Bottom));
-        if (!double.IsFinite(left) || !double.IsFinite(top) || !(size > 1)) return;
+        float width = Math.Abs(rect.Right - rect.Left), top = Math.Abs(rect.Top - rect.Bottom);
+        double size = Math.Min(width, top);
+        if (!float.IsFinite(width) || !float.IsFinite(top) || !(size > 1)) return;
         double scale = Math.Min(1, size / NoteSize);
         static string N(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-        string P(double x, double y) => N(left + x * scale) + " " + N(top - y * scale);
+        string P(double x, double y) => N(x * scale) + " " + N(top - y * scale);
+        var origin = new FS_RECTF { Left = 0, Bottom = 0, Right = width, Top = top };
+        FPDFAnnot_SetRect(annot, ref origin); // PDFium toma de aquí el marco del dibujo
         FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL,
             $"{N(((rgb >> 16) & 0xFF) / 255.0)} {N(((rgb >> 8) & 0xFF) / 255.0)} {N((rgb & 0xFF) / 255.0)} rg\n0 0 0 RG\n1 w\n" +
             $"{P(0.5, 0.5)} m {P(19.5, 0.5)} l {P(19.5, 15.5)} l {P(8.5, 15.5)} l {P(6.5, 19.5)} l {P(4.5, 15.5)} l {P(0.5, 15.5)} l h B\n" +
             $"{P(2.5, 4.25)} m {P(17.5, 4.25)} l {P(2.5, 8)} m {P(17.5, 8)} l {P(2.5, 11.75)} m {P(17.5, 11.75)} l S\n");
+        FPDFAnnot_SetRect(annot, ref rect);
     }
 
     private static int LinkedIndex(IntPtr page, IntPtr annot, string key)
@@ -367,6 +376,78 @@ internal sealed partial class PdfEngine
         finally
         {
             FPDF_ClosePage(page);
+        }
+    }
+
+    /// <summary>
+    /// Cambia el color de una nota: su ícono, y el dato que leen los demás programas. Autor, texto, fechas de creación, respuestas y estados
+    /// quedan iguales. Si el ícono lo dibujó otro programa a su manera no se toca: PDFium no podría devolverlo igual al deshacer.
+    /// </summary>
+    public void RecolorAnnotation(RecolorAnnotationRequest request)
+    {
+        IntPtr page = LoadPageForAnnotation(request.PageIndex);
+        try
+        {
+            IntPtr annot = OpenAnnotation(page, request.PageIndex, request.Index, request.Subtype, request.Check);
+            try
+            {
+                if (request.Subtype != FPDF_ANNOT_TEXT) throw new EngineException(WorkerErrorCode.InvalidRequest, "El color de este comentario no se puede cambiar aquí.");
+                if ((FPDFAnnot_GetFlags(annot) & TextLockedFlags) != 0) throw new EngineException(WorkerErrorCode.InvalidRequest, LockedMessage);
+                if (!HasPlainIcon(annot)) throw new EngineException(WorkerErrorCode.InvalidRequest, ForeignIconMessage);
+                var old = new OldColor(request.Index, ReadColor(annot, FPDF_ANNOT_TEXT), Existing(annot, "M"));
+                SetNoteColor(annot, (int)request.Rgb);
+                if (request.When.Length > 0) FPDFAnnot_SetStringValue(annot, "M", request.When);
+                PushUndo(new UndoEntry(request.PageIndex, 0, [], Color: old));
+            }
+            finally
+            {
+                FPDFPage_CloseAnnot(annot);
+            }
+        }
+        finally
+        {
+            FPDF_ClosePage(page);
+        }
+    }
+
+    private const string ForeignIconMessage = "El ícono de esta nota lo dibujó otro programa: su color no se puede cambiar sin alterarlo.";
+
+    /// <summary>Sin dibujo propio, o con el que ponen PDFium y THOR: ese se puede rehacer igual.</summary>
+    private static bool HasPlainIcon(IntPtr annot)
+    {
+        uint bytes = FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, IntPtr.Zero, 0);
+        if (bytes <= 2) return true;
+        if (bytes > 8192) return false;
+        string drawing = ReadUtf16((buf, len) => FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, buf, len));
+        return drawing.StartsWith(PdfiumNote, StringComparison.Ordinal) || PlainIcon().IsMatch(drawing);
+    }
+
+    [GeneratedRegex(@"\A[\d.]+ [\d.]+ [\d.]+ rg\n0 0 0 RG\n1 w\n[-\d. mlhB\n]+S\n\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex PlainIcon();
+
+    /// <summary>PDFium solo deja cambiar el color mientras la nota no tiene dibujo: se quita, se cambia y se dibuja otra vez.</summary>
+    private static void SetNoteColor(IntPtr annot, int rgb)
+    {
+        FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, null);
+        if (FPDFAnnot_SetColor(annot, FPDFANNOT_COLORTYPE_Color, (uint)(rgb >> 16) & 0xFF, (uint)(rgb >> 8) & 0xFF, (uint)rgb & 0xFF, 255) == 0)
+        {
+            throw new EngineException(WorkerErrorCode.PageError, "No se pudo cambiar el color de la nota.");
+        }
+        DrawNote(annot, rgb);
+    }
+
+    private static void RestoreColor(IntPtr page, OldColor old)
+    {
+        IntPtr annot = FPDFPage_GetAnnot(page, old.Index);
+        if (annot == IntPtr.Zero) return;
+        try
+        {
+            SetNoteColor(annot, old.Rgb < 0 ? 0xFFFF00 : old.Rgb); // sin color propio, PDFium y los demás lectores la muestran amarilla
+            if (old.Modified is not null) FPDFAnnot_SetStringValue(annot, "M", old.Modified);
+        }
+        finally
+        {
+            FPDFPage_CloseAnnot(annot);
         }
     }
 

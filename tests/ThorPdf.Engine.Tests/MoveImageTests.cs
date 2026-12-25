@@ -47,6 +47,55 @@ public class MoveImageTests
         Assert.Equal(0.4f, Assert.Single(reopened.GetImages(0)).X, 2);
     }
 
+    /// <summary>Deshacer se ve en la página y llega al archivo, no solo al recuadro que muestra la ventana.</summary>
+    [Fact]
+    public void UndoingAMove_ReturnsTheImageItself_NotOnlyItsBox()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(WithImage(), null));
+        byte[] before = engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0));
+        var image = Assert.Single(engine.GetImages(0));
+        engine.MoveImage(new MoveImageRequest(0, 0, image, 0.4f, 0.5f, 0.3f, 0.15f));
+        Assert.NotEqual(before, engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0)));
+        engine.UndoTextEdit();
+        Assert.Equal(before, engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0)));
+        byte[] saved = engine.SaveWithChanges();
+        engine.Open(new OpenDocumentRequest(saved, null));
+        Assert.Equal(before, engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0)));
+    }
+
+    /// <summary>
+    /// PDFium guarda una sola vez cada transparencia y la borra del archivo al quitar la imagen que la usaba, aunque después otra la necesite: esa quedaba sin
+    /// transparencia.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATransparentImage_StaysTransparent_WhenAnotherLikeItIsDeleted(bool undo)
+    {
+        byte[] pdf = MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /ExtGState << /G << /ca 0.4 >> >> /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>"),
+            MiniPdf.Stream("", "q /G gs 100 0 0 80 100 600 cm /Im1 Do Q q /G gs 100 0 0 80 300 600 cm /Im1 Do Q"),
+            MiniPdf.Stream("/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8", new byte[] { 255, 0, 0 }),
+        ]);
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(pdf, null));
+        engine.MoveImage(new MoveImageRequest(0, 0, engine.GetImages(0)[0], 0.4f, 0.5f, 1 / 6f, 0.1f, PushBelow: false));
+        engine.DeleteImage(0, engine.GetImages(0)[0]);
+        if (undo) engine.UndoTextEdit();
+        var other = engine.GetImages(0)[^1];
+        engine.MoveImage(new MoveImageRequest(0, other.Id, other, 0.5f, 0.7f, 1 / 6f, 0.1f, PushBelow: false));
+        for (int i = 0; i < 2; i++)
+        {
+            byte[] page = engine.RenderToPayload(new RenderPageRequest(0, 600, 800, 0));
+            Assert.Equal((255, 153, 153), (page[8 + (600 * 600 + 350) * 4 + 2], page[8 + (600 * 600 + 350) * 4 + 1], page[8 + (600 * 600 + 350) * 4]));
+            engine.Open(new OpenDocumentRequest(engine.SaveWithChanges(), null));
+        }
+    }
+
     [Fact]
     public void DeleteImage_RemovesIt()
     {

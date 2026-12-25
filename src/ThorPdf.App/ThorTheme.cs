@@ -70,6 +70,21 @@ internal static class ThorTheme
         };
         if (app.ThemeMode != mode) app.ThemeMode = mode;
         Apply(app.Resources);
+        RefreshCommentSize(app);
+    }
+
+    internal const string CommentScaleKey = "Thor.CommentScale";
+
+    /// <summary>Cuánto se agrandan las tarjetas y la lista de comentarios. Es solo en pantalla: el PDF no cambia.</summary>
+    internal static double CommentScale(CommentSize size) => size switch { CommentSize.Large => 1.2, CommentSize.Larger => 1.45, _ => 1 };
+
+    public static void RefreshCommentSize(Application app)
+    {
+        double scale = CommentScale(Preferences.CommentSize);
+        if (app.Resources[CommentScaleKey] is ScaleTransform now && now.ScaleX == scale) return;
+        var transform = new ScaleTransform(scale, scale);
+        transform.Freeze();
+        app.Resources[CommentScaleKey] = transform;
     }
 
     /// <summary>Carga los colores del tema actual y los mantiene al día.</summary>

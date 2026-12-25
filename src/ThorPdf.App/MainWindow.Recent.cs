@@ -15,7 +15,11 @@ public partial class MainWindow
 
     private void InitRecent()
     {
-        RecentFiles.Changed += () => Dispatcher.InvokeAsync(RefreshRecent);
+        RecentFiles.Changed += () => Dispatcher.InvokeAsync(() =>
+        {
+            _closedTabs.KeepOnly([.. RecentFiles.All.Select(r => r.Path)]); // quitar uno, borrar la lista o no recordar también vale para estas
+            RefreshRecent();
+        });
         RefreshRecent();
     }
 

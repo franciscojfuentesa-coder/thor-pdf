@@ -12,6 +12,9 @@ public enum ToolNeed
 {
     None,
 
+    /// <summary>Un comentario deshecho que todavía se puede rehacer.</summary>
+    Redo,
+
     /// <summary>Un documento abierto y con su motor en marcha.</summary>
     Document,
 

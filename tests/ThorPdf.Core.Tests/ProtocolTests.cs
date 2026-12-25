@@ -322,8 +322,22 @@ public class NavigationMessagesTests
     [Fact]
     public void SearchRequest_RoundTrip()
     {
-        var m = new SearchPageRequest(2, "cuota", true, false);
+        var m = new SearchPageRequest(2, "cuota", true, false, true, 50);
         Assert.Equal(m, MessageCodec.DecodeSearchPage(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchPage(MessageCodec.Encode(m with { Excerpts = Limits.MaxSearchExcerptsPerPage + 1 })));
+    }
+
+    [Fact]
+    public void SearchExcerpts_RoundTrip_AndWrongOnesAreRejected()
+    {
+        HitRect[] rects = [new HitRect(0, 0.1f, 0.2f, 0.3f, 0.05f)];
+        var m = new SearchHits(1, rects, [new SearchExcerpt("La página once", 3, 6)]);
+        Assert.Equal(m.Excerpts, MessageCodec.DecodeSearchHits(MessageCodec.Encode(m)).Excerpts);
+        foreach (var bad in new[] { new SearchExcerpt("corto", 3, 6), new SearchExcerpt("corto", -1, 2), new SearchExcerpt("corto", int.MaxValue, 2), new SearchExcerpt(new string('x', 600), 0, 1) })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchHits(MessageCodec.Encode(m with { Excerpts = [bad] })));
+        }
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchHits(MessageCodec.Encode(m with { Excerpts = [m.Excerpts[0], m.Excerpts[0]] }))); // más que coincidencias
     }
 
     [Fact]
@@ -532,5 +546,31 @@ public class InteractionMessagesTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAddFormFields(MessageCodec.Encode(new AddFormFieldsRequest(badPage))));
         var unknown = new[] { new FormFieldProposal((FormFieldKind)7, 0.1f, 0.1f, 0.1f, 0.1f, "X") };
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeFormFields(MessageCodec.EncodeFormFields(unknown)));
+    }
+
+    [Fact]
+    public void ColorAndSeveralStates_RoundTrip_AndRejectInvalidInput()
+    {
+        var color = new RecolorAnnotationRequest(3, 7, 1, 0xDEADBEEF, 0x2E9BF0, "D:20261225090000-03'00'");
+        Assert.Equal(color, MessageCodec.DecodeRecolorAnnotation(MessageCodec.Encode(color)));
+        foreach (var bad in new[] { color with { Rgb = 0x1000000 }, color with { PageIndex = -1 }, color with { Index = 100_000 }, color with { Subtype = 64 }, color with { When = "D:\0" } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRecolorAnnotation(MessageCodec.Encode(bad)));
+        }
+
+        var states = new SetStatesRequest([new(0, 1, 1, 5), new(0, 2, 9, 6), new(4, 1, 1, 7)], "Completado por Ana", "Completed", new AnnotationMark("Ana", "D:2026", "id"));
+        var decoded = MessageCodec.DecodeSetStates(MessageCodec.Encode(states));
+        Assert.Equal(states.Items, decoded.Items);
+        Assert.Equal((states.Text, states.State, states.Mark), (decoded.Text, decoded.State, decoded.Mark));
+        foreach (var bad in new[] { states with { Items = [] }, states with { State = "" }, states with { State = "Otro" }, states with { Items = [states.Items[0], states.Items[0]] },
+            states with { Items = [new(-1, 0, 1, 0)] }, states with { Items = [.. Enumerable.Range(0, Limits.MaxBatchComments + 1).Select(i => new CommentRef(0, i, 1, 0))] } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSetStates(MessageCodec.Encode(bad)));
+        }
+        byte[] cut = MessageCodec.Encode(states);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSetStates(cut[..^1]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSetStates([.. cut, 0]));
+        var page = new RenderPageRequest(0, 10, 10, 0, ReadingMode.Original, CommentView.Hidden);
+        Assert.Equal(page, MessageCodec.DecodeRenderPage(MessageCodec.Encode(page)));
     }
 }

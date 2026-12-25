@@ -49,45 +49,9 @@ internal sealed partial class PdfEngine
         IntPtr page = LoadPageForAnnotation(request.PageIndex);
         try
         {
-            IntPtr target = OpenAnnotation(page, request.PageIndex, request.Index, request.Subtype, request.Check);
-            FS_RECTF rect;
-            try
-            {
-                if ((FPDFAnnot_GetFlags(target) & 64) != 0) throw new EngineException(WorkerErrorCode.InvalidRequest, LockedMessage);
-                if (FPDFAnnot_GetRect(target, out rect) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo leer el comentario.");
-            }
-            finally
-            {
-                FPDFPage_CloseAnnot(target);
-            }
-
-            int parent = request.State.Length == 0 ? request.Index : LastStateBy(page, request) ?? request.Index;
-            int id = LinkId(page, parent), reply = ++_lastLinkId;
-            IntPtr annot = FPDFPage_CreateAnnot(page, FPDF_ANNOT_TEXT);
-            if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear la nota.");
-            try
-            {
-                FPDFAnnot_SetRect(annot, ref rect);
-                FPDFAnnot_SetStringValue(annot, "Contents", request.Text);
-                Sign(annot, request.Mark);
-                int flags = FPDF_ANNOT_FLAG_PRINT | FPDF_ANNOT_FLAG_NOZOOM | FPDF_ANNOT_FLAG_NOROTATE;
-                if (request.State.Length > 0)
-                {
-                    FPDFAnnot_SetStringValue(annot, "StateModel", "Review");
-                    FPDFAnnot_SetStringValue(annot, "State", request.State);
-                    flags |= FPDF_ANNOT_FLAG_HIDDEN;
-                }
-                FPDFAnnot_SetFlags(annot, flags);
-                // Sin dibujo propio, muchos lectores pondrían otro ícono justo encima del comentario.
-                FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, "q Q");
-                FPDFAnnot_SetStringValue(annot, ReplyLinks.ChildMark(id, reply), ReplyLinks.Filler);
-                FPDFAnnot_SetStringValue(annot, ReplyLinks.LinkKey, id.ToString(CultureInfo.InvariantCulture));
-                FPDFAnnot_SetStringValue(annot, ReplyLinks.ChildKey, reply.ToString(CultureInfo.InvariantCulture));
-            }
-            finally
-            {
-                FPDFPage_CloseAnnot(annot);
-            }
+            FS_RECTF rect = AnswerableRect(page, new CommentRef(request.PageIndex, request.Index, request.Subtype, request.Check));
+            int parent = request.State.Length == 0 ? request.Index : LastStatesBy(page, request.PageIndex, request.Mark).GetValueOrDefault(request.Index, request.Index);
+            WriteReply(page, parent, rect, request.Text, request.State, request.Mark);
             PushUndo(request.PageIndex, 1, []);
         }
         finally
@@ -97,16 +61,120 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>
-    /// El PDF pide que cada cambio de estado de una misma persona responda a su cambio anterior, y el primero al comentario.
+    /// El mismo estado para varios comentarios, como una sola operación. Primero se comprueban todos: si uno cambió, ya no está o es de solo
+    /// lectura, no se toca ninguno. Si algo falla a medio camino, lo ya puesto se quita.
     /// </summary>
-    private int? LastStateBy(IntPtr page, AddReplyRequest request)
+    public void SetStates(SetStatesRequest request)
+    {
+        RequireDocument();
+        var pages = request.Items.GroupBy(i => i.PageIndex).OrderBy(g => g.Key).Select(g => (Page: g.Key, Items: g.ToArray())).ToList();
+        foreach (var (pageIndex, items) in pages)
+        {
+            IntPtr page = LoadPageForAnnotation(pageIndex);
+            try
+            {
+                foreach (var item in items) AnswerableRect(page, item);
+            }
+            finally
+            {
+                FPDF_ClosePage(page);
+            }
+        }
+
+        var done = new List<UndoEntry>();
+        try
+        {
+            foreach (var (pageIndex, items) in pages)
+            {
+                IntPtr page = LoadPageForAnnotation(pageIndex);
+                int added = 0;
+                try
+                {
+                    // Los estados que se agregan son de comentarios distintos: lo leído al empezar vale para toda la página.
+                    var last = LastStatesBy(page, pageIndex, request.Mark);
+                    foreach (var item in items)
+                    {
+                        WriteReply(page, last.GetValueOrDefault(item.Index, item.Index), AnswerableRect(page, item), request.Text, request.State, request.Mark);
+                        added++;
+                    }
+                }
+                finally
+                {
+                    FPDF_ClosePage(page);
+                    if (added > 0) done.Add(new UndoEntry(pageIndex, added, []));
+                }
+            }
+        }
+        catch
+        {
+            for (int i = done.Count - 1; i >= 0; i--) Revert(done[i]);
+            throw;
+        }
+        PushUndo(new UndoEntry(pages[0].Page, 0, [], Batch: done));
+    }
+
+    /// <summary>El recuadro del comentario, si sigue siendo el mismo y admite respuestas y estados.</summary>
+    private FS_RECTF AnswerableRect(IntPtr page, CommentRef item)
+    {
+        IntPtr target = OpenAnnotation(page, item.PageIndex, item.Index, item.Subtype, item.Check);
+        try
+        {
+            if ((FPDFAnnot_GetFlags(target) & 64) != 0) throw new EngineException(WorkerErrorCode.InvalidRequest, LockedMessage);
+            if (FPDFAnnot_GetRect(target, out var rect) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo leer el comentario.");
+            return rect;
+        }
+        finally
+        {
+            FPDFPage_CloseAnnot(target);
+        }
+    }
+
+    private void WriteReply(IntPtr page, int parent, FS_RECTF rect, string text, string state, AnnotationMark? mark)
+    {
+        int id = LinkId(page, parent), reply = ++_lastLinkId;
+        IntPtr annot = FPDFPage_CreateAnnot(page, FPDF_ANNOT_TEXT);
+        if (annot == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo crear la nota.");
+        try
+        {
+            FPDFAnnot_SetRect(annot, ref rect);
+            FPDFAnnot_SetStringValue(annot, "Contents", text);
+            Sign(annot, mark);
+            int flags = FPDF_ANNOT_FLAG_PRINT | FPDF_ANNOT_FLAG_NOZOOM | FPDF_ANNOT_FLAG_NOROTATE;
+            if (state.Length > 0)
+            {
+                FPDFAnnot_SetStringValue(annot, "StateModel", "Review");
+                FPDFAnnot_SetStringValue(annot, "State", state);
+                flags |= FPDF_ANNOT_FLAG_HIDDEN;
+            }
+            FPDFAnnot_SetFlags(annot, flags);
+            // Sin dibujo propio, muchos lectores pondrían otro ícono justo encima del comentario.
+            FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, "q Q");
+            FPDFAnnot_SetStringValue(annot, ReplyLinks.ChildMark(id, reply), ReplyLinks.Filler);
+            FPDFAnnot_SetStringValue(annot, ReplyLinks.LinkKey, id.ToString(CultureInfo.InvariantCulture));
+            FPDFAnnot_SetStringValue(annot, ReplyLinks.ChildKey, reply.ToString(CultureInfo.InvariantCulture));
+        }
+        finally
+        {
+            FPDFPage_CloseAnnot(annot);
+        }
+    }
+
+    /// <summary>
+    /// El PDF pide que cada cambio de estado de una misma persona responda a su cambio anterior, y el primero al comentario. Devuelve, por
+    /// comentario, el último estado que le puso esa persona.
+    /// </summary>
+    private Dictionary<int, int> LastStatesBy(IntPtr page, int pageIndex, AnnotationMark? mark)
     {
         var items = new List<AnnotationInfo>();
         _listedChars = 0;
-        CollectAnnotations(page, request.PageIndex, items);
-        var node = CommentTree.Build(items).SelectMany(t => t.Replies.Prepend(t.Root)).FirstOrDefault(n => n.Info.Index == request.Index);
-        string author = request.Mark?.Author ?? "";
-        return node?.History.LastOrDefault(s => s.Author == author && s.StateModel is "Review" or "" && s.State is not ("Marked" or "Unmarked"))?.Index;
+        CollectAnnotations(page, pageIndex, items);
+        string author = mark?.Author ?? "";
+        var last = new Dictionary<int, int>();
+        foreach (var node in CommentTree.Build(items).SelectMany(t => t.Replies.Prepend(t.Root)))
+        {
+            if (node.History.LastOrDefault(s => s.Author == author && s.StateModel is "Review" or "" && s.State is not ("Marked" or "Unmarked")) is { } state) last[node.Info.Index] = state.Index;
+        }
+        return last;
     }
 
     /// <summary>El número con que se enlaza un comentario; se lo pone si no tiene.</summary>
@@ -175,6 +243,7 @@ internal sealed partial class PdfEngine
     /// </summary>
     private Threads? HideReplies(IntPtr page, RenderPageRequest request)
     {
+        if (request.Comments == CommentView.Hidden) return new Threads(HideComments(page), []);
         bool any = false;
         for (int i = 0, count = FPDFPage_GetAnnotCount(page); i < count && !any; i++)
         {
@@ -205,8 +274,27 @@ internal sealed partial class PdfEngine
             if (FPDFAnnot_GetRect(annot, out var rect) != 0) resolved.Add((rect, tree.Root.IsDismissed));
             FPDFPage_CloseAnnot(annot);
         }
+        return new Threads(Hide(page, hide), resolved);
+    }
+
+    /// <summary>Todos los comentarios de la página; ni los campos de formulario ni los enlaces.</summary>
+    private static List<(int Index, int Flags)> HideComments(IntPtr page)
+    {
+        var comments = new List<int>();
+        for (int i = 0, count = FPDFPage_GetAnnotCount(page); i < count; i++)
+        {
+            IntPtr annot = FPDFPage_GetAnnot(page, i);
+            if (annot == IntPtr.Zero) continue;
+            if (IsUserComment(FPDFAnnot_GetSubtype(annot))) comments.Add(i);
+            FPDFPage_CloseAnnot(annot);
+        }
+        return Hide(page, comments);
+    }
+
+    private static List<(int Index, int Flags)> Hide(IntPtr page, IEnumerable<int> indexes)
+    {
         var hidden = new List<(int, int)>();
-        foreach (int index in hide)
+        foreach (int index in indexes)
         {
             IntPtr annot = FPDFPage_GetAnnot(page, index);
             if (annot == IntPtr.Zero) continue;
@@ -214,7 +302,7 @@ internal sealed partial class PdfEngine
             if ((flags & FPDF_ANNOT_FLAG_HIDDEN) == 0 && FPDFAnnot_SetFlags(annot, flags | FPDF_ANNOT_FLAG_HIDDEN) != 0) hidden.Add((index, flags));
             FPDFPage_CloseAnnot(annot);
         }
-        return new Threads(hidden, resolved);
+        return hidden;
     }
 
     private static void ShowAgain(IntPtr page, List<(int Index, int Flags)> hidden)

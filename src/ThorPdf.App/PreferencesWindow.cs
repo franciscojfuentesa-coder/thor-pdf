@@ -23,11 +23,15 @@ internal sealed class PreferencesWindow : Window
     private readonly Action? _readingChanged;
     private readonly Button _reset;
     private readonly ComboBox _language, _theme;
+    private readonly LiveChoice[] _sizes = [new LiveChoice("Normal"), new LiveChoice("Grande"), new LiveChoice("Muy grande")];
+    private readonly ComboBox _commentSize;
     private readonly LiveChoice[] _themes = [new LiveChoice("Según Windows"), new LiveChoice("Claro"), new LiveChoice("Oscuro")];
     private readonly Dictionary<ReadingMode, RadioButton> _readings = [];
     private readonly Dictionary<string, RadioButton> _accents = [];
     private readonly TextBlock _previewName = HintBlock();
     private readonly List<Action<ThorTheme.AccentTone>> _samples = [];
+    private readonly CheckBox _smooth = new() { IsChecked = Preferences.SmoothScrolling, Margin = new Thickness(0, 12, 0, 0) };
+    private readonly CheckBox _noWord = new() { IsChecked = Preferences.NoWordNotice };
     private readonly ComboBox _recentCount = new() { MinWidth = 88, VerticalAlignment = VerticalAlignment.Center };
 
     /// <param name="languageChanged">Pasa la ventana principal al idioma nuevo.</param>
@@ -48,11 +52,12 @@ internal sealed class PreferencesWindow : Window
 
         _language = LanguageBox();
         _theme = ThemeBox();
+        _commentSize = CommentSizeBox();
         _reset = new Button { HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 5, 12, 6), IsEnabled = !Preferences.AreDefaults };
         _reset.SetBinding(ContentProperty, new TExtension("Restablecer valores predeterminados"));
         _reset.Click += (_, _) =>
         {
-            if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales y a 10 archivos recientes?\n\n" +
+            if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales, al desplazamiento normal, a los comentarios de tamaño normal, al aviso de conversión sin Word y a 10 archivos recientes?\n\n" +
                     "La lista de recientes y sus documentos abiertos no cambian."), L.T("Restablecer preferencias"))) RestoreDefaults();
         };
         var close = new Button { IsCancel = true, IsDefault = true, MinWidth = 96 };
@@ -78,9 +83,10 @@ internal sealed class PreferencesWindow : Window
             Children =
             {
                 top,
-                Card(new TExtension("Lectura del documento"), ReadingChoices(), Hint(new TExtension("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten."))),
+                Card(new TExtension("Lectura del documento"), ReadingChoices(), Hint(new TExtension("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten.")), SmoothPanel()),
                 Card(new TExtension("Color de acento"), AccentChoices(), Preview()),
-                Card(new TExtension("Comentarios"), AuthorPanel()),
+                Card(new TExtension("Comentarios"), AuthorPanel(), CommentSizePanel()),
+                Card(new TExtension("Conversión a Word"), NoWordPanel()),
                 Card(new TExtension("Archivos recientes"), RecentPanel()),
                 Hint(new TExtension("Las preferencias se guardan solo en este equipo.")),
             },
@@ -111,6 +117,9 @@ internal sealed class PreferencesWindow : Window
         _readings[Preferences.Reading].IsChecked = true;
         _accents[Preferences.Accent].IsChecked = true;
         _recentCount.SelectedItem = Preferences.RecentCount;
+        _smooth.IsChecked = Preferences.SmoothScrolling;
+        _commentSize.SelectedIndex = (int)Preferences.CommentSize;
+        _noWord.IsChecked = Preferences.NoWordNotice;
         Changed();
         if (focused) _language.Focus(); // el botón queda desactivado: el teclado sigue en la ventana
     }
@@ -119,7 +128,7 @@ internal sealed class PreferencesWindow : Window
     private void ApplyLanguage()
     {
         _languageChanged();
-        foreach (var choice in _themes) choice.Refresh();
+        foreach (var choice in _themes.Concat(_sizes)) choice.Refresh();
     }
 
     /// <summary>Lo que depende de varias preferencias a la vez.</summary>
@@ -194,6 +203,33 @@ internal sealed class PreferencesWindow : Window
             Changed();
         };
         return box;
+    }
+
+    private ComboBox CommentSizeBox()
+    {
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(LiveChoice.Text)));
+        var box = new ComboBox { ItemTemplate = new DataTemplate { VisualTree = text }, ItemsSource = _sizes, MinWidth = 140, HorizontalAlignment = HorizontalAlignment.Left };
+        box.SetBinding(AutomationProperties.NameProperty, new TExtension("Tamaño de los comentarios en pantalla"));
+        AutomationProperties.SetAutomationId(box, "tamano-comentarios");
+        box.SelectedIndex = (int)Preferences.CommentSize;
+        box.SelectionChanged += (_, _) =>
+        {
+            var size = (CommentSize)box.SelectedIndex;
+            if (Preferences.CommentSize == size) return;
+            Preferences.CommentSize = size;
+            ThorTheme.RefreshCommentSize(Application.Current);
+            Changed();
+        };
+        return box;
+    }
+
+    private DockPanel CommentSizePanel()
+    {
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        label.SetBinding(TextBlock.TextProperty, new TExtension("Tamaño de los comentarios en pantalla"));
+        DockPanel.SetDock(label, Dock.Left);
+        return new DockPanel { Margin = new Thickness(0, 10, 0, 0), Children = { label, _commentSize } };
     }
 
     private Grid ReadingChoices()
@@ -354,6 +390,39 @@ internal sealed class PreferencesWindow : Window
                 },
             },
         };
+    }
+
+    private StackPanel SmoothPanel()
+    {
+        _smooth.SetBinding(ContentProperty, new TExtension("Desplazamiento suave"));
+        AutomationProperties.SetAutomationId(_smooth, "suave");
+        void Keep(object sender, RoutedEventArgs e)
+        {
+            bool on = _smooth.IsChecked == true;
+            if (Preferences.SmoothScrolling == on) return;
+            Preferences.SmoothScrolling = on;
+            Changed();
+        }
+        _smooth.Checked += Keep;
+        _smooth.Unchecked += Keep;
+        return new StackPanel { Children = { _smooth, Hint(new TExtension("La rueda del mouse, el panel táctil y las flechas deslizan la página en vez de saltar. Si Windows tiene apagadas las animaciones, no se usa.")) } };
+    }
+
+    /// <summary>Para volver a ver el aviso que se pidió no mostrar más.</summary>
+    private CheckBox NoWordPanel()
+    {
+        _noWord.SetBinding(ContentProperty, new TExtension("Avisar antes de convertir sin Microsoft Word"));
+        AutomationProperties.SetAutomationId(_noWord, "aviso-sin-word");
+        void Keep(object sender, RoutedEventArgs e)
+        {
+            bool on = _noWord.IsChecked == true;
+            if (Preferences.NoWordNotice == on) return;
+            Preferences.NoWordNotice = on;
+            Changed();
+        }
+        _noWord.Checked += Keep;
+        _noWord.Unchecked += Keep;
+        return _noWord;
     }
 
     private StackPanel AuthorPanel()

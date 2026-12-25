@@ -38,6 +38,7 @@ public partial class MainWindow
 
     private void DocTabStrip_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
+        CancelTabDrag();
         if (e.ChangedButton == MouseButton.Middle) _middlePressed = TabAt(e.OriginalSource);
         // Con un párrafo a medio escribir se pregunta antes de cambiar de pestaña: así el cuadro ni se toca.
         if (e.ChangedButton == MouseButton.Left && ParagraphPending && TabAt(e.OriginalSource) is { } tab && tab != Current && !OnButton(e.OriginalSource))
@@ -68,6 +69,7 @@ public partial class MainWindow
 
     private void DocTabStrip_PreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton == MouseButton.Left && EndTabDrag()) e.Handled = true;
         if (e.ChangedButton != MouseButton.Middle) return;
         var pressed = _middlePressed;
         _middlePressed = null;
@@ -85,6 +87,10 @@ public partial class MainWindow
             return;
         }
         TabMenuCloseOthers.IsEnabled = _documents.Count > 1;
+        int at = _documents.IndexOf(_menuDocument);
+        TabMenuLeft.IsEnabled = at > 0;
+        TabMenuRight.IsEnabled = at < _documents.Count - 1;
+        TabMenuReopen.IsEnabled = _closedTabs.Count > 0;
     }
 
     private void TabMenuClose_Click(object sender, RoutedEventArgs e)

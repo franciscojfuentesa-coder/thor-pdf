@@ -23,7 +23,7 @@ public sealed class PropertiesWindow : Window
             (L.T("Archivo"), doc.FilePath),
             (L.T("Tamaño"), FormatSize(doc.FileSize)),
         };
-        rows.AddRange(properties.Entries.Select(e => (L.M(e.Name), string.IsNullOrWhiteSpace(e.Value) ? "—" : InfoFields.Contains(e.Name) ? e.Value : L.M(e.Value))));
+        rows.AddRange(properties.Entries.Select(e => (L.M(e.Name), string.IsNullOrWhiteSpace(e.Value) ? "—" : DateFields.Contains(e.Name) ? Dates.FromPdf(e.Value) : InfoFields.Contains(e.Name) ? e.Value : L.M(e.Value))));
 
         var grid = new Grid { Margin = new Thickness(16) };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -61,6 +61,9 @@ public sealed class PropertiesWindow : Window
 
     /// <summary>Datos escritos por el autor del PDF: se muestran tal cual.</summary>
     private static readonly HashSet<string> InfoFields = ["Título", "Autor", "Asunto", "Palabras clave", "Aplicación de origen", "Generador PDF"];
+
+    /// <summary>Fechas del documento, en el formato de este equipo.</summary>
+    private static readonly HashSet<string> DateFields = ["Fecha de creación", "Fecha de modificación"];
 
     private static string FormatSize(long bytes)
     {

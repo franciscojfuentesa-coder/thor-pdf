@@ -168,6 +168,7 @@ public sealed class PreferencesWindowTests : IDisposable
                         Assert.True(preferences.IsVisible);
                         Assert.Equal(controls, Controls(preferences)); // los mismos controles: la ventana no se rearma
                         Assert.Equal(before, (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId));
+                        Assert.Equal(3, main.CapturePlace(doc)!.Page); // y es la que se ve, no solo el número
                     }
 
                     for (int round = 0; round < 5; round++)

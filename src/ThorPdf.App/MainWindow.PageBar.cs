@@ -115,9 +115,19 @@ public partial class MainWindow
     /// <summary>Centra la barra sobre las páginas, sin contar el panel lateral. Si no cabe ahí, queda dentro de la ventana.</summary>
     private void PlacePageBar()
     {
+        PageBarComments.Visibility = Current is { HideComments: true } ? Visibility.Visible : Visibility.Collapsed;
         if (GetPagesHost() is not { } host || !ViewerArea.IsAncestorOf(host) || host.ActualWidth <= 0) return;
-        double total = ViewerArea.ActualWidth, bar = PagePill.ActualWidth;
-        PageBarFirst.Visibility = PageBarLast.Visibility = total < 820 ? Visibility.Collapsed : Visibility.Visible;
+        double total = ViewerArea.ActualWidth;
+        int extra = new[] { PageBarBack, PageBarForward, PageBarComments }.Count(b => b.Visibility == Visibility.Visible);
+        PageBarFirst.Visibility = PageBarLast.Visibility = total < 820 + 36 * extra ? Visibility.Collapsed : Visibility.Visible;
+        // Lo que piden sus botones y no su ancho actual: al aparecer «Atrás», el margen de antes la recorta y no se notaría que ya no cabe ahí.
+        double bar = PagePill.Padding.Left + PagePill.Padding.Right + 2;
+        foreach (UIElement child in ((Panel)PagePill.Child).Children)
+        {
+            if (child.Visibility != Visibility.Visible) continue;
+            if (!child.IsMeasureValid) child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); // recién aparece: todavía no se sabe cuánto mide
+            bar += child.DesiredSize.Width;
+        }
         _viewerLeft = host.TransformToAncestor(ViewerArea).Transform(default).X;
         double x = Math.Clamp(_viewerLeft + (host.ActualWidth - bar) / 2, 0, Math.Max(0, total - bar));
         PagePill.Margin = new Thickness(Math.Round(x), 0, 0, Preferences.PageBarPinned ? 8 : 18);
@@ -145,7 +155,7 @@ public partial class MainWindow
                 PageBox.SelectAll();
                 return;
             }
-            GoToPage(page);
+            JumpTo(page);
         }
         FocusViewer(); // después, las flechas mueven el documento
         UpdatePageBox();

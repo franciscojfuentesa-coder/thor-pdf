@@ -25,6 +25,15 @@ public static class AppCommands
     public static readonly RoutedUICommand CloseTab = new(L.T("Cerrar pestaña"), nameof(CloseTab), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.W, ModifierKeys.Control), new KeyGesture(Key.F4, ModifierKeys.Control) });
 
+    public static readonly RoutedUICommand ReopenTab = new(L.T("Volver a abrir la pestaña cerrada"), nameof(ReopenTab), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.T, ModifierKeys.Control | ModifierKeys.Shift) });
+
+    public static readonly RoutedUICommand MoveTabLeft = new(L.T("Mover la pestaña a la izquierda"), nameof(MoveTabLeft), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.PageUp, ModifierKeys.Control | ModifierKeys.Shift) });
+
+    public static readonly RoutedUICommand MoveTabRight = new(L.T("Mover la pestaña a la derecha"), nameof(MoveTabRight), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.PageDown, ModifierKeys.Control | ModifierKeys.Shift) });
+
     public static readonly RoutedUICommand FitWidth = new(L.T("Ajustar al ancho"), nameof(FitWidth), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.D2, ModifierKeys.Control) });
 
@@ -57,6 +66,12 @@ public static class AppCommands
 
     public static readonly RoutedUICommand GoToPage = new(L.T("Ir a una página"), nameof(GoToPage), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.G, ModifierKeys.Control) });
+
+    public static readonly RoutedUICommand Back = new(L.T("Atrás"), nameof(Back), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.Left, ModifierKeys.Alt) });
+
+    public static readonly RoutedUICommand Forward = new(L.T("Adelante"), nameof(Forward), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.Right, ModifierKeys.Alt) });
 
     public static readonly RoutedUICommand Shortcuts = new(L.T("Atajos de teclado"), nameof(Shortcuts), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.F1, ModifierKeys.Control) });

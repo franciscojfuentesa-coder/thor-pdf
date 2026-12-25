@@ -63,15 +63,16 @@ internal sealed partial class PdfEngine
                 }
                 var box = Normalize(page, l, t, r, b, 0);
                 float cx0 = box.X, cy0 = box.Y, cx1 = box.X + box.Width, cy1 = box.Y + box.Height;
-                float fs = (float)FPDFText_GetFontSize(text, i);
-                if (!float.IsFinite(fs) || fs < 0) fs = 0;
+                float fs = VisibleFontSize(text, i);
 
                 if (sb.Length > 0)
                 {
                     float height = Math.Max(y1 - y0, cy1 - cy0);
                     float gap = cx0 - x1;
                     bool otherLine = Math.Abs((cy0 + cy1) / 2 - (y0 + y1) / 2) > 0.5f * height;
-                    bool farApart = gap > 0.3f * Math.Max(fs, size) / visibleWidth || cx1 < x0;
+                    // PDFium ya pone un espacio entre las palabras. Aquí se separa solo un salto grande que no marcó: con menos, una
+                    // palabra de letras espaciadas quedaba partida («A g e n d a»).
+                    bool farApart = gap > Math.Max(fs, size) / visibleWidth || cx1 < x0;
                     if (otherLine || farApart || sb.Length >= Limits.MaxLayoutWordChars - 2) Flush();
                 }
                 if (sb.Length == 0)
@@ -94,5 +95,20 @@ internal sealed partial class PdfEngine
             FPDF_ClosePage(page);
         }
         return new PageLayout(visibleWidth, visibleHeight, [.. words]);
+    }
+
+    /// <summary>
+    /// El tamaño con que se ve la letra. Muchos PDF (los que salen de PowerPoint, por ejemplo) la declaran de tamaño 1 y la agrandan con una
+    /// escala: sin contarla, cada letra parecía estar lejos de la siguiente y cada palabra, en otra columna.
+    /// </summary>
+    private static float VisibleFontSize(IntPtr text, int index)
+    {
+        double size = FPDFText_GetFontSize(text, index);
+        if (FPDFText_GetMatrix(text, index, out var m) != 0)
+        {
+            double scale = Math.Sqrt((double)m.C * m.C + (double)m.D * m.D);
+            if (double.IsFinite(scale) && scale > 0) size *= scale;
+        }
+        return double.IsFinite(size) && size > 0 ? (float)Math.Min(size, 2000) : 0;
     }
 }

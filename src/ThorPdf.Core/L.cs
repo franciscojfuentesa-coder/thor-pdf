@@ -49,7 +49,7 @@ public static class L
 
     private static readonly (string Many, string One)[] Nouns =
     [
-        ("páginas", "página"), ("campos", "campo"), ("comentarios", "comentario"), ("caracteres", "carácter"), ("respuestas", "respuesta"),
+        ("páginas", "página"), ("campos", "campo"), ("comentarios", "comentario"), ("caracteres", "carácter"), ("respuestas", "respuesta"), ("pendientes", "pendiente"), ("elegidos", "elegido"),
         ("pages", "page"), ("fields", "field"), ("comments", "comment"), ("characters", "character"), ("replies", "reply"),
     ];
 

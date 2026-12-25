@@ -20,6 +20,12 @@ internal sealed partial class PdfEngine
     /// <summary>Diferencia media máxima (0–255) aceptada en cualquier zona de 32×32 píxeles de la vista previa.</summary>
     private const double MaxTileDifference = 28;
 
+    /// <summary>
+    /// Lo mismo, pero sin valor absoluto: comprimir deja puntos más claros y más oscuros que se compensan. Si toda una zona se aclara o se oscurece, se
+    /// perdió otra cosa, como una transparencia o un perfil de color.
+    /// </summary>
+    private const double MaxTileShift = 6;
+
     public unsafe CompressResult Compress(CompressRequest request)
     {
         RequireDocument();
@@ -68,7 +74,7 @@ internal sealed partial class PdfEngine
                         if (obj == IntPtr.Zero || FPDFPageObj_GetType(obj) != FPDF_PAGEOBJ_IMAGE) continue;
                         string? key = ImageKey(obj);
                         if (key is null || uses.GetValueOrDefault(key) > 1) continue;
-                        if (TryRecompress(page, obj, request)) changedHere++;
+                        if (TryRecompress(dest, page, obj, request)) changedHere++;
                     }
                     if (changedHere > 0 && FPDFPage_GenerateContent(page) != 0)
                     {
@@ -170,7 +176,39 @@ internal sealed partial class PdfEngine
         return ReadAscii((buf, len) => FPDFImageObj_GetImageFilter(obj, count - 1, buf, len));
     }
 
-    private static unsafe bool TryRecompress(IntPtr page, IntPtr obj, CompressRequest request)
+    /// <summary>
+    /// La imagen lleva su propia máscara de transparencia. PDFium no lo dice, y al reemplazar los datos la máscara se pierde. Se dibuja sola y se mira
+    /// si queda algún punto transparente lejos del borde. Inclinada no se puede saber así: queda la comparación de la página.
+    /// </summary>
+    private static unsafe bool HasMask(IntPtr document, IntPtr page, IntPtr obj)
+    {
+        if (FPDFPageObj_GetMatrix(obj, out var m) == 0) return true;
+        if (Math.Min(Math.Abs(m.A) + Math.Abs(m.D), Math.Abs(m.B) + Math.Abs(m.C)) > 0.01) return false;
+        if (FPDFPageObj_HasTransparency(obj) != 0) return false; // la transparencia general es del objeto, no de los datos: se conserva
+        IntPtr bitmap = FPDFImageObj_GetRenderedBitmap(document, page, obj);
+        if (bitmap == IntPtr.Zero) return false;
+        try
+        {
+            if (FPDFBitmap_GetFormat(bitmap) != FPDFBitmap_BGRA) return false;
+            const int Edge = 2;
+            int width = FPDFBitmap_GetWidth(bitmap), height = FPDFBitmap_GetHeight(bitmap), stride = FPDFBitmap_GetStride(bitmap);
+            byte* pixels = (byte*)FPDFBitmap_GetBuffer(bitmap);
+            for (int y = Edge; y < height - Edge; y++)
+            {
+                for (int x = Edge; x < width - Edge; x++)
+                {
+                    if (pixels[(long)y * stride + x * 4 + 3] < 250) return true;
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            FPDFBitmap_Destroy(bitmap);
+        }
+    }
+
+    private static unsafe bool TryRecompress(IntPtr document, IntPtr page, IntPtr obj, CompressRequest request)
     {
         if (FPDFImageObj_GetImageMetadata(obj, page, out var meta) == 0) return false;
         if (meta.BitsPerPixel < 8 || meta.Width < 64 || meta.Height < 64) return false; // blanco y negro o diminuta
@@ -184,7 +222,7 @@ internal sealed partial class PdfEngine
         if (alreadyLossy && scale > 0.9) return false; // ya es JPEG con resolución razonable
 
         uint rawLength = FPDFImageObj_GetImageDataRaw(obj, IntPtr.Zero, 0);
-        if (rawLength < MinImageBytes) return false;
+        if (rawLength < MinImageBytes || HasMask(document, page, obj)) return false;
 
         IntPtr bitmap = FPDFImageObj_GetBitmap(obj);
         if (bitmap == IntPtr.Zero) return false;
@@ -280,7 +318,7 @@ internal sealed partial class PdfEngine
         {
             for (int tx = 0; tx < pw; tx += Tile)
             {
-                long sum = 0;
+                long sum = 0, red = 0, green = 0, blue = 0;
                 int n = 0;
                 for (int y = ty; y < Math.Min(ph, ty + Tile); y++)
                 {
@@ -288,11 +326,15 @@ internal sealed partial class PdfEngine
                     for (int x = tx; x < Math.Min(pw, tx + Tile); x++)
                     {
                         int i = row + x * 4;
-                        sum += Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]);
-                        n += 3;
+                        int db = a[i] - b[i], dg = a[i + 1] - b[i + 1], dr = a[i + 2] - b[i + 2];
+                        sum += Math.Abs(db) + Math.Abs(dg) + Math.Abs(dr);
+                        (blue, green, red) = (blue + db, green + dg, red + dr);
+                        n++;
                     }
                 }
-                if (n > 0 && (double)sum / n > MaxTileDifference) return true;
+                if (n == 0) continue;
+                double shift = (double)Math.Max(Math.Abs(red), Math.Max(Math.Abs(green), Math.Abs(blue))) / n;
+                if ((double)sum / n / 3 > MaxTileDifference || shift > MaxTileShift) return true;
             }
         }
         return false;

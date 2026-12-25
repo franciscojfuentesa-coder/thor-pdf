@@ -24,10 +24,11 @@ internal sealed partial class PdfEngine
 
     /// <summary>
     /// Cada operación: página, cuántas anotaciones añadió (al final de la lista), cuáles quitó (con sus marcas anteriores), si fue
-    /// un movimiento, qué anotación movió y su recuadro anterior, y si cambió un texto, el que tenía.
+    /// un movimiento, qué anotación movió y su recuadro anterior, y si cambió un texto o un color, el que tenía. Una operación sobre varias
+    /// páginas lleva en <c>Batch</c> la parte de cada una.
     /// </summary>
     private sealed record UndoEntry(int Page, int Added, List<(int Index, int Flags)> Removed, int MovedIndex = -1, int MovedSubtype = 0,
-        FS_RECTF OldRect = default, OldText? Text = null);
+        FS_RECTF OldRect = default, OldText? Text = null, OldColor? Color = null, List<UndoEntry>? Batch = null);
 
     private readonly LinkedList<UndoEntry> _annotUndo = new();
 
@@ -44,8 +45,11 @@ internal sealed partial class PdfEngine
     private void PushUndo(UndoEntry entry)
     {
         _commented = true;
-        _touched.Add(entry.Page);
-        _changedPages.Add(entry.Page);
+        foreach (int page in entry.Batch?.Select(b => b.Page) ?? [entry.Page])
+        {
+            _touched.Add(page);
+            _changedPages.Add(page);
+        }
         _annotUndo.AddLast(entry);
         if (_annotUndo.Count > MaxUndo) _annotUndo.RemoveFirst();
     }
@@ -664,9 +668,15 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         if (_annotUndo.Last is not { } last) throw new EngineException(WorkerErrorCode.InvalidRequest, "No hay comentario que deshacer.");
-        var entry = last.Value;
-        var (pageIndex, added) = (entry.Page, entry.Added);
         _annotUndo.RemoveLast();
+        for (int i = (last.Value.Batch?.Count ?? 0) - 1; i >= 0; i--) Revert(last.Value.Batch![i]);
+        if (last.Value.Batch is null) Revert(last.Value);
+        return last.Value.Page;
+    }
+
+    private void Revert(UndoEntry entry)
+    {
+        var (pageIndex, added) = (entry.Page, entry.Added);
         IntPtr page = FPDF_LoadPage(_document, pageIndex);
         if (page == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo cargar la página {pageIndex + 1}.");
         try
@@ -689,7 +699,7 @@ internal sealed partial class PdfEngine
                         FPDFPage_CloseAnnot(moved);
                     }
                 }
-                return pageIndex;
+                return;
             }
             for (int k = 0; k < added; k++)
             {
@@ -700,11 +710,11 @@ internal sealed partial class PdfEngine
             }
             foreach (var (index, flags) in entry.Removed) Restore(page, pageIndex, index, flags);
             if (entry.Text is { } text) RestoreText(page, text);
+            if (entry.Color is { } color) RestoreColor(page, color);
         }
         finally
         {
             FPDF_ClosePage(page);
         }
-        return pageIndex;
     }
 }
