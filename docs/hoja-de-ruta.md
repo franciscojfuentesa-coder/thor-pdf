@@ -36,7 +36,7 @@ Registradas por pedido de Francisco el 2026-12-24. No están empezadas.
 |---|---|---|
 | T47, PDF a Word | Sin imágenes ni colores; todas las páginas toman el tamaño de la primera. Párrafos, saltos, fuentes, tablas y orden de columnas, sin medir | Medirlos con documentos de referencia, mejorar lo que falle e informar lo que no se pudo reconstruir |
 | T48, PDF a Excel | Los números salen como números y lo que parece fórmula queda como texto. Moneda chilena, coma decimal, fechas, códigos y ceros iniciales, sin medir | Reconstruir columnas y encabezados, y distinguir esos tipos de datos |
-| T46, comprobación | Los archivos se revisaron con el validador de Microsoft y LibreOffice | Abrirlos en Microsoft Office |
+| T46, comprobación | Los archivos se revisaron con el validador de Microsoft y LibreOffice | Francisco los abrió en Office 2021 con la beta.3.1: funciona, con las limitaciones de T47 y T48 |
 
 Candidato para la 1.3.7: el ícono de las notas en páginas giradas, que algunos lectores no dibujan.
 

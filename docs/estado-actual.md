@@ -4,7 +4,7 @@ Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
 
 | | |
 |---|---|
-| **Definitiva preparada** | **1.3.6**, rama `claude/project-thread-0d2c4t`, pull request #17 en borrador. Es la beta.3.1 (commit e82b8b3) con el número final. **Falta la autorización de Francisco para fusionar y publicar** |
+| **Definitiva preparada** | **1.3.6**, rama `claude/project-thread-0d2c4t`, pull request #17 en borrador. Es la beta.3.1 (commit e82b8b3) con el número final y qpdf 12.4.4. **Falta la autorización de Francisco para fusionar y publicar** |
 | Versión publicada | **1.3.5** |
 | Rama y commit | `main`, `62e6769294246c1184c622ccdd263a366c2349e1` (etiqueta `v1.3.5`) |
 | Desarrollo | Rama `v1.3.1`, commit `d922848`, pull request #12, ya fusionada |
@@ -101,11 +101,11 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
 - [x] Un PDF real de más de 400 MB (426 MB, 200 páginas): beta.1 en Windows Sandbox, 2026-12-24.
 - [x] Guardar y reabrir después de recuperar el motor: Francisco, beta.2, 2026-12-24.
-- [x] La beta.2 en Windows Sandbox. Falta el equipo físico.
+- [x] La beta.2 en Windows Sandbox. Equipo físico: beta.3.1, 2026-12-25.
 - [x] La beta.3.1: aprobada por Francisco el 2026-12-24.
 - [ ] Las comprobaciones externas de la 1.3.6: [lista](pruebas/resultados-1.3.6.md#validaciones-externas-pendientes).
 - [ ] Respuestas y estados en Foxit y PDF-XChange.
-- [ ] Accessibility Insights y Narrador. Los nombres que Windows entrega al lector ya los comprueba una prueba.
+- [ ] Accessibility Insights. Narrador, comprobado por Francisco en la beta.3.1. Los nombres que Windows entrega al lector ya los comprueba una prueba.
 - [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación.
 - [x] Permisos de GitHub desde el proyecto nuevo: subir una rama, abrir un pull request y fusionarlo (#14, 2026-12-24).
 

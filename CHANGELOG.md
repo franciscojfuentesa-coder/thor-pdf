@@ -2,7 +2,7 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
-## [1.3.6] — 2026-12-24
+## [1.3.6] — 2026-12-25
 
 Resumen de la versión. Es la beta.3.1 aprobada por Francisco, con qpdf actualizado; el detalle de cada beta está más abajo. Resultados:
 [docs/pruebas/resultados-1.3.6.md](docs/pruebas/resultados-1.3.6.md).

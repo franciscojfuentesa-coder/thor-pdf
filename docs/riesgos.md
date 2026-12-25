@@ -10,7 +10,7 @@ Riesgos conocidos y aceptados temporalmente, con su mitigación y la condición 
 | R3 | Office y LibreOffice corren fuera del aislamiento al convertir | Medio | Aviso antes de usarlos, macros desactivadas, solo lectura, perfil temporal; PDF → Excel/Word/PowerPoint sin Office | — (riesgo inherente; opcional para el usuario) |
 | R4 | Las contraseñas viven como cadenas de .NET que no se pueden borrar a voluntad | Bajo | Búferes nativos borrados; nada en disco, registros ni argumentos (`docs/contrasenas.md`) | — (límite de la plataforma) |
 | R5 | Sin ACG ni bloqueo de Win32k en el motor (requieren NativeAOT) | Bajo | AppContainer sin capacidades, Job Object, mitigaciones de proceso | Evaluación de NativeAOT (ADR-0003) |
-| R6 | qpdf 12.4.3: la 12.4.4 corrige fallos que un PDF preparado puede provocar ([detalle](pruebas/resultados-1.3.6.md#qpdf-1244-pendiente-de-decisión)) | Bajo (por las notas de la versión, sin reproducir) | Motor aislado: se detiene ese documento, no THOR ni los demás | Al actualizar a la 12.4.4. **Pendiente de decisión de Francisco** |
+| R6 | qpdf 12.4.3: un PDF preparado podía provocar fallos que corrige la 12.4.4 ([detalle](pruebas/resultados-1.3.6.md#qpdf-1244)) | Bajo (por las notas de la versión, sin reproducir) | Motor aislado: se detiene ese documento, no THOR ni los demás | **Cerrado en la 1.3.6**, que usa la 12.4.4. La 1.3.5 publicada sigue afectada |
 
 ## R1 — Tesseract: cerrado en 1.3.5
 
