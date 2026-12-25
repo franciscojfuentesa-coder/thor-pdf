@@ -483,11 +483,26 @@ public sealed class RenderClient : IAsyncDisposable
         Expect(type, MessageType.Ok);
     }
 
-    /// <summary>Comprime el documento abierto en el motor aislado y devuelve el PDF nuevo con sus estadísticas.</summary>
-    public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct)
+    /// <summary>
+    /// Comprime el documento abierto en el motor aislado y devuelve el PDF nuevo con sus estadísticas. El motor lo hace por trozos cortos: entre uno y otro se atienden las
+    /// páginas que se están leyendo, y ahí se mira la cancelación.
+    /// </summary>
+    public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct, Action<CompressProgress>? progress = null)
     {
-        var (type, payload) = await RequestAsync(MessageType.CompressDocument, MessageCodec.Encode(request),
-            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes + MessageCodec.CompressHeaderSize).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        var (type, payload) = await RequestAsync(MessageType.CompressDocument, MessageCodec.Encode(request), Limits.BuildTimeout, CancellationToken.None).ConfigureAwait(false);
+        while (type == MessageType.CompressProgress)
+        {
+            progress?.Invoke(MessageCodec.DecodeCompressProgress(payload));
+            if (ct.IsCancellationRequested)
+            {
+                var (ended, _) = await RequestAsync(MessageType.CancelCompression, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, CancellationToken.None).ConfigureAwait(false);
+                Expect(ended, MessageType.Ok);
+                ct.ThrowIfCancellationRequested();
+            }
+            (type, payload) = await RequestAsync(MessageType.ContinueCompression, ReadOnlyMemory<byte>.Empty, Limits.BuildTimeout, CancellationToken.None,
+                Limits.MaxDocumentBytes + MessageCodec.CompressHeaderSize).ConfigureAwait(false);
+        }
         Expect(type, MessageType.CompressedDocument);
         return MessageCodec.DecodeCompressResult(payload);
     }

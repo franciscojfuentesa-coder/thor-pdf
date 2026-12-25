@@ -577,8 +577,8 @@ public class InteractionMessagesTests
     [Fact]
     public void Compression_RoundTrips_AndRejectsInvalidInput()
     {
-        foreach (var request in new[] { new CompressRequest(50, 20), new CompressRequest(600, 95, Again: true) }) Assert.Equal(request, MessageCodec.DecodeCompress(MessageCodec.Encode(request)));
-        foreach (var bad in new[] { new CompressRequest(49, 60), new CompressRequest(601, 60), new CompressRequest(100, 19), new CompressRequest(100, 96), new CompressRequest(int.MinValue, 60) })
+        foreach (var request in new[] { new CompressRequest(50, 20), new CompressRequest(600, 95, Again: true), new CompressRequest(72, 40, true, 1_048_576) }) Assert.Equal(request, MessageCodec.DecodeCompress(MessageCodec.Encode(request)));
+        foreach (var bad in new[] { new CompressRequest(49, 60), new CompressRequest(601, 60), new CompressRequest(100, 19), new CompressRequest(100, 96), new CompressRequest(int.MinValue, 60), new CompressRequest(100, 60, MaxBytes: -1) })
         {
             Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompress(MessageCodec.Encode(bad)));
         }
@@ -587,6 +587,12 @@ public class InteractionMessagesTests
         Assert.Equal([1, 2, 3], result.Pdf);
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressResult(MessageCodec.Encode(new CompressResult(3, 1, [1], -2))));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressResult(new byte[MessageCodec.CompressHeaderSize]));
+        var progress = new CompressProgress(CompressPhase.Images, 3, 9);
+        Assert.Equal(progress, MessageCodec.DecodeCompressProgress(MessageCodec.Encode(progress)));
+        foreach (var bad in new[] { progress with { Done = 10 }, progress with { Done = -1 }, progress with { Total = -1 }, progress with { Phase = (CompressPhase)9 } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressProgress(MessageCodec.Encode(bad)));
+        }
         var estimate = new CompressEstimate(123_456_789, 4);
         Assert.Equal(estimate, MessageCodec.DecodeCompressEstimate(MessageCodec.Encode(estimate)));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressEstimate(MessageCodec.Encode(new CompressEstimate(-1, 0))));

@@ -76,7 +76,7 @@ public sealed partial class OrganizerTests
         WpfThread.PumpUntil(() => dialog.Estimated.Length > 0);
         dialog.Close();
 
-        var print = new PrintCommentsWindow((with, n) => new PdfPaginator(doc.Client!, doc.Pages, [0], new Size(600, 800), null, with).PreviewAsync(n, PrintCommentsWindow.PreviewDpi), 1, 0, false) { ShowActivated = false };
+        var print = new PrintWindow((choice, n) => new PdfPaginator(doc.Client!, doc.Pages, choice.Pages, new Size(600, 800), null, choice.Comments).PreviewAsync(n, PrintWindow.PreviewDpi), c => c.Pages.Length, 1, 0, false) { ShowActivated = false };
         Remember("imprimir", print);
         print.Show();
         WpfThread.Wait(print.Shown);

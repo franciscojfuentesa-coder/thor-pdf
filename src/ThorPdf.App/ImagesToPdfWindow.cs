@@ -24,7 +24,7 @@ public sealed class ImagesToPdfWindow : Window
     private readonly ListBox _list = new() { Height = 260, Width = 360, SelectionMode = SelectionMode.Extended };
     private readonly ComboBox _size = new() { Width = 300 };
     private readonly ComboBox _side = new() { Width = 300 };
-    private readonly TextBox _margin = new() { Width = 60, Text = "0", MaxLength = 5 };
+    private readonly TextBox _margin = PageDialogParts.Number("0", 5, 5);
     private readonly Image _preview = new() { Stretch = Stretch.Uniform, MaxWidth = 200, MaxHeight = 260 };
     private readonly TextBlock _previewText = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Opacity = 0.75, FontSize = 12, Width = 200, Margin = new Thickness(0, 6, 0, 0) };
     private readonly System.Windows.Threading.DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -35,6 +35,10 @@ public sealed class ImagesToPdfWindow : Window
 
     private static string Filter =>
         L.T("Imágenes|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic|Todos los archivos|*.*");
+
+    private readonly WorkIndicator _work = new(inline: false) { Margin = new Thickness(0, 10, 0, 0) };
+    private readonly StackPanel _options;
+    private readonly Button _close = new() { Content = L.T("Cerrar"), IsCancel = true, MinWidth = 88 };
 
     public ImagesToPdfWindow(IEnumerable<string> initial, Action<string> openResult)
     {
@@ -89,11 +93,15 @@ public sealed class ImagesToPdfWindow : Window
         AutomationProperties.SetName(_preview, L.T("Vista de la página elegida"));
         _create.SetResourceReference(StyleProperty, "AccentButtonStyle");
         _create.Click += async (_, _) => await CreateAsync();
-        var close = new Button { Content = L.T("Cerrar"), IsCancel = true, MinWidth = 88 };
-
-        Content = new StackPanel
+        Closing += (_, e) =>
         {
-            Margin = new Thickness(20),
+            if (!_work.IsRunning) return;
+            e.Cancel = true; // primero se detiene; la ventana sigue para corregir o volver a intentar
+            _work.Cancel();
+        };
+
+        _options = new StackPanel
+        {
             Children =
             {
                 new TextBlock { Text = L.T("Cada imagen será una página, en este orden (un TIFF de varias páginas aporta todas):"), Margin = new Thickness(0, 0, 0, 6) },
@@ -137,11 +145,20 @@ public sealed class ImagesToPdfWindow : Window
                            "(PNG, BMP, GIF, TIFF, WebP) se guardan sin pérdida. Todo se procesa en el motor aislado, sin conexión."),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 700, Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 10, 0, 0),
                 },
+            },
+        };
+        Content = new StackPanel
+        {
+            Margin = new Thickness(20),
+            Children =
+            {
+                _options,
+                _work,
                 _status,
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0),
-                    Children = { _create, close },
+                    Children = { _create, _close },
                 },
             },
         };
@@ -282,29 +299,32 @@ public sealed class ImagesToPdfWindow : Window
         };
         if (save.ShowDialog(this) != true) return;
 
-        _create.IsEnabled = false;
+        _create.IsEnabled = _options.IsEnabled = false;
+        _status.Visibility = Visibility.Collapsed;
+        _close.Content = L.T("Cancelar");
         try
         {
             var items = _files.ToList();
             _drawing?.Cancel();
-            byte[] pdf = ProgressDialog.Run(this, L.T("Crear PDF desde imágenes"), L.T("Leyendo las imágenes…"), async (show, ct) =>
+            byte[] pdf = await _work.RunAsync(L.T("Crear PDF desde imágenes"), L.T("leyendo las imágenes…"), async (show, ct) =>
             {
                 var images = new List<byte[]>();
                 long total = 0;
                 foreach (var item in items)
                 {
-                    show(L.F($"Leyendo la imagen {images.Count + 1} de {items.Count}…"), 0.5 * images.Count / items.Count);
+                    show.Say(L.F($"leyendo la imagen {images.Count + 1} de {items.Count}"), images.Count, items.Count, last: false);
                     var info = new FileInfo(item.FullPath);
                     if (info.Length > MaxFileBytes) throw new InvalidDataException(L.F($"«{info.Name}» supera los 100 MB."));
                     total += info.Length;
                     if (total > MaxTotalBytes) throw new InvalidDataException(L.T("Las imágenes suman más de 400 MB; cree el PDF en partes."));
                     images.Add(await File.ReadAllBytesAsync(item.FullPath, ct));
                 }
-                show(L.T("Creando el PDF en el motor aislado…"), -1);
+                show.Say(L.T("creando el PDF en el motor aislado…"));
                 await using var client = await RenderClient.StartAsync(probeDirectory: null, ct);
                 return await client.ImagesToPdfAsync(Request([.. images], items, margin), ct);
             });
             await MainWindow.WriteAtomicAsync(save.FileName, pdf);
+            _status.Visibility = Visibility.Visible;
             _status.Text = L.F($"PDF creado: {save.FileName}");
             if (MessageBox.Show(this, L.F($"PDF creado:\n{save.FileName}\n\n¿Abrirlo ahora?"), L.T("Crear PDF desde imágenes"),
                     MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
@@ -329,7 +349,9 @@ public sealed class ImagesToPdfWindow : Window
         }
         finally
         {
-            _create.IsEnabled = true;
+            _create.IsEnabled = _options.IsEnabled = true;
+            _status.Visibility = Visibility.Visible;
+            _close.Content = L.T("Cerrar");
         }
     }
 }

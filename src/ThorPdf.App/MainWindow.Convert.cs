@@ -81,14 +81,15 @@ public partial class MainWindow
         try
         {
             var pages = new ClientPages(client, doc.PageCount);
-            var (bytes, notes) = ProgressDialog.Run(this, title, L.T("Leyendo el documento…"), async (show, ct) =>
+            var (bytes, notes) = await WorkAsync(title, L.T("leyendo el documento…"), async (show, ct) =>
             {
-                var told = new Progress<ConversionProgress>(p => show(p.Stage switch
+                // El porcentaje es el de la etapa que se ve: sumar etapas que tardan distinto daría un número inventado.
+                var told = new Progress<ConversionProgress>(p =>
                 {
-                    ConversionStage.Reading => L.F($"Leyendo la página {p.Page} de {p.Total}…"),
-                    ConversionStage.Pictures => L.F($"Preparando la página {p.Page} de {p.Total}…"),
-                    _ => L.T("Armando el archivo…"),
-                }, p.Stage switch { ConversionStage.Reading => 0.4 * p.Page / p.Total, ConversionStage.Pictures => 0.4 + 0.5 * p.Page / p.Total, _ => -1 }));
+                    if (p.Stage == ConversionStage.Reading) show.Say(L.F($"leyendo la página {p.Page} de {p.Total}"), p.Page - 1, p.Total, last: false);
+                    else if (p.Stage == ConversionStage.Pictures) show.Say(L.F($"preparando la página {p.Page} de {p.Total}"), p.Page - 1, p.Total);
+                    else show.Say(L.T("armando el archivo…"));
+                });
                 switch (format)
                 {
                     case BuiltInFormat.Excel:
@@ -108,7 +109,7 @@ public partial class MainWindow
             });
             StatusText.Text = L.F($"Guardando {Path.GetFileName(target)}…");
             await WriteFileAtomicAsync(target, bytes);
-            StatusText.Text = L.F($"Guardado: {target}");
+            ShowDone(L.F($"Guardado: {target}"));
             if (doc.PageCount > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
             if (Converted is { } told) told(notes.ToString());
             else if (ConversionReportDialog.Show(this, title, target, notes)) ShowInFolder(target);

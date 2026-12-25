@@ -125,6 +125,12 @@ public class AnnotationCodecTests
         Assert.True(back.CanCopy);
         back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanCopy = false, IsEncrypted = true, IsSigned = true }));
         Assert.Equal((false, true, true, true), (back.CanCopy, back.CanAnnotate, back.IsEncrypted, back.IsSigned));
+        Assert.Equal((true, true), (back.CanPrint, back.CanPrintSharp));
+        back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanPrint = true, CanPrintSharp = false }));
+        Assert.Equal((true, false), (back.CanPrint, back.CanPrintSharp));
+        byte[] strange = MessageCodec.Encode(m);
+        strange[^1] = 4;
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeDocumentInfo(strange));
     }
 }
 

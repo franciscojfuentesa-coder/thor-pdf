@@ -14,7 +14,7 @@ public static class CompressLevels
     [
         (L.T("Alta calidad"), L.T("Imágenes hasta 200 ppp, JPEG calidad 85. Para imprimir."), new CompressRequest(200, 85)),
         (L.T("Equilibrada (recomendada)"), L.T("Imágenes hasta 150 ppp, JPEG calidad 75. Para leer en pantalla y compartir."), new CompressRequest(150, 75)),
-        (L.T("Máxima reducción"), L.T("Imágenes hasta 100 ppp, JPEG calidad 60. Para enviar por correo."), new CompressRequest(100, 60)),
+        (L.T("Máxima reducción"), L.T("Imágenes hasta 100 ppp, JPEG calidad 60. También vuelve a comprimir las fotos que ya venían comprimidas. Para enviar por correo."), new CompressRequest(100, 60, Again: true)),
     ];
 
     public static CompressRequest Balanced => All[1].Request;
@@ -23,7 +23,11 @@ public static class CompressLevels
 /// <summary>Lo que se pidió: unos valores fijos o un tamaño máximo.</summary>
 /// <param name="MaxBytes">Tamaño que no se debe pasar; 0 si no se pidió.</param>
 /// <param name="Lowest">Hasta qué paso de <see cref="CompressPlan.Steps"/> se puede bajar para llegar a ese tamaño.</param>
-public sealed record CompressChoice(CompressRequest Request, long MaxBytes = 0, int Lowest = 0);
+public sealed record CompressChoice(CompressRequest Request, long MaxBytes = 0, int Lowest = 0)
+{
+    /// <summary>Lo que se le pide al motor. Con un tamaño máximo, los valores son los más bajos permitidos: el motor usa los mejores con que cabe.</summary>
+    public CompressRequest Wanted => MaxBytes == 0 ? Request : CompressPlan.Steps[Lowest] with { MaxBytes = MaxBytes };
+}
 
 /// <summary>Cuánto comprimir: tres niveles, valores a mano o un tamaño máximo. Mientras se elige, dice más o menos cuánto pesaría.</summary>
 public sealed class CompressDialog : Window
@@ -31,7 +35,7 @@ public sealed class CompressDialog : Window
     private readonly RadioButton[] _levels;
     private readonly RadioButton _custom = new() { GroupName = "level", Margin = new Thickness(0, 12, 0, 0) };
     private readonly RadioButton _target = new() { GroupName = "level", Margin = new Thickness(0, 12, 0, 0) };
-    private readonly TextBox _dpi = new() { Width = 60, Text = "150", MaxLength = 4 }, _quality = new() { Width = 60, Text = "75", MaxLength = 3 }, _megabytes = new() { Width = 60, Text = "5", MaxLength = 7 };
+    private readonly TextBox _dpi = PageDialogParts.Number("150", 4, 4), _quality = PageDialogParts.Number("75", 3, 3), _megabytes = PageDialogParts.Number("5", 7, 7);
     private readonly ComboBox _lowest = new() { Width = 260 };
     private readonly TextBlock _estimated = PageDialogParts.Note("");
     private readonly TextBlock _error = PageDialogParts.Error();
@@ -190,9 +194,31 @@ public sealed class CompressDialog : Window
         }
     }
 
-    internal static CompressChoice? Ask(Window owner, string title, long fileSize, Func<CompressRequest, Task<CompressEstimate>> estimate)
+    /// <summary>Deja puesto lo que se había elegido antes.</summary>
+    internal void Restore(CompressChoice choice)
+    {
+        if (choice.MaxBytes > 0)
+        {
+            _megabytes.Text = (choice.MaxBytes / 1024.0 / 1024).ToString("0.##", System.Globalization.CultureInfo.CurrentCulture);
+            _lowest.SelectedIndex = Math.Max(0, Array.IndexOf(LowestSteps, choice.Lowest));
+            _target.IsChecked = true;
+        }
+        else if (Array.FindIndex(CompressLevels.All, l => l.Request == choice.Request) is >= 0 and var level)
+        {
+            _levels[level].IsChecked = true;
+        }
+        else
+        {
+            (_dpi.Text, _quality.Text) = (choice.Request.MaxDpi.ToString(System.Globalization.CultureInfo.CurrentCulture), choice.Request.Quality.ToString(System.Globalization.CultureInfo.CurrentCulture));
+            _custom.IsChecked = true;
+        }
+    }
+
+    /// <param name="last">Lo que se eligió la vez anterior, si se vuelve para ajustarlo.</param>
+    internal static CompressChoice? Ask(Window owner, string title, long fileSize, Func<CompressRequest, Task<CompressEstimate>> estimate, CompressChoice? last = null)
     {
         var dialog = new CompressDialog(title, fileSize, estimate) { Owner = owner };
+        if (last is not null) dialog.Restore(last);
         return dialog.ShowDialog() == true ? dialog.Read(out _) : null;
     }
 }

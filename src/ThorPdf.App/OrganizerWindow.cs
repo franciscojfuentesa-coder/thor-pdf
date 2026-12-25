@@ -49,6 +49,9 @@ public sealed class OrganizerWindow : Window
     private OrganizerItem? _pressedItem;
     private bool _deferSingleSelect;
     private bool _busy;
+
+    /// <summary>El avance al guardar.</summary>
+    internal WorkIndicator Work { get; } = new();
     private bool _choosing;
     private readonly MenuItem _paste;
 
@@ -152,7 +155,10 @@ public sealed class OrganizerWindow : Window
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { saveButton, close } };
         DockPanel.SetDock(buttons, Dock.Right);
         bottom.Children.Add(buttons);
-        bottom.Children.Add(_status);
+        bottom.Children.Add(new Grid { Children = { _status, Work } });
+        Work.Margin = _status.Margin;
+        Work.IsVisibleChanged += (_, _) => _status.Visibility = Work.IsVisible ? Visibility.Hidden : Visibility.Visible;
+        Closing += (_, e) => e.Cancel |= Work.IsRunning;
 
         var center = new Grid();
         center.Children.Add(_list);

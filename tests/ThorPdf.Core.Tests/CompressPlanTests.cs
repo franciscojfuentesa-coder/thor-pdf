@@ -1,38 +1,36 @@
 using ThorPdf.Core.Imaging;
+using ThorPdf.Core.Ipc;
 using Xunit;
 
 namespace ThorPdf.Core.Tests;
 
 public class CompressPlanTests
 {
-    private static readonly long[] Sizes = [12_000, 9_000, 7_000, 5_500, 4_200, 3_000];
-
-    [Theory]
-    [InlineData(20_000, 5, 0, true)] // cabe con la mejor calidad
-    [InlineData(9_000, 5, 1, true)] // justo
-    [InlineData(5_000, 5, 4, true)]
-    [InlineData(3_000, 5, 5, true)]
-    [InlineData(5_000, 3, 3, false)] // no se baja de la calidad pedida
-    [InlineData(1_000, 5, 5, false)]
-    [InlineData(1_000, 0, 0, false)]
-    public async Task Fit_PicksTheBestQualityThatFits_InFewAttempts(long max, int lowest, int expected, bool fits)
+    /// <summary>Pedir más compresión prueba también todo lo que se prueba al pedir menos: por eso no puede salir más pesado.</summary>
+    [Fact]
+    public void AskingForMore_TriesEverythingThatAskingForLessTries()
     {
-        int attempts = 0;
-        var found = await CompressPlan.FitAsync(max, lowest, request =>
+        CompressRequest[] before = [];
+        foreach (var step in CompressPlan.Steps)
         {
-            attempts++;
-            return Task.FromResult(Sizes[Array.IndexOf(CompressPlan.Steps, request)]);
-        }, size => size);
-        Assert.Equal((Sizes[expected], CompressPlan.Steps[expected], fits), (found.Best, found.Used, found.Fits));
-        Assert.Equal(attempts, found.Attempts);
-        Assert.InRange(attempts, 1, CompressPlan.MaxAttempts);
+            var ladder = CompressPlan.Ladder(step with { MaxBytes = 1000 });
+            Assert.Subset(new HashSet<CompressRequest>(ladder), new HashSet<CompressRequest>(before));
+            Assert.Equal(step, ladder[^1]);
+            before = ladder;
+        }
+        Assert.Equal(CompressPlan.Steps, before);
     }
 
-    [Fact]
-    public async Task Fit_KeepsTheSmallest_WhenLowerQualityWeighsMore()
+    [Theory]
+    [InlineData(50, 20, 7)]
+    [InlineData(600, 95, 1)]
+    [InlineData(150, 80, 2)] // 200/85 y lo pedido
+    [InlineData(72, 95, 1)]
+    public void Ladder_NeverGoesBelowWhatWasAsked(int dpi, int quality, int count)
     {
-        var found = await CompressPlan.FitAsync(1, 5, request => Task.FromResult(request.MaxDpi == 120 ? 10L : 50L), size => size);
-        Assert.Equal((10L, false), (found.Best, found.Fits));
+        var ladder = CompressPlan.Ladder(new CompressRequest(dpi, quality));
+        Assert.Equal(count, ladder.Length);
+        Assert.All(ladder, r => Assert.True(r.MaxDpi >= dpi && r.Quality >= quality && !r.Again && r.MaxBytes == 0));
     }
 
     [Fact]

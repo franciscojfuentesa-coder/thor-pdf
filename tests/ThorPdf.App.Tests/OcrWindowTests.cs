@@ -135,7 +135,7 @@ public sealed class OcrWindowTests : ConversionWindow
         var saved = new List<byte[]>();
         var window = Open(ScanPdf.Document(Scan(), [.. Enumerable.Repeat(ScanPdf.Picture, 30)]), 30, saved);
         var run = window.RunAsync();
-        WpfThread.PumpUntil(() => window.State.Done >= 1);
+        WpfThread.PumpUntil(() => window.State.Done > 0);
         LookTests.Save(window, "139-ocr-avance");
         Assert.True(window.State.Working);
         var clock = System.Diagnostics.Stopwatch.StartNew();

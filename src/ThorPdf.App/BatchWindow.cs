@@ -46,10 +46,12 @@ public sealed class BatchWindow : Window
     private readonly ComboBox _operation = new() { MinWidth = 380 };
     private readonly ComboBox _turns = new() { MinWidth = 180 };
     private readonly TextBox _range = new() { MinWidth = 180, Text = "1" };
-    private readonly TextBox _every = new() { MinWidth = 60, Text = "1" };
+    private readonly TextBox _every = PageDialogParts.Number("1", 5, 6);
     private readonly TextBox _output = new() { MinWidth = 380, IsReadOnly = true };
     private readonly StackPanel _turnsRow, _rangeRow, _everyRow;
-    private readonly ProgressBar _progress = new() { Height = 6, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly WorkIndicator _work = new(inline: false) { Margin = new Thickness(0, 10, 0, 0) };
+    private WorkReport? _show;
+    private int _finished;
     private readonly Button _run = new() { Content = L.T("Procesar"), MinWidth = 110, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
     private readonly Button _close = new() { Content = L.T("Cerrar"), MinWidth = 90 };
     private CancellationTokenSource? _cts;
@@ -132,7 +134,7 @@ public sealed class BatchWindow : Window
                            "Los PDF con contraseña o protegidos por su autor se omiten y quedan en el informe."),
                     TextWrapping = TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(0, 8, 0, 0),
                 },
-                _progress,
+                _work,
                 Heading(L.T("Informe")),
             },
         };
@@ -255,44 +257,62 @@ public sealed class BatchWindow : Window
         _report.Clear();
         _acceptedLosses.Clear();
         var files = _files.ToList();
-        _progress.Maximum = files.Count;
-        _progress.Value = 0;
+        _finished = 0;
         int ok = 0, failed = 0;
         try
         {
+            await _work.RunAsync(L.T("Procesar varios archivos"), L.T("Preparando…"), async (show, _) =>
+            {
+                _show = show;
+                await AllAsync(_cts.Token);
+                return true;
+            }, canCancel: false);
+            Report(L.F($"Terminado: {ok} correctos, {failed} con problemas. Resultados en {outDir}"));
+        }
+        finally
+        {
+            _show = null;
+            _cts.Dispose();
+            _cts = null;
+            _run.IsEnabled = true;
+            _close.Content = L.T("Cerrar");
+        }
+
+        async Task AllAsync(CancellationToken ct)
+        {
             if (op == BatchOperation.Merge)
             {
-                if (await MergeAsync(files, outDir, suffix, _cts.Token)) ok++;
+                if (await MergeAsync(files, outDir, suffix, ct)) ok++;
                 else failed++;
             }
             else
             {
                 foreach (string file in files)
                 {
-                    if (_cts.IsCancellationRequested)
+                    if (ct.IsCancellationRequested)
                     {
                         Report(L.T("Detenido por el usuario."));
                         break;
                     }
-                    string? error = await ProcessOneAsync(file, op, turns, range, every, outDir, suffix, _cts.Token);
+                    Advance(file, files.Count, 0);
+                    string? error = await ProcessOneAsync(file, op, turns, range, every, outDir, suffix, ct);
                     if (error is null) ok++;
                     else
                     {
                         failed++;
                         Report($"✗ {Path.GetFileName(file)}: {error}");
                     }
-                    _progress.Value++;
+                    Advance(file, files.Count, 1);
                 }
             }
-            Report(L.F($"Terminado: {ok} correctos, {failed} con problemas. Resultados en {outDir}"));
         }
-        finally
-        {
-            _cts.Dispose();
-            _cts = null;
-            _run.IsEnabled = true;
-            _close.Content = L.T("Cerrar");
-        }
+    }
+
+    /// <summary>Se cuentan archivos terminados; los que faltan pueden ser mucho más grandes, así que no se promete cuánto queda.</summary>
+    private void Advance(string file, int total, int finished)
+    {
+        _finished += finished;
+        _show?.Say(L.F($"{Path.GetFileName(file)} ({Math.Min(_finished + 1, total)} de {total})"), _finished, total, last: false);
     }
 
     /// <summary>Pregunta si seguir aunque el resultado pierda algo; recibe qué (las pruebas la reemplazan).</summary>
@@ -386,7 +406,7 @@ public sealed class BatchWindow : Window
                 case BatchOperation.Compress:
                 {
                     long before = new FileInfo(file).Length;
-                    var result = await client.CompressAsync(CompressLevels.Balanced, CancellationToken.None);
+                    var result = await client.CompressAsync(CompressLevels.Balanced, ct);
                     if (result.Pdf.Length >= before * 0.97)
                     {
                         Report(L.F($"– {Path.GetFileName(file)}: no se puede reducir de forma útil; no se guardó copia."));
@@ -486,9 +506,10 @@ public sealed class BatchWindow : Window
             bool encrypted = info.IsEncrypted, signed = info.IsSigned, form = info.Form != FormKind.None;
             var picks = Enumerable.Range(0, info.PageCount).Select(i => new PagePick(0, i, 0)).ToList();
             Report(L.F($"✓ {Path.GetFileName(files[0])} ({info.PageCount} páginas)"));
-            _progress.Value++;
+            Advance(files[0], files.Count, 1);
             foreach (string file in files.Skip(1))
             {
+                Advance(file, files.Count, 0);
                 if (ct.IsCancellationRequested)
                 {
                     Report(L.T("Detenido por el usuario: no se generó el archivo combinado."));
@@ -517,7 +538,7 @@ public sealed class BatchWindow : Window
                         Array.Clear(data);
                     }
                 }
-                _progress.Value++;
+                Advance(file, files.Count, 1);
             }
 
             string losses = MainWindow.PlainResultText(encrypted, signed, form, several: true, await client.InspectLossesAsync([.. picks], CancellationToken.None));

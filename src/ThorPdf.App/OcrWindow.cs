@@ -83,8 +83,7 @@ public sealed class OcrWindow : Window
     private readonly CheckBox _skip = new() { Content = L.T("Omitir las páginas que ya tienen texto"), IsChecked = true, Margin = new Thickness(0, 12, 0, 0) };
     private readonly TextBlock _again = PageDialogParts.Note(L.T("Se volverán a leer las imágenes de todas las páginas elegidas. El texto de un OCR anterior se reemplaza y el digital no se toca: nada queda dos veces."));
     private readonly TextBlock _error = PageDialogParts.Error();
-    private readonly ProgressBar _progress = new() { Height = 8, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly WorkIndicator _work = new(inline: false);
     private readonly StackPanel _options, _working, _result;
     private readonly Button _start = new() { Content = L.T("Reconocer texto"), IsDefault = true };
     private readonly Button _add = new() { Content = L.T("Agregar al documento"), IsDefault = true, Visibility = Visibility.Collapsed };
@@ -109,8 +108,6 @@ public sealed class OcrWindow : Window
         _language.SelectedIndex = 0;
         _current.Content = L.F($"Página actual ({currentPage})");
         AutomationProperties.SetName(_pages, L.T("Páginas a reconocer"));
-        AutomationProperties.SetName(_progress, L.T("Avance del OCR"));
-        AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         _pages.GotFocus += (_, _) => _some.IsChecked = true;
         _again.Visibility = Visibility.Collapsed;
         _skip.Checked += (_, _) => _again.Visibility = Visibility.Collapsed;
@@ -138,7 +135,7 @@ public sealed class OcrWindow : Window
                                          "sin conexión. Antes de agregarlo verá el resultado y cuánto pesará el PDF.")),
             },
         };
-        _working = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 14, 0, 0), Children = { _progress, _status } };
+        _working = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 14, 0, 0), Children = { _work } };
         _result = new StackPanel { Visibility = Visibility.Collapsed };
         Content = new StackPanel
         {
@@ -186,52 +183,13 @@ public sealed class OcrWindow : Window
         if (_cts is not null || ChosenPages() is not { } pages) return;
         bool skip = _skip.IsChecked == true;
         string languages = Languages;
-        (_progress.Value, _progress.Maximum) = (0, pages.Length);
-        _status.Text = L.T("Preparando el documento…");
         Switch(_working);
         var stop = _cts = new CancellationTokenSource();
         try
         {
-            byte[]? pdf = await _getDocument();
-            if (pdf is null)
-            {
-                Switch(_options);
-                return;
-            }
-            stop.Token.ThrowIfCancellationRequested();
-            var summary = new OcrSummary { Before = pdf.LongLength };
-            await using (var client = await RenderClient.StartAsync(probeDirectory: null, stop.Token))
-            {
-                await client.OpenAsync(pdf, null, stop.Token);
-                pdf = null;
-                var clock = new Stopwatch();
-                int read = 0;
-                for (int n = 0; n < pages.Length; n++)
-                {
-                    int page = pages[n];
-                    _status.Text = L.F($"Reconociendo la página {page + 1} ({n + 1} de {pages.Length})…") + Left(clock, read, pages.Length - n);
-                    try
-                    {
-                        clock.Start();
-                        var result = await client.OcrPageAsync(new OcrPageRequest(page, languages, skip), stop.Token);
-                        clock.Stop();
-                        summary.Add(page + 1, result);
-                        if (result.Outcome == OcrOutcome.Read) read++;
-                    }
-                    catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PageError)
-                    {
-                        summary.Failed.Add(page + 1); // una página dañada no debe perder lo reconocido en las demás
-                    }
-                    _progress.Value = n + 1;
-                }
-                if (summary.Words > 0)
-                {
-                    _status.Text = L.T("Preparando el resultado…");
-                    _recognized = await client.SaveWithChangesAsync(stop.Token);
-                    summary.After = _recognized.LongLength;
-                }
-            }
-            ShowResult(summary);
+            var summary = await _work.RunAsync(L.T("Reconocer texto (OCR)"), L.T("Preparando el documento…"), (show, _) => RecognizeAsync(pages, skip, languages, show, stop.Token), canCancel: false);
+            if (summary is null) Switch(_options);
+            else ShowResult(summary);
         }
         catch (OperationCanceledException)
         {
@@ -250,12 +208,39 @@ public sealed class OcrWindow : Window
         }
     }
 
-    /// <summary>Cuánto falta, cuando ya hay con qué calcularlo.</summary>
-    private static string Left(Stopwatch clock, int read, int pages)
+    /// <returns>Null si la persona se arrepintió de escribir la contraseña.</returns>
+    private async Task<OcrSummary?> RecognizeAsync(int[] pages, bool skip, string languages, WorkReport show, CancellationToken stop)
     {
-        if (read < 3) return "";
-        double seconds = clock.Elapsed.TotalSeconds / read * pages;
-        return " " + (seconds < 60 ? L.T("Falta menos de un minuto.") : L.F($"Faltan unos {Math.Ceiling(seconds / 60):0} minutos."));
+        byte[]? pdf = await _getDocument();
+        if (pdf is null) return null;
+        stop.ThrowIfCancellationRequested();
+        var summary = new OcrSummary { Before = pdf.LongLength };
+        await using (var client = await RenderClient.StartAsync(probeDirectory: null, stop))
+        {
+            await client.OpenAsync(pdf, null, stop);
+            pdf = null;
+            for (int n = 0; n < pages.Length; n++)
+            {
+                int page = pages[n];
+                show.Say(L.F($"Reconociendo la página {page + 1} ({n + 1} de {pages.Length})…"), n, pages.Length);
+                try
+                {
+                    var result = await client.OcrPageAsync(new OcrPageRequest(page, languages, skip), stop);
+                    summary.Add(page + 1, result);
+                }
+                catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.PageError)
+                {
+                    summary.Failed.Add(page + 1); // una página dañada no debe perder lo reconocido en las demás
+                }
+            }
+            if (summary.Words > 0)
+            {
+                show.Say(L.T("Preparando el resultado…"));
+                _recognized = await client.SaveWithChangesAsync(stop);
+                summary.After = _recognized.LongLength;
+            }
+        }
+        return summary;
     }
 
     private void ShowResult(OcrSummary summary)
@@ -307,6 +292,6 @@ public sealed class OcrWindow : Window
         _skip.IsChecked = skip;
     }
 
-    internal (bool Working, double Done, string Error, string[] Result, bool CanAdd) State => (_working.Visibility == Visibility.Visible, _progress.Value, _error.Text,
+    internal (bool Working, double Done, string Error, string[] Result, bool CanAdd) State => (_working.Visibility == Visibility.Visible, _work.Fraction ?? 0, _error.Text,
         [.. _result.Children.OfType<TextBlock>().Select(t => t.Text)], _add.Visibility == Visibility.Visible);
 }

@@ -130,8 +130,22 @@ internal static class EngineLoop
                         break;
                     }
                     case MessageType.CompressDocument:
+                        await FrameIO.WriteAsync(output, MessageType.CompressProgress, MessageCodec.Encode(engine.StartCompression(MessageCodec.DecodeCompress(payload))), ct);
+                        break;
+                    case MessageType.CancelCompression:
+                        MessageCodec.RequireEmpty(payload);
+                        engine.CancelCompression();
+                        await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                        break;
+                    case MessageType.ContinueCompression:
                     {
-                        var result = engine.Compress(MessageCodec.DecodeCompress(payload));
+                        MessageCodec.RequireEmpty(payload);
+                        var (progress, result) = engine.ContinueCompression();
+                        if (result is null)
+                        {
+                            await FrameIO.WriteAsync(output, MessageType.CompressProgress, MessageCodec.Encode(progress), ct);
+                            break;
+                        }
                         engine.ExpectCopy();
                         await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                         break;

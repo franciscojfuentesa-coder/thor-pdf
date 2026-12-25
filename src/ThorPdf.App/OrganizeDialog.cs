@@ -37,8 +37,8 @@ public sealed class OrganizeDialog : Window
     private readonly RadioButton _byPages = new() { Content = L.T("Cada cierta cantidad de páginas:"), GroupName = "split", IsChecked = true };
     private readonly RadioButton _bySize = new() { Content = L.T("Archivos que no pasen de:"), GroupName = "split" };
     private readonly RadioButton _byOutline = new() { Content = L.T("Según el índice (marcadores):"), GroupName = "split" };
-    private readonly TextBox _every = new() { MinWidth = 60, Text = "1" };
-    private readonly TextBox _megabytes = new() { MinWidth = 60, Text = "10" };
+    private readonly TextBox _every = PageDialogParts.Number("1", 5, 6);
+    private readonly TextBox _megabytes = PageDialogParts.Number("10", 6, 7);
     private readonly ComboBox _level = new() { MinWidth = 220 };
     private readonly TextBlock _splitResult = new() { Opacity = 0.85, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 };
     private readonly IReadOnlyList<OutlineItem> _outline;

@@ -27,7 +27,14 @@ public sealed class OfficeNotInstalledException(string app) : Exception(L.F($"No
 /// </summary>
 public static class OfficeConverter
 {
+    /// <summary>LibreOffice no muestra nada ni pregunta: solo queda ponerle un límite.</summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(4);
+
+    /// <summary>
+    /// Microsoft Office: lo que puede trabajar, sin contar lo que espera a la persona. Un PDF largo pasa de cuatro minutos trabajando de verdad, y se cortaba; ahora se corta
+    /// antes solo si no da señales de estar trabajando.
+    /// </summary>
+    private static readonly TimeSpan MaxWork = TimeSpan.FromMinutes(20), MaxQuiet = TimeSpan.FromMinutes(3);
     private const int MsoAutomationSecurityForceDisable = 3;
 
     /// <summary>Un documento sin contraseña no la mira; con uno protegido, Office falla enseguida en vez de preguntarla en una ventana que nadie ve.</summary>
@@ -78,15 +85,15 @@ public static class OfficeConverter
     };
 
     /// <summary>Convierte un documento de Office a PDF. El resultado se escribe primero en un temporal junto al destino.</summary>
-    public static Task ToPdfAsync(string source, string target, CancellationToken ct = default)
+    public static Task ToPdfAsync(string source, string target, Action<OfficeState>? tell = null, CancellationToken ct = default)
     {
         var app = AppFor(source) ?? throw new NotSupportedException(L.T("Tipo de archivo no admitido."));
-        return RunAsync(app, office => ExportPdf(app, office, Path.GetFullPath(source), Path.GetFullPath(target), ct), ct);
+        return RunAsync(app, office => ExportPdf(app, office, Path.GetFullPath(source), Path.GetFullPath(target), ct), tell, ct);
     }
 
     /// <summary>Convierte un PDF a Word (.docx) con la conversión de PDF de Word («Reflow»).</summary>
-    public static Task PdfToWordAsync(string source, string target, CancellationToken ct = default) =>
-        RunAsync(OfficeApp.Word, office => SavePdfAsDocx(office, Path.GetFullPath(source), Path.GetFullPath(target), ct), ct);
+    public static Task PdfToWordAsync(string source, string target, Action<OfficeState>? tell = null, CancellationToken ct = default) =>
+        RunAsync(OfficeApp.Word, office => SavePdfAsDocx(office, Path.GetFullPath(source), Path.GetFullPath(target), ct), tell, ct);
 
     // ------------------------------------------------------------ LibreOffice (alternativa gratuita)
 
@@ -196,13 +203,14 @@ public static class OfficeConverter
         }
     }
 
-    private static async Task RunAsync(OfficeApp app, Action<dynamic> work, CancellationToken ct)
+    private static async Task RunAsync(OfficeApp app, Action<dynamic> work, Action<OfficeState>? tell, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var type = Type.GetTypeFromProgID(ProgId(app)) ?? throw new OfficeNotInstalledException(app.ToString());
         var done = new TaskCompletionSource();
-        var before = Running(app);
-        int? ours = null;
+        var before = Running(ProcessName(app));
+        var reflowBefore = Running(OfficeWatch.ReflowProcess);
+        int ours = 0;
         // Office se automatiza desde un hilo STA propio, para no bloquear la ventana de THOR.
         var thread = new Thread(() =>
         {
@@ -212,7 +220,9 @@ public static class OfficeConverter
             try
             {
                 office = Activator.CreateInstance(type)!;
-                ours = Started(before, Running(app));
+                Volatile.Write(ref ours, Started(before, Running(ProcessName(app))) ?? 0);
+                // Sin este permiso, Windows no deja que una ventana suya se ponga delante de la que se está usando.
+                try { Marshal.ThrowExceptionForHR(CoAllowSetForegroundWindow((object)office, IntPtr.Zero)); } catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException) { }
                 // PowerPoint es uno solo por persona: si ya estaba abierto, este es el suyo y no hay que cerrarlo.
                 shared = app == OfficeApp.PowerPoint && before.Count > 0;
                 try { office.AutomationSecurity = MsoAutomationSecurityForceDisable; } catch (COMException) { }
@@ -255,29 +265,72 @@ public static class OfficeConverter
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
 
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(Timeout);
-        try
+        OfficeWatch? watch = null;
+        var state = OfficeState.Working;
+        var worked = TimeSpan.Zero;
+        long seen = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (!ct.IsCancellationRequested && worked < MaxWork && !(state == OfficeState.Idle && watch!.Quiet > MaxQuiet))
         {
-            await done.Task.WaitAsync(limit.Token);
+            try
+            {
+                await done.Task.WaitAsync(TimeSpan.FromMilliseconds(300), ct);
+                return;
+            }
+            catch (TimeoutException) when (!done.Task.IsCompleted)
+            {
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested && !done.Task.IsCompleted)
+            {
+                break;
+            }
+            // Si no se sabe cuál abrió THOR, no se vigila ninguno: podría ser el de la persona.
+            if (watch is null && Volatile.Read(ref ours) is > 0 and var id) watch = new OfficeWatch(id, app);
+            if (watch is not null)
+            {
+                if (app == OfficeApp.Word) watch.Reflow ??= Started(reflowBefore, Running(OfficeWatch.ReflowProcess));
+                var now = watch.Look();
+                if (now != state) tell?.Invoke(now);
+                state = now;
+            }
+            if (state != OfficeState.NeedsAnswer) worked += System.Diagnostics.Stopwatch.GetElapsedTime(seen);
+            seen = System.Diagnostics.Stopwatch.GetTimestamp();
         }
-        catch (OperationCanceledException) when (limit.IsCancellationRequested)
+
+        // Una llamada a Office no se puede interrumpir. Primero se cierra su pregunta, si la hay, y termina solo; si no, se cierra el programa que THOR abrió.
+        if (watch is not null)
         {
-            // Una llamada a Office no se puede interrumpir: se cierra el programa que THOR abrió, si no hay duda de cuál es.
-            bool closed = ours is { } id && CloseHidden(id, app);
-            try { await done.Task.WaitAsync(TimeSpan.FromSeconds(closed ? 10 : 2), CancellationToken.None); } catch (Exception) { }
-            ct.ThrowIfCancellationRequested();
-            throw new TimeoutException(L.F($"Microsoft {app} no terminó la conversión en {Timeout.TotalMinutes:0} minutos. " +
-                $"Puede que esté esperando una respuesta (por ejemplo, una contraseña); revise si quedó una ventana abierta."));
+            if (watch.Look(bringForward: false) == OfficeState.NeedsAnswer)
+            {
+                watch.DismissQuestions();
+                await FinishedAsync(5);
+            }
+            if (!done.Task.IsCompleted && watch.Close()) await FinishedAsync(10);
+        }
+        else
+        {
+            await FinishedAsync(2);
+        }
+        if (done.Task.IsCompletedSuccessfully && !ct.IsCancellationRequested) return; // terminó justo entonces
+        ct.ThrowIfCancellationRequested();
+        throw new TimeoutException(worked >= MaxWork
+            ? L.F($"Microsoft {app} no terminó la conversión en {MaxWork.TotalMinutes:0} minutos.")
+            : L.F($"Microsoft {app} dejó de responder: pasó {MaxQuiet.TotalMinutes:0} minutos sin avanzar."));
+
+        async Task FinishedAsync(int seconds)
+        {
+            try { await done.Task.WaitAsync(TimeSpan.FromSeconds(seconds), CancellationToken.None); } catch (Exception) { }
         }
     }
 
-    private static string ProcessName(OfficeApp app) => app switch { OfficeApp.Excel => "EXCEL", OfficeApp.PowerPoint => "POWERPNT", _ => "WINWORD" };
+    [DllImport("ole32.dll")]
+    private static extern int CoAllowSetForegroundWindow([MarshalAs(UnmanagedType.IUnknown)] object target, IntPtr reserved);
 
-    private static HashSet<int> Running(OfficeApp app)
+    internal static string ProcessName(OfficeApp app) => app switch { OfficeApp.Excel => "EXCEL", OfficeApp.PowerPoint => "POWERPNT", _ => "WINWORD" };
+
+    private static HashSet<int> Running(string name)
     {
         var ids = new HashSet<int>();
-        foreach (var p in System.Diagnostics.Process.GetProcessesByName(ProcessName(app)))
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
         {
             using (p) ids.Add(p.Id);
         }
@@ -289,22 +342,6 @@ public static class OfficeConverter
     {
         var added = after.Where(id => !before.Contains(id)).Take(2).ToList();
         return added.Count == 1 ? added[0] : null;
-    }
-
-    /// <summary>Termina ese programa solo si sigue sin ventana a la vista: con una, la persona podría estar usándolo y perdería su trabajo.</summary>
-    private static bool CloseHidden(int id, OfficeApp app)
-    {
-        try
-        {
-            using var process = System.Diagnostics.Process.GetProcessById(id);
-            if (!process.ProcessName.Equals(ProcessName(app), StringComparison.OrdinalIgnoreCase) || process.MainWindowHandle != IntPtr.Zero) return false;
-            process.Kill();
-            return process.WaitForExit(5000);
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return false;
-        }
     }
 
     private static string TempNextTo(string target) =>

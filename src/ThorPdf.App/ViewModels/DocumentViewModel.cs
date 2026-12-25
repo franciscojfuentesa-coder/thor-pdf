@@ -434,6 +434,8 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     /// <summary>El autor permite copiar el contenido: sin esto no se convierte a otros formatos.</summary>
     public bool CanCopy { get; private set; } = true;
+    public bool CanPrint { get; private set; } = true;
+    public bool CanPrintSharp { get; private set; } = true;
 
     // Cambios que faltan por guardar.
     private int _unsavedAnnotations;
@@ -882,6 +884,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         CanAssemble = info.CanAssemble;
         CanAnnotate = info.CanAnnotate;
         CanCopy = info.CanCopy;
+        (CanPrint, CanPrintSharp) = (info.CanPrint, info.CanPrintSharp);
         CanFillForms = info.CanFillForms;
         IsEncrypted = info.IsEncrypted;
         IsSigned = info.IsSigned;

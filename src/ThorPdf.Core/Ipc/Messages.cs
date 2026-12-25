@@ -111,9 +111,11 @@ public sealed record AddFormFieldsRequest(FormFieldProposal[] Fields);
 /// CanAssemble: el autor permite reorganizar páginas (sin cifrar, o con permiso de modificar/ensamblar).
 /// CanAnnotate: el autor permite añadir comentarios (sin cifrar, o con permiso de anotar).
 /// CanCopy: el autor permite copiar el contenido (sin cifrar, con ese permiso o abierto con la contraseña de permisos). Sin él no se convierte.
+/// CanPrint, CanPrintSharp: el autor permite imprimir, y hacerlo en alta calidad.
 /// </summary>
 public sealed record DocumentInfo(int PageCount, PageSize[] Pages, bool CanAssemble = true, bool CanAnnotate = true,
-    bool CanFillForms = true, FormKind Form = FormKind.None, bool IsEncrypted = false, bool IsSigned = false, bool CanCopy = true);
+    bool CanFillForms = true, FormKind Form = FormKind.None, bool IsEncrypted = false, bool IsSigned = false, bool CanCopy = true,
+    bool CanPrint = true, bool CanPrintSharp = true);
 
 /// <summary>
 /// Proteger con contraseña (AES-256). OpenPassword vacío: se abre sin contraseña pero con los permisos indicados.
@@ -600,9 +602,20 @@ public sealed record SourceInfo(int SourceId, int PageCount, PageSize[] Pages, b
 
 /// <summary>Compresión: resolución máxima de las imágenes (ppp) y calidad JPEG (20–95).</summary>
 /// <param name="Again">Volver a comprimir también las que ya son JPEG con una resolución razonable. Pierden otra vez, así que solo si se pide.</param>
-public sealed record CompressRequest(int MaxDpi, int Quality, bool Again = false);
+/// <param name="MaxBytes">Tamaño que no se debe pasar, sin bajar de esa resolución y calidad; 0 si no se pidió.</param>
+public sealed record CompressRequest(int MaxDpi, int Quality, bool Again = false, long MaxBytes = 0);
 
-/// <summary>Resultado de comprimir: imágenes recomprimidas, páginas devueltas a su original por diferir demasiado, y el PDF.</summary>
+public enum CompressPhase
+{
+    Reading,
+    Images,
+    Checking,
+}
+
+/// <summary>Por dónde va la compresión: páginas leídas, imágenes comprimidas o páginas comprobadas. Son cuentas de verdad, no estimaciones.</summary>
+public sealed record CompressProgress(CompressPhase Phase, int Done, int Total);
+
+/// <summary>Resultado de comprimir: imágenes que cambiaron, páginas donde alguna se dejó como estaba porque se notaba, y el PDF.</summary>
 /// <param name="Page">La página donde más se nota el cambio, para compararla; −1 si no cambió ninguna.</param>
 public sealed record CompressResult(int ImagesRecompressed, int PagesReverted, byte[] Pdf, int Page = -1);
 
@@ -671,6 +684,7 @@ public static partial class MessageCodec
             }
             w.Write((byte)((m.CanAssemble ? 1 : 0) | (m.CanAnnotate ? 2 : 0) | (m.CanFillForms ? 4 : 0) | ((int)m.Form << 3) | (m.IsEncrypted ? 32 : 0) |
                            (m.IsSigned ? 64 : 0) | (m.CanCopy ? 128 : 0)));
+            w.Write((byte)((m.CanPrint ? 1 : 0) | (m.CanPrintSharp ? 2 : 0)));
         });
     }
 
@@ -2129,13 +2143,29 @@ public static partial class MessageCodec
         w.Write(m.MaxDpi);
         w.Write(m.Quality);
         w.Write(m.Again);
+        w.Write(m.MaxBytes);
     });
 
     public static CompressRequest DecodeCompress(byte[] payload) => Read(payload, r =>
     {
-        var m = new CompressRequest(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean());
+        var m = new CompressRequest(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean(), r.ReadInt64());
         Require(m.MaxDpi is >= Limits.MinCompressDpi and <= Limits.MaxCompressDpi, "Resolución fuera de rango.");
         Require(m.Quality is >= Limits.MinCompressQuality and <= Limits.MaxCompressQuality, "Calidad fuera de rango.");
+        Require(m.MaxBytes is >= 0 and <= 1L << 40, "Tamaño fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(CompressProgress m) => Write(w =>
+    {
+        w.Write((byte)m.Phase);
+        w.Write(m.Done);
+        w.Write(m.Total);
+    });
+
+    public static CompressProgress DecodeCompressProgress(byte[] payload) => Read(payload, r =>
+    {
+        var m = new CompressProgress((CompressPhase)r.ReadByte(), r.ReadInt32(), r.ReadInt32());
+        Require(m.Phase <= CompressPhase.Checking && m.Done >= 0 && m.Total >= m.Done, "Avance inválido.");
         return m;
     });
 
@@ -2289,11 +2319,14 @@ public static partial class MessageCodec
     {
         int count = r.ReadInt32();
         Require(count >= 0 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
-        Require((long)count * 8 + 1 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
+        Require((long)count * 8 + 2 == r.BaseStream.Length - r.BaseStream.Position, "Tabla de páginas con tamaño incorrecto.");
         var pages = ReadPageSizes(r, count);
         byte flag = r.ReadByte();
         Require(((flag >> 3) & 3) <= (int)FormKind.Xfa, "Indicador de permisos inválido.");
-        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)((flag >> 3) & 3), (flag & 32) != 0, (flag & 64) != 0, (flag & 128) != 0);
+        byte print = r.ReadByte();
+        Require(print <= 3, "Indicador de impresión inválido.");
+        return new DocumentInfo(count, pages, (flag & 1) != 0, (flag & 2) != 0, (flag & 4) != 0, (FormKind)((flag >> 3) & 3), (flag & 32) != 0, (flag & 64) != 0, (flag & 128) != 0,
+            (print & 1) != 0, (print & 2) != 0);
     });
 
     public static RenderPageRequest DecodeRenderPage(byte[] payload) => Read(payload, r =>
