@@ -433,10 +433,8 @@ public partial class MainWindow : Window
                 ReturnToParagraph(editing);
                 return;
             }
-            // El visor es el mismo para todas las pestañas, y a esta altura WPF ya le puso el documento nuevo: el lugar del que se deja es el
-            // último que se anotó al desplazarlo.
             StopGlide();
-            if (_lastCurrent is { } left && left != Current) left.PlaceShown = false;
+            if (_lastCurrent is { } left && left != Current) LeavePlace(left);
             if (Current is { IsLoaded: true } arrived && arrived != _lastCurrent) Dispatcher.InvokeAsync(() => ShowLastPlace(arrived), DispatcherPriority.DataBind);
             // Cambiar de documento cierra la revisión de campos (no se crea nada).
             if (NoteOpen && Current != _noteDoc) _ = FinishNoteAsync();
@@ -714,6 +712,8 @@ public partial class MainWindow : Window
 
         // Posición estimada a partir de los tamaños conocidos de las filas (márgenes de 6 + 6 DIP y 8 arriba).
         int row = doc.RowIndexOf(index);
+        doc.Place = PlaceAt(doc, scroller, row, (inside - 8) / doc.Rows[row].Height); // si se cambia de pestaña antes de terminar, se vuelve aquí
+        _settling = (doc, move);
         double offset = 8 + 6;
         for (int i = 0; i < row && i < doc.Rows.Count; i++) offset += doc.Rows[i].Height + PageViewModel.Gap;
         scroller.ScrollToVerticalOffset(Math.Max(0, offset + inside - 8));
