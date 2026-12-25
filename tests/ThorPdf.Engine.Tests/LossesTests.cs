@@ -1,5 +1,6 @@
 using System.Text;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
 using ThorPdf.Worker;
 using Xunit;
 
@@ -148,5 +149,30 @@ public sealed class LossesTests
         string[] open = [.. result.Notes.Where((_, i) => result.Sections[i] == NoteSection.NotReviewed)];
         Assert.Contains(open, n => n.Contains("archivos adjuntos (1)", StringComparison.Ordinal));
         Assert.Contains(open, n => n.Contains("capas ocultas", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Se inserta un PDF, se intenta con uno que su autor no deja reorganizar y se inserta un tercero. Antes el segundo soltaba a todos y el tercero
+    /// tomaba el número del primero: el documento nuevo llevaba páginas de otro archivo, sin aviso.
+    /// </summary>
+    [Fact]
+    public void ARejectedDocument_DoesNotChangeWhichPagesAreUsed()
+    {
+        byte[] locked;
+        using (var e = new PdfEngine())
+        {
+            e.Open(new OpenDocumentRequest(TestDocument.Build(1), null));
+            locked = e.Protect(new ProtectRequest("", "autor", true, true, false, false, false, false));
+        }
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(TestDocument.Build(1), null));
+        Assert.Equal(1, engine.LoadSource(new OpenDocumentRequest(TestDocument.Build(2), null)).SourceId);
+        Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => engine.LoadSource(new OpenDocumentRequest(locked, null))).Code);
+        Assert.Equal(2, engine.LoadSource(new OpenDocumentRequest(TestDocument.Build(3), null)).SourceId);
+
+        byte[] built = engine.BuildDocument(new BuildDocumentRequest([new(1, 1, 0), new(2, 2, 0)]));
+        engine.Open(new OpenDocumentRequest(built, null));
+        Assert.Contains("pagina 2 de 2", engine.ExtractText(new ExtractTextRequest(0)).Text, StringComparison.Ordinal);
+        Assert.Contains("pagina 3 de 3", engine.ExtractText(new ExtractTextRequest(1)).Text, StringComparison.Ordinal);
     }
 }
