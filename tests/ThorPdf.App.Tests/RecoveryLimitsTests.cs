@@ -476,6 +476,11 @@ public sealed class RecoveryLimitsTests : IDisposable
         Report($"8 pestañas sin cambios: ventana {start:0} MB");
         for (int i = 0; i < docs.Count; i++)
         {
+            // En un equipo lento, una pestaña que nadie mira pudo quedar en reposo mientras se llenaban las otras: elegirla la despierta, como en la ventana.
+            ((TabControl)w.FindName("Tabs")).SelectedItem = docs[i];
+            var awake = docs[i].WakeAsync();
+            WpfThread.Wait(awake);
+            Assert.True(awake.Result, docs[i].Error);
             for (int k = 0; k < 8; k++) WpfThread.Wait(docs[i].AddImageAsync(docs[i].Pages[k % 2], 0.1f, 0.75f, 0.2f, Noise(5 * 1024, i * 10 + k), false));
             double now = Settled();
             Report($"{i + 1} con 40 MB de cambios: ventana {now:0} MB (+{now - start:0}); registro {ChangeLog.TotalBytes / 1048576.0:0} MB; con protección {docs.Count(d => d.CanRecoverChanges)} de 8");

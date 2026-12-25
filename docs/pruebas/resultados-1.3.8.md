@@ -5,7 +5,14 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 
 ## Compilación
 
-@@COMPILACION@@
+[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51750323041) del 2026-12-25, commit `c7c043f`: **807 pruebas aprobadas de 807** (285 de lógica, 242 del motor y 280 de la ventana). La 1.3.7 tenía 662.
+
+| Archivo de la compilación | Tamaño | Disponible hasta |
+|---|---|---|
+| `thor-pdf-portable` | 137,5 MB: 0,1 MB más que la 1.3.7 | 2027-03-25 |
+| `thor-pdf-msix` | 414 MB | 2027-03-25 |
+
+SHA-256 de `THOR-PDF-1.3.8-beta.3-win-x64-portable.zip`: `d6a3972f5a6c949189d3462f0e91653e3dcd48a6ec9dcd9b7be8ba25084c4536`. Sin firma, como toda versión de prueba.
 
 ## Los 20 puntos
 
@@ -13,26 +20,26 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 
 | ID | Mejora | Beta | Estado | Cómo quedó |
 |---|---|---|---|---|
-| T36 | Páginas en blanco y duplicadas | 1 | @@ | Antes, después o al final; del tamaño de la elegida o de un formato. Los campos y comentarios de una copia no quedan unidos a los del original |
-| T37 | Copiar páginas entre pestañas | 1 | @@ | Desde un botón o con Ctrl+C y Ctrl+V. Entran con sus cambios sin guardar y como se ven, también giradas. Un PDF que no lo permite se rechaza |
-| T38 | Varias páginas a la vez, y deshacer | 1 | @@ | Ctrl, Mayús o «Elegir». Cada paso se deshace y se rehace, con lo que estaba elegido |
-| T39 | Recortar y cambiar el tamaño | 1 | @@ | Son opciones separadas. Oficio mide 216 × 330 mm exactos. El aviso dice que recortar no elimina datos |
-| T40 | Pares e impares | 1 | @@ | En la ventana de miniaturas y dentro de un intervalo |
-| T41 | Dividir por tamaño | 1 | @@ | Se mide cada archivo ya generado. Avisa qué página supera sola el máximo |
-| T42 | Dividir según el índice | 1 | @@ | Con nivel. Los destinos repetidos no crean archivos vacíos; la portada sin título queda en «Comienzo» |
-| T43 | Intercalar | 1 | @@ | Con el segundo al revés si hace falta. Las páginas que sobran se conservan |
-| T17 | Proporciones al cambiar el tamaño | 2 | @@ | Se conservan por defecto; libres con Mayús o sin el candado. También en páginas giradas |
-| T18 | Recortar una imagen | 2 | @@ | Lo demás no se mueve. Dice que solo cambia lo visible. Una imagen inclinada hay que enderezarla antes |
-| T19 | Giro y transparencia | 2 | @@ | Se guardan, se releen y se deshacen. La transparencia que ya traía el PDF también se lee |
-| T20 | Teclado y medidas | 2 | @@ | Flechas de 0,5 y 5 mm, ancho y alto en milímetros. Mantener la tecla es un solo paso de deshacer |
-| T21 | Alineación y guías | 2 | @@ | Bordes y centros, con otras imágenes, párrafos y la página. Tira igual con cualquier ampliación y se puede apagar |
-| T22 | Copiar imágenes entre PDF | 2 | @@ | La copia no depende del origen, que no cambia. Un JPEG común va sin perder calidad. Los permisos se respetan |
-| T32 | Imprimir con o sin comentarios | 2 | @@ | Aparte de lo que se oculta en pantalla. La vista previa la dibuja lo mismo que imprime |
-| T23 | Optimizar al guardar | 3 | @@ | «Guardar una copia más liviana». Un guardado normal deja las fotos byte por byte como estaban |
-| T64 | Tres perfiles | 3 | @@ | Cada uno pesa menos que el anterior. El texto sigue siendo texto, y los dibujos, dibujos |
-| T65 | Tamaño máximo | 3 | @@ | Una prueba baja un documento de más de 15 MB a menos de 5 MB. A lo más tres intentos. Si no cabe, dice los bytes exactos |
-| T66 | Valores a mano | 3 | @@ | Con límites y estimación. En las pruebas, la estimación quedó a menos de 15 % del resultado |
-| T67 | Comparar antes y después | 3 | @@ | A la misma escala, moviéndose juntas. Avisa que se pierde detalle, y descartar no escribe nada |
+| T36 | Páginas en blanco y duplicadas | 1 | Verificado | Antes, después o al final; del tamaño de la elegida o de un formato. Los campos y comentarios de una copia no quedan unidos a los del original |
+| T37 | Copiar páginas entre pestañas | 1 | Verificado | Desde un botón o con Ctrl+C y Ctrl+V. Entran con sus cambios sin guardar y como se ven, también giradas. Un PDF que no lo permite se rechaza |
+| T38 | Varias páginas a la vez, y deshacer | 1 | Verificado | Ctrl, Mayús o «Elegir». Cada paso se deshace y se rehace, con lo que estaba elegido |
+| T39 | Recortar y cambiar el tamaño | 1 | Verificado | Son opciones separadas. Oficio mide 216 × 330 mm exactos. El aviso dice que recortar no elimina datos |
+| T40 | Pares e impares | 1 | Verificado | En la ventana de miniaturas y dentro de un intervalo |
+| T41 | Dividir por tamaño | 1 | Verificado | Se mide cada archivo ya generado. Avisa qué página supera sola el máximo |
+| T42 | Dividir según el índice | 1 | Verificado | Con nivel. Los destinos repetidos no crean archivos vacíos; la portada sin título queda en «Comienzo» |
+| T43 | Intercalar | 1 | Verificado | Con el segundo al revés si hace falta. Las páginas que sobran se conservan |
+| T17 | Proporciones al cambiar el tamaño | 2 | Verificado | Se conservan por defecto; libres con Mayús o sin el candado. También en páginas giradas |
+| T18 | Recortar una imagen | 2 | Verificado | Lo demás no se mueve. Dice que solo cambia lo visible. Una imagen inclinada hay que enderezarla antes |
+| T19 | Giro y transparencia | 2 | Verificado | Se guardan, se releen y se deshacen. La transparencia que ya traía el PDF también se lee |
+| T20 | Teclado y medidas | 2 | Verificado | Flechas de 0,5 y 5 mm, ancho y alto en milímetros. Mantener la tecla es un solo paso de deshacer |
+| T21 | Alineación y guías | 2 | Verificado | Bordes y centros, con otras imágenes, párrafos y la página. Tira igual con cualquier ampliación y se puede apagar |
+| T22 | Copiar imágenes entre PDF | 2 | Verificado | La copia no depende del origen, que no cambia. Un JPEG común va sin perder calidad. Los permisos se respetan |
+| T32 | Imprimir con o sin comentarios | 2 | Verificado en parte | Aparte de lo que se oculta en pantalla. La vista previa la dibuja lo mismo que imprime. **Con impresora, a mano** |
+| T23 | Optimizar al guardar | 3 | Verificado | «Guardar una copia más liviana». Un guardado normal deja las fotos byte por byte como estaban |
+| T64 | Tres perfiles | 3 | Verificado | Cada uno pesa menos que el anterior. El texto sigue siendo texto, y los dibujos, dibujos |
+| T65 | Tamaño máximo | 3 | Verificado | Una prueba baja un documento de más de 15 MB a menos de 5 MB. A lo más tres intentos. Si no cabe, dice los bytes exactos |
+| T66 | Valores a mano | 3 | Verificado | Con límites y estimación. En las pruebas, la estimación quedó a menos de 15 % del resultado |
+| T67 | Comparar antes y después | 3 | Verificado | A la misma escala, moviéndose juntas. Avisa que se pierde detalle, y descartar no escribe nada |
 
 ## Otros lectores
 
@@ -46,6 +53,33 @@ girada y otra repetida. qpdf no encontró errores, pypdf leyó sus páginas y su
 | Comprimir podía dejar opaca, sin aviso, una imagen con transparencia suave | Antes de la 1.3.6 | Corregido aquí y en la 1.3.7. **La 1.3.6 publicada lo tiene** |
 | Mover una imagen que sale en parte de la página la achicaba o la corría de más | Antes de la 1.3.6 | Corregido aquí. **La 1.3.6 y la 1.3.7 todavía lo tienen** |
 | Dividir por tamaño se detenía con un error | beta.1 | Corregido en la beta.3 |
+
+## Rendimiento frente a la 1.3.7
+
+Las dos versiones, alternadas en la misma máquina de GitHub, nueve rondas cada una: mediana y, entre paréntesis, la peor ronda.
+
+| Medida | 1.3.7 | 1.3.8 |
+|---|---|---|
+| Abrir y ver un PDF de texto de 2.000 páginas | 372 (408) ms | 356 (412) ms |
+| Abrir y ver uno mixto de 1.000 páginas | 399 (421) ms | 400 (464) ms |
+| Primera página de uno de imágenes de 100 MB | 517 (526) ms | 550 (572) ms |
+| Saltar a una página, 2.000 de texto: mediana y percentil 95 | 27 y 50 ms | 27 y 50 ms |
+| Saltar a una página, 1.000 mixtas: mediana y percentil 95 | 32 y 56 ms | 35 y 68 ms |
+| Memoria máxima al recorrer 1.000 páginas mixtas | 231 (266) MB | 225 (269) MB |
+| Memoria con 10 pestañas abiertas, y en reposo | 408 y 230 MB | 410 y 228 MB |
+| Volver a una pestaña dormida, entre 10 | 158 (184) ms | 155 (162) ms |
+| Guardar una nota en 100 MB: tiempo y memoria extra | 507 ms, 117 MB | 518 ms, 114 MB |
+| Ventana vacía | 53 MB | 53 MB |
+| Tras cerrar el documento de 100 MB | 73 (75) MB | 74 (78) MB |
+
+**En resumen:** igual en casi todo. Abrir el documento de 100 MB de imágenes tomó unos 45 ms más, y su primera página unos 30: se repitió en la mayoría de las rondas y no se encontró la causa. En los de texto y mixtos la
+apertura no cambió. No se comparó directamente con la 1.3.6; sí la 1.3.7 con ella, en [resultados-1.3.7.md](resultados-1.3.7.md).
+
+**Dos sospechas revisadas.** En las compilaciones, una prueba anotaba más memoria (209 a 262 MB, contra 133 a 135) y otra guardaba más lento que en la 1.3.7. Corridas solas, seis veces cada una y alternadas, la memoria es igual (24,4 y 24,6 MB)
+y «Guardar como PDF» toma 1,9 y 2,0 segundos de mediana, con vueltas de 1,3 a 3,2. La diferencia viene del proceso de pruebas, que corre muchas más. «Guardar una copia» dio 2,2 y 2,6 segundos, con vueltas de 1,4 a 4,3: no alcanza para
+afirmar que cambió. Una prueba nueva abre y cierra cuatro veces las ventanas de organizar, comprimir, comparar e imprimir: no queda ninguna en memoria.
+
+En un documento de 2.000 páginas, elegir las impares tomó entre 0,2 y 0,3 segundos; duplicar 1.000, entre 0,9 y 1,4, y deshacerlo, entre 0,4 y 0,5.
 
 ## Límites
 
