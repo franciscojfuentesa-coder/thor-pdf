@@ -2,6 +2,27 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.2] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Convertir a Word, rehecho.** Reconstruye párrafos, títulos, listas, tablas con y sin líneas, columnas, encabezados y pies, numeración, vínculos, imágenes y el tamaño de cada página.
+- **Tres modalidades:** editable, equilibrada y conservar diseño.
+- **Informe al terminar:** qué se convirtió y qué conviene revisar.
+- **Avance por página y Cancelar**, sin dejar archivos a medias.
+- **Con qué convertir**, en Preferencias: automático, THOR PDF o Microsoft Word.
+
+### Seguridad
+
+- El texto tapado, recortado, en capas apagadas o del color del fondo ya no pasa al documento de Word. Antes sí pasaba. Las imágenes tampoco recuperan lo tapado o recortado.
+- Solo se conservan vínculos a páginas web y correos.
+
+### Corregido
+
+- En el cuadro de texto, las listas de tamaño y color cortaban su contenido (beta.1).
+
 ## [1.3.9-beta.1] — 2026-12-25
 
 Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7 y la 1.3.8.

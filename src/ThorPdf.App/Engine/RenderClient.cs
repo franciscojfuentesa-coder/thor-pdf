@@ -119,6 +119,22 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageBitmap(payload, request);
     }
 
+    /// <summary>Lo que se ve en una página, con sus estilos, líneas e imágenes, para convertirla.</summary>
+    public async Task<PageContent> GetPageContentAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetPageContent, MessageCodec.Encode(new ExtractTextRequest(pageIndex)), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageContent);
+        return MessageCodec.DecodePageContent(payload);
+    }
+
+    /// <summary>Una parte de la página, con fondo transparente (BGRA).</summary>
+    public async Task<PageBitmap> RenderPartAsync(RenderPartRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.RenderPart, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageBitmap);
+        return MessageCodec.DecodePageBitmap(payload, new RenderPageRequest(request.PageIndex, request.PixelWidth, request.PixelHeight, 0));
+    }
+
     public async Task AddMarkupAsync(AddMarkupRequest request, CancellationToken ct)
     {
         var (type, _) = await ChangeAsync(MessageType.AddMarkup, () => MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);

@@ -133,6 +133,11 @@ public enum MessageType : byte
     /// <summary>Qué letras de un texto no tiene la fuente de un párrafo, antes de cambiarlo. Respuesta: LettersChecked.</summary>
     CheckLetters = 158,
     LettersChecked = 159,
+    /// <summary>Lo que se ve en una página, con estilos, líneas e imágenes, para convertirla (la carga es la de ExtractText). Respuesta: PageContent.</summary>
+    GetPageContent = 160,
+    PageContent = 161,
+    /// <summary>Dibuja una parte de la página, con o sin texto y sin fondo. Respuesta: PageBitmap.</summary>
+    RenderPart = 162,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

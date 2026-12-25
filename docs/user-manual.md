@@ -157,6 +157,22 @@ Convert › Compress PDF, or the arrow next to Save › Save a lighter copy. Onl
 
 Photos repeated on several pages and those with transparency are left as they are.
 
+## Converting to Word
+
+Convert › Word, or Save as. It works without Microsoft Word and the PDF isn't changed. THOR asks how it should turn out:
+
+- **Editable:** running text, to keep writing. Pages may break in a different place.
+- **Balanced (recommended):** editable text, tables and images, with each page similar to the original.
+- **Preserve layout:** as close as possible to the original. The text goes into boxes and is harder to edit. Scanned pages stay as images.
+
+When it finishes, a report says what was converted and what to review: pages kept as images, text read by OCR (it may contain errors) and fonts your computer doesn't have. A scanned document needs
+OCR first. Cancelling leaves no half-made file.
+
+Whatever is covered, cropped or invisible in the PDF **does not go** into the Word document.
+
+If you have Microsoft Word, Preferences › Convert with lets you choose who converts: automatic (uses Word if present), THOR PDF or Microsoft Word. If Word fails, THOR offers to do it. With Microsoft
+Word, the result depends on Word: check that no text that was covered shows up.
+
 ## Printing
 
 If the document has comments, THOR asks whether to print them and shows how the sheet will look. It doesn't depend on “Hide comments”, which is for the screen only.
@@ -172,7 +188,7 @@ Open them with the gear in the title bar or from Tools › Preferences.
 - **Accent color:** seven tones, all with verified contrast in light and dark.
 - **Smooth scrolling:** the wheel, the touchpad and the arrow keys glide the page. It is off by default, and is not used if animations are turned off in Windows.
 - **Comments:** the name new ones will carry (optional) and their size on screen: normal, large or extra large. The PDF does not change.
-- **Conversion to Word:** whether to tell you before converting on a computer without Microsoft Word.
+- **Conversion to Word:** what to convert with, and whether to tell you before doing it on a computer without Microsoft Word.
 - **Recent files:** remember them or not, how many to show (5, 10, 15 or 20) and clear the list.
 
 They are stored only on your computer. “Restore defaults” goes back to the initial settings.

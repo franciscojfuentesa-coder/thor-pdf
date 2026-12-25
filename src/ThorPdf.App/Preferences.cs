@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ThorPdf.Core.Conversion;
 using ThorPdf.Core.Ipc;
 
 namespace ThorPdf.App;
@@ -43,6 +44,12 @@ internal static class Preferences
 
     /// <summary>Avisar antes de convertir a Word sin tener Word.</summary>
     public static bool NoWordNotice { get => Read(d => d.NoWordNotice); set => Write(d => d.NoWordNotice = value); }
+
+    /// <summary>Con qué programa se convierte a Word.</summary>
+    public static WordEngine WordEngine { get => Read(d => d.WordEngine); set => Write(d => d.WordEngine = value); }
+
+    /// <summary>La última modalidad elegida al convertir a Word con THOR.</summary>
+    public static WordMode WordMode { get => Read(d => d.WordMode); set => Write(d => d.WordMode = value); }
 
     public static CommentSize CommentSize { get => Read(d => d.CommentSize); set => Write(d => d.CommentSize = value); }
 
@@ -98,11 +105,13 @@ internal static class Preferences
         d.SmoothScrolling = normal.SmoothScrolling;
         d.CommentSize = normal.CommentSize;
         d.NoWordNotice = normal.NoWordNotice;
+        d.WordEngine = normal.WordEngine;
+        d.WordMode = normal.WordMode;
     });
 
     public static bool AreDefaults => Read(d => new Data() is var n && d.Language == n.Language && d.Theme == n.Theme && d.Accent == n.Accent &&
         d.Reading == n.Reading && d.RecentCount == n.RecentCount && d.SmoothScrolling == n.SmoothScrolling && d.CommentSize == n.CommentSize &&
-        d.NoWordNotice == n.NoWordNotice);
+        d.NoWordNotice == n.NoWordNotice && d.WordEngine == n.WordEngine && d.WordMode == n.WordMode);
 
     /// <summary>Vuelve a leer el archivo (pruebas).</summary>
     internal static void Reset()
@@ -149,6 +158,8 @@ internal static class Preferences
         if (!Enum.IsDefined(data.Theme)) data.Theme = AppTheme.System;
         if (!ThorTheme.Accents.Any(a => a.Id == data.Accent)) data.Accent = ThorTheme.Accents[0].Id;
         if (!Enum.IsDefined(data.Reading)) data.Reading = ReadingMode.Original;
+        if (!Enum.IsDefined(data.WordEngine)) data.WordEngine = WordEngine.Automatic;
+        if (!Enum.IsDefined(data.WordMode)) data.WordMode = WordMode.Balanced;
         if (!Enum.IsDefined(data.CommentSize)) data.CommentSize = CommentSize.Normal;
         if (!RecentChoices.Contains(data.RecentCount)) data.RecentCount = 10;
         string author = string.Concat((data.NoteAuthor ?? "").Where(c => !char.IsControl(c))).Trim();
@@ -188,6 +199,8 @@ internal static class Preferences
         public bool SmoothScrolling { get; set; }
         public CommentSize CommentSize { get; set; }
         public bool NoWordNotice { get; set; } = true;
+        public WordEngine WordEngine { get; set; } = WordEngine.Automatic;
+        public WordMode WordMode { get; set; } = WordMode.Balanced;
         public bool NoteCardWide { get; set; }
         public bool SidePanelOpen { get; set; } = true;
         public int SidePanelWidth { get; set; } = NormalPanelWidth;

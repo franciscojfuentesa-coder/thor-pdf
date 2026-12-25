@@ -608,7 +608,7 @@ public sealed record SelfTestResult(string[] Checks);
 /// Codificación binaria de los mensajes. Todo decodificador valida rangos y rechaza
 /// bytes sobrantes: una carga que no encaja exactamente se considera hostil.
 /// </summary>
-public static class MessageCodec
+public static partial class MessageCodec
 {
     public const int ProtocolVersion = 1;
 

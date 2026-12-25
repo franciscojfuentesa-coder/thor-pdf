@@ -150,6 +150,11 @@ public static class Limits
     /// <summary>Palabras con posición por página para convertir a Excel, Word o PowerPoint.</summary>
     public const int MaxLayoutWords = 40_000;
     public const int MaxLayoutWordChars = 256;
+
+    /// <summary>Líneas, fondos, dibujos e imágenes que se entregan de una página al convertirla, y estilos de letra distintos.</summary>
+    public const int MaxContentShapes = 20_000;
+    public const int MaxContentStyles = 2_000;
+    public const int MaxFontNameChars = 256;
     public const long MaxImagePixels = 120_000_000;
 
     /// <summary>Lado máximo de una imagen que se recorta o se copia entre documentos.</summary>

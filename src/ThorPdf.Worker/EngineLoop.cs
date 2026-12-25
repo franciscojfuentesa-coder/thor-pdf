@@ -73,6 +73,12 @@ internal static class EngineLoop
                         await FrameIO.WriteAsync(output, MessageType.PageLayout, MessageCodec.Encode(layout), ct);
                         break;
                     }
+                    case MessageType.GetPageContent:
+                        await FrameIO.WriteAsync(output, MessageType.PageContent, MessageCodec.Encode(engine.GetPageContent(MessageCodec.DecodeExtractText(payload))), ct);
+                        break;
+                    case MessageType.RenderPart:
+                        await FrameIO.WriteAsync(output, MessageType.PageBitmap, engine.RenderPart(MessageCodec.DecodeRenderPart(payload)), ct);
+                        break;
                     case MessageType.GetOutline:
                         MessageCodec.RequireEmpty(payload);
                         await FrameIO.WriteAsync(output, MessageType.Outline, MessageCodec.Encode(engine.GetOutline()), ct);

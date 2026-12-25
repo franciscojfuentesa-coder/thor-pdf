@@ -1527,10 +1527,10 @@ public partial class MainWindow : Window
     private async void ExportWord_Click(object sender, RoutedEventArgs e)
     {
         if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc)) return;
-        // Sin Word, o con un PDF protegido (que Word no abre), se usa la conversión integrada: Office es opcional.
-        if (!OfficeConverter.WordOpensPdf || doc.IsEncrypted)
+        // Sin Word, con un PDF protegido (que Word no abre) o porque así se prefiere, convierte THOR: Office es opcional.
+        if (!UsesWord(doc))
         {
-            if (AcceptsNoWord()) await AskAndConvertAsync(BuiltInFormat.Word);
+            if (AcceptsNoWord() && WordModeDialog.Ask(this) is not null) await AskAndConvertAsync(BuiltInFormat.Word);
             return;
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;
@@ -1557,8 +1557,11 @@ public partial class MainWindow : Window
         }
     }
 
-    /// <summary>Con Word compatible no se avisa nada: el aviso es solo para cuando falta.</summary>
-    private bool AcceptsNoWord() => OfficeConverter.WordOpensPdf || NoWordDialog.Ask(this, tooOld: OfficeConverter.IsInstalled(OfficeApp.Word));
+    /// <summary>Si convierte Microsoft Word: hay que tenerlo, no haber elegido a THOR y que el PDF no esté protegido, porque Word no lo abre.</summary>
+    private static bool UsesWord(DocumentViewModel doc) => Preferences.WordEngine != WordEngine.BuiltIn && OfficeConverter.WordOpensPdf && !doc.IsEncrypted;
+
+    /// <summary>Con Word compatible, o si se prefirió a THOR, no se avisa nada: el aviso es solo para cuando falta.</summary>
+    private bool AcceptsNoWord() => Preferences.WordEngine == WordEngine.BuiltIn || OfficeConverter.WordOpensPdf || NoWordDialog.Ask(this, tooOld: OfficeConverter.IsInstalled(OfficeApp.Word));
 
     private async Task ConvertWithoutWordAsync(DocumentViewModel doc, string target)
     {
@@ -1895,9 +1898,9 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task SaveAsWordAsync(DocumentViewModel doc, RenderClient client, string target)
     {
-        if (!OfficeConverter.WordOpensPdf || doc.IsEncrypted)
+        if (!UsesWord(doc))
         {
-            if (AcceptsNoWord()) await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target); // sin Word: conversión integrada
+            if (AcceptsNoWord() && WordModeDialog.Ask(this) is not null) await ConvertBuiltInAsync(doc, client, BuiltInFormat.Word, target); // sin Word: conversión integrada
             return;
         }
         if (!ConfirmExternalApp("Microsoft Word")) return;

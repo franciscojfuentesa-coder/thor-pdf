@@ -368,7 +368,7 @@ public sealed class DocumentNoticesTests : IDisposable
         WpfThread.Wait(task);
         Assert.True(task.Result);
         using var zip = ZipFile.OpenRead(target);
-        Assert.Equal("word/media/pagina1.jpg", Assert.Single(zip.Entries, e => e.FullName.StartsWith("word/media/", StringComparison.Ordinal)).FullName);
+        Assert.StartsWith("word/media/image1.", Assert.Single(zip.Entries, e => e.FullName.StartsWith("word/media/", StringComparison.Ordinal)).FullName, StringComparison.Ordinal);
         using var xml = zip.GetEntry("word/document.xml")!.Open();
         Assert.Contains(XDocument.Load(xml).Descendants(), e => e.Name.LocalName == "t" && e.Value == "Objetivos");
         Assert.Contains("1 página(s) sin texto quedaron como imagen", note!, StringComparison.Ordinal);

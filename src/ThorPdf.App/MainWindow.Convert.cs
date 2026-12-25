@@ -27,9 +27,6 @@ public partial class MainWindow
 {
     private const int SlideDpi = 150;
 
-    /// <summary>Las páginas sin texto van a Word como imagen; hasta aquí, para que un libro escaneado no agote la memoria ni dé un archivo inmanejable.</summary>
-    private const long MaxWordPictures = 200L * 1024 * 1024;
-
     /// <summary>Las pruebas reciben aquí el aviso final, que de otro modo esperaría una respuesta.</summary>
     internal Action<string>? Converted { get; set; }
 
@@ -60,15 +57,14 @@ public partial class MainWindow
     /// <summary>Convierte todas las páginas y escribe el archivo de forma atómica. Devuelve true si lo guardó.</summary>
     internal async Task<bool> ConvertBuiltInAsync(DocumentViewModel doc, RenderClient client, BuiltInFormat format, string target)
     {
+        if (format == BuiltInFormat.Word) return await ConvertToWordAsync(doc, client, target);
         string what = format switch { BuiltInFormat.Excel => "Excel", BuiltInFormat.PowerPoint => "PowerPoint", _ => "Word" };
         _organizing = true;
         Mouse.OverrideCursor = Cursors.Wait;
         try
         {
-            int total = doc.PageCount, withoutText = 0, asPicture = 0;
-            long pictureBytes = 0;
+            int total = doc.PageCount, withoutText = 0;
             var sheets = new List<SheetData>();
-            var wordPages = new List<WordPage>();
             var slides = new List<SlideData>();
             for (int i = 0; i < total; i++)
             {
@@ -80,20 +76,6 @@ public partial class MainWindow
                     case BuiltInFormat.Excel:
                         int sheetNumber = i + 1;
                         sheets.Add(await Task.Run(() => new SheetData(L.F($"Página {sheetNumber}"), [.. TextLayout.Grid(layout).Select(r => (string?[])r)])));
-                        break;
-                    case BuiltInFormat.Word:
-                        byte[]? picture = null;
-                        if (layout.Words.Length == 0 && pictureBytes < MaxWordPictures)
-                        {
-                            var shown = await RenderForExportAsync(client, doc.Pages[i]);
-                            picture = await Task.Run(() => IsOneColor(shown) ? null : EncodeImage(shown, ImageExportFormat.Jpeg, SlideDpi));
-                            if (picture is not null)
-                            {
-                                asPicture++;
-                                pictureBytes += picture.Length;
-                            }
-                        }
-                        wordPages.Add(await Task.Run(() => new WordPage(TextLayout.Blocks(layout), layout.WidthPt, layout.HeightPt, picture)));
                         break;
                     default:
                     {
@@ -126,7 +108,6 @@ public partial class MainWindow
             byte[] bytes = await Task.Run(() => format switch
             {
                 BuiltInFormat.Excel => OoxmlWriter.Xlsx(sheets),
-                BuiltInFormat.Word => OoxmlWriter.Docx(wordPages),
                 _ => OoxmlWriter.Pptx(slides),
             });
             await WriteFileAtomicAsync(target, bytes);
@@ -137,16 +118,10 @@ public partial class MainWindow
             {
                 BuiltInFormat.Excel => L.T("Cada página quedó en una hoja. Las columnas se reconstruyen por la posición del texto: revise tablas con celdas " +
                                        "combinadas. Los números claros quedan como números; códigos, fechas y montos con símbolo, como texto."),
-                BuiltInFormat.Word => L.T("Se conservan el texto, los párrafos, los tamaños de letra y las tablas. En las páginas con texto no se incluyen imágenes, " +
-                                      "colores ni fuentes del original."),
                 _ => L.T("Cada página es una diapositiva con la imagen exacta de la página y su texto en las notas del orador. " +
                      "El texto de la diapositiva no es editable."),
             };
-            if (format == BuiltInFormat.Word && asPicture > 0)
-            {
-                note += L.F($"\n\n{asPicture} página(s) sin texto quedaron como imagen: para poder editarlas, aplique OCR antes de convertir.");
-            }
-            else if (format == BuiltInFormat.Excel && withoutText > 0)
+            if (format == BuiltInFormat.Excel && withoutText > 0)
             {
                 note += L.F($"\n\n{withoutText} página(s) no tienen texto (¿escaneadas?): aplique OCR para incluirlas.");
             }
@@ -181,10 +156,63 @@ public partial class MainWindow
         return client.RenderAsync(new RenderPageRequest(page.Index, pw, ph, 0), CancellationToken.None);
     }
 
-    /// <summary>Una página en blanco no necesita imagen.</summary>
-    private static bool IsOneColor(PageBitmap bitmap)
+    /// <summary>
+    /// A Word con el motor de THOR, en la modalidad elegida. El motor aislado lee y dibuja; aquí solo se arma el archivo, que se escribe entero o no se escribe.
+    /// </summary>
+    private async Task<bool> ConvertToWordAsync(DocumentViewModel doc, RenderClient client, string target)
     {
-        var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bitmap.Pixels.AsSpan(bitmap.Offset, bitmap.Width * bitmap.Height * 4));
-        return !pixels.ContainsAnyExcept(pixels[0]);
+        const string what = "Word";
+        string title = L.T("Exportar a Word");
+        var mode = Preferences.WordMode;
+        _organizing = true;
+        try
+        {
+            var pages = new ClientPages(client, doc.PageCount);
+            var result = ProgressDialog.Run(this, title, L.T("Leyendo el documento…"), (show, ct) =>
+            {
+                var told = new Progress<ConversionProgress>(p => show(p.Stage switch
+                {
+                    ConversionStage.Reading => L.F($"Leyendo la página {p.Page} de {p.Total}…"),
+                    ConversionStage.Pictures => L.F($"Preparando las imágenes: página {p.Page} de {p.Total}…"),
+                    _ => L.T("Armando el documento de Word…"),
+                }, p.Stage switch { ConversionStage.Reading => 0.4 * p.Page / p.Total, ConversionStage.Pictures => 0.4 + 0.5 * p.Page / p.Total, _ => -1 }));
+                return WordConversion.ConvertAsync(pages, mode, null, told, ct);
+            });
+            StatusText.Text = L.F($"Guardando {Path.GetFileName(target)}…");
+            await WriteFileAtomicAsync(target, result.Docx);
+            StatusText.Text = L.F($"Guardado: {target}");
+            if (doc.PageCount > 20) AfterLargeWork?.Invoke(); // el motor dibujó muchas páginas grandes
+            var notes = ConversionNotes.ForWord(result.Report, mode);
+            if (Converted is { } told) told(notes.ToString());
+            else if (ConversionReportDialog.Show(this, title, target, notes)) ShowInFolder(target);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText.Text = L.T("Conversión cancelada: no se guardó nada.");
+            return false;
+        }
+        catch (NoTextException)
+        {
+            StatusText.Text = L.T("No se convirtió: el documento no tiene texto.");
+            string why = L.T("El documento no tiene texto reconocible (parece escaneado). Use primero Herramientas → Reconocer texto (OCR) y luego vuelva a exportar a Word.\n\n" +
+                "Para guardar solo la imagen de cada página, elija la modalidad «Conservar diseño».");
+            if (Converted is { } told) told(why);
+            else MessageBox.Show(this, why, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or OutOfMemoryException)
+        {
+            StatusText.Text = L.T("No se pudo convertir.");
+            ErrorDialog.Show(this, L.F($"No se pudo convertir a {what}."), ex);
+            return false;
+        }
+        finally
+        {
+            _organizing = false;
+        }
     }
+
+    private static void ShowInFolder(string path) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
 }

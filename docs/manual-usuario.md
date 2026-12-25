@@ -158,6 +158,22 @@ Convertir › Comprimir PDF, o la flecha de Guardar › Guardar una copia más l
 
 Las fotos que se repiten en varias páginas y las que tienen transparencia se dejan como están.
 
+## Convertir a Word
+
+Convertir › Word, o Guardar como. Funciona sin Microsoft Word y el PDF no se modifica. THOR pregunta cómo debe quedar:
+
+- **Editable:** texto corrido, para seguir escribiendo. Las páginas pueden cortarse en otro lugar.
+- **Equilibrada (recomendada):** texto, tablas e imágenes editables, con cada página parecida a la original.
+- **Conservar diseño:** lo más parecido al original. El texto queda en cuadros y cuesta más editarlo. Las páginas escaneadas quedan como imagen.
+
+Al terminar, un informe dice qué se convirtió y qué conviene revisar: páginas que quedaron como imagen, texto leído por OCR (puede tener errores) y fuentes que su equipo no tiene.
+Un documento escaneado necesita primero el OCR. Cancelar no deja ningún archivo a medias.
+
+Lo que en el PDF está tapado, recortado o invisible **no pasa** al documento de Word.
+
+Si tiene Microsoft Word, en Preferencias › Convertir con puede elegir quién convierte: automático (usa Word si está), THOR PDF o Microsoft Word. Si Word falla, THOR se ofrece a hacerlo.
+Con Microsoft Word, lo que se obtiene depende de Word: revise que no aparezca texto que estaba tapado.
+
 ## Imprimir
 
 Si el documento tiene comentarios, THOR pregunta si los imprime y muestra cómo queda la hoja. No depende de «Ocultar comentarios», que es solo para la pantalla.
@@ -173,7 +189,7 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Color de acento:** siete tonos, todos con contraste comprobado en claro y en oscuro.
 - **Desplazamiento suave:** la rueda, el panel táctil y las flechas deslizan la página. Viene apagado, y no se usa si Windows tiene apagadas las animaciones.
 - **Comentarios:** el nombre que llevarán los nuevos (opcional) y su tamaño en pantalla: normal, grande o muy grande. El PDF no cambia.
-- **Conversión a Word:** avisar o no antes de convertir en un equipo sin Microsoft Word.
+- **Conversión a Word:** con qué convertir, y si avisar antes de hacerlo en un equipo sin Microsoft Word.
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.

@@ -35,7 +35,7 @@ public sealed class FreeTextDialog : Window
         MaxLength = Limits.MaxFreeTextChars,
     };
 
-    private readonly ComboBox _size = new() { Width = 90 };
+    private readonly ComboBox _size = new() { Width = 108 };
     private readonly List<float> _sizes = [.. Sizes];
     private readonly List<uint> _rgbs = [.. Colors.Select(c => c.Rgb)];
     private Button? _ok;
@@ -43,7 +43,7 @@ public sealed class FreeTextDialog : Window
     /// <summary>Qué pasará con las letras que la fuente del cuadro no tiene. Vacío si no falta ninguna.</summary>
     private readonly TextBlock _letters = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 400, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
     private readonly TextBlock _foreign = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 400, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
-    private readonly ComboBox _color = new() { Width = 130 };
+    private readonly ComboBox _color = new() { Width = 170 };
 
     private FreeTextDialog()
     {

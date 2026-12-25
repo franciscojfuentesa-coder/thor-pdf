@@ -653,6 +653,51 @@ public class InteractionMessagesTests
     }
 
     [Fact]
+    public void PageContent_RoundTrips_AndRejectsInvalidInput()
+    {
+        var page = new PageContent(600, 800, [new ContentStyle("Arial", true, false, 0x102030, true)],
+            [new ContentWord("año", 10, 20, 30, 32, 30, 12, 0, ContentWordFlags.Joined, -90)], [new ContentShape(ContentShapeKind.Overlay, 1, 2, 3, 4, 0xFFFFFF, 150)],
+            [new ContentLink(1, 2, 3, 4, "https://ejemplo.invalid/")], 3, true);
+        var back = MessageCodec.DecodePageContent(MessageCodec.Encode(page));
+        Assert.Equal((page.Width, page.Height, page.Covered, page.Truncated), (back.Width, back.Height, back.Covered, back.Truncated));
+        Assert.Equal(page.Styles, back.Styles);
+        Assert.Equal(page.Words, back.Words);
+        Assert.Equal(page.Shapes, back.Shapes);
+        Assert.Equal(page.Links, back.Links);
+
+        var word = page.Words[0];
+        foreach (var bad in new[]
+        {
+            page with { Width = float.NaN }, page with { Height = 0 }, page with { Covered = -1 }, page with { Styles = [] },
+            page with { Words = [word with { Style = 1 }] }, page with { Words = [word with { X1 = 5 }] }, page with { Words = [word with { X1 = 900 }] },
+            page with { Words = [word with { Size = 0 }] }, page with { Words = [word with { Text = "" }] }, page with { Words = [word with { Baseline = float.PositiveInfinity }] },
+            page with { Shapes = [new ContentShape((ContentShapeKind)9, 1, 2, 3, 4)] }, page with { Shapes = [new ContentShape(ContentShapeKind.Fill, 1, 2, 3, 4, -1)] },
+            page with { Links = [new ContentLink(-1, 2, 3, 4, "a")] },
+        })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageContent(MessageCodec.Encode(bad)));
+        }
+        byte[] whole = MessageCodec.Encode(page);
+        for (int cut = 0; cut < whole.Length; cut++) Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageContent(whole[..cut]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageContent([.. whole, 0]));
+    }
+
+    [Fact]
+    public void RenderPart_RoundTrips_AndRejectsInvalidInput()
+    {
+        var part = new RenderPartRequest(2, 0.1f, 0.2f, 0.9f, 1, 300, 200, true);
+        Assert.Equal(part, MessageCodec.DecodeRenderPart(MessageCodec.Encode(part)));
+        foreach (var bad in new[]
+        {
+            part with { PageIndex = -1 }, part with { X0 = -0.1f }, part with { X1 = 0.1f }, part with { Y1 = float.NaN }, part with { Y1 = 1.1f },
+            part with { PixelWidth = 0 }, part with { PixelHeight = -5 }, part with { PixelWidth = 100_000, PixelHeight = 100_000 },
+        })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRenderPart(MessageCodec.Encode(bad)));
+        }
+    }
+
+    [Fact]
     public void MissingLetters_RoundTrip_AndRejectInvalidInput()
     {
         var ask = new CheckLettersRequest(1, 4, "ñandú €");
