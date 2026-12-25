@@ -1,0 +1,47 @@
+name: Medición de la causa de las pausas
+# Solo en esta rama, que no se fusiona: busca en qué cambio aparecieron las pausas más largas.
+on:
+  push:
+    branches: ['claude/medicion-1.3.9-parrafo']
+permissions:
+  contents: read
+concurrency:
+  group: medicion-139-causa
+  cancel-in-progress: true
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+jobs:
+  medir:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        documento: [navegar-texto-2000, navegar-mixto-1000]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { path: v139, persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with: { global-json-file: v139/global.json }
+      - shell: pwsh
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $commits = [ordered]@{ '1.3.6' = 'v1.3.6'; 'actual' = ''; 'pagina' = 'pagina'; 'tema' = 'tema'; 'ambos' = 'ambos' }
+          $variants = [ordered]@{}
+          foreach ($name in $commits.Keys) {
+            $folder = "$PWD\w$($name -replace '\.', '')"
+            git -C v139 worktree add --detach $folder $(if ($name -eq '1.3.6') { 'v1.3.6' } else { 'HEAD' })
+            if ($LASTEXITCODE -ne 0) { throw "No está $name" }
+            if ($name -in 'pagina', 'tema', 'ambos') {
+              git -C $folder apply --ignore-whitespace "$PWD\v139\tools\desarrollo\comparar-versiones\$name.patch"
+              if ($LASTEXITCODE -ne 0) { throw "No se aplicó $name" }
+            }
+            foreach ($m in 'pdfium', 'qpdf', 'tesseract') { & "$folder/native/fetch-$m.ps1" }
+            $variants[$name] = $folder
+          }
+          $tools = './v139/tools/desarrollo/comparar-versiones'; $doc = '${{ matrix.documento }}'
+          & "$tools/comparar.ps1" -Variants $variants -Work D:\medir -Document $doc -Out D:\r.csv -Rounds 9
+          python "$tools/resumen.py" D:\r.csv ($commits.Keys -join ',') | ForEach-Object { Write-Host "[TABLA] $_" }
+          Get-Content D:\r.csv | ForEach-Object { Write-Host "[CSV] $_" }

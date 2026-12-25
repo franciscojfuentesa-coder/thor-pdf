@@ -1,0 +1,25 @@
+diff --git a/src/ThorPdf.App/MainWindow.xaml.cs b/src/ThorPdf.App/MainWindow.xaml.cs
+index 84ab809..cf22769 100644
+--- a/src/ThorPdf.App/MainWindow.xaml.cs
++++ b/src/ThorPdf.App/MainWindow.xaml.cs
+@@ -573,7 +573,19 @@ public partial class MainWindow : Window
+             return;
+         }
+ 
+-        if (GetPagesHost() is { } host && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
++        double threshold = scroller.ViewportHeight / 3;
++        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList())
++        {
++            if (c.IsVisible)
++            {
++                if (TopWithin(c, scroller) is not { } top) continue;
++                if (top + c.ActualHeight > threshold && top < scroller.ViewportHeight)
++                {
++                    doc.CurrentPage = page.Index + 1;
++                    break;
++                }
++            }
++        }
+         KeepPlace(doc);
+         UpdatePageBox();
+     }

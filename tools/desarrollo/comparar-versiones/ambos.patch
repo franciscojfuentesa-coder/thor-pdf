@@ -1,0 +1,33 @@
+diff --git a/src/ThorPdf.App/MainWindow.xaml.cs b/src/ThorPdf.App/MainWindow.xaml.cs
+index 84ab809..d47b5b9 100644
+--- a/src/ThorPdf.App/MainWindow.xaml.cs
++++ b/src/ThorPdf.App/MainWindow.xaml.cs
+@@ -46,7 +46,6 @@ public partial class MainWindow : Window
+         InitRecent();
+         InitPageBar();
+         StartMemoryCare();
+-        WatchTheme();
+         // Tiempo de inicio: desde que arrancó el proceso hasta que la ventana ya está dibujada.
+         ContentRendered += (_, _) =>
+         {
+@@ -573,7 +572,19 @@ public partial class MainWindow : Window
+             return;
+         }
+ 
+-        if (GetPagesHost() is { } host && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
++        double threshold = scroller.ViewportHeight / 3;
++        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList())
++        {
++            if (c.IsVisible)
++            {
++                if (TopWithin(c, scroller) is not { } top) continue;
++                if (top + c.ActualHeight > threshold && top < scroller.ViewportHeight)
++                {
++                    doc.CurrentPage = page.Index + 1;
++                    break;
++                }
++            }
++        }
+         KeepPlace(doc);
+         UpdatePageBox();
+     }
