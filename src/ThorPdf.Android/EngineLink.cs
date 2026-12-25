@@ -59,8 +59,8 @@ internal sealed class EngineLink : IDisposable
     private async Task ConnectAsync()
     {
         var intent = new Intent().SetClassName(_context, "thorpdf.motor.EngineService");
-        // Cada documento, en su propio proceso.
-        if (!_context.BindIsolatedService(intent, Context.BindServiceFlags.Of((long)(Bind.AutoCreate | Bind.Important)), $"documento{Interlocked.Increment(ref s_count)}",
+        // Cada documento, en su propio proceso. Con las opciones de Android 10: la variante nueva (BindServiceFlags) no existe ahí y en Android 15 lanza «Not implemented».
+        if (!_context.BindIsolatedService(intent, (int)(Bind.AutoCreate | Bind.Important), $"documento{Interlocked.Increment(ref s_count)}",
                 _context.MainExecutor!, _connection)) throw new EngineStoppedException(L.T("El motor aislado no pudo iniciarse."));
         _engine = await _connection.Connected.Task;
 
