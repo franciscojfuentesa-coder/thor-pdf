@@ -24,5 +24,12 @@ jobs:
           foreach ($m in 'pdfium', 'qpdf', 'tesseract') { & "./native/fetch-$m.ps1" }
           dotnet build tests/ThorPdf.App.Tests -c Release -v quiet -clp:ErrorsOnly
           dotnet test tests/ThorPdf.App.Tests -c Release --no-build --logger "console;verbosity=normal" --filter "FullyQualifiedName~Repetir_Salto"
-          foreach ($n in 1..12) { dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter "FullyQualifiedName~ReadingPlaceTests&FullyQualifiedName!~Repetir" | Select-String 'Passed!|Failed|Expected|Actual' }
           Get-ChildItem artifacts/mediciones -Filter *.txt | ForEach-Object { Get-Content $_ -Encoding utf8 | ForEach-Object { Write-Host "[SALTO] $_" } }
+          foreach ($n in 1..10) {
+            foreach ($antes in '1', '0') {
+              $env:SALTO_ANTES = $antes
+              $r = dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter "FullyQualifiedName~History_GoesBackAndForward" | Select-String 'Passed!|Failed!|Expected|Actual'
+              Write-Host "[HISTORIAL] antes=$antes vuelta ${n}: $($r -join ' / ')"
+            }
+          }
+          exit 0

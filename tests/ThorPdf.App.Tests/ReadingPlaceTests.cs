@@ -306,15 +306,15 @@ public sealed class ReadingPlaceTests : IDisposable
     public void Repetir_Salto(bool antes, int carga) => Session(w =>
     {
         var stop = new CancellationTokenSource();
-        var burners = Enumerable.Range(0, carga * Environment.ProcessorCount * 2).Select(_ => new Thread(() => { while (!stop.IsCancellationRequested) Thread.SpinWait(500); }) { IsBackground = true }).ToList();
-        burners.ForEach(b => b.Start());
+        var burners = Enumerable.Range(0, carga * Environment.ProcessorCount * 2).Select(_ => new Thread(() => { while (!stop.IsCancellationRequested) { Thread.SpinWait(200_000); if (Random.Shared.Next(3) == 0) Thread.Sleep(Random.Shared.Next(1, 12)); } }) { IsBackground = true }).ToList();
         int bad = 0, late = 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             MainWindow.Antes = antes;
             var doc = Open(w, File_("Enlaces.pdf", 40, linkTo: 25));
-            for (int i = 0; i < 60; i++)
+            burners.ForEach(b => b.Start());
+            for (int i = 0; i < 100; i++)
             {
                 doc.SetZoom(1.25);
                 ScrollTo(w, doc, 1, 0.1);
@@ -344,9 +344,8 @@ public sealed class ReadingPlaceTests : IDisposable
         }
         finally
         {
-            MainWindow.Antes = false;
             stop.Cancel();
-            DocumentNoticesTests.Report($"SALTO RESUMEN antes={antes} carga={carga}: mal {bad} de 60, y siguen mal {late}; {clock.ElapsedMilliseconds} ms");
+            DocumentNoticesTests.Report($"SALTO RESUMEN antes={antes} carga={carga}: mal {bad} de 100, y siguen mal {late}; {clock.ElapsedMilliseconds} ms");
         }
     });
 

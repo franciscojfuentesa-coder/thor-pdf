@@ -123,7 +123,7 @@ public partial class MainWindow
 
     /// <summary>Veces seguidas sin corregir nada para dar el salto por terminado, y un tope por si la vista no se queda quieta.</summary>
     private const int StillPasses = 3, MaxPasses = 20;
-    internal static bool Antes;
+    internal static bool Antes = Environment.GetEnvironmentVariable("SALTO_ANTES") == "1";
     internal static List<string>? Rastro;
     internal void Anota(string que)
     {
