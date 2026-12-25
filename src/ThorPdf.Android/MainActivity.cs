@@ -17,10 +17,11 @@ namespace ThorPdf.Movil;
 
 /// <summary>
 /// La ventana: la bienvenida y el visor. Al girar el teléfono o cambiar de tema no se rehace: se acomoda, y la lectura sigue en la misma línea.
+/// Si cambia el tamaño con que Android dibuja todo, sí se rehace, con lo que estaba abierto: las medidas anteriores ya no sirven.
 /// </summary>
 [Activity(Name = "thorpdf.MainActivity", Label = "THOR PDF", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask, Theme = "@style/Thor", WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.UiMode |
-                           ConfigChanges.Density | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
+                           ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
 [IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault], DataScheme = "content", DataMimeType = "application/pdf")]
 public sealed partial class MainActivity : Activity
 {

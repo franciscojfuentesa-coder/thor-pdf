@@ -28,7 +28,7 @@ public sealed class PruebasDocumentos : ContentProvider
     public override ParcelFileDescriptor OpenFile(Uri uri, string mode)
     {
         string path = System.IO.Path.Combine(Context!.CacheDir!.AbsolutePath, Guid.NewGuid().ToString("N"));
-        File.WriteAllBytes(path, TestDocument.Build(40));
+        File.WriteAllBytes(path, uri.LastPathSegment == "Muestra.pdf" ? Pruebas.Sample() : TestDocument.Build(40));
         var file = ParcelFileDescriptor.Open(new Java.IO.File(path), ParcelFileMode.ReadOnly)!;
         File.Delete(path);
         return file;

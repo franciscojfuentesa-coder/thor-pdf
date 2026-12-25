@@ -29,7 +29,7 @@ public sealed partial class Pruebas
     }
 
     /// <summary>Doce páginas ficticias con texto acentuado, índice de dos niveles y dos enlaces en la primera.</summary>
-    private static byte[] Sample(int pages = 12)
+    internal static byte[] Sample(int pages = 12)
     {
         var file = new MemoryStream();
         var at = new List<long>();
@@ -282,25 +282,34 @@ public sealed partial class Pruebas
         });
     }
 
+    private void OpenFromOutside(string name)
+    {
+        var ask = new Intent(Intent.ActionView).SetClassName(_app, "thorpdf.MainActivity").SetDataAndType(PruebasDocumentos.Address(name), "application/pdf")!.AddFlags(ActivityFlags.NewTask | ActivityFlags.GrantReadUriPermission);
+        _app.StartActivity(ask);
+        Until(() => _window.Pdf?.Title == name, "No abrió " + name);
+        Sharp();
+    }
+
+    /// <summary>Algo que hace que Android destruya la ventana y cree otra.</summary>
+    private void Remade(Action change)
+    {
+        var before = _window;
+        using var watch = AddMonitor("thorpdf.MainActivity", null, false)!;
+        change();
+        _window = (MainActivity?)WaitForMonitorWithTimeout(watch, 20000) ?? throw new TimeoutException("No volvió a crearse");
+        RemoveMonitor(watch);
+        Check(!ReferenceEquals(before, _window), "Debía ser otra ventana");
+    }
+
     private void OpensFromOutside()
     {
-        foreach (string name in new[] { "Desde fuera.pdf", "Segundo.pdf" })
-        {
-            var ask = new Intent(Intent.ActionView).SetClassName(_app, "thorpdf.MainActivity").SetDataAndType(PruebasDocumentos.Address(name), "application/pdf")!.AddFlags(ActivityFlags.NewTask | ActivityFlags.GrantReadUriPermission);
-            _app.StartActivity(ask);
-            Until(() => _window.Pdf?.Title == name, "No abrió " + name);
-            Sharp();
-        }
+        OpenFromOutside("Desde fuera.pdf");
+        OpenFromOutside("Segundo.pdf");
         OnWindow(() => _window.JumpTo(23));
         Check(OnWindow(() => _window.Sessions.Count) == 2, "Se agrega a lo que ya estaba abierto");
 
         // Lo mismo que hace Android al cerrar una aplicación para liberar memoria: guarda su estado, la destruye y la crea otra vez.
-        var before = _window;
-        using var watch = AddMonitor("thorpdf.MainActivity", null, false)!;
-        OnWindow(() => _window.Recreate());
-        _window = (MainActivity?)WaitForMonitorWithTimeout(watch, 20000) ?? throw new TimeoutException("No volvió a crearse");
-        RemoveMonitor(watch);
-        Check(!ReferenceEquals(before, _window), "Debía ser otra ventana");
+        Remade(() => OnWindow(() => _window.Recreate()));
         Until(() => _window.Sessions.Count == 2 && _window.Pdf?.Title == "Segundo.pdf", "No volvieron los documentos");
         Sharp();
         Check(OnWindow(() => Strip.CurrentPage) == 23, $"Volvió en la página {OnWindow(() => Strip.CurrentPage) + 1}, no en la 24");
@@ -314,11 +323,12 @@ public sealed partial class Pruebas
 
     private void Tablet()
     {
-        OpenSample("Muestra.pdf");
+        OpenFromOutside("Muestra.pdf");
         Shell("wm size 1200x1920");
-        Shell("wm density 200"); // 960 dp de ancho: una tableta mediana
         try
         {
+            Remade(() => Shell("wm density 200")); // 960 dp de ancho: una tableta mediana
+            Until(() => _window.Sessions.Count == 1 && _window.Pdf?.Title == "Muestra.pdf", "No volvió el documento");
             Until(() => _window.Wide, "No pasó a pantalla ancha", 20);
             OnWindow(() => _window.ShowPanel(true, MainActivity.PanelTab.Outline));
             Until(() => _window.Pages.Left > 0 && _window.Pages.Left >= _window.PanelView.Right - 1, "El panel tapa la lectura", 10);
@@ -332,8 +342,10 @@ public sealed partial class Pruebas
         finally
         {
             Shell("wm size reset");
-            Shell("wm density reset");
+            Remade(() => Shell("wm density reset"));
         }
+        Until(() => _window.Sessions.Count == 1 && _window.Pdf is not null, "No volvió el documento al tamaño de teléfono");
+        Sharp();
         Until(() => !_window.Wide, "No volvió al tamaño de teléfono", 20);
         Check(OnWindow(() => Strip.CurrentPage) == 4, "Cambiar de tamaño conserva la página");
         CloseAll();
