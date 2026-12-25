@@ -124,9 +124,12 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           (yes 2> /dev/null || true) | sdkmanager --install "emulator" "platform-tools" "system-images;android-${{ matrix.api }};google_apis;x86_64" > /dev/null
+          # avdmanager y el emulador no siempre usan la misma carpeta: sin esto, uno crea el equipo y el otro no lo encuentra.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n thor -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_5 --force
           "$ANDROID_HOME/emulator/emulator" -avd thor -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulador.log 2>&1 &
-          "$ANDROID_HOME/platform-tools/adb" wait-for-device
+          sleep 5; "$ANDROID_HOME/platform-tools/adb" devices
+          timeout 180 "$ANDROID_HOME/platform-tools/adb" wait-for-device || { cat emulador.log; exit 1; }
           for _ in $(seq 120); do [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && exit 0; sleep 3; done
           tail -n 40 emulador.log; exit 1
       - name: Pruebas con la aplicación entera
