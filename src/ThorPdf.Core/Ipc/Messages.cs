@@ -460,12 +460,23 @@ public sealed record PropertyEntry(string Name, string Value);
 
 public sealed record DocumentProperties(PropertyEntry[] Entries);
 
-public sealed record SearchPageRequest(int PageIndex, string Query, bool MatchCase, bool WholeWord);
+/// <param name="IgnoreAccents">«pagina» encuentra «página». La «ñ» sigue siendo otra letra.</param>
+/// <param name="Excerpts">De cuántas coincidencias se pide también el texto que las rodea (0: de ninguna).</param>
+public sealed record SearchPageRequest(int PageIndex, string Query, bool MatchCase, bool WholeWord, bool IgnoreAccents = false, int Excerpts = 0);
 
 /// <summary>Rectángulo de una coincidencia, normalizado a la página sin rotar (0..1, origen arriba a la izquierda).</summary>
 public readonly record struct HitRect(int Match, float X, float Y, float Width, float Height);
 
-public sealed record SearchHits(int MatchCount, HitRect[] Rects);
+/// <summary>El texto que rodea a una coincidencia, en una línea, y dónde está ella dentro.</summary>
+public sealed record SearchExcerpt(string Text, int Start, int Length);
+
+/// <param name="Excerpts">Los de las primeras coincidencias, en el mismo orden.</param>
+public sealed record SearchHits(int MatchCount, HitRect[] Rects, SearchExcerpt[] Excerpts)
+{
+    public SearchHits(int matchCount, HitRect[] rects) : this(matchCount, rects, [])
+    {
+    }
+}
 
 /// <summary>Selección por arrastre: dos puntos normalizados (0..1) sobre la página sin rotar.</summary>
 public sealed record SelectTextRequest(int PageIndex, float X1, float Y1, float X2, float Y2);
@@ -638,6 +649,8 @@ public static class MessageCodec
         WriteString(w, m.Query);
         w.Write(m.MatchCase);
         w.Write(m.WholeWord);
+        w.Write(m.IgnoreAccents);
+        w.Write(m.Excerpts);
     });
 
     public static byte[] Encode(SearchHits m) => Write(w =>
@@ -651,6 +664,13 @@ public static class MessageCodec
             w.Write(r.Y);
             w.Write(r.Width);
             w.Write(r.Height);
+        }
+        w.Write(m.Excerpts.Length);
+        foreach (var e in m.Excerpts)
+        {
+            WriteString(w, e.Text);
+            w.Write(e.Start);
+            w.Write(e.Length);
         }
     });
 
@@ -2046,7 +2066,9 @@ public static class MessageCodec
         Require(page >= 0 && page < Limits.MaxPages, "Índice de página fuera de rango.");
         string query = ReadString(r, Limits.MaxSearchQueryChars);
         Require(query.Length > 0, "Texto de búsqueda vacío.");
-        return new SearchPageRequest(page, query, r.ReadBoolean(), r.ReadBoolean());
+        var request = new SearchPageRequest(page, query, r.ReadBoolean(), r.ReadBoolean(), r.ReadBoolean(), r.ReadInt32());
+        Require(request.Excerpts is >= 0 and <= Limits.MaxSearchExcerptsPerPage, "Demasiados fragmentos.");
+        return request;
     });
 
     public static SearchHits DecodeSearchHits(byte[] payload) => Read(payload, r =>
@@ -2055,7 +2077,7 @@ public static class MessageCodec
         int count = r.ReadInt32();
         Require(matches >= 0 && matches <= Limits.MaxSearchRectsPerPage, "Número de coincidencias fuera de rango.");
         Require(count >= 0 && count <= Limits.MaxSearchRectsPerPage, "Demasiados rectángulos de resaltado.");
-        Require((long)count * 20 == r.BaseStream.Length - r.BaseStream.Position, "Lista de rectángulos con tamaño incorrecto.");
+        Require((long)count * 20 <= r.BaseStream.Length - r.BaseStream.Position, "Lista de rectángulos con tamaño incorrecto.");
         var rects = new HitRect[count];
         for (int i = 0; i < count; i++)
         {
@@ -2065,7 +2087,16 @@ public static class MessageCodec
                     h.X + h.Width <= 1.001f && h.Y + h.Height <= 1.001f, "Rectángulo de resaltado fuera de la página.");
             rects[i] = h;
         }
-        return new SearchHits(matches, rects);
+        int texts = r.ReadInt32();
+        Require(texts >= 0 && texts <= Math.Min(matches, Limits.MaxSearchExcerptsPerPage), "Demasiados fragmentos.");
+        var excerpts = new SearchExcerpt[texts];
+        for (int i = 0; i < texts; i++)
+        {
+            var e = new SearchExcerpt(ReadString(r, Limits.MaxSearchExcerptChars), r.ReadInt32(), r.ReadInt32());
+            Require(e.Start >= 0 && e.Length >= 0 && e.Start <= e.Text.Length && e.Length <= e.Text.Length - e.Start, "Fragmento mal formado.");
+            excerpts[i] = e;
+        }
+        return new SearchHits(matches, rects, excerpts);
     });
 
     private static bool IsUnit(float v) => float.IsFinite(v) && v >= 0f && v <= 1f;

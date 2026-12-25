@@ -48,6 +48,18 @@ public static class Limits
     /// <summary>Rectángulos de resaltado máximos por página.</summary>
     public const int MaxSearchRectsPerPage = 20_000;
 
+    /// <summary>Coincidencias por página que llevan el texto que las rodea.</summary>
+    public const int MaxSearchExcerptsPerPage = 2_000;
+
+    /// <summary>Longitud máxima de ese texto.</summary>
+    public const int MaxSearchExcerptChars = 512;
+
+    /// <summary>Coincidencias en todo un documento: al llegar, la búsqueda se detiene y pide algo más preciso.</summary>
+    public const int MaxSearchMatches = 100_000;
+
+    /// <summary>Resultados con texto en la lista; las demás coincidencias se recorren igual con «Siguiente».</summary>
+    public const int MaxSearchListed = 5_000;
+
     /// <summary>Propiedades de documento máximas por respuesta.</summary>
     public const int MaxProperties = 64;
 

@@ -322,8 +322,22 @@ public class NavigationMessagesTests
     [Fact]
     public void SearchRequest_RoundTrip()
     {
-        var m = new SearchPageRequest(2, "cuota", true, false);
+        var m = new SearchPageRequest(2, "cuota", true, false, true, 50);
         Assert.Equal(m, MessageCodec.DecodeSearchPage(MessageCodec.Encode(m)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchPage(MessageCodec.Encode(m with { Excerpts = Limits.MaxSearchExcerptsPerPage + 1 })));
+    }
+
+    [Fact]
+    public void SearchExcerpts_RoundTrip_AndWrongOnesAreRejected()
+    {
+        HitRect[] rects = [new HitRect(0, 0.1f, 0.2f, 0.3f, 0.05f)];
+        var m = new SearchHits(1, rects, [new SearchExcerpt("La página once", 3, 6)]);
+        Assert.Equal(m.Excerpts, MessageCodec.DecodeSearchHits(MessageCodec.Encode(m)).Excerpts);
+        foreach (var bad in new[] { new SearchExcerpt("corto", 3, 6), new SearchExcerpt("corto", -1, 2), new SearchExcerpt("corto", int.MaxValue, 2), new SearchExcerpt(new string('x', 600), 0, 1) })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchHits(MessageCodec.Encode(m with { Excerpts = [bad] })));
+        }
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeSearchHits(MessageCodec.Encode(m with { Excerpts = [m.Excerpts[0], m.Excerpts[0]] }))); // más que coincidencias
     }
 
     [Fact]

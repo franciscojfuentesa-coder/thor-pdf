@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
 using ThorPdf.Core.Pdf;
+using ThorPdf.Core.Reading;
 using static ThorPdf.Worker.PdfiumNative;
 
 namespace ThorPdf.Worker;
@@ -411,20 +412,18 @@ internal sealed partial class PdfEngine : IDisposable
             text = FPDFText_LoadPage(page);
             if (text == IntPtr.Zero) return new SearchHits(0, []);
 
-            uint flags = (request.MatchCase ? FPDF_MATCHCASE : 0) | (request.WholeWord ? FPDF_MATCHWHOLEWORD : 0);
-            string query = request.Query + "\0";
-            fixed (char* q = query)
-            {
-                find = FPDFText_FindStart(text, q, flags, 0);
-            }
-            if (find == IntPtr.Zero) return new SearchHits(0, []);
-
             var rects = new List<HitRect>();
+            var excerpts = new List<SearchExcerpt>();
+            uint[]? chars = null;
             int matches = 0;
-            while (FPDFText_FindNext(find) != 0 && matches < Limits.MaxSearchRectsPerPage && rects.Count < Limits.MaxSearchRectsPerPage)
+            foreach (var (start, count) in FindIn(text, request, ref find, ref chars))
             {
-                int start = FPDFText_GetSchResultIndex(find);
-                int count = FPDFText_GetSchCount(find);
+                if (matches >= Limits.MaxSearchRectsPerPage || rects.Count >= Limits.MaxSearchRectsPerPage) break;
+                if (excerpts.Count < request.Excerpts)
+                {
+                    var (around, at, length) = SearchText.Excerpt(chars ??= CodePoints(text), start, count);
+                    excerpts.Add(new SearchExcerpt(around, at, length));
+                }
                 int n = FPDFText_CountRects(text, start, count);
                 for (int i = 0; i < n && rects.Count < Limits.MaxSearchRectsPerPage; i++)
                 {
@@ -433,7 +432,7 @@ internal sealed partial class PdfEngine : IDisposable
                 }
                 matches++;
             }
-            return new SearchHits(matches, rects.ToArray());
+            return new SearchHits(matches, rects.ToArray(), excerpts.ToArray());
         }
         finally
         {
@@ -441,6 +440,33 @@ internal sealed partial class PdfEngine : IDisposable
             if (text != IntPtr.Zero) FPDFText_ClosePage(text);
             FPDF_ClosePage(page);
         }
+    }
+
+    /// <summary>
+    /// Dónde está lo buscado, en caracteres de la página. Con las tildes tal cual lo busca PDFium; sin distinguirlas, THOR, porque PDFium
+    /// no sabe hacerlo.
+    /// </summary>
+    private static unsafe List<(int Start, int Count)> FindIn(IntPtr text, SearchPageRequest request, ref IntPtr find, ref uint[]? chars)
+    {
+        if (request.IgnoreAccents && SearchText.Query(request.Query, request.MatchCase, matchAccents: false) is { Length: > 0 } plain)
+        {
+            chars = CodePoints(text);
+            return SearchText.From(chars, request.MatchCase, matchAccents: false).Find(plain, request.WholeWord, Limits.MaxSearchRectsPerPage);
+        }
+        var found = new List<(int, int)>();
+        uint flags = (request.MatchCase ? FPDF_MATCHCASE : 0) | (request.WholeWord ? FPDF_MATCHWHOLEWORD : 0);
+        fixed (char* q = request.Query + "\0") find = FPDFText_FindStart(text, q, flags, 0);
+        if (find == IntPtr.Zero) return found;
+        while (FPDFText_FindNext(find) != 0 && found.Count < Limits.MaxSearchRectsPerPage) found.Add((FPDFText_GetSchResultIndex(find), FPDFText_GetSchCount(find)));
+        return found;
+    }
+
+    /// <summary>Los caracteres de la página, uno por índice de PDFium: con ellos se vuelve de una coincidencia a su lugar.</summary>
+    private static uint[] CodePoints(IntPtr text)
+    {
+        var chars = new uint[Math.Max(0, FPDFText_CountChars(text))];
+        for (int i = 0; i < chars.Length; i++) chars[i] = FPDFText_GetUnicode(text, i);
+        return chars;
     }
 
     private const int NormScale = 100_000;
