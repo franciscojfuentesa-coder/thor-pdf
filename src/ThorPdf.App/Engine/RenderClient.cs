@@ -323,6 +323,21 @@ public sealed class RenderClient : IAsyncDisposable
     public async Task<PlaceResult> AddImageAsync(AddImageRequest request, CancellationToken ct) =>
         await PlaceAsync(MessageType.AddImage, () => MessageCodec.Encode(request), ct, request.Data).ConfigureAwait(false);
 
+    /// <summary>Gira, recorta o hace transparente una imagen.</summary>
+    public async Task<PlaceResult> AdjustImageAsync(AdjustImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.AdjustImage, () => MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    /// <summary>Los datos de una imagen, para copiarla a otro documento. No cambia nada.</summary>
+    public async Task<ImageContent> GetImageContentAsync(int pageIndex, PageImageInfo image, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetImageContent, MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct, Limits.MaxImageBytes + 1024).ConfigureAwait(false);
+        Expect(type, MessageType.ImageContent);
+        return MessageCodec.DecodeImageContent(payload);
+    }
+
+    public async Task<PlaceResult> PasteImageAsync(PasteImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.PasteImage, () => MessageCodec.Encode(request), ct, request.Image.Data).ConfigureAwait(false);
+
     private async Task<PlaceResult> PlaceAsync(MessageType request, Func<ReadOnlyMemory<byte>> body, CancellationToken ct, byte[]? shared = null)
     {
         var (type, payload) = await ChangeAsync(request, body, Limits.BuildTimeout, ct, shared).ConfigureAwait(false);

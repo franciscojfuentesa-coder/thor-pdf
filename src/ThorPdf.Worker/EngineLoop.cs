@@ -296,6 +296,18 @@ internal static class EngineLoop
                     case MessageType.AddImage:
                         await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.AddImage(MessageCodec.DecodeAddImage(payload))), ct);
                         break;
+                    case MessageType.AdjustImage:
+                        await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.AdjustImage(MessageCodec.DecodeAdjustImage(payload))), ct);
+                        break;
+                    case MessageType.GetImageContent:
+                    {
+                        var (pageIndex, image) = MessageCodec.DecodeImageRef(payload);
+                        await FrameIO.WriteAsync(output, MessageType.ImageContent, MessageCodec.Encode(engine.GetImageContent(pageIndex, image)), ct);
+                        break;
+                    }
+                    case MessageType.PasteImage:
+                        await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.PasteImage(MessageCodec.DecodePasteImage(payload))), ct);
+                        break;
                     case MessageType.ReplaceImage:
                         await FrameIO.WriteAsync(output, MessageType.ImageMoved,
                             MessageCodec.EncodeIndex(engine.ReplaceImage(MessageCodec.DecodeReplaceImage(payload)) ? engine.UndoDepth : 0), ct);

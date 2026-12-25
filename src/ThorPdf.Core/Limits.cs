@@ -148,6 +148,9 @@ public static class Limits
     public const int MaxLayoutWords = 40_000;
     public const int MaxLayoutWordChars = 256;
     public const long MaxImagePixels = 120_000_000;
+
+    /// <summary>Lado máximo de una imagen que se recorta o se copia entre documentos.</summary>
+    public const int MaxImageSide = 60_000;
     public const float MinFreeTextSize = 6;
     public const float MaxFreeTextSize = 72;
 

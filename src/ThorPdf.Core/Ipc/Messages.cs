@@ -69,7 +69,24 @@ public sealed record PlaceResult(bool Undoable, int MovedBelow = 0, bool NoRoom 
     int UndoDepth = 0);
 
 /// <summary>Imagen movible de una página (Editar → Imágenes), relativa a la página tal como se ve (0..1).</summary>
-public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
+/// <param name="Angle">Cuánto está girada, en grados y como las agujas del reloj, tal como se ve (−180 a 180).</param>
+/// <param name="Opacity">De 0 (invisible) a 1 (sin transparencia).</param>
+public sealed record PageImageInfo(int Id, float X, float Y, float W, float H, float Angle = 0, float Opacity = 1);
+
+/// <summary>
+/// Girar, recortar o hacer transparente una imagen, sin mover lo demás. El recorte va en partes de su recuadro (0 a 1), tal como se ve, y se aplica
+/// antes que el giro.
+/// </summary>
+/// <param name="Turn">Cuánto girar desde como está, en grados y como las agujas del reloj, alrededor de su centro.</param>
+/// <param name="Opacity">La transparencia nueva, o −1 para dejarla como está.</param>
+public sealed record AdjustImageRequest(int PageIndex, PageImageInfo From, float Turn = 0, float Opacity = -1, float Left = 0, float Top = 0, float Right = 0, float Bottom = 0);
+
+/// <summary>Una imagen copiada de un documento: sus datos y cómo se veía (tamaño, giro e inclinación, en puntos y con el eje Y hacia arriba).</summary>
+/// <param name="IsJpeg">El JPEG original tal cual; si no, los píxeles BGRA comprimidos sin pérdida (zlib).</param>
+public sealed record ImageContent(bool IsJpeg, int Width, int Height, byte[] Data, float A, float B, float C, float D, float Opacity);
+
+/// <summary>Poner una imagen copiada con su centro en (X, Y), relativos a la página tal como se ve. Si no cabe, se achica.</summary>
+public sealed record PasteImageRequest(int PageIndex, float X, float Y, ImageContent Image);
 
 /// <summary>Mover o cambiar el tamaño de una imagen: de dónde estaba (para comprobar que es la misma) a dónde va.</summary>
 public sealed record MoveImageRequest(int PageIndex, int Id, PageImageInfo From, float X, float Y, float W, float H, bool PushBelow = true);
@@ -948,7 +965,7 @@ public static class MessageCodec
         w.Write(images.Length);
         foreach (var i in images)
         {
-            w.Write(i.Id); w.Write(i.X); w.Write(i.Y); w.Write(i.W); w.Write(i.H);
+            w.Write(i.Id); w.Write(i.X); w.Write(i.Y); w.Write(i.W); w.Write(i.H); w.Write(i.Angle); w.Write(i.Opacity);
         }
     });
 
@@ -959,10 +976,73 @@ public static class MessageCodec
         var list = new PageImageInfo[count];
         for (int i = 0; i < count; i++)
         {
-            list[i] = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            list[i] = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             Require(IsUnit(list[i].X) && IsUnit(list[i].Y) && IsUnit(list[i].W) && IsUnit(list[i].H), "Imagen fuera de la página.");
+            Require(list[i].Angle is >= -180 and <= 180 && IsUnit(list[i].Opacity), "Imagen inválida.");
         }
         return list;
+    });
+
+    public static byte[] Encode(AdjustImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.From.Id); w.Write(m.From.X); w.Write(m.From.Y); w.Write(m.From.W); w.Write(m.From.H);
+        w.Write(m.Turn); w.Write(m.Opacity); w.Write(m.Left); w.Write(m.Top); w.Write(m.Right); w.Write(m.Bottom);
+    });
+
+    public static AdjustImageRequest DecodeAdjustImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        var image = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(page >= 0 && page < Limits.MaxPages && image.Id >= 0 && image.Id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        Require(IsUnit(image.X) && IsUnit(image.Y) && IsUnit(image.W) && IsUnit(image.H), "Imagen fuera de la página.");
+        var m = new AdjustImageRequest(page, image, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(m.Turn is >= -360 and <= 360, "Giro inválido.");
+        Require(m.Opacity == -1 || IsUnit(m.Opacity), "Transparencia inválida.");
+        Require(IsUnit(m.Left) && IsUnit(m.Top) && IsUnit(m.Right) && IsUnit(m.Bottom) && m.Left + m.Right <= 0.99f && m.Top + m.Bottom <= 0.99f, "Recorte inválido.");
+        return m;
+    });
+
+    private static void WriteImage(BinaryWriter w, ImageContent m)
+    {
+        w.Write(m.IsJpeg);
+        w.Write(m.Width); w.Write(m.Height);
+        w.Write(m.A); w.Write(m.B); w.Write(m.C); w.Write(m.D); w.Write(m.Opacity);
+        w.Write(m.Data.Length);
+        w.Write(m.Data);
+    }
+
+    private static ImageContent ReadImage(BinaryReader r)
+    {
+        bool jpeg = r.ReadBoolean();
+        int width = r.ReadInt32(), height = r.ReadInt32();
+        Require(width is > 0 and <= Limits.MaxImageSide && height is > 0 and <= Limits.MaxImageSide && (long)width * height <= Limits.MaxBitmapPixels, "Imagen de tamaño inválido.");
+        float a = r.ReadSingle(), b = r.ReadSingle(), c = r.ReadSingle(), d = r.ReadSingle(), opacity = r.ReadSingle();
+        Require(Length(a, b) && Length(c, d) && Math.Abs((double)a * d - (double)b * c) > 1e-3 && IsUnit(opacity), "Imagen de tamaño inválido.");
+        int length = r.ReadInt32();
+        Require(length > 0 && length <= Limits.MaxImageBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Imagen de tamaño inválido.");
+        return new ImageContent(jpeg, width, height, r.ReadBytes(length), a, b, c, d, opacity);
+
+        static bool Length(float x, float y) => float.IsFinite(x) && float.IsFinite(y) && Math.Abs(x) <= 100_000 && Math.Abs(y) <= 100_000;
+    }
+
+    public static byte[] Encode(ImageContent m) => Write(w => WriteImage(w, m));
+
+    public static ImageContent DecodeImageContent(byte[] payload) => Read(payload, ReadImage);
+
+    public static byte[] Encode(PasteImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X); w.Write(m.Y);
+        WriteImage(w, m.Image);
+    });
+
+    public static PasteImageRequest DecodePasteImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        float x = r.ReadSingle(), y = r.ReadSingle();
+        Require(page >= 0 && page < Limits.MaxPages && IsUnit(x) && IsUnit(y), "Posición inválida.");
+        return new PasteImageRequest(page, x, y, ReadImage(r));
     });
 
     public static byte[] Encode(MoveImageRequest m) => Write(w =>
