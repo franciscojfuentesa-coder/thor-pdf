@@ -4,15 +4,15 @@ Fecha: 2026-12-25. Versión `1.3.7-beta.3`, que reúne las tres betas. **Sin fus
 
 ## Compilación
 
-[Compilación de cierre](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51737380491) del 2026-12-25, commit `bd58f9e`: **650 pruebas aprobadas de 650** (218 de
-lógica, 184 del motor y 248 de la ventana). La 1.3.6 tenía 543.
+[Compilación de cierre](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51742497607) del 2026-12-25, commit `3ae9ab9`: **654 pruebas aprobadas de 654** (218 de
+lógica, 188 del motor y 248 de la ventana). La 1.3.6 tenía 543.
 
 | Archivo de la compilación | Tamaño | Disponible hasta |
 |---|---|---|
 | `thor-pdf-portable` | 137,4 MB, igual que la 1.3.6 | 2027-03-25 |
 | `thor-pdf-msix` | 414 MB | 2027-03-25 |
 
-SHA-256 de `THOR-PDF-1.3.7-beta.3-win-x64-portable.zip`: `cc89170545d3fab68e5b1372123c283cb7de09ab3c62a8f41faec3e7dae08b42`. Sin firma, como toda versión de prueba.
+SHA-256 de la descarga `thor-pdf-portable`, según GitHub: `8f1b48b35c9b802ea3d4b5da69ec4c4c83997f61f366e0aa4776cc7efe2dc408`. Sin firma, como toda versión de prueba.
 
 ## Los 17 puntos
 
@@ -37,6 +37,16 @@ SHA-256 de `THOR-PDF-1.3.7-beta.3-win-x64-portable.zip`: `cc89170545d3fab68e5b13
 | T31 | Ocultar comentarios en pantalla | 3 | Verificado | Formularios y ocultaciones definitivas siguen igual. El aviso aclara que siguen en el PDF |
 | T33 | Acciones en el panel | 3 | Verificado | Responder, resolver y reabrir sin mover la lectura. El borrador sobrevive al cambio de filtro |
 | T35 | Otros lectores e ícono en páginas giradas | 3 | Verificado en parte | Ver abajo. **Edge, Adobe, Foxit, PDF-XChange y SumatraPDF, a mano** |
+
+## Integridad: tres defectos que venían de antes
+
+Aparecieron al preparar la 1.3.8 y están también en la 1.3.6 publicada. Los tres quedaron corregidos aquí, con prueba.
+
+| Qué pasaba | Cuándo |
+|---|---|
+| Al organizar, el PDF nuevo podía llevar páginas de otro archivo | Después de intentar insertar uno restringido |
+| Deshacer el movimiento de una imagen no la devolvía: así se guardaba | Editar › Imágenes, mover y Ctrl+Z |
+| Una imagen transparente quedaba opaca | Al eliminar otra con la misma transparencia y mover la primera |
 
 ## Conversión
 
