@@ -325,12 +325,18 @@ public sealed partial class Pruebas : Instrumentation
         OnWindow(() => _window.Pages.GoToPage(700));
         Sharp();
         int page = OnWindow(() => Strip.Current.Page), width = OnWindow(() => _window.Pages.Width);
-        OnWindow(() => _window.RequestedOrientation = Android.Content.PM.ScreenOrientation.Landscape);
-        Until(() => _window.Pages.Width > width, "No giró", 20);
-        Sharp();
-        Shot("horizontal");
-        Check(OnWindow(() => Strip.Current.Page) == page, $"Página {page} → {OnWindow(() => Strip.Current.Page)}");
-        OnWindow(() => _window.RequestedOrientation = Android.Content.PM.ScreenOrientation.Portrait);
+        try
+        {
+            OnWindow(() => _window.RequestedOrientation = Android.Content.PM.ScreenOrientation.Landscape);
+            Until(() => _window.Pages.Width > width, "No giró", 20);
+            Sharp();
+            Shot("horizontal");
+            Check(OnWindow(() => Strip.Current.Page) == page, $"Página {page} → {OnWindow(() => Strip.Current.Page)}");
+        }
+        finally
+        {
+            OnWindow(() => _window.RequestedOrientation = Android.Content.PM.ScreenOrientation.Portrait); // de lado fallarían también las pruebas que siguen
+        }
         Until(() => _window.Pages.Width == width, "No volvió", 20);
         Sharp();
         Check(OnWindow(() => Strip.Current.Page) == page, "Al volver, la misma página");

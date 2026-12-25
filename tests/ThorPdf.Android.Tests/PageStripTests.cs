@@ -114,6 +114,22 @@ public sealed class PageStripTests
         }
     }
 
+    /// <summary>Al girar el teléfono, la página a la que se fue sigue siendo la que se lee, y al volver queda igual.</summary>
+    [Fact]
+    public void Turning_KeepsThePageThatWasOpened()
+    {
+        var strip = Strip(60, 411);
+        for (int page = 1; page < 50; page++)
+        {
+            strip.Resize(411, 800);
+            strip.GoToPage(page);
+            strip.Resize(800, 411);
+            Assert.Equal(page, strip.Current.Page);
+            strip.Resize(411, 800);
+            Assert.Equal(page, strip.Current.Page);
+        }
+    }
+
     [Fact]
     public void BrokenPlaces_AreTamed()
     {

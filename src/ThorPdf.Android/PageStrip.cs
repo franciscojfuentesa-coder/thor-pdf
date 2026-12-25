@@ -83,7 +83,8 @@ public sealed class PageStrip
         Arrange();
         int page = Math.Clamp(place.Page, 0, _pages.Length - 1);
         double top = double.IsFinite(place.Top) ? Math.Clamp(place.Top, -1, 1) : 0, center = double.IsFinite(place.Center) ? Math.Clamp(place.Center, 0, 1) : 0.5;
-        ScrollTo(center * Width - _viewWidth / 2, _tops[page] + top * PageHeight(page) - _topInset);
+        // Lo que queda sobre la página es la separación, que no crece con ella: al girar el teléfono asomaba el final de la anterior.
+        ScrollTo(center * Width - _viewWidth / 2, _tops[page] + Math.Max(top * PageHeight(page), -_gap * Zoom) - _topInset);
     }
 
     /// <summary>El comienzo de una página, con un poco de separación arriba.</summary>
