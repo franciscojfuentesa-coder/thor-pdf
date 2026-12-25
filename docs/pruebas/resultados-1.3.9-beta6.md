@@ -4,7 +4,10 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.9`, a partir de la beta.5. **Sin fus
 
 ## Compilación
 
-En curso.
+[La de la beta.6](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51857398112): **1.103 de 1.103 pruebas** (lógica 439, motor 321, ventana 343). El portable pesa 137.858.624 bytes; SHA-256 `64aef5a11fbd8f6b6a1680656eaf8dc5ca47b034df2bff3178cf05f5aa48f032`.
+
+Antes hubo cuatro compilaciones con fallas. Eran de la forma de probar, salvo dos del programa, ya corregidas: cancelar en el último instante y el número de página de cinco cifras. La prueba de los textos en inglés reintenta ahora una vez,
+porque una pausa de la máquina agotaba el límite de tiempo del traductor de textos.
 
 ## Qué versión se probó a mano
 
@@ -78,12 +81,13 @@ agrupa respuestas o muestra estados. Lo más probable es que sea un límite del 
 - Once maneras de quitar o tapar un dato (corregirlo, eliminar la página, ocultarlo, limpiarlo, dejarlo en los datos del documento, taparlo con negro, blanco o una foto, blanco sobre blanco, capa apagada y fuera de la hoja):
   no aparece en Word (tres modalidades), Excel (por página y como imagen), PowerPoint ni texto. El texto invisible se comprueba aparte, en la lectura de la página que usan todas.
 - Ninguna dependencia, permiso, conexión ni registro nuevo. El motor sigue aislado.
-- Análisis de vulnerabilidades: en la compilación, en curso.
+- Sin vulnerabilidades conocidas: ni en los paquetes NuGet ni en los 28 componentes que revisa Grype sobre la SBOM, que registra 35.
+- Hay un PDFium más nuevo (8218, visto por la vigilancia del 2026-12-21; THOR usa el 8206). No hay avisos conocidos para el actual. Se propone actualizarlo antes de la versión final, con su propia compilación.
 
 ## Rendimiento
 
 Las cuatro versiones compiladas y medidas en la [misma ejecución](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51846393501), alternando nueve rondas (ciclos, dos). Medianas, con documentos ficticios. Comparar solo dentro de cada fila.
-La beta.6 medida es el commit `9d6ff7b`; después solo cambiaron pruebas y el nombre de una función.
+La beta.6 medida es el commit `9d6ff7b`; después cambiaron pruebas, cancelar al último momento, el ancho del número de página y el nombre de una función.
 
 | Medida | 1.3.6 | 1.3.8 | beta.5 | beta.6 |
 |---|---|---|---|---|
@@ -110,7 +114,7 @@ La beta.6 medida es el commit `9d6ff7b`; después solo cambiaron pruebas y el no
 llegan a 65 en más de la mitad de las rondas. Parece un bloque fijo de 32 MB que .NET reserva y que ahora pide más seguido; no crece con el documento y se devuelve al cerrarlo. No se confirmó la causa ni se cambió nada: forzar su
 devolución solo bajaría la cifra.
 
-**Conversión de 60 páginas con fotos (50 MB)**, en la compilación: a Word, 4,6 s; a PowerPoint, 10,2 s. Al terminar, la ventana queda con 9 MB más como máximo. **Compresión:** los tiempos están en su tabla; se midieron en Linux.
+**Conversión de 60 páginas con fotos (50 MB)**, en tres compilaciones: a Word, 4,6 a 7,0 s; a PowerPoint, 10,2 a 16,2 s. Al terminar, la ventana queda con 9 MB más como máximo. **Compresión:** los tiempos están en su tabla; se midieron en Linux.
 
 ## Android
 
@@ -131,7 +135,7 @@ Solo lo nuevo, lo que falló y lo que cambió. No repite ninguna de las 53 aprob
 | 5 | Windows 11 | Con un documento suyo abierto en Word y una presentación en PowerPoint, convierta otros dos | Los suyos siguen abiertos | Corregido en la 1.3.9 |
 | 6 | Windows 11 | Convierta a PDF un Word con contraseña | Avisa, no queda esperando | Nuevo en la 1.3.9 |
 | **Compresión y avance** | | | | |
-| 7 | Windows 11 | El Scrum Master con los tres niveles. Anote los bytes | Máxima no pesa más que Equilibrada, ni esta más que Alta | Observación |
+| 7 | Windows 11 | El documento de 46 páginas con los tres niveles. Anote los bytes | Máxima no pesa más que Equilibrada, ni esta más que Alta | Observación |
 | 8 | Windows 11 | El mismo, menos de 1 MB | Si no cabe: aviso con las cuatro cifras y tres botones | Observación |
 | 9 | Windows 11 | Compare al 200 % y guarde. Ábralo en Edge y Adobe | Las fotos se ven bien, también las que tienen fondo transparente | Cambió el motor |
 | 10 | Windows 11 | Mire abajo a la izquierda mientras comprime, y cancele una vez | Página, porcentaje y tiempo. Al cancelar no queda archivo | Nuevo |
