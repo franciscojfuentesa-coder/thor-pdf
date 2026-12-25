@@ -322,7 +322,7 @@ public sealed class ImagesToPdfWindow : Window
                 show.Say(L.T("creando el PDF en el motor aislado…"));
                 await using var client = await RenderClient.StartAsync(probeDirectory: null, ct);
                 return await client.ImagesToPdfAsync(Request([.. images], items, margin), ct);
-            });
+            }, inMemory: true);
             await MainWindow.WriteAtomicAsync(save.FileName, pdf);
             _status.Visibility = Visibility.Visible;
             _status.Text = L.F($"PDF creado: {save.FileName}");

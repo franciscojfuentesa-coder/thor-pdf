@@ -12,6 +12,7 @@ Versión de prueba, sin publicar. Corrige lo observado por Francisco en las 53 p
   pesados. Si el otro programa no informa cuánto lleva, la barra solo se mueve: nunca un porcentaje inventado.
 - **Imprimir por páginas:** todas, la actual, las que se escriban (`1-5,8,11`), solo las que tienen comentarios, pares o impares, con vista previa. Y un resumen de los comentarios con su texto, al final.
 - **Tamaño no alcanzado:** al comprimir hasta un tamaño, un aviso aparte compara lo pedido, lo original y lo logrado, y hay que elegir entre guardar, ajustar o cancelar.
+- **Cancelar al último momento:** al comprimir, convertir o crear un PDF desde imágenes, se respeta aunque el resultado ya esté listo. Antes se ofrecía igual.
 
 ### Cambiado
 

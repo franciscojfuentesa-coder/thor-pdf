@@ -34,11 +34,11 @@ public partial class MainWindow
         {
             choice = AskCompress is { } ask ? ask(doc) : CompressDialog.Ask(this, doc.Title, doc.FileSize, r => client.EstimateCompressionAsync(r, CancellationToken.None), choice);
         }
-        while (choice is not null && await CompressAsync(doc, client, choice));
+        while (choice is not null && await CompressOnceAsync(doc, client, choice));
     }
 
     /// <returns>True si la persona prefirió volver a elegir los valores.</returns>
-    private async Task<bool> CompressAsync(DocumentViewModel doc, RenderClient client, CompressChoice choice)
+    private async Task<bool> CompressOnceAsync(DocumentViewModel doc, RenderClient client, CompressChoice choice)
     {
         _organizing = true;
         try
@@ -57,7 +57,7 @@ public partial class MainWindow
                         show.Say(L.F($"comparando el aspecto de la página {p.Done} de {p.Total}"), p.Done, p.Total, last: false);
                         break;
                 }
-            }));
+            }), inMemory: true);
 
             long before = doc.FileSize, after = result.Pdf.Length;
             string sizes = $"{FormatSize(before)} → {FormatSize(after)}";

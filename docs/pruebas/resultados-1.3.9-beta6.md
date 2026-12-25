@@ -29,6 +29,7 @@ de esta beta, está validado a mano todavía.
 | 12 | Texto tapado que volvía al convertir (1.3.6) | beta.5 | Se mantiene. La prueba cubre ahora once maneras de quitar o tapar |
 | 13 | Imprimir páginas sueltas, pares, solo con comentarios, y un resumen | **beta.6** | Ventana de impresión con vista previa |
 | 14 | Respuestas y estados en Edge | Sin cambio | Ver «Edge» |
+| 15 | Cancelar justo al final no se respetaba (hallada por las pruebas automáticas, no a mano) | **beta.6** | No se guarda nada, tampoco si el resultado ya estaba listo |
 
 **Pendientes:** los tiempos de Office de verdad no se pueden medir en GitHub, y la mayor parte la ocupa el conversor de Word, que THOR no puede acelerar. El mensaje de Word antes de convertir un PDF no se puede evitar desde fuera: se quita con
 la casilla del propio Word.
@@ -81,11 +82,39 @@ agrupa respuestas o muestra estados. Lo más probable es que sea un límite del 
 
 ## Rendimiento
 
-Medición en curso: 1.3.6, 1.3.8, beta.5 y beta.6, alternadas en la misma máquina.
+Las cuatro versiones compiladas y medidas en la [misma ejecución](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51846393501), alternando nueve rondas (ciclos, dos). Medianas, con documentos ficticios. Comparar solo dentro de cada fila.
+La beta.6 medida es el commit `9d6ff7b`; después solo cambiaron pruebas y el nombre de una función.
+
+| Medida | 1.3.6 | 1.3.8 | beta.5 | beta.6 |
+|---|---|---|---|---|
+| Abrir y ver 2.000 páginas de texto | 521 ms | 565 ms | 564 ms | 559 ms |
+| Abrir y ver 1.000 páginas con imágenes | 536 ms | 580 ms | 583 ms | 575 ms |
+| 100 imágenes grandes: primera página | 375 ms | 407 ms | 435 ms | 428 ms |
+| 100 imágenes grandes: guardar | 685 ms | 683 ms | 684 ms | 680 ms |
+| 2.000 páginas: pausa más larga con rueda y barra | 68 ms | 110 ms | 74 ms | 76 ms |
+| 1.000 con imágenes: pausa más larga con rueda y barra | 80 ms | 120 ms | 75 ms | 84 ms |
+| 2.000 páginas: memoria máxima | 226 MB | 227 MB | 232 MB | 232 MB |
+| 1.000 con imágenes: memoria máxima | 192 MB | 199 MB | 239 MB | 228 MB |
+| Ventana vacía | 52 MB | 53 MB | 52 MB | 52 MB |
+| 10 pestañas: abiertas, en reposo y cerradas | 410, 232 y 122 MB | 404, 223 y 122 MB | 411, 231 y 117 MB | 411, 225 y 119 MB |
+| Volver a una pestaña dormida, entre 10 | 177 ms | 191 ms | 190 ms | 190 ms |
+| En reposo tras 12 ciclos de abrir, editar, guardar y cerrar | 75 MB | 72 MB | 72 MB | 74 MB |
+| Arranque sin PDF, en caliente | 754 ms | 792 ms | 792 ms | 790 ms |
+| Arranque con PDF hasta ver la página, en caliente | 1.120 ms | 1.159 ms | 1.155 ms | 1.167 ms |
+| Arranque sin PDF, en frío (varía mucho) | 6.418 ms | 7.303 ms | 7.689 ms | 5.242 ms |
+| Lugares o cambios perdidos | 0 | 0 | 0 | 0 |
+
+**En resumen:** la beta.6 rinde igual que la beta.5. Frente a la 1.3.6, abrir sigue tomando entre 38 y 53 ms más, y arrancar en caliente, entre 36 y 47: ya venía de la 1.3.8. En frío las rondas van de 5 a 13 segundos y no permiten afirmar una diferencia.
+
+**Memoria del motor.** Con 1.000 páginas con imágenes, el motor queda en unos 65 MB en la beta.5 y la beta.6, y en unos 33 en las anteriores. En todas las versiones hay dos niveles, 33 a 41 y 65 MB, y ninguna pasa de 67. Con texto, la 1.3.6 y la 1.3.8 también
+llegan a 65 en más de la mitad de las rondas. Parece un bloque fijo de 32 MB que .NET reserva y que ahora pide más seguido; no crece con el documento y se devuelve al cerrarlo. No se confirmó la causa ni se cambió nada: forzar su
+devolución solo bajaría la cifra.
+
+**Conversión de 60 páginas con fotos (50 MB)**, en la compilación: a Word, 4,6 s; a PowerPoint, 10,2 s. Al terminar, la ventana queda con 9 MB más como máximo. **Compresión:** los tiempos están en su tabla; se midieron en Linux.
 
 ## Android
 
-Lo compartido (compresión, lectura de páginas y permisos de impresión) se llevó a la rama experimental. Compilación en curso.
+Lo compartido (compresión, lectura de páginas y permisos de impresión) se llevó a la rama experimental. [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51847057168): 42 de 42 pruebas de lógica y 26 de 26 en Android 29, 35 y 36 (niveles de API), sin permisos. No se agregaron funciones: siguen 20 de 52.
 
 ## Pruebas manuales pendientes
 
