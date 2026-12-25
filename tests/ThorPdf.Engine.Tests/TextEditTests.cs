@@ -1,4 +1,5 @@
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
 using ThorPdf.Worker;
 using Xunit;
 
@@ -80,6 +81,32 @@ public class TextEditTests
         var result = engine.ReplaceTextBlock(new ReplaceTextRequest(0, 2, block.Text, spanish, name, font));
         Assert.Equal("Arial", result.SubstituteFont);
         Assert.Equal(spanish, engine.GetTextBlocks(0)[2].Text);
+    }
+
+    /// <summary>
+    /// En Arial el espacio y el que no se corta (U+00A0) comparten dibujo, igual que el guion y el opcional (U+00AD): el texto quedaba con los segundos y un
+    /// RUT o un correo con guion no se encontraba al buscarlo.
+    /// </summary>
+    [Fact]
+    public void ReplaceTextBlock_WithAnotherFont_WritesCommonSpacesAndHyphens()
+    {
+        const string written = "Señal técnico-práctica del 12-3";
+        byte[] font = File.ReadAllBytes(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf"));
+        var codes = FontCodes.Read(font);
+        (codes[0xA0], codes[0xAD]) = (codes[' '], codes['-']);
+        font = FontCodes.Write(font, codes); // así viene la de Windows; se asegura aquí por si alguna no
+        byte[] saved;
+        using (var engine = new PdfEngine())
+        {
+            engine.Open(new OpenDocumentRequest(Paragraphs(), null));
+            engine.ReplaceTextBlock(new ReplaceTextRequest(0, 2, engine.GetTextBlocks(0)[2].Text, written.Replace("l t", "l\u00A0t", StringComparison.Ordinal), "Arial", font));
+            Assert.Contains(written, engine.ExtractText(new ExtractTextRequest(0)).Text, StringComparison.Ordinal);
+            saved = engine.SaveWithChanges();
+        }
+        using var reopened = new PdfEngine();
+        reopened.Open(new OpenDocumentRequest(saved, null));
+        Assert.Contains(written, reopened.ExtractText(new ExtractTextRequest(0)).Text, StringComparison.Ordinal);
+        Assert.Equal(1, reopened.Search(new SearchPageRequest(0, "técnico-práctica del 12-3", false, false)).MatchCount);
     }
 
     /// <summary>En un PDF muy grande también se deshacen varios pasos (sin copiar el documento).</summary>

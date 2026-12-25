@@ -1,6 +1,7 @@
 using System.Text;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Pdf;
 using static ThorPdf.Worker.PdfiumNative;
 
 namespace ThorPdf.Worker;
@@ -14,11 +15,11 @@ namespace ThorPdf.Worker;
 internal sealed partial class PdfEngine
 {
     /// <summary>Fuentes de Windows ya incrustadas en este documento (una sola copia de cada una).</summary>
-    private readonly Dictionary<string, IntPtr> _editFonts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (IntPtr Font, IReadOnlyDictionary<char, char> Instead)> _editFonts = new(StringComparer.Ordinal);
 
     private void CloseEditFonts()
     {
-        foreach (var f in _editFonts.Values) FPDFFont_Close(f);
+        foreach (var f in _editFonts.Values) FPDFFont_Close(f.Font);
         _editFonts.Clear();
     }
 
@@ -248,7 +249,7 @@ internal sealed partial class PdfEngine
     /// Con qué se escribe: una fuente para todo o, si se pidió, la original y otra solo para las letras que le faltan. <see cref="Stretch"/> es lo ancho que venía
     /// el texto (1: normal): muchos PDF estrechan un poco la letra para que quepa.
     /// </summary>
-    private sealed record Pen(IntPtr Main, IntPtr Other, HashSet<char> Known, float Size, float Stretch, string Substitute)
+    private sealed record Pen(IntPtr Main, IntPtr Other, HashSet<char> Known, float Size, float Stretch, string Substitute, IReadOnlyDictionary<char, char>? Instead = null)
     {
         // El tamaño que se informa es el promedio de alto y ancho; aquí hace falta el alto.
         public float Height { get; } = Size / MathF.Sqrt(Stretch);
@@ -258,9 +259,14 @@ internal sealed partial class PdfEngine
         public double Measure(string s)
         {
             double total = 0;
-            foreach (char c in s) total += FPDFFont_GetGlyphWidth(For(c), c, Height, out float w) != 0 && w > 0 ? w : Height * 0.5;
+            foreach (char c in s) total += FPDFFont_GetGlyphWidth(For(c), Code(For(c), c), Height, out float w) != 0 && w > 0 ? w : Height * 0.5;
             return total * Stretch;
         }
+
+        /// <summary>En la fuente de Windows cada dibujo tiene un solo código: lo que comparte dibujo se escribe con el corriente (<see cref="FontCodes"/>).</summary>
+        private char Code(IntPtr font, char c) => Instead is not null && font == (Other == IntPtr.Zero ? Main : Other) && Instead.TryGetValue(c, out char same) ? same : c;
+
+        public string Written(IntPtr font, string part) => string.Concat(part.Select(c => Code(font, c)));
 
         /// <summary>Tramos seguidos con la misma fuente. Un espacio sigue en la del tramo donde está.</summary>
         public IEnumerable<(IntPtr Font, string Text)> Runs(string line)
@@ -290,13 +296,14 @@ internal sealed partial class PdfEngine
         }
         bool mixed = onlyMissing && original != IntPtr.Zero;
         using (var letters = new BoxLetters("Helvetica", data)) letters.Require(text.Where(c => !mixed || !CanWrite(c, original, known)), standard: false);
-        if (!_editFonts.TryGetValue(fallbackName, out IntPtr font))
+        if (!_editFonts.TryGetValue(fallbackName, out var added))
         {
-            font = FPDFText_LoadFont(_document, data, (uint)data.Length, FPDF_FONT_TRUETYPE, 1);
-            if (font == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo usar la fuente {fallbackName}.");
-            _editFonts[fallbackName] = font;
+            var (unique, instead) = FontCodes.Unique(data);
+            added = (FPDFText_LoadFont(_document, unique, (uint)unique.Length, FPDF_FONT_TRUETYPE, 1), instead);
+            if (added.Font == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, $"No se pudo usar la fuente {fallbackName}.");
+            _editFonts[fallbackName] = added;
         }
-        return mixed ? new Pen(original, font, known, size, stretch, fallbackName) : new Pen(font, IntPtr.Zero, known, size, stretch, fallbackName);
+        return mixed ? new Pen(original, added.Font, known, size, stretch, fallbackName, added.Instead) : new Pen(added.Font, IntPtr.Zero, known, size, stretch, fallbackName, added.Instead);
     }
 
     /// <summary>Escribe una línea de texto con su línea base en (x, baseline).</summary>
@@ -306,7 +313,7 @@ internal sealed partial class PdfEngine
         {
             IntPtr obj = FPDFPageObj_CreateTextObj(_document, font, pen.Height);
             if (obj == IntPtr.Zero) throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
-            if (FPDFText_SetText(obj, part) == 0)
+            if (FPDFText_SetText(obj, pen.Written(font, part)) == 0)
             {
                 FPDFPageObj_Destroy(obj);
                 throw new EngineException(WorkerErrorCode.PageError, "No se pudo escribir el texto nuevo.");
