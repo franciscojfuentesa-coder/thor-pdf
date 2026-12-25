@@ -163,7 +163,7 @@ public sealed class WorkTests : ConversionWindow
             Assert.Equal(expected, window.Choice!.Pages.Select(p => p + 1));
             Assert.Equal("", window.Problem);
         }
-        foreach (string bad in new[] { "13", "0", "a", "3-", "8,,11x" })
+        foreach (string bad in new[] { "13", "0", "a", "3-x", "8,,11x" })
         {
             window.Choose(bad);
             Assert.Null(window.Choice);
@@ -277,7 +277,7 @@ public sealed class WorkTests : ConversionWindow
                 window.Show();
                 WpfThread.Pump();
                 Check(window, name);
-                if (name is "recortar" or "comprimir" && language == AppLanguage.Spanish) LookTests.Save(window, "139-campos-" + name);
+                if ((name is "recortar" or "comprimir") && language == AppLanguage.Spanish) Photograph(window, "139-campos-" + name);
                 window.Close();
             }
             Assert.True(looked >= 5 * 14, $"Se miraron {looked} campos.");
@@ -285,30 +285,56 @@ public sealed class WorkTests : ConversionWindow
 
             void Check(Window window, string where)
             {
-                foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })
+                foreach (var box in All<TextBox>(window).Where(b => b.Width is > 0 and < 130).ToList())
                 {
-                    VisualTreeHelper.SetRootDpi(window, new DpiScale(scale, scale));
-                    foreach (var box in All<TextBox>(window).Where(b => b.Width is > 0 and < 130).ToList())
+                    string name = $"{where} ({System.Windows.Automation.AutomationProperties.GetName(box)}";
+                    if (box.IsVisible && box.ActualWidth < box.Width - 0.5) bad.Add($"{name}): pide {box.Width:0} y le dan {box.ActualWidth:0}");
+                    string longest = box.MaxLength switch { 3 => "100", 4 => "1000", 5 => "88,88", 6 => "88888", 7 => "1999,88", _ => box.Width < 70 ? "100" : "1888,8" };
+                    foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })
                     {
                         looked++;
-                        for (DependencyObject? at = box; at is not null and not Window; at = VisualTreeHelper.GetParent(at)) (at as UIElement)?.SetCurrentValue(UIElement.VisibilityProperty, Visibility.Visible);
-                        string before = box.Text, longest = box.MaxLength switch { 3 => "100", 4 => "1000", 5 => "88,88", 6 => "88888", 7 => "1999,88", _ => box.Width < 70 ? "100" : "1888,8" };
-                        window.UpdateLayout();
-                        if (box.Template.FindName("DeleteButton", box) is not Button clear)
+                        // Un campo igual, solo: cambiar la escala de la ventana entera la mueve y la agranda mientras se la mide.
+                        var copy = new TextBox
                         {
-                            bad.Add($"{where}: la plantilla del campo cambió y ya no se sabe dónde está la «×»");
+                            Style = box.Style, Width = box.Width, MinWidth = box.MinWidth, Padding = box.Padding, BorderThickness = box.BorderThickness, FontSize = box.FontSize, FontFamily = box.FontFamily,
+                            TextWrapping = box.TextWrapping, TextAlignment = box.TextAlignment, HorizontalContentAlignment = box.HorizontalContentAlignment, Text = longest,
+                        };
+                        var root = new Border { Child = copy };
+                        VisualTreeHelper.SetRootDpi(root, new DpiScale(scale, scale));
+                        Lay();
+                        if (copy.Template?.FindName("DeleteButton", copy) is not Button clear)
+                        {
+                            bad.Add($"{name}): la plantilla del campo cambió y ya no se sabe dónde está la «×»");
                             continue;
                         }
-                        if (box.TextWrapping == TextWrapping.NoWrap) (clear.Visibility, clear.Margin) = (Visibility.Visible, new Thickness(0, 4, 4, 4));
+                        if (copy.TextWrapping == TextWrapping.NoWrap) ShowClear(clear);
                         else Assert.NotEqual(Visibility.Visible, clear.Visibility); // en las barras no hay lugar, y al entrar se elige todo lo escrito
-                        box.Text = longest;
-                        window.UpdateLayout();
-                        if (box.ExtentWidth > box.ViewportWidth + 0.5) bad.Add($"{where} ({System.Windows.Automation.AutomationProperties.GetName(box)}, {scale:0%}): «{longest}» pide {box.ExtentWidth:0} y hay {box.ViewportWidth:0}");
-                        box.Text = before;
+                        Lay();
+                        if (copy.ExtentWidth > copy.ViewportWidth + 0.5) bad.Add($"{name}, {scale:0%}): «{longest}» pide {copy.ExtentWidth:0} y hay {copy.ViewportWidth:0}");
+
+                        void Lay()
+                        {
+                            root.Measure(new Size(400, 100));
+                            root.Arrange(new Rect(root.DesiredSize));
+                            root.UpdateLayout();
+                        }
                     }
                 }
-                VisualTreeHelper.SetRootDpi(window, new DpiScale(1, 1));
             }
+        }
+
+        static void ShowClear(Button clear) => (clear.Visibility, clear.Margin) = (Visibility.Visible, new Thickness(0, 4, 4, 4));
+
+        // Como se ve al escribir: con el número y la «×» en todos a la vez.
+        static void Photograph(Window window, string file)
+        {
+            foreach (var box in All<TextBox>(window).Where(b => b.IsVisible && b.Width is > 0 and < 130).ToList())
+            {
+                box.Text = box.MaxLength is 5 or 7 ? "20,5" : "100";
+                if (box.Template.FindName("DeleteButton", box) is Button clear) ShowClear(clear);
+            }
+            window.UpdateLayout();
+            LookTests.Save(window, file);
         }
     });
 }
