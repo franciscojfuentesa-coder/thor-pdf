@@ -10,7 +10,7 @@ Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
 | Compilación | [51500895027](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51500895027), correcta |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.5) el 2026-12-24 |
 | Microsoft Store | Actualización **en certificación** el 2026-12-24 a la 01:03. Falta confirmar que el paquete enviado sea el 1.3.5.0 y su aprobación |
-| Trabajo en curso | **1.3.6-beta.3**, rama `claude/project-thread-0d2c4t`, pull request #17 en borrador, sobre la de la beta.2 (rama `claude/project-thread-v3rm3e`, #16, commit 0d7409f, aprobada) y la de la beta.1 (#15, commit fd4b160). Espera la validación de Francisco. Ni la candidata ni la 1.3.7 ni la 1.4 están empezadas |
+| Trabajo en curso | **1.3.6-beta.3.1**, rama `claude/project-thread-0d2c4t`, pull request #17 en borrador, sobre la de la beta.2 (rama `claude/project-thread-v3rm3e`, #16, commit 0d7409f, aprobada) y la de la beta.1 (#15, commit fd4b160). Espera la validación de Francisco. Ni la candidata ni la 1.3.7 ni la 1.4 están empezadas |
 
 La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.

@@ -20,13 +20,22 @@ public sealed class ReportWindow : Window
         ShowInTaskbar = false;
 
         var list = new StackPanel();
+        bool verified = result.Verification is Verification.None or Verification.Complete;
+        if (result.Verification != Verification.None)
+        {
+            var status = new TextBlock { Text = StatusOf(result.Verification), FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+            AutomationProperties.SetHeadingLevel(status, AutomationHeadingLevel.Level1);
+            if (!verified) status.Foreground = ThemeBrushes.Danger;
+            list.Children.Add(status);
+        }
         bool classified = result.Notes.Length > 0 && result.Sections.Length == result.Notes.Length;
         if (classified)
         {
             foreach (var section in Enum.GetValues<NoteSection>())
             {
                 var notes = result.Notes.Where((_, i) => result.Sections[i] == section).ToList();
-                if (notes.Count == 0) continue;
+                // Sin una verificación completa no se muestra nada como comprobado, aunque el motor lo mande.
+                if (notes.Count == 0 || (section == NoteSection.Checked && !verified)) continue;
                 var heading = new TextBlock { Text = HeadingOf(section), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 0), TextWrapping = TextWrapping.Wrap };
                 AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
                 if (section == NoteSection.Attention) heading.Foreground = ThemeBrushes.Danger;
@@ -72,6 +81,13 @@ public sealed class ReportWindow : Window
         if (alert) line.Foreground = ThemeBrushes.Danger; // el texto normal toma el color del tema (claro u oscuro)
         return line;
     }
+
+    internal static string StatusOf(Verification verification) => verification switch
+    {
+        Verification.Complete => L.T("Verificación completa"),
+        Verification.Partial => L.T("Verificación parcial: no se pudo revisar todo"),
+        _ => L.T("Verificación fallida: no comparta la copia sin revisarla"),
+    };
 
     /// <summary>«Comprobado» se limita a lo que se buscó: ninguna revisión puede asegurar que no quede nada.</summary>
     internal static string HeadingOf(NoteSection section) => section switch

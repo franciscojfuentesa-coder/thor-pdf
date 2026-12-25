@@ -3174,8 +3174,9 @@ public partial class MainWindow : Window
             var result = await client.SanitizeAsync(options, CancellationToken.None);
             await WriteAtomicAsync(target, result.Pdf, client, doc);
             Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"Documento limpio guardado: {target}");
-            if (ReportWindow.Show(this, L.T("Limpieza terminada"), target, result)) _ = OpenFileAsync(target);
+            bool verified = result.Verification == Verification.Complete;
+            StatusText.Text = verified ? L.F($"Documento limpio guardado: {target}") : UnverifiedStatus(target);
+            if (ReportWindow.Show(this, verified ? L.T("Limpieza terminada") : L.T("Revise la copia"), target, result)) _ = OpenFileAsync(target);
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
         {
@@ -3222,6 +3223,9 @@ public partial class MainWindow : Window
         await RunFileJobAsync(() => client.RemoveProtectionAsync(CancellationToken.None), target, L.T("Copia sin contraseña guardada"), doc, unlockOwner: true);
     }
 
+    /// <summary>Ni «limpio» ni «ocultado»: la copia se guardó, pero no se pudo confirmar que no quede nada.</summary>
+    private static string UnverifiedStatus(string target) => L.F($"Copia guardada sin verificación completa, revísela: {target}");
+
     /// <summary>Genera un PDF en el motor y lo guarda de forma atómica; muestra los errores de forma comprensible.</summary>
     private Task RunFileJobAsync(Func<Task<byte[]>> job, string target, string done, DocumentViewModel doc, bool unlockOwner = false) =>
         RunFileJobAsync(async () => new ProcessedDocument(await job(), []), target, done, doc, unlockOwner);
@@ -3263,10 +3267,11 @@ public partial class MainWindow : Window
             }
             await WriteAtomicAsync(target, pdf.Pdf, doc.Client, doc);
             Mouse.OverrideCursor = null;
-            StatusText.Text = $"{done}: {target}";
+            bool doubtful = pdf.Verification is Verification.Partial or Verification.Failed;
+            StatusText.Text = doubtful ? UnverifiedStatus(target) : $"{done}: {target}";
             if (pdf.Notes.Length > 0)
             {
-                if (ReportWindow.Show(this, done, target, pdf)) _ = OpenFileAsync(target);
+                if (ReportWindow.Show(this, doubtful ? L.T("Revise la copia") : done, target, pdf)) _ = OpenFileAsync(target);
             }
             else
             {

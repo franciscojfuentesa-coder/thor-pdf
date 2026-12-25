@@ -63,7 +63,13 @@ documento quedó completamente limpio.
 
 Desde la 1.3.6-beta.3 la limpieza recorre todos los objetos del archivo, hasta 1.000.000. Antes no quitaba los adjuntos enlazados solo por `/AF` (por
 ejemplo, los de una factura electrónica) ni los metadatos de las imágenes, y el informe no lo decía. Aplicar ocultación no quita adjuntos, capas ni
-metadatos: su informe avisa si quedan.
+metadatos: su informe avisa si quedan. **Las versiones publicadas hasta la 1.3.5 tienen este defecto.**
+
+El resultado de la comprobación es uno de tres, y solo el primero dice que no se encontró nada:
+
+- **Completa:** se miraron todos los objetos de la copia (en la ocultación, todos los lugares donde el texto podría repetirse).
+- **Parcial:** algo quedó sin mirar (demasiados objetos, partes dañadas, adjuntos o capas donde no se busca). No se sabe si queda algo.
+- **Fallida:** se encontraron restos o no se pudo abrir la copia. Una copia limpiada que no se puede leer para comprobarla no se guarda.
 
 **Firmas digitales:** limpiar, ocultar, proteger, editar texto u organizar invalidan la firma en la copia, y THOR lo advierte antes. Los
 comentarios se agregan detrás de lo firmado, sin tocarlo: la firma sigue siendo válida y el verificador señala que hubo cambios posteriores. Si no

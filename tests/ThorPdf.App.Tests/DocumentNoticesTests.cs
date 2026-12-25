@@ -193,6 +193,33 @@ public sealed class DocumentNoticesTests : IDisposable
         WpfThread.Wait(task);
         var clean = task.Result;
         Assert.Equal(clean.Notes.Length, clean.Sections.Length);
+        Assert.Equal(Verification.Complete, clean.Verification);
+        // Fallida de verdad: el motor no sabe quitar el video de una página y lo encuentra al revisar la copia.
+        var video = Open(w, documents, "Con video.pdf", MiniPdf.Build(
+        [
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R /Metadata 7 0 R >>"),
+            MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R] >>"),
+            MiniPdf.Obj("<< /Type /Annot /Subtype /RichMedia /Rect [0 0 90 90] /RichMediaContent << /Assets << /Names [(v.mp4) 5 0 R] >> >> >>"),
+            MiniPdf.Obj("<< /Type /Filespec /F (v.mp4) /EF << /F 6 0 R >> >>"),
+            MiniPdf.Stream("/Type /EmbeddedFile", "ficticio"),
+            MiniPdf.Stream("/Type /Metadata /Subtype /XML", "<x/>"),
+        ]));
+        var second = video.Client!.SanitizeAsync(new SanitizeRequest(RemoveComments: false, KeepOutline: true), CancellationToken.None);
+        WpfThread.Wait(second);
+        var failed = second.Result;
+        Assert.Equal(Verification.Failed, failed.Verification);
+        // Parcial: las notas que da el motor cuando el archivo tiene más objetos que el tope (VerificationTests lo comprueba en el motor).
+        // Se agrega a propósito una nota favorable, que la ventana no debe mostrar.
+        var partial = new ProcessedDocument(clean.Pdf,
+        [
+            "Los metadatos XMP que se encontraron.",
+            "La copia puede conservar metadatos, adjuntos o scripts, porque no se pudo revisar entera. Revísela con otra herramienta antes de compartirla.",
+            clean.Notes[Array.IndexOf(clean.Sections, NoteSection.Checked)],
+            "El archivo tiene demasiados objetos: no se revisaron todos.",
+            "No se revisa el contenido visible de las páginas (texto e imágenes). Para quitar datos que se ven, use Ocultar información.",
+        ])
+        { Sections = [NoteSection.Removed, NoteSection.Attention, NoteSection.Checked, NoteSection.NotReviewed, NoteSection.NotReviewed], Verification = Verification.Partial };
         foreach (var (language, theme) in new[] { (AppLanguage.Spanish, AppTheme.Light), (AppLanguage.English, AppTheme.Dark) })
         {
             Preferences.Language = language;
@@ -200,21 +227,23 @@ public sealed class DocumentNoticesTests : IDisposable
             Localization.Install();
             ThorTheme.Refresh(Application.Current);
             bool spanish = language == AppLanguage.Spanish;
-            foreach (bool alert in new[] { false, true })
+            foreach (var verification in new[] { Verification.Complete, Verification.Partial, Verification.Failed })
             {
-                var shown = alert
-                    ? new ProcessedDocument(clean.Pdf, [.. clean.Notes, "No se pudo abrir el resultado para verificarlo: revíselo antes de compartirlo."]) { Sections = [.. clean.Sections, NoteSection.Attention] }
-                    : clean;
-                var window = new ReportWindow(L.T("Limpieza terminada"), @"C:\Ejemplos\Contrato - limpio.pdf", shown) { Owner = w, ShowActivated = false };
+                bool alert = verification != Verification.Complete;
+                var shown = verification switch { Verification.Complete => clean, Verification.Failed => failed, _ => partial };
+                var window = new ReportWindow(alert ? L.T("Revise la copia") : L.T("Limpieza terminada"), @"C:\Ejemplos\Contrato - limpio.pdf", shown) { Owner = w, ShowActivated = false };
                 window.Show();
                 WpfThread.Pump();
                 string[] texts = [.. All<TextBlock>(window).Select(t => t.Text)];
                 string[] headings = [.. Enum.GetValues<NoteSection>().Select(ReportWindow.HeadingOf).Where(texts.Contains)];
                 Assert.Equal(alert, headings.Contains(ReportWindow.HeadingOf(NoteSection.Attention)));
-                foreach (var section in new[] { NoteSection.Removed, NoteSection.Checked, NoteSection.NotReviewed }) Assert.Contains(ReportWindow.HeadingOf(section), headings);
+                Assert.Contains(ReportWindow.StatusOf(verification), texts);
+                Assert.Equal(!alert, headings.Contains(ReportWindow.HeadingOf(NoteSection.Checked)));
+                Assert.Equal(!alert, texts.Any(t => t.Contains(spanish ? "no se encontró" : "were found", StringComparison.Ordinal)));
+                foreach (var section in new[] { NoteSection.Removed, NoteSection.NotReviewed }) Assert.Contains(ReportWindow.HeadingOf(section), headings);
                 Assert.Equal(headings.Select(h => Array.IndexOf(texts, h)).Order(), headings.Select(h => Array.IndexOf(texts, h)));
                 if (!spanish) Assert.DoesNotContain(texts, t => Regex.IsMatch(t, "[áéíóúñ¿«]"));
-                SaveProblemDialogTests.Picture(window, $"informe-limpieza{(alert ? "-atencion" : "")}-{(spanish ? "es-claro" : "en-oscuro")}");
+                SaveProblemDialogTests.Picture(window, $"informe-limpieza-{(verification == Verification.Complete ? "completa" : verification == Verification.Partial ? "parcial" : "fallida")}-{(spanish ? "es-claro" : "en-oscuro")}");
                 window.Close();
             }
         }

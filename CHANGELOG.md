@@ -2,6 +2,17 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.6-beta.3.1] — 2026-12-24
+
+Corrección de la beta.3, sin publicar. Detalle: [docs/pruebas/avisos-1.3.6-beta3.md](docs/pruebas/avisos-1.3.6-beta3.md).
+
+### Corregido
+
+- **El informe de limpieza y el de ocultación** distinguen verificación completa, parcial y fallida. Si algo quedó sin revisar o quedaron restos, ya no aparece ninguna nota
+  favorable, el título pide revisar la copia y la barra de estado no la llama «limpia».
+- **«Limpiar datos ocultos»** dejaba el archivo de un clip adjunto si se conservaban los comentarios, y scripts en el índice o detrás de un enlace.
+- La revisión de la copia mira también dentro de cada objeto, y comprueba la información del documento y los datos privados de aplicaciones.
+
 ## [1.3.6-beta.3] — 2026-12-24
 
 Versión de prueba, sin publicar. Detalle, mediciones y limitaciones: [docs/pruebas/avisos-1.3.6-beta3.md](docs/pruebas/avisos-1.3.6-beta3.md).

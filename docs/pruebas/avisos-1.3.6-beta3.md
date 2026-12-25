@@ -20,12 +20,39 @@ Sobre la observación 2: Francisco confirmó que el PDF tiene contraseña, y el 
 ## Limpieza (T82)
 
 **Defecto encontrado.** «Limpiar datos ocultos» no quitaba los adjuntos enlazados solo por `/AF` (así van los de una factura electrónica) ni los metadatos guardados dentro de las imágenes, y el informe decía que no quedaban. Está también en la
-beta.2; en la 1.3.5 es probable, pero no se comprobó. Conviene volver a limpiar las copias que se hayan compartido y pudieran llevar esos datos.
+beta.2 y en la **1.3.5 publicada** (comprobado; ver «Corrección beta.3.1»). Conviene volver a limpiar las copias que se hayan compartido y pudieran llevar esos datos.
 
 El informe se divide en «Revise esto antes de compartir», «Se quitó», «Se conservó», «Se comprobó en la copia» y «No se revisó».
 
 **Costo** (motor en Linux, beta.2 → beta.3): 2.000 páginas y 58 MB, 734 → 904 ms; 400 MB, 9,4 → 10,6 s; 300.000 objetos, 6,5 → 13,5 s. Es el precio de mirar cada objeto en una operación que se hace una vez.
 La revisión de los avisos (T44) toma 1 a 2 ms en documentos comunes, 68 a 120 ms con 2.000 páginas y unos 0,4 s con 300.000 objetos.
+
+## Corrección beta.3.1: qué afirma el informe
+
+Francisco observó que el informe podía afirmar que la copia estaba libre de datos aunque la inspección hubiera quedado incompleta. **Era así:** con más de 1.000.000 de objetos se mostraban a la vez «no se revisaron todos» y «sin metadatos, adjuntos ni scripts».
+
+| Verificación | Cuándo | Qué dice |
+|---|---|---|
+| Completa | Se miraron todos los objetos y no quedó nada | «No se encontró…», nunca «está libre de» |
+| Parcial | Demasiados objetos, partes dañadas o anidadas; al ocultar, además, adjuntos, capas o páginas donde no se pudo buscar | «Puede conservar…»; nada en «Se comprobó» |
+| Fallida | Quedaron restos o no se pudo abrir la copia | Qué quedó y que no se comparta sin revisarla |
+
+- El motor, el protocolo y la ventana impiden por separado que una verificación parcial o fallida lleve una nota favorable.
+- **La captura contradictoria** de la beta.3 la armó una prueba: juntaba el informe real de una limpieza con un aviso de la ocultación. El motor no los daba juntos, pero la ventana los aceptaba. Ahora no.
+- «Ocultar información» tenía el mismo problema: decía que el texto no aparecía «en ninguna otra parte» aunque no pudiera leer alguna página o el índice fuera demasiado largo. Corregido.
+
+**La 1.3.5, con PDF ficticios:**
+
+| Dónde está el dato | ¿Lo quita la 1.3.5? | ¿Lo quita la beta.3.1? |
+|---|---|---|
+| Adjunto o metadatos en el lugar habitual | Sí | Sí |
+| Adjunto en `/AF`, del documento o de una página (factura electrónica) | **No** | Sí |
+| Metadatos de una página o de una imagen | **No** | Sí |
+| Archivo de un clip, si se conservan los comentarios | **No** | Sí |
+
+En los casos «No», el informe de la 1.3.5 afirma que no quedan. Es el mismo resultado que en la beta.2, salvo el clip, que allí no se probó.
+
+Un archivo real de 1.000.054 objetos, con un dato oculto pasado el tope: el dato queda y el informe dice «parcial». Con 300.000 objetos: completa, sin restos. En 42 PDF ficticios, ninguna verificación parcial por error.
 
 ## Exportar sin Office (T46)
 
@@ -92,7 +119,9 @@ Un PDF normal de 60 o de 400 MB se abre en el motor casi sin demora; con la tabl
 
 ## Pruebas
 
-**534 de 534 aprobadas** (173 de lógica, 155 del motor, 206 de la ventana), en la [compilación final](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51686283520), commit 5cac4a2. Lo posterior es solo documentación. La beta.2 tenía 510; ninguna se quitó. La primera compilación de esta beta tuvo 12 fallos en las pruebas de la ventana: unos eran de las pruebas y otros, defectos reales de accesibilidad, ya corregidos.
+**Beta.3.1: @@RES@@**
+
+Beta.3: 534 de 534 aprobadas (173 de lógica, 155 del motor, 206 de la ventana), en la [compilación final](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51686283520), commit 5cac4a2. Lo posterior es solo documentación. La beta.2 tenía 510; ninguna se quitó. La primera compilación de esta beta tuvo 12 fallos en las pruebas de la ventana: unos eran de las pruebas y otros, defectos reales de accesibilidad, ya corregidos.
 
 ## Seguridad
 
@@ -122,9 +151,9 @@ Nada de esto se ha probado. Con copias de sus documentos.
 
 **En Windows Sandbox o en su equipo**
 
-1. Abrir la versión portable y mirar que «Acerca de» diga 1.3.6-beta.3.
+1. Abrir la versión portable y mirar que «Acerca de» diga 1.3.6-beta.3.1.
 2. Organizar o dividir un PDF con adjuntos: el aviso nombra lo que se perdería y «Cancelar» no cambia nada.
-3. Limpiar datos ocultos en una copia y leer el informe por partes.
+3. Limpiar datos ocultos en una copia: el informe empieza con «Verificación completa», o avisa que fue parcial o fallida.
 4. Exportar a Word, Excel y PowerPoint, y abrir los tres archivos en Office.
 5. Abrir el PDF de cuatro páginas con contraseña, demorarse al escribirla y mirar «Medir rendimiento»: ese tiempo aparece aparte.
 6. Abrir varios PDF a la vez, esperar y mirar uno de fondo: la primera página no suma la espera.

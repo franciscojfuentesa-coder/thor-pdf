@@ -266,6 +266,9 @@ public sealed record HiddenDataReport(string[] InfoFields, int Attachments, int 
     /// <summary>Páginas (índices desde 0) cuyo contenido usa capas.</summary>
     public int[] LayerPages { get; init; } = [];
 
+    /// <summary>Quedó una parte del archivo sin mirar: lo que no aparece aquí puede estar igual.</summary>
+    public bool Incomplete { get; init; }
+
     /// <summary>Lo que no se pudo analizar o no se revisa, en frases para el usuario.</summary>
     public string[] NotAnalyzed { get; init; } = [];
 }
@@ -289,6 +292,22 @@ public sealed record ProcessedDocument(byte[] Pdf, string[] Notes)
 {
     /// <summary>De qué trata cada nota, en el mismo orden. Vacío si no se clasificaron.</summary>
     public NoteSection[] Sections { get; init; } = [];
+
+    /// <summary>Hasta dónde llegó la comprobación del resultado. Solo una completa puede traer notas de lo comprobado.</summary>
+    public Verification Verification { get; init; }
+}
+
+/// <summary>Resultado de comprobar una copia limpiada u ocultada.</summary>
+public enum Verification
+{
+    /// <summary>La operación no comprueba nada de esto (por ejemplo, comprimir).</summary>
+    None = 0,
+    /// <summary>Se revisó todo lo que THOR busca y no se encontró nada.</summary>
+    Complete = 1,
+    /// <summary>Una parte no se pudo revisar: no se sabe si quedó algo.</summary>
+    Partial = 2,
+    /// <summary>Se encontraron restos o no se pudo abrir la copia para revisarla.</summary>
+    Failed = 3,
 }
 
 /// <summary>Partes del informe de limpieza u ocultación, en el orden en que se muestran.</summary>
@@ -1562,6 +1581,7 @@ public static class MessageCodec
             w.Write(m.Signatures);
             w.Write(m.Layers);
             w.Write(m.HiddenLayers);
+            w.Write(m.Incomplete);
             var pages = m.LayerPages.Take(Limits.MaxPages).ToArray();
             w.Write(pages.Length);
             foreach (int p in pages) w.Write(p);
@@ -1585,6 +1605,7 @@ public static class MessageCodec
             w.Write((byte)(i < m.Sections.Length ? (int)m.Sections[i] : NoSection));
             WriteString(w, Truncate(notes[i], MaxNoteChars));
         }
+        w.Write((byte)m.Verification);
         w.Write(m.Pdf.Length);
         w.Write(m.Pdf);
     });
@@ -1603,11 +1624,15 @@ public static class MessageCodec
             notes[i] = ReadString(r, MaxNoteChars);
         }
         Require(sections.Count == 0 || sections.Count == n, "Informe incompleto.");
+        byte verification = r.ReadByte();
+        Require(verification <= (byte)Verification.Failed, "Verificación desconocida.");
+        // Un informe que dice a la vez «falló» y «se comprobó» daría una garantía falsa: no se acepta.
+        Require(verification is (byte)Verification.None or (byte)Verification.Complete || !sections.Contains(NoteSection.Checked), "Informe contradictorio.");
         int length = r.ReadInt32();
         Require(length > 0 && length <= Limits.MaxDocumentBytes && length == r.BaseStream.Length - r.BaseStream.Position, "Documento con tamaño inválido.");
         byte[] pdf = r.ReadBytes(length);
         Require(pdf.AsSpan().StartsWith("%PDF-"u8), "El resultado no es un PDF.");
-        return new ProcessedDocument(pdf, notes) { Sections = [.. sections] };
+        return new ProcessedDocument(pdf, notes) { Sections = [.. sections], Verification = (Verification)verification };
     });
 
     private const byte NoSection = 255;
@@ -1642,6 +1667,7 @@ public static class MessageCodec
             Signatures = r.ReadInt32(),
             Layers = r.ReadInt32(),
             HiddenLayers = r.ReadInt32(),
+            Incomplete = r.ReadBoolean(),
         };
         int pageCount = r.ReadInt32();
         Require(pageCount >= 0 && pageCount <= Limits.MaxPages, "Demasiadas páginas con capas.");

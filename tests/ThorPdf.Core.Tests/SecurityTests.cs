@@ -47,11 +47,13 @@ public class SecurityTests
         {
             HasXmp = true, PrivateData = 2, FilledFields = 5, Signatures = 1, Layers = 3, HiddenLayers = 1, LayerPages = [0, 4],
             NotAnalyzed = ["nota"],
+            Incomplete = true,
         };
         var back = MessageCodec.DecodeHiddenReport(MessageCodec.Encode(report));
         Assert.Equal(report.Signatures, back.Signatures);
         Assert.Equal(report.LayerPages, back.LayerPages);
         Assert.Equal(report.NotAnalyzed, back.NotAnalyzed);
+        Assert.True(back.Incomplete);
         Assert.True(back.HasXmp);
     }
 
@@ -72,6 +74,15 @@ public class SecurityTests
         byte[] frame = MessageCodec.Encode(doc);
         Assert.Equal(doc.Sections, MessageCodec.DecodeProcessedDocument(frame).Sections);
         Assert.Empty(MessageCodec.DecodeProcessedDocument(MessageCodec.Encode(doc with { Sections = [] })).Sections);
+        // Solo una verificación completa puede decir «se comprobó»: un informe contradictorio no se acepta.
+        var said = doc with { Sections = [NoteSection.Removed, NoteSection.Checked] };
+        Assert.Equal(Verification.Complete, MessageCodec.DecodeProcessedDocument(MessageCodec.Encode(said with { Verification = Verification.Complete })).Verification);
+        foreach (var doubtful in new[] { Verification.Partial, Verification.Failed })
+        {
+            Assert.Equal(doubtful, MessageCodec.DecodeProcessedDocument(MessageCodec.Encode(doc with { Verification = doubtful })).Verification);
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeProcessedDocument(MessageCodec.Encode(said with { Verification = doubtful })));
+        }
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeProcessedDocument(MessageCodec.Encode(doc with { Verification = (Verification)9 })));
         frame[4] = 77; // parte del informe que no existe
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeProcessedDocument(frame));
         frame[4] = 255; // unas notas con parte y otras sin ella

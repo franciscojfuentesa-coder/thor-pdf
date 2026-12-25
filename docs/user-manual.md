@@ -94,6 +94,7 @@ They are stored only on your computer. “Restore defaults” goes back to the i
 - **Apply redaction** (Protect › Permanent) turns the marked pages into images and verifies that the text does not remain elsewhere.
 - **Clean** and **Apply redaction** end with a report: what to check before sharing, what was removed, what was kept, what was verified and what was not
   checked (for example, visible text). No cleaning can guarantee that nothing is left.
+  At the top it says whether the verification was full, partial or failed: in the last two cases, check the copy before sharing it.
 - **Covering is not removing:** a black rectangle or highlight only covers the data. To remove it, use Apply redaction.
 - **Digital signature:** comments are added after the signed part, without touching it; whoever verifies the signature will see that there were
   later changes. If saving would invalidate it, THOR asks first. Cleaning, redacting, protecting or editing text do invalidate it.

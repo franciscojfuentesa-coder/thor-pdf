@@ -29,7 +29,7 @@ public sealed class SanitizeDialog : Window
         void Add(StackPanel panel, string text) => panel.Children.Add(new TextBlock { Text = "• " + text, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left });
         if (report.InfoFields.Length == 0) Add(found, L.T("Información del documento: vacía."));
         foreach (var f in report.InfoFields) Add(found, f);
-        Add(found, report.HasXmp ? L.T("Metadatos XMP.") : L.T("Metadatos XMP: no hay."));
+        Add(found, report.HasXmp ? L.T("Metadatos XMP.") : report.Incomplete ? L.T("Metadatos XMP: no se pudo revisar todo el archivo.") : L.T("Metadatos XMP: no hay."));
         if (report.PrivateData > 0) Add(found, L.F($"Datos privados de aplicaciones de edición ({report.PrivateData})."));
         if (report.Attachments > 0) Add(found, L.F($"{report.Attachments} archivo(s) adjunto(s)."));
         if (report.Scripts > 0) Add(found, L.F($"{report.Scripts} script(s) de JavaScript."));
@@ -120,7 +120,7 @@ public sealed class SanitizeDialog : Window
                 new TextBlock
                 {
                     Text = L.T("El resultado se guarda como un archivo nuevo; el original no se modifica. Al terminar verá un informe de lo " +
-                           "que se hizo, verificado sobre la copia."),
+                           "que se hizo y de lo que se pudo verificar en la copia."),
                     TextWrapping = TextWrapping.Wrap, MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Opacity = 0.75, Margin = new Thickness(0, 12, 0, 0),
                 },
                 new StackPanel

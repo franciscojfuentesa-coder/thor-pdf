@@ -102,6 +102,10 @@ internal static class QpdfNative
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern uint qpdf_get_object_by_id(IntPtr qpdf, int objectNumber, int generation);
 
+    /// <summary>El objeto escrito como en el PDF, con sus nombres sin códigos (no se copia: válido hasta la próxima llamada a qpdf).</summary>
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern IntPtr qpdf_oh_unparse_resolved(IntPtr qpdf, uint oh);
+
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int qpdf_oh_is_indirect(IntPtr qpdf, uint oh);
 
