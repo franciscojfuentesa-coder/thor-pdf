@@ -106,6 +106,21 @@ public sealed partial class LocalizationTests : IDisposable
         Assert.Equal("algo que nadie tradujo", L.M("algo que nadie tradujo"));
     }
 
+    /// <summary>Cada texto con datos se reconoce ya armado, también si termina en un cambio de línea. Los que son casi todo datos no se buscan.</summary>
+    [Fact]
+    public void English_RecognizesEveryTextWithData()
+    {
+        L.Use(_english);
+        var missing = new List<string>();
+        foreach (var (es, en) in _english)
+        {
+            if (es == en || !Placeholder().IsMatch(es) || Placeholder().Replace(es, "").Length < 6) continue;
+            string message = Placeholder().Replace(es, m => $"z{m.Value[1..^1]}z");
+            if (L.M(message) == message || L.M(message + "\n") == message + "\n") missing.Add(es);
+        }
+        Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing.Take(40)));
+    }
+
     /// <summary>Al cambiar de idioma con la ventana abierta, lo ya escrito pasa al idioma nuevo y vuelve igual.</summary>
     [Fact]
     public void SwitchingLanguage_ConvertsTextsAlreadyShown_BothWays()
