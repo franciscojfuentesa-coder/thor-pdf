@@ -22,13 +22,14 @@
     <!-- Sin paquetes NuGet: no hay nada que bloquear, y los componentes de Android de .NET no admiten el bloqueo. -->
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
     <RestoreLockedMode>false</RestoreLockedMode>
-    <!-- CA1416: el motor es el mismo de Windows y las partes propias de ese sistema no se usan aquí. -->
-    <NoWarn>$(NoWarn);CA1416;CS8981;XA4218</NoWarn>
+    <!-- El motor es el mismo de Windows: sus avisos se revisan allá, y las partes propias de ese sistema no se usan aquí. -->
+    <NoWarn>$(NoWarn);CA1416;CA1806;CS8981;XA4218</NoWarn>
     <DefineConstants Condition="'$(ThorPruebas)' == 'true'">$(DefineConstants);THOR_PRUEBAS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" />
+    <!-- Core es igual en todas partes: no se le pasa la arquitectura (declara win-x64 para el bloqueo de NuGet y la restauración fallaría). -->
+    <ProjectReference Include="..\ThorPdf.Core\ThorPdf.Core.csproj" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
     <!-- El motor, sin su arranque ni sus defensas de Windows y sin los códecs de imagen de Windows (ver EngineAndroid.cs). -->
     <Compile Include="..\ThorPdf.Worker\*.cs" LinkBase="Motor"
              Exclude="..\ThorPdf.Worker\Program.cs;..\ThorPdf.Worker\Mitigations.cs;..\ThorPdf.Worker\SandboxSelfTest.cs;..\ThorPdf.Worker\PdfEngine.Images.cs" />
