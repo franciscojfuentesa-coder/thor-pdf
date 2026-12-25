@@ -4,6 +4,9 @@ Lo que se ejecutó de verdad, con su resultado. Lo que no está aquí no se prob
 
 ## 0.1.0-experimental.2 (2026-12-25)
 
+**La vigente**, con el motor y la lógica común de la 1.3.9-beta.6: [compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51860125501), commit `3f76515`. 42 de 42 pruebas unitarias y 26 de 26 en Android 16, 15 y 10, sin permisos. APK de 10.259.309 bytes, SHA-256
+`5ea2dab9ef8db8e675bb9918c1cbd3dc5bbf1be11d4109271b4b4b10cfca9f75`. No agrega funciones de Android; los tiempos quedaron dentro de la variación de siempre. Lo que sigue es de la primera compilación de esta versión, con la beta.5:
+
 [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51817710955), commit `b821c0d`, con el motor y la lógica común de la 1.3.9-beta.5: **todo aprobado**.
 
 | Qué | Resultado |
