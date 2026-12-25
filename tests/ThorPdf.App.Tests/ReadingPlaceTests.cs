@@ -302,27 +302,40 @@ public sealed class ReadingPlaceTests : IDisposable
     private static extern nint SendMessageTimeoutW(nint window, int message, nint w, string l, int flags, int timeout, out nint result);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Repetir_TemaDeWindows(bool antes) => Session(w =>
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void Repetir_Tema(bool antes, bool windows) => Session(w =>
     {
         MainWindow.Antes = antes;
         const string key = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         var doc = Open(w, File_("Windows.pdf", 40));
         ScrollTo(w, doc, 22, 0.3);
         MainWindow.Rastro = [];
-        w.Anota("previo");
+        string Look() => $"tema {Preferences.Theme}, texto {Application.Current.TryFindResource("TextFillColorPrimaryBrush")}, thor {Application.Current.TryFindResource("Thor.Text")}, dicc {string.Join(",", Application.Current.Resources.MergedDictionaries.Select(d => d.Source?.OriginalString.Split('/')[^1]))}";
+        w.Anota("previo " + Look());
         foreach (int light in new[] { 0, 1, 0, 1 })
         {
-            Microsoft.Win32.Registry.SetValue(key, "AppsUseLightTheme", light);
-            Task.Run(() => SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 2, 3000, out _));
+            if (windows)
+            {
+                Microsoft.Win32.Registry.SetValue(key, "AppsUseLightTheme", light);
+                Task.Run(() => SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 2, 3000, out _));
+            }
+            else
+            {
+                Preferences.Theme = light == 0 ? AppTheme.Dark : AppTheme.Light;
+                ThorTheme.Refresh(Application.Current);
+            }
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            while (clock.ElapsedMilliseconds < 1500) { WpfThread.Pump(); Thread.Sleep(20); }
-            w.Anota($"claro {light}");
+            while (clock.ElapsedMilliseconds < 1200) { WpfThread.Pump(); Thread.Sleep(20); }
+            w.Anota($"claro {light} {Look()}");
         }
-        DocumentNoticesTests.Report($"SALTO WINDOWS antes={antes}: " + string.Join(" | ", MainWindow.Rastro));
+        DocumentNoticesTests.Report($"SALTO TEMA antes={antes} windows={windows}: " + string.Join(" | ", MainWindow.Rastro));
         MainWindow.Rastro = null;
         MainWindow.Antes = false;
+        Preferences.Theme = AppTheme.System;
+        ThorTheme.Refresh(Application.Current);
     });
 
     /// <summary>Cambiar entre claro y oscuro devolvía la vista al comienzo, con el número de la página que se leía todavía escrito.</summary>

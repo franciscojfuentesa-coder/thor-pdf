@@ -185,33 +185,7 @@ public partial class MainWindow
     /// avisaron que terminaron de cargar: ese aviso llega después de moverse la vista y, si un salto terminaba antes, quedaba anotada una página
     /// anterior a la que se veía. Girar, imprimir o exportar «la página actual» usan este número.
     /// </summary>
-    internal static bool Antes = Environment.GetEnvironmentVariable("SALTO_ANTES") == "1";
-    internal static List<string>? Rastro;
-    internal static long Ticks;
-    internal void Anota(string que)
-    {
-        if (Rastro is null || GetScroller() is not { } s) return;
-        var shown = GetPagesHost() is { } h && Current is { } d ? ShownRow(d, h, s, d.CurrentPage - 1) : null;
-        Rastro.Add($"{que}: pagina {Current?.CurrentPage}, desplazamiento {s.VerticalOffset:0} de {s.ExtentHeight:0}, fila {shown?.Row + 1} en {shown?.Top:0}, move {_move}");
-    }
     private int? PageInView(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller)
-    {
-        long from = System.Diagnostics.Stopwatch.GetTimestamp();
-        var page = Antes ? Vieja(doc, scroller) : PageInViewNew(doc, host, scroller);
-        Ticks += System.Diagnostics.Stopwatch.GetTimestamp() - from;
-        return page;
-    }
-    private int? Vieja(DocumentViewModel doc, ScrollViewer scroller)
-    {
-        double threshold = scroller.ViewportHeight / 3;
-        foreach (var (page, c) in _pageElements.Where(p => p.Key.Owner == doc).OrderBy(p => p.Key.Index).ToList())
-        {
-            if (!c.IsVisible || TopWithin(c, scroller) is not { } top) continue;
-            if (top + c.ActualHeight > threshold && top < scroller.ViewportHeight) return page.Index + 1;
-        }
-        return null;
-    }
-    private int? PageInViewNew(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller)
     {
         // Al cambiar de pestaña, el visor puede tener todavía las filas del otro documento.
         if (host.DataContext != doc || !ReferenceEquals(host.ItemsSource, doc.Rows)) return null;
@@ -244,21 +218,27 @@ public partial class MainWindow
         }
         if (doc.Place is { } place && place.IsValid(doc.PageCount)) ShowPlace(doc, place);
         else FitWidth(doc);
-        if (GetPagesHost() is { } host) IsNewPanel(host);
         doc.PlaceShown = true;
     }
 
-    /// <summary>El panel que muestra las páginas. Sin retenerlo: uno ya descartado guardaría las filas de un documento cerrado.</summary>
-    private readonly WeakReference<Panel?> _pagesPanel = new(null);
-
     /// <summary>
-    /// Al cambiar entre claro y oscuro, WPF descarta el panel de las páginas y arma otro, que empieza en la primera. Dice si es otro que la última vez.
+    /// Antes de cambiar entre claro y oscuro: WPF vuelve a aplicar todos los estilos y la vista queda al comienzo. Se anota el lugar y se repone después,
+    /// antes de que se dibuje.
     /// </summary>
-    private bool IsNewPanel(ItemsControl host)
+    internal static bool Antes = Environment.GetEnvironmentVariable("SALTO_ANTES") == "1";
+    internal static List<string>? Rastro;
+    internal void Anota(string que)
     {
-        if (FindDescendant<VirtualizingStackPanel>(host) is not { } panel || (_pagesPanel.TryGetTarget(out var known) && known == panel)) return false;
-        _pagesPanel.SetTarget(panel);
-        return true;
+        if (Rastro is null || GetScroller() is not { } s || GetPagesHost() is not { } h) return;
+        Rastro.Add($"{que}: pagina {Current?.CurrentPage}, en {s.VerticalOffset:0} de {s.ExtentHeight:0}, visor {s.GetHashCode()} lista {h.GetHashCode()} panel {FindDescendant<VirtualizingStackPanel>(h)?.GetHashCode()} puesto {Current?.PlaceShown}");
+    }
+    internal void KeepPlaceThroughTheme()
+    {
+        if (Antes) return;
+        if (Current is not { IsLoaded: true, PlaceShown: true } doc) return;
+        doc.Place = CapturePlace(doc);
+        doc.PlaceShown = false; // mientras tanto, el comienzo no cuenta como lugar
+        Dispatcher.InvokeAsync(() => ShowLastPlace(doc), DispatcherPriority.DataBind);
     }
 
     /// <summary>Anota en los recientes por dónde iba la lectura, si se recuerdan y el archivo sigue siendo el que se leyó.</summary>
