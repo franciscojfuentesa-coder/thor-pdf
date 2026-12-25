@@ -150,7 +150,7 @@ public sealed class LargeDocumentMeasure
     }
 
     private static object? Call(object target, string name, params object?[] args) =>
-        target.GetType().GetMethod(name, BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)!.Invoke(target, args);
+        target.GetType().GetMethods(BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance).Single(m => m.Name == name && m.GetParameters().Length == args.Length).Invoke(target, args);
 
     private static void WaitLong(Func<bool> done)
     {

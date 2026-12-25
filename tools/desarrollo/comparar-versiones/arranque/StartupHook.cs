@@ -88,7 +88,7 @@ internal static class StartupHook
             Thread.Sleep(1000);
             var clock = Stopwatch.StartNew();
             int index = Ask(() => documents.Count);
-            _ = Ask(() => window.GetType().GetMethod("OpenFileAsync")!.Invoke(window, [second]));
+            _ = Ask(() => window.GetType().GetMethod("OpenFileAsync", [typeof(string)])!.Invoke(window, [second]));
             Until(() => Shown(index));
             Ask(() => 0, DispatcherPriority.Loaded);
             add("otro_ms", clock.Elapsed.TotalMilliseconds);

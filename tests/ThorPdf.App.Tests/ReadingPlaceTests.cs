@@ -209,6 +209,50 @@ public sealed class ReadingPlaceTests : IDisposable
         Assert.Equal(engine, one.EngineProcessId);
     });
 
+    /// <summary>Saltar a una página y cambiar de pestaña sin esperar: al volver, cada una sigue en la página que se pidió.</summary>
+    [Fact]
+    public void Place_IsWhereTheJumpWasGoing_WhenTheTabIsLeftBeforeItArrives() => Session(w =>
+    {
+        var docs = new List<DocumentViewModel>();
+        for (int i = 0; i < 6; i++)
+        {
+            var doc = Open(w, File_($"Salto {i}.pdf", 80, mixed: true));
+            docs.Add(doc);
+            doc.SetZoom(i % 2 == 0 ? 1.25 : 0.75);
+            WpfThread.Pump();
+            w.GoToPage(60);
+            WpfThread.Pump();
+            w.GoToPage(11 + i); // y enseguida se abre el siguiente
+        }
+        WpfThread.Pump();
+        var tabs = Named<TabControl>(w, "Tabs");
+        var wrong = new List<string>();
+        void Check(string when)
+        {
+            for (int i = 0; i < docs.Count; i++)
+            {
+                int left = docs[i].CurrentPage;
+                tabs.SelectedItem = docs[i];
+                WpfThread.Pump();
+                var place = w.CapturePlace(docs[i]);
+                if (left != 11 + i || docs[i].CurrentPage != 11 + i || place?.Page != 11 + i) wrong.Add($"{when} {i}: al salir {left}, al volver {docs[i].CurrentPage}, {place}");
+            }
+        }
+        Check("al abrir otro");
+        for (int i = 0; i < docs.Count; i++)
+        {
+            tabs.SelectedItem = docs[i];
+            WpfThread.Pump();
+            w.GoToPage(70);
+            WpfThread.Pump();
+            w.GoToPage(11 + i);
+            tabs.SelectedItem = docs[(i + 1) % docs.Count];
+        }
+        WpfThread.Pump();
+        Check("al cambiar");
+        Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    });
+
     [Fact]
     public void Place_RespectsPrivacy_AndChangedFiles()
     {
