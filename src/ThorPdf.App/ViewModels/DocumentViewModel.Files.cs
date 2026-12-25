@@ -142,7 +142,7 @@ public sealed partial class DocumentViewModel
         }
         _unsavedAnnotations = 0;
         _recoveryLostHidden = false;
-        _undoDepth = 0; // lo guardado ya no se deshace desde aquí
+        ForgetUndo(); // lo guardado ya no se deshace desde aquí
         UnsavedChanged();
         return true;
     }

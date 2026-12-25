@@ -108,6 +108,7 @@ public partial class MainWindow
     internal static StackPanel NotePreview(AnnotationInfo note)
     {
         var panel = new StackPanel { MaxWidth = 320 };
+        panel.SetResourceReference(FrameworkElement.LayoutTransformProperty, ThorTheme.CommentScaleKey);
         string by = CommentEntry.Describe(note);
         if (by.Length > 0) panel.Children.Add(new TextBlock { Text = by, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
         string text = note.Contents.Trim();
@@ -157,7 +158,7 @@ public partial class MainWindow
     }
 
     private CommentThread? _noteThread;
-    private bool _noteWide;
+    private bool _noteWide = Preferences.NoteCardWide;
 
     private void ShowNote(DocumentViewModel doc, CommentThread thread, CommentEntry entry)
     {
@@ -170,7 +171,13 @@ public partial class MainWindow
         NoteByline.Text = entry.Byline;
         NoteByline.Visibility = entry.HasByline ? Visibility.Visible : Visibility.Collapsed;
         NoteColor.Background = entry.ColorBrush;
-        NoteColor.Visibility = entry.IsReply ? Visibility.Collapsed : Visibility.Visible;
+        NoteColorButton.Visibility = entry.IsReply ? Visibility.Collapsed : Visibility.Visible;
+        NoteColorButton.IsEnabled = doc.CanAnnotate && info.Subtype == 1 && !info.IsLocked;
+        NoteColorButton.ToolTip = info.Subtype != 1 ? L.T("El color solo se puede cambiar en las notas.")
+            : !doc.CanAnnotate ? L.T("El autor de este PDF no permite modificar comentarios.")
+            : info.IsLocked ? L.T("Su autor bloqueó este comentario: se puede leer, pero no cambiar.") : L.T("Cambiar el color de la nota");
+        string color = NoteColors().FirstOrDefault(c => c.Rgb == info.Rgb).Name ?? "";
+        AutomationProperties.SetName(NoteColorButton, color.Length > 0 ? L.F($"Color de la nota: {color}") : L.T("Color de la nota"));
         ShowNoteState(entry, keepOpen: same);
 
         string blocked = !doc.CanAnnotate ? L.T("El autor de este PDF no permite modificar comentarios.")
@@ -264,9 +271,50 @@ public partial class MainWindow
 
     private void NoteWiden_Click(object sender, RoutedEventArgs e)
     {
-        _noteWide = !_noteWide;
+        Preferences.NoteCardWide = _noteWide = !_noteWide;
         ShowNoteSize();
         PlaceNoteCard();
+    }
+
+    /// <summary>Los mismos colores con que se crean las notas (la herramienta «Color de los comentarios»).</summary>
+    private IEnumerable<(string Name, int Rgb)> NoteColors() =>
+        new[] { ColorYellow, ColorGreen, ColorBlue, ColorPink, ColorRed, ColorBlack }.Select(m => (((string)m.Header).Replace("_", "", StringComparison.Ordinal), Convert.ToInt32((string)m.Tag, 16)));
+
+    private void NoteColor_Click(object sender, RoutedEventArgs e)
+    {
+        if (_note is not { } note) return;
+        var menu = new ContextMenu { PlacementTarget = NoteColorButton, Placement = PlacementMode.Bottom };
+        foreach (var (name, rgb) in NoteColors())
+        {
+            var swatch = new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 8, 0), Background = new SolidColorBrush(ThorTheme.ToColor((uint)rgb)) };
+            swatch.SetResourceReference(Border.BorderBrushProperty, "Thor.SubText");
+            var item = new MenuItem
+            {
+                Header = new StackPanel { Orientation = Orientation.Horizontal, Children = { swatch, new TextBlock { Text = name } } },
+                IsChecked = note.Rgb == rgb, IsEnabled = note.Rgb != rgb, Tag = rgb,
+            };
+            AutomationProperties.SetName(item, name);
+            item.Click += async (_, _) => await RecolorNoteAsync((uint)rgb);
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
+    /// <summary>Cambia el color de la nota abierta, que sigue abierta. Lo que se estuviera escribiendo se aplica antes.</summary>
+    internal async Task RecolorNoteAsync(uint rgb)
+    {
+        if (_noteDoc is not { } doc || !await ApplyPendingAsync() || _note is not { } note) return;
+        try
+        {
+            await doc.RecolorAsync(note, rgb);
+            StatusText.Text = L.T("Color de la nota cambiado. Ctrl+Z para deshacer, Ctrl+S para guardar.");
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or InvalidOperationException)
+        {
+            StatusText.Text = ex.Message;
+            return;
+        }
+        await ReloadNoteAsync();
     }
 
     private void ShowNoteSize()
@@ -295,9 +343,13 @@ public partial class MainWindow
         if (GetScroller() is { } scroller && ViewerArea.IsAncestorOf(scroller)) left = scroller.TransformToAncestor(ViewerArea).Transform(default).X;
         // Abajo, hasta la barra de página, aunque en este momento esté oculta: vuelve al acercar el mouse.
         double floor = PagePill.ActualHeight > 0 && PagePill.IsVisible ? areaH - PagePill.ActualHeight - PagePill.Margin.Bottom - 8 : areaH - Gap;
-        double w = Math.Clamp(areaW - left - 2 * Gap, 200, _noteWide ? 620 : 340);
+        // Con letras grandes en una ventana chica, manda que se vean enteros los botones: se agrandan solo hasta donde caben.
+        double spaceW = Math.Max(200, areaW - left - 2 * Gap), spaceH = Math.Max(120, floor - Gap);
+        double scale = Math.Max(1, Math.Min(ThorTheme.CommentScale(Preferences.CommentSize), Math.Min(spaceW / 300, spaceH / 200)));
+        NoteScale.ScaleX = NoteScale.ScaleY = scale;
+        double w = Math.Min(spaceW, (_noteWide ? 620 : 340) * scale);
         NoteCard.Width = w;
-        NoteCard.MaxHeight = Math.Max(180, floor - Gap);
+        NoteCard.MaxHeight = spaceH;
         NoteCard.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         // Lo medido incluye el margen, que es justamente donde está ahora.
         double h = Math.Min(NoteCard.MaxHeight, NoteCard.DesiredSize.Height - NoteCard.Margin.Top);

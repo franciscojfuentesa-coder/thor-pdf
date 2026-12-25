@@ -768,12 +768,14 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         if (recovery.Applied < recovery.Total)
         {
             Changes.KeepFirst(recovery.Applied);
-            _undoDepth = _textUndoDepth = 0;
+            ForgetUndo();
+            _textUndoDepth = 0;
             _unsavedAnnotations = recovery.Applied + (Changes.IsRebased ? 1 : 0);
         }
         else if (Changes.IsIncomplete)
         {
-            _undoDepth = _textUndoDepth = _unsavedAnnotations = 0;
+            ForgetUndo();
+            _textUndoDepth = _unsavedAnnotations = 0;
             _contentIsSource = true; // el motor volvió a abrir el archivo tal como está
             Changes.Clear();
         }
@@ -908,7 +910,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         ResetFormFields();
         _textBlocks.Clear();
         ApplyInfo(info);
-        _undoDepth = 0; // el historial de deshacer era del contenido anterior
+        ForgetUndo(); // el historial de deshacer era del contenido anterior
         OnPropertyChanged(nameof(CanUndoAnnotation));
         Status = L.F($"{info.PageCount} páginas");
         _ = LoadOutlineAsync();
@@ -1372,7 +1374,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         await client.AddFreeTextAsync(new AddFreeTextRequest(page.Index, Math.Clamp(old.Bounds.X, 0f, 0.98f), Math.Clamp(old.Bounds.Y, 0f, 0.98f),
             Math.Max(0.02f, width), fontSize, rgb, text, new AnnotationMark(old.Author, old.Created, "")), _lifetime.Token);
         await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(page.Index, old.Index, old.Subtype), _lifetime.Token);
-        _undoDepth = 0; // al quitar un comentario el motor vacía el historial de deshacer
+        ForgetUndo(); // al quitar un comentario el motor vacía el historial de deshacer
         _unsavedAnnotations++;
         UnsavedChanged();
         RefreshPage(page);
@@ -1399,23 +1401,82 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
         catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.InvalidRequest)
         {
-            _undoDepth = 0; // el motor ya no tiene nada que deshacer
+            ForgetUndo(); // el motor ya no tiene nada que deshacer
             throw;
         }
         _undoDepth--;
         _unsavedAnnotations = Math.Max(0, _unsavedAnnotations - 1);
+        int[] pages = [index];
+        if (_undoSteps.Count > 0)
+        {
+            var (step, changed) = _undoSteps[^1];
+            _undoSteps.RemoveAt(_undoSteps.Count - 1);
+            pages = [.. changed.Append(index).Distinct()]; // una operación puede haber cambiado varias páginas
+            if (!CanRedoAnnotation) _redoSteps.Clear(); // hubo otro cambio entremedio: lo anterior ya no se puede rehacer
+            _redoSteps.Add((step, changed));
+            _redoAfter = (client, client.ChangeCount);
+        }
         UnsavedChanged();
-        if (index >= 0 && index < Pages.Count) RefreshPage(Pages[index]);
-        _ = RefreshCommentsAsync(index);
+        RefreshPages(pages);
     }
 
-    private void AnnotationAdded(PageViewModel page)
+    // Lo que se hizo y lo que se deshizo, del más antiguo al más reciente: el pedido y las páginas que cambió.
+    private readonly List<(ChangeStep Step, int[] Pages)> _undoSteps = [], _redoSteps = [];
+    private (RenderClient Client, int Changes)? _redoAfter;
+
+    /// <summary>
+    /// Rehacer es repetir el mismo pedido, con su autor y su fecha. Solo vale si el documento sigue justo como quedó al deshacer: cualquier
+    /// otro cambio, guardar o abrir otro motor lo descarta.
+    /// </summary>
+    public bool CanRedoAnnotation => _redoSteps.Count > 0 && _client is { IsFaulted: false } client && _redoAfter == (client, client.ChangeCount);
+
+    public async Task RedoAnnotationAsync()
     {
-        _undoDepth = Math.Min(_undoDepth + 1, 200); // el motor guarda las últimas 200 operaciones
+        if (_client is not { } client || !CanRedoAnnotation) return;
+        var (step, pages) = _redoSteps[^1];
+        _redoSteps.RemoveAt(_redoSteps.Count - 1);
+        try
+        {
+            await client.RedoAsync(step, _lifetime.Token);
+        }
+        catch (EngineErrorException)
+        {
+            _redoSteps.Clear();
+            throw;
+        }
+        AnnotationsChanged(pages, redone: true);
+        _redoAfter = (client, client.ChangeCount);
+        OnPropertyChanged(nameof(CanRedoAnnotation));
+    }
+
+    private void ForgetUndo()
+    {
+        _undoDepth = 0;
+        _undoSteps.Clear();
+        _redoSteps.Clear();
+    }
+
+    private void AnnotationAdded(PageViewModel page) => AnnotationsChanged([page.Index]);
+
+    /// <summary>El motor aplicó un cambio en los comentarios de esas páginas: una sola operación para deshacer.</summary>
+    private void AnnotationsChanged(int[] pages, bool redone = false)
+    {
+        const int Max = 200; // las que guarda el motor
+        if (!redone) _redoSteps.Clear();
+        if (_undoDepth == 0) _undoSteps.Clear();
+        if (_client?.LastChange is { } step) _undoSteps.Add((step, pages));
+        if (_undoSteps.Count > Max) _undoSteps.RemoveAt(0);
+        _undoDepth = Math.Min(_undoDepth + 1, Max);
         _unsavedAnnotations++;
         UnsavedChanged();
-        RefreshPage(page);
-        _ = RefreshCommentsAsync(page.Index);
+        RefreshPages(pages);
+    }
+
+    private void RefreshPages(int[] pages)
+    {
+        foreach (int index in pages.Where(i => i >= 0 && i < Pages.Count)) RefreshPage(Pages[index]);
+        if (pages is [var only]) _ = RefreshCommentsAsync(only);
+        else if (_commentsPanelOpen) _ = LoadCommentsAsync();
     }
 
     /// <summary>Vuelve a dibujar una página (y su miniatura) tras cambiar su contenido.</summary>

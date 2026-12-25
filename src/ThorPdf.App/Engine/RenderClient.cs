@@ -540,6 +540,10 @@ public sealed class RenderClient : IAsyncDisposable
     // Cambios aplicados, y cuántos eran al generar el último archivo. Solo se tocan con el turno del motor tomado.
     private volatile int _changes, _changesWhenSaved;
 
+    /// <summary>Cuántos cambios aplicó este motor, y el último: para saber si lo deshecho todavía se puede rehacer.</summary>
+    public int ChangeCount => _changes;
+    public ChangeStep? LastChange { get; private set; }
+
     /// <summary>Hubo cambios después de generar el último archivo guardado: no están en él.</summary>
     public bool ChangedSinceSave => _changes != _changesWhenSaved;
 
@@ -629,6 +633,7 @@ public sealed class RenderClient : IAsyncDisposable
                 if (type is MessageType.DeleteAnnotation or MessageType.AddMarkup) _mayHaveDeleted = true;
                 if (change is not null)
                 {
+                    LastChange = change;
                     _changes++;
                     Changed?.Invoke(change);
                 }

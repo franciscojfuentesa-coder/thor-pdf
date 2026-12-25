@@ -75,6 +75,7 @@ public partial class MainWindow
             ToolNeed.Annotate when !doc.CanAnnotate => L.T("No disponible: el autor de este PDF no permite agregar comentarios."),
             ToolNeed.Selection when !doc.HasMarkableSelection => L.T("No disponible: seleccione primero texto de la página."),
             ToolNeed.Undo when !doc.CanUndoAnnotation && !doc.CanUndoTextEdit => L.T("No disponible: no hay cambios para deshacer."),
+            ToolNeed.Redo when !doc.CanRedoAnnotation => L.T("No disponible: no hay nada que rehacer."),
             ToolNeed.Encrypted when !doc.IsEncrypted => L.T("No disponible: este documento no tiene contraseña."),
             ToolNeed.Marks when doc.RedactionCount == 0 => L.T("No disponible: no hay zonas marcadas."),
             _ => "",

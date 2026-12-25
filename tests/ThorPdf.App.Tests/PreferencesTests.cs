@@ -83,8 +83,10 @@ public sealed class PreferencesTests : IDisposable
             Preferences.Accent = "grafito";
             Preferences.Reading = ReadingMode.Dark;
             Preferences.RecentCount = 20;
+            Preferences.CommentSize = CommentSize.Larger;
             Assert.False(Preferences.AreDefaults);
             Preferences.RestoreDefaults();
+            Assert.Equal(CommentSize.Normal, Preferences.CommentSize);
             Preferences.Reset();
             Assert.True(Preferences.AreDefaults);
             Assert.Equal(AppLanguage.System, Preferences.Language);

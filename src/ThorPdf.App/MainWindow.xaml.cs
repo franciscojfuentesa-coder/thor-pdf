@@ -26,6 +26,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Tabs.ItemsSource = _documents;
         DocTabStrip.ItemsSource = _documents; // pestañas en la barra de título, misma selección que Tabs
+        DocTabStrip.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(DocTabStrip_MouseLeftButtonDown), handledEventsToo: true);
         SourceInitialized += (_, _) =>
         {
             HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(TitleBarHook);
@@ -62,11 +63,14 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Apertura
 
-    public async Task OpenFileAsync(string path)
+    public Task OpenFileAsync(string path) => OpenFileAsync(path, tab: null);
+
+    /// <param name="tab">El lugar que tenía entre las pestañas; si no se da, va al final.</param>
+    private async Task OpenFileAsync(string path, int? tab)
     {
         try
         {
-            await OpenFileCoreAsync(path);
+            await OpenFileCoreAsync(path, tab);
         }
         catch (Exception ex)
         {
@@ -80,7 +84,7 @@ public partial class MainWindow : Window
     /// <summary>Se completa cuando le toca agregar su pestaña al siguiente archivo que se esté abriendo.</summary>
     private Task _lastOpening = Task.CompletedTask;
 
-    private async Task OpenFileCoreAsync(string path)
+    private async Task OpenFileCoreAsync(string path, int? tab = null)
     {
         string fullPath;
         try
@@ -140,7 +144,7 @@ public partial class MainWindow : Window
         var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness };
         doc.Remember(fullPath, stamp);
         if (!_memoryTestOpen) doc.Place = RecentFiles.PlaceOf(fullPath, stamp);
-        _documents.Add(doc);
+        _documents.Insert(Math.Clamp(tab ?? _documents.Count, 0, _documents.Count), doc);
         GoToTab(doc);
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
 
@@ -391,6 +395,7 @@ public partial class MainWindow : Window
         }
         if (_textDoc == doc) EndTextEdit(askToApply: false);
         RememberPlaces(doc);
+        RememberClosed(doc);
         await RemoveDocumentAsync(doc);
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
         if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
@@ -1006,6 +1011,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && CancelTabDrag())
+        {
+            e.Handled = true;
+            return;
+        }
         if (HandleNavigationKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
         {
             e.Handled = true;
@@ -3168,6 +3178,25 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
         {
             ErrorDialog.Show(this, L.T("No se pudo deshacer el comentario."), ex);
+        }
+    }
+
+    private void Redo_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = Current is { CanRedoAnnotation: true };
+
+    /// <summary>Vuelve a hacer el último cambio deshecho en los comentarios.</summary>
+    private async void Redo_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (NotePending || Current is not { CanRedoAnnotation: true } doc) return;
+        bool noteOpen = NoteOpen;
+        try
+        {
+            await doc.RedoAnnotationAsync();
+            StatusText.Text = L.T("Cambio rehecho. Ctrl+Z para deshacer, Ctrl+S para guardar.");
+            if (noteOpen) await ReloadNoteAsync();
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        {
+            StatusText.Text = ex.Message;
         }
     }
 

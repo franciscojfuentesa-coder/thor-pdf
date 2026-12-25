@@ -10,6 +10,9 @@ public enum AppLanguage { System, Spanish, English }
 
 public enum AppTheme { System, Light, Dark }
 
+/// <summary>Tamaño de las letras y tarjetas de los comentarios en pantalla.</summary>
+public enum CommentSize { Normal, Large, Larger }
+
 /// <summary>
 /// Preferencias de THOR (idioma, tema, color de acento, modo de lectura y cuántos recientes se muestran). Se guardan solo en este equipo
 /// (%LOCALAPPDATA%\ThorPdf\preferencias.json). Un archivo dañado o con valores desconocidos no impide abrir THOR: se
@@ -37,6 +40,11 @@ internal static class Preferences
 
     /// <summary>La rueda, el panel táctil y las flechas deslizan la página en vez de saltar. Apagado mientras no se pida.</summary>
     public static bool SmoothScrolling { get => Read(d => d.SmoothScrolling); set => Write(d => d.SmoothScrolling = value); }
+
+    public static CommentSize CommentSize { get => Read(d => d.CommentSize); set => Write(d => d.CommentSize = value); }
+
+    /// <summary>La tarjeta de comentarios quedó ampliada. Como el ancho del panel, se cambia con su botón y no es parte de «Restablecer».</summary>
+    public static bool NoteCardWide { get => Read(d => d.NoteCardWide); set => Write(d => d.NoteCardWide = value); }
 
     public static int RecentCount { get => Read(d => d.RecentCount); set => Write(d => d.RecentCount = value); }
 
@@ -82,10 +90,11 @@ internal static class Preferences
         d.Reading = normal.Reading;
         d.RecentCount = normal.RecentCount;
         d.SmoothScrolling = normal.SmoothScrolling;
+        d.CommentSize = normal.CommentSize;
     });
 
     public static bool AreDefaults => Read(d => new Data() is var n && d.Language == n.Language && d.Theme == n.Theme && d.Accent == n.Accent &&
-        d.Reading == n.Reading && d.RecentCount == n.RecentCount && d.SmoothScrolling == n.SmoothScrolling);
+        d.Reading == n.Reading && d.RecentCount == n.RecentCount && d.SmoothScrolling == n.SmoothScrolling && d.CommentSize == n.CommentSize);
 
     /// <summary>Vuelve a leer el archivo (pruebas).</summary>
     internal static void Reset()
@@ -132,6 +141,7 @@ internal static class Preferences
         if (!Enum.IsDefined(data.Theme)) data.Theme = AppTheme.System;
         if (!ThorTheme.Accents.Any(a => a.Id == data.Accent)) data.Accent = ThorTheme.Accents[0].Id;
         if (!Enum.IsDefined(data.Reading)) data.Reading = ReadingMode.Original;
+        if (!Enum.IsDefined(data.CommentSize)) data.CommentSize = CommentSize.Normal;
         if (!RecentChoices.Contains(data.RecentCount)) data.RecentCount = 10;
         string author = string.Concat((data.NoteAuthor ?? "").Where(c => !char.IsControl(c))).Trim();
         data.NoteAuthor = author.Length <= 100 ? author : author[..100].Trim();
@@ -168,6 +178,8 @@ internal static class Preferences
         public ReadingMode Reading { get; set; } = ReadingMode.Original;
         public int RecentCount { get; set; } = 10;
         public bool SmoothScrolling { get; set; }
+        public CommentSize CommentSize { get; set; }
+        public bool NoteCardWide { get; set; }
         public bool SidePanelOpen { get; set; } = true;
         public int SidePanelWidth { get; set; } = NormalPanelWidth;
         public bool PageBarPinned { get; set; }

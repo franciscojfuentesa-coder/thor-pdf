@@ -28,7 +28,8 @@ internal sealed class ShortcutsWindow : Window
         [
             ("Ctrl+O", L.T("Abrir PDF")), ("Ctrl+S", L.T("Guardar")), ("Ctrl+Mayús+S", L.T("Guardar como")), ("Ctrl+P", L.T("Imprimir")),
             ("Ctrl+D", L.T("Propiedades del documento")), ("Ctrl+T", L.T("Inicio y archivos recientes")), ("Ctrl+Tab / Ctrl+Mayús+Tab", L.T("Pestaña siguiente o anterior")),
-            ("Ctrl+W", L.T("Cerrar la pestaña (también con el botón central del mouse)")),
+            ("Ctrl+W", L.T("Cerrar la pestaña (también con el botón central del mouse)")), ("Ctrl+Mayús+T", L.T("Volver a abrir la última pestaña cerrada")),
+            ("Ctrl+Mayús+RePág / AvPág", L.T("Mover la pestaña (también arrastrándola)")),
         ]),
         (L.T("Buscar y copiar"),
         [
@@ -39,7 +40,7 @@ internal sealed class ShortcutsWindow : Window
         [
             ("Ctrl+Mayús+H", L.T("Resaltar")), ("Ctrl+Mayús+U", L.T("Subrayar")), ("Ctrl+Mayús+X", L.T("Tachar")), ("Ctrl+Mayús+N", L.T("Nota adhesiva")),
             ("Ctrl+Mayús+D", L.T("Dibujo a mano alzada")), ("Ctrl+Mayús+O", L.T("Organizar páginas")), ("Ctrl+Enter", L.T("Aplicar el párrafo que se está editando")),
-            ("Ctrl+Z", L.T("Deshacer")), ("Esc", L.T("Terminar o cancelar la herramienta actual")),
+            ("Ctrl+Z", L.T("Deshacer")), ("Ctrl+Y / Ctrl+Mayús+Z", L.T("Rehacer un comentario deshecho")), ("Esc", L.T("Terminar o cancelar la herramienta actual")),
         ]),
         ("THOR PDF",
         [

@@ -268,6 +268,14 @@ public sealed partial class DocumentViewModel
         AnnotationAdded(Pages[info.PageIndex]);
     }
 
+    /// <summary>Cambia el color de una nota; su texto, autor, respuestas y estados quedan igual.</summary>
+    public async Task RecolorAsync(AnnotationInfo info, uint rgb)
+    {
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        await client.RecolorAnnotationAsync(new RecolorAnnotationRequest(info.PageIndex, info.Index, info.Subtype, info.Check, rgb, Now), _lifetime.Token);
+        AnnotationAdded(Pages[info.PageIndex]);
+    }
+
     /// <summary>Elimina un comentario con sus respuestas. Ctrl+Z lo devuelve igual.</summary>
     public async Task DeleteCommentAsync(AnnotationInfo info)
     {
@@ -326,7 +334,7 @@ public sealed partial class DocumentViewModel
     /// <summary>El motor quitó de verdad lo eliminado (antes de generar un archivo): otra numeración, y nada de eso se deshace.</summary>
     private void NotesRenumbered()
     {
-        _undoDepth = 0;
+        ForgetUndo();
         _pageAnnotations.Clear();
         _expanded.Clear();
         SelectComment(null);
