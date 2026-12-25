@@ -282,16 +282,26 @@ public sealed partial class Pruebas : Instrumentation
         var at = At(0.5, 0.5);
         for (int turn = 0; turn < 2; turn++)
         {
-            for (int i = 0; i < 2; i++)
+            // Android solo acepta como doble el segundo toque que llega a tiempo. Si el emulador se detuvo entre los dos, no lo fue: se repite.
+            long between = long.MaxValue;
+            double before = OnWindow(() => Strip.Zoom);
+            for (int attempt = 0; attempt < 4 && between >= ViewConfiguration.DoubleTapTimeout; attempt++)
             {
-                long down = SystemClock.UptimeMillis();
-                Touch(MotionEventActions.Down, down, at);
-                Thread.Sleep(30);
-                Touch(MotionEventActions.Up, down, at);
-                Thread.Sleep(60);
+                if (attempt > 0) Thread.Sleep(1000);
+                if (OnWindow(() => Strip.Zoom) != before) break; // sí lo tomó como doble
+                long first = SystemClock.UptimeMillis();
+                for (int i = 0; i < 2; i++)
+                {
+                    long down = SystemClock.UptimeMillis();
+                    Touch(MotionEventActions.Down, down, at);
+                    if (i == 1) between = SystemClock.UptimeMillis() - first;
+                    Thread.Sleep(30);
+                    Touch(MotionEventActions.Up, down, at);
+                    Thread.Sleep(60);
+                }
             }
             double wanted = turn == 0 ? 2.5 : 1;
-            Until(() => Math.Abs(Strip.Zoom - wanted) < 0.01, $"El acercamiento debía llegar a {wanted}", 5);
+            Until(() => Math.Abs(Strip.Zoom - wanted) < 0.01, $"El acercamiento debía llegar a {wanted}; entre toques pasaron {between} ms", 5);
             Sharp();
             if (turn == 0) Shot("acercado");
             Thread.Sleep(500); // que el toque siguiente sea otro

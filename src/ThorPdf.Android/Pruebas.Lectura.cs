@@ -300,15 +300,13 @@ public sealed partial class Pruebas
     private void Remade(Action change)
     {
         var before = _window;
-        using var watch = AddMonitor("thorpdf.MainActivity", null, false)!;
         change();
-        Until(() => watch.LastActivity is MainActivity now && !ReferenceEquals(now, before), "No volvió a crearse", 20);
-        while (!ReferenceEquals(_window, watch.LastActivity)) // al cambiar tamaño y densidad, Android puede rehacerla más de una vez
+        Until(() => !ReferenceEquals(MainActivity.Latest, before), "No volvió a crearse", 20);
+        while (!ReferenceEquals(_window, MainActivity.Latest)) // al cambiar tamaño y densidad, Android puede rehacerla más de una vez
         {
-            _window = (MainActivity)watch.LastActivity!;
+            _window = MainActivity.Latest!;
             Thread.Sleep(1500);
         }
-        RemoveMonitor(watch);
     }
 
     private void OpensFromOutside()
@@ -327,10 +325,9 @@ public sealed partial class Pruebas
         // Y otra vez cuando la nueva todavía no termina de abrirlos.
         Remade(() =>
         {
-            using var next = AddMonitor("thorpdf.MainActivity", null, false)!;
             OnWindow(() => _window.Recreate());
-            var early = (MainActivity?)WaitForMonitorWithTimeout(next, 20000) ?? throw new TimeoutException("No volvió a crearse la primera vez");
-            OnWindow(early.Recreate);
+            Until(() => !ReferenceEquals(MainActivity.Latest, _window), "No volvió a crearse la primera vez", 20);
+            OnWindow(() => MainActivity.Latest!.Recreate());
         });
         Until(() => _window.Sessions.Count == 2 && _window.Pdf?.Title == "Segundo.pdf", "Se perdieron documentos al rehacerse dos veces");
         Sharp();

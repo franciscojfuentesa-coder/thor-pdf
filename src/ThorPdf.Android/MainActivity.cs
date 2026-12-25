@@ -43,9 +43,17 @@ public sealed partial class MainActivity : Activity
     internal string Status => _status.Text ?? "";
     internal Dialog? Asking { get; private set; }
 
+#if THOR_PRUEBAS
+    /// <summary>La ventana más reciente. Las pruebas la siguen por aquí: en Android 10 el sistema no siempre avisa que la rehízo.</summary>
+    internal static MainActivity? Latest { get; private set; }
+#endif
+
     protected override void OnCreate(Bundle? state)
     {
         base.OnCreate(state);
+#if THOR_PRUEBAS
+        Latest = this;
+#endif
         LoadLanguage();
         Palette.Follow(Resources!.Configuration);
         LoadRecents();
