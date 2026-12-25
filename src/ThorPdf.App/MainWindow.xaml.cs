@@ -553,14 +553,6 @@ public partial class MainWindow : Window
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller) return;
         HideNoteTip();
         PlaceNoteCard();
-        var host = GetPagesHost();
-        if (host is not null && IsNewPanel(host) && doc.PlaceShown)
-        {
-            // La vista volvió al comienzo sin que nadie lo pidiera: se repone el lugar, que todavía es el de antes.
-            doc.PlaceShown = false;
-            Dispatcher.InvokeAsync(() => ShowLastPlace(doc), DispatcherPriority.Loaded);
-            return;
-        }
         // Cambió el área visible (ventana, panel lateral): en «Una página» y «Dos páginas» se vuelve a encajar.
         // Se mira el tamaño del visor (no el área útil), para no oscilar cuando aparecen o desaparecen las barras.
         var size = new Size(Math.Round(scroller.ActualWidth), Math.Round(scroller.ActualHeight));
@@ -576,7 +568,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (host is not null && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
+        if (GetPagesHost() is { } host && PageInView(doc, host, scroller) is { } reading) doc.CurrentPage = reading;
         KeepPlace(doc);
         UpdatePageBox();
     }

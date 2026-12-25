@@ -218,21 +218,19 @@ public partial class MainWindow
         }
         if (doc.Place is { } place && place.IsValid(doc.PageCount)) ShowPlace(doc, place);
         else FitWidth(doc);
-        if (GetPagesHost() is { } host) IsNewPanel(host);
         doc.PlaceShown = true;
     }
 
-    /// <summary>El panel que muestra las páginas. Sin retenerlo: uno ya descartado guardaría las filas de un documento cerrado.</summary>
-    private readonly WeakReference<Panel?> _pagesPanel = new(null);
-
     /// <summary>
-    /// Al cambiar entre claro y oscuro, WPF descarta el panel de las páginas y arma otro, que empieza en la primera. Dice si es otro que la última vez.
+    /// Antes de cambiar entre claro y oscuro: WPF vuelve a aplicar todos los estilos y la vista queda al comienzo. Se anota el lugar y se repone después,
+    /// antes de que se dibuje.
     /// </summary>
-    private bool IsNewPanel(ItemsControl host)
+    internal void KeepPlaceThroughTheme()
     {
-        if (FindDescendant<VirtualizingStackPanel>(host) is not { } panel || (_pagesPanel.TryGetTarget(out var known) && known == panel)) return false;
-        _pagesPanel.SetTarget(panel);
-        return true;
+        if (Current is not { IsLoaded: true, PlaceShown: true } doc) return;
+        doc.Place = CapturePlace(doc);
+        doc.PlaceShown = false; // mientras tanto, el comienzo no cuenta como lugar
+        Dispatcher.InvokeAsync(() => ShowLastPlace(doc), DispatcherPriority.DataBind);
     }
 
     /// <summary>Anota en los recientes por dónde iba la lectura, si se recuerdan y el archivo sigue siendo el que se leyó.</summary>

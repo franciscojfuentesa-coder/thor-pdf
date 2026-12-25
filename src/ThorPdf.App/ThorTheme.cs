@@ -68,7 +68,11 @@ internal static class ThorTheme
             AppTheme.Dark => ThemeMode.Dark,
             _ => ThemeMode.System,
         };
-        if (app.ThemeMode != mode) app.ThemeMode = mode;
+        if (app.ThemeMode != mode)
+        {
+            foreach (var window in app.Windows.OfType<MainWindow>()) window.KeepPlaceThroughTheme();
+            app.ThemeMode = mode;
+        }
         Apply(app.Resources);
         RefreshCommentSize(app);
     }
