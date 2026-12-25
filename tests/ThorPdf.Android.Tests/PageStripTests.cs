@@ -92,6 +92,28 @@ public sealed class PageStripTests
         Assert.Equal(9, strip.CurrentPage);
     }
 
+    /// <summary>Lo que se recuerda es la página a la que se fue, no el final de la anterior, con cualquier ancho y zoom.</summary>
+    [Theory]
+    [InlineData(1080, 1)]
+    [InlineData(411, 1)]
+    [InlineData(733, 1.7)]
+    [InlineData(1600, 3.3)]
+    public void GoToPage_IsRememberedAsThatPage(double width, double zoom)
+    {
+        var strip = Strip(60, width);
+        strip.ZoomTo(zoom, 200, 400);
+        for (int page = 0; page < 55; page++)
+        {
+            strip.GoToPage(page);
+            var place = strip.Current;
+            Assert.Equal(page, place.Page);
+            double y = strip.Y;
+            strip.ScrollTo(0, 0);
+            strip.GoTo(place);
+            Assert.Equal(y, strip.Y, 3);
+        }
+    }
+
     [Fact]
     public void BrokenPlaces_AreTamed()
     {

@@ -117,7 +117,7 @@ public sealed class PageStrip
         while (low < high)
         {
             int middle = (low + high) / 2;
-            if (_tops[middle] + PageHeight(middle) >= y) high = middle;
+            if (_tops[middle] + PageHeight(middle) > y + 0.5) high = middle; // en el borde justo ya no se ve nada de ella
             else low = middle + 1;
         }
         return low;
