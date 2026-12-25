@@ -351,7 +351,7 @@ public sealed partial class UnfinishedParagraphTests
             return read.Result;
         }
         string text = Text();
-        Assert.Contains("se aplicó", text, StringComparison.Ordinal);
+        Assert.True(text.Contains("se aplicó", StringComparison.Ordinal), text);
         string recognized = Text(1);
         Assert.Contains("450000", recognized, StringComparison.Ordinal);
         Change(s.Editing);
