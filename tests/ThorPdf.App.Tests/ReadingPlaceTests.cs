@@ -396,18 +396,18 @@ public sealed class ReadingPlaceTests : IDisposable
     {
         bool was = MainWindow.Antes;
         MainWindow.Antes = antes;
-        var doc = Open(w, File_("Largo.pdf", 2000));
+        var doc = Open(w, File_("Largo.pdf", 600));
         var scroller = Scroller(w);
         for (int i = 0; i < 100; i++) { scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 90); scroller.UpdateLayout(); }
         MainWindow.Ticks = 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < 1500; i++) { scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 90); scroller.UpdateLayout(); if (i % 10 == 0) WpfThread.Pump(); }
-        double each = MainWindow.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 1500, all = clock.Elapsed.TotalMilliseconds / 1500;
+        for (int i = 0; i < 600; i++) { scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 90); scroller.UpdateLayout(); if (i % 10 == 0) WpfThread.Pump(); }
+        double each = MainWindow.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 600, all = clock.Elapsed.TotalMilliseconds / 600;
         MainWindow.Ticks = 0;
         for (int i = 0; i < 40; i++) { scroller.ScrollToVerticalOffset(i % 2 == 0 ? scroller.ExtentHeight * 0.9 : 0); scroller.UpdateLayout(); WpfThread.Pump(); }
         double far = MainWindow.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 40;
         MainWindow.Antes = was;
-        DocumentNoticesTests.Report($"SALTO RODAR antes={antes}: buscar la página {each:0.000} ms por paso, paso completo {all:0.00} ms; de punta a punta de 2000 páginas {far:0.000} ms");
+        DocumentNoticesTests.Report($"SALTO RODAR antes={antes}: buscar la página {each:0.000} ms por paso, paso completo {all:0.00} ms; de punta a punta de 600 páginas {far:0.000} ms");
     });
 
     [Fact]

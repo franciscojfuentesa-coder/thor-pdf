@@ -130,9 +130,13 @@ public sealed class PreferencesWindowTests : IDisposable
     /// El recorrido del informe de la beta 8, por el camino real: documento abierto con un cambio sin guardar, Ctrl+, (cuadro
     /// modal), y todas las transiciones con la misma ventana.
     /// </summary>
-    [Fact]
-    public void EveryChange_WithTheSameWindowOpen_AndADocumentWithPendingChanges() => WpfThread.Run(() =>
+    [Theory]
+    [InlineData(false, 1)] [InlineData(true, 1)] [InlineData(false, 2)] [InlineData(true, 2)] [InlineData(false, 3)] [InlineData(true, 3)]
+    public void EveryChange_WithTheSameWindowOpen_AndADocumentWithPendingChanges(bool antes, int vez) => WpfThread.Run(() =>
     {
+        MainWindow.Antes = antes;
+        int malas = 0, pasos = 0;
+        string ultimo = "";
         Prepare();
         string path = Path.Combine(_dir, "Ejemplo.pdf");
         EngineMemoryExperiment.WriteIllustrated(path, 6, withText: true);
@@ -162,8 +166,20 @@ public sealed class PreferencesWindowTests : IDisposable
                     var controls = Controls(preferences);
                     void Step(Action change)
                     {
+                        MainWindow.Rastro = [];
+                        main.Anota("previo");
                         change();
                         WpfThread.Pump();
+                        main.Anota("final");
+                        pasos++;
+                        string ahora = MainWindow.Rastro[^1];
+                        if (ahora != ultimo && pasos > 1 && malas < 6 || doc.CurrentPage != before.CurrentPage && malas < 6)
+                        {
+                            malas++;
+                            DocumentNoticesTests.Report($"SALTO PREFERENCIAS antes={antes} {vez} paso {pasos}: " + string.Join(" | ", MainWindow.Rastro));
+                        }
+                        ultimo = ahora;
+                        MainWindow.Rastro = null;
                         AssertInSync(preferences);
                         Assert.True(preferences.IsVisible);
                         Assert.Equal(controls, Controls(preferences)); // los mismos controles: la ventana no se rearma
@@ -217,6 +233,7 @@ public sealed class PreferencesWindowTests : IDisposable
                 }
                 finally
                 {
+                    DocumentNoticesTests.Report($"SALTO PREFERENCIAS FIN antes={antes} {vez}: {pasos} pasos, {malas} raros, falla {failure?.Message.Split('\n')[0]}");
                     preferences.Close();
                 }
             }, System.Windows.Threading.DispatcherPriority.Background);
