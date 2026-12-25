@@ -1021,6 +1021,12 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _cancelSplit is { IsCancellationRequested: false } split)
+        {
+            split.Cancel();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && CancelTabDrag())
         {
             e.Handled = true;
@@ -1927,7 +1933,7 @@ public partial class MainWindow : Window
     private async void Organize(OrganizeOperation initial)
     {
         if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc)) return;
-        if (OrganizeDialog.Ask(this, doc.Title, doc.PageCount, doc.CurrentPage, initial) is not { } choice) return;
+        if (OrganizeDialog.Ask(this, doc.Title, doc.PageCount, doc.CurrentPage, initial, OutlineOf(doc)) is not { } choice) return;
 
         switch (choice.Operation)
         {
@@ -1950,17 +1956,27 @@ public partial class MainWindow : Window
                 break;
             }
             case OrganizeOperation.Split:
-                _ = SplitAsync(doc, choice.SplitEvery);
+                _ = SplitAsync(doc, choice.Split!);
                 break;
         }
     }
 
-    private static void ShowAssemblyRestricted(Window owner, string name) =>
+    /// <summary>Recibe el nombre del documento restringido en vez de mostrar el aviso (solo en las pruebas).</summary>
+    internal static Action<string>? Restricted { get; set; }
+
+    private static void ShowAssemblyRestricted(Window owner, string name)
+    {
+        if (Restricted is { } restricted)
+        {
+            restricted(name);
+            return;
+        }
         MessageBox.Show(owner,
             L.F($"«{name}» está protegido por su autor: permite verlo, buscar e imprimir, pero no modificarlo ni reorganizar sus páginas " +
             $"(tampoco extraerlas ni combinarlas con otros documentos).\n\n" +
             $"THOR PDF respeta esa restricción. Si necesita esas páginas en otro documento, pida al autor una versión sin restricciones."),
             L.T("Documento protegido"), MessageBoxButton.OK, MessageBoxImage.Information);
+    }
 
     /// <summary>Texto corto para el nombre sugerido: «1-3», «5», «2, 4».</summary>
     private static string Describe(int[] indices)
@@ -2011,7 +2027,8 @@ public partial class MainWindow : Window
 
     private static PagePick[] AllPages(DocumentViewModel doc) => [.. Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0))];
 
-    private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)
+    /// <param name="keepSources">Los otros PDF cargados se siguen usando si esto no termina bien: los suelta quien llama.</param>
+    private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null, bool keepSources = false)
     {
         owner ??= this;
         if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, owner, picks) || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
@@ -2020,7 +2037,7 @@ public partial class MainWindow : Window
         {
             StatusText.Text = L.T("Generando el documento en el motor aislado…");
             Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
+            byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None);
             await WriteAtomicAsync(target, pdf, client, doc);
             Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).");
@@ -2040,54 +2057,6 @@ public partial class MainWindow : Window
             StatusText.Text = L.T("No se pudo guardar el resultado.");
             ErrorDialog.Show(owner, L.T("No se pudo generar el documento nuevo."), ex);
             return false;
-        }
-        finally
-        {
-            Mouse.OverrideCursor = null;
-            _organizing = false;
-        }
-    }
-
-    private async Task SplitAsync(DocumentViewModel doc, int every)
-    {
-        if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, this, AllPages(doc)) || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
-        string dir = Path.GetDirectoryName(baseTarget)!;
-        string stem = Path.GetFileNameWithoutExtension(baseTarget);
-        int parts = (doc.PageCount + every - 1) / every;
-        var targets = Enumerable.Range(1, parts).Select(n => Path.Combine(dir, $"{stem} {n}.pdf")).ToArray();
-
-        int existing = targets.Count(File.Exists);
-        if (existing > 0 && MessageBox.Show(this,
-                L.F($"Ya existen {existing} de los {parts} archivos que se van a crear ({Path.GetFileName(targets.First(File.Exists))}…). ¿Desea reemplazarlos?"),
-                L.T("Dividir documento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        _organizing = true;
-        Mouse.OverrideCursor = Cursors.Wait;
-        int done = 0;
-        try
-        {
-            for (int n = 0; n < parts; n++)
-            {
-                StatusText.Text = L.F($"Dividiendo: parte {n + 1} de {parts}…");
-                int from = n * every, to = Math.Min(doc.PageCount, from + every);
-                var picks = Enumerable.Range(from, to - from).Select(i => new PagePick(0, i, 0)).ToArray();
-                byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
-                await WriteAtomicAsync(targets[n], pdf, client, doc);
-                done++;
-            }
-            Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"Documento dividido en {parts} archivos en {dir}.");
-            MessageBox.Show(this, L.F($"Se crearon {parts} archivos en:\n{dir}\n\n{Path.GetFileName(targets[0])} … {Path.GetFileName(targets[^1])}"),
-                L.T("Dividir documento"), MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"La división se detuvo tras {done} de {parts} archivos.");
-            ErrorDialog.Show(this, L.F($"No se pudo completar la división ({done} de {parts} archivos creados)."), ex);
         }
         finally
         {
@@ -3392,30 +3361,6 @@ public partial class MainWindow : Window
 
     private void OrganizerView_Executed(object sender, ExecutedRoutedEventArgs e) => OrganizerView_Click(sender, e);
 
-    private async void OrganizerView_Click(object sender, RoutedEventArgs e)
-    {
-        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        _sources.Clear();
-        var window = new OrganizerWindow(doc,
-            (owner, picks) => BuildAndSaveAsync(doc, picks, L.T(" - organizado"), L.T("Documento organizado"), owner),
-            async owner =>
-            {
-                var dialog = new OpenFileDialog { Filter = L.T("Documentos PDF (*.pdf)|*.pdf"), Title = L.T("Elija el PDF cuyas páginas se insertarán") };
-                if (dialog.ShowDialog(owner) != true) return null;
-                try
-                {
-                    return await LoadSourceFileAsync(client, dialog.FileName, owner);
-                }
-                catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
-                {
-                    ErrorDialog.Show(owner, L.T("No se pudo insertar ese PDF."), ex);
-                    return null;
-                }
-            })
-        { Owner = this };
-        window.ShowDialog();
-    }
-
     /// <summary>
     /// Guarda un PDF recién generado: se escribe aparte, se comprueba y solo entonces reemplaza al que hubiera.
     /// </summary>
@@ -3434,8 +3379,16 @@ public partial class MainWindow : Window
         if (pdf.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
     }
 
+    /// <summary>Recibe el archivo creado en vez de preguntar si abrirlo (solo en las pruebas).</summary>
+    internal Action<string>? Created { get; set; }
+
     private void OfferToOpen(string path, Window? owner = null)
     {
+        if (Created is { } created)
+        {
+            created(path);
+            return;
+        }
         if (MessageBox.Show(owner ?? this, L.F($"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?"), "THOR PDF",
                 MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
         {

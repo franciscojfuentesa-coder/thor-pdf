@@ -640,7 +640,7 @@
             <!-- Organizar -->
             <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonOrganize, Converter={StaticResource BoolToVisibility}}">
                 <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A9;" Content="{local:T 'Organizar con miniaturas'}" Click="OrganizerView_Click"
-                        ToolTip="{local:T 'Reordenar arrastrando, girar, eliminar e insertar páginas (Ctrl+Mayús+O)'}" />
+                        ToolTip="{local:T 'Reordenar arrastrando, girar, recortar, duplicar, eliminar e insertar páginas (Ctrl+Mayús+O)'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
                 <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8CB;" Content="{local:T 'Extraer o reordenar'}" Click="Organize_Click"
                         ToolTip="{local:T 'Guarda en un PDF nuevo las páginas que elija, en el orden que indique'}" />
@@ -649,9 +649,11 @@
                 <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7AD;" Content="{local:T 'Girar de forma permanente'}" Click="OrganizeRotate_Click"
                         ToolTip="{local:T 'Guarda una copia con las páginas giradas para siempre, no solo en pantalla'}" />
                 <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8C6;" Content="{local:T 'Dividir'}" Click="OrganizeSplit_Click"
-                        ToolTip="{local:T 'Separa el documento en varios PDF'}" />
+                        ToolTip="{local:T 'Separa el documento en varios PDF: por cantidad de páginas, por tamaño o según su índice'}" />
                 <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;" Content="{local:T 'Combinar con otros PDF'}" Click="Merge_Click"
                         ToolTip="{local:T 'Une este documento con otros en un solo PDF nuevo'}" />
+                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8AB;" Content="{local:T 'Intercalar'}" Click="Interleave_Click"
+                        ToolTip="{local:T 'Alterna las páginas de este documento con las de otro: sirve para juntar anversos y reversos escaneados por separado'}" />
             </local:ToolRow>
 
             <!-- Proteger -->
@@ -1004,7 +1006,7 @@
                                         <DockPanel>
                                         <Button DockPanel.Dock="Top" Content="{local:T 'Organizar páginas…'}" Margin="4,6,4,2" HorizontalAlignment="Stretch"
                                                 Click="OrganizerView_Click"
-                                                ToolTip="{local:T 'Reordenar arrastrando, girar, eliminar e insertar páginas (Ctrl+Mayús+O)'}" />
+                                                ToolTip="{local:T 'Reordenar arrastrando, girar, recortar, duplicar, eliminar e insertar páginas (Ctrl+Mayús+O)'}" />
                                         <ListBox x:Name="ThumbList" ItemsSource="{Binding Pages}" SelectedItem="{Binding CurrentPageItem, Mode=OneWay}" BorderThickness="0"
                                                  Loaded="ThumbList_Loaded" Unloaded="ThumbList_Unloaded"
                                                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"

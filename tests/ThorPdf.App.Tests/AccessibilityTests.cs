@@ -145,6 +145,11 @@ public sealed class AccessibilityTests : IDisposable
                 ("atajos", () => new ShortcutsWindow()), ("informe", () => new ReportWindow("Informe", @"C:\Ejemplos\Copia.pdf", report)),
                 ("contraseña", () => Private(typeof(PasswordDialog), "Contrato.pdf", false, false, null)), ("proteger", () => Private(typeof(ProtectDialog), "Contrato.pdf")),
                 ("comprimir", () => Private(typeof(CompressDialog), "Contrato.pdf")),
+                ("organizar", () => new OrganizeDialog("Contrato", 48, 3, OrganizeOperation.Extract, [])),
+                ("dividir", () => new OrganizeDialog("Contrato", 48, 3, OrganizeOperation.Split, [new(0, "Uno", 0), new(0, "Dos", 9), new(1, "Dos A", 12)])),
+                ("en-blanco", () => new BlankPageDialog(new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }, true)),
+                ("recortar", () => new PageShapeDialog([new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }])),
+                ("intercalar", () => new InterleaveDialog("Anversos.pdf", 12, "Reversos.pdf", 11)),
                 ("limpiar", () => Private(typeof(SanitizeDialog), "Contrato.pdf", new HiddenDataReport(["Autor: Ejemplo"], 2, 1, 5, 3, true) { FilledFields = 4, Layers = 2, HiddenLayers = 1, LayerPages = [0], Signatures = 1 })),
                 ("disco", () => new SaveProblemDialog(SaveProblem.From(new DiskFullException(325_600_000, 125_900_000, new IOException("", unchecked((int)0x80070070))))!, @"C:\Ejemplos\Contrato.pdf")),
             };

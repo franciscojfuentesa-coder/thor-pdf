@@ -523,7 +523,7 @@ public sealed class RenderClient : IAsyncDisposable
     /// <summary>Suelta los documentos cargados para combinar: ya no se van a usar.</summary>
     public async Task ReleaseSourcesAsync(CancellationToken ct)
     {
-        var (type, _) = await RequestAsync(MessageType.ReleaseSources, [], Limits.RequestTimeout, ct).ConfigureAwait(false);
+        var (type, _) = await RequestAsync(MessageType.ReleaseSources, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.Ok);
     }
 
