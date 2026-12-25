@@ -119,9 +119,9 @@ Un PDF normal de 60 o de 400 MB se abre en el motor casi sin demora; con la tabl
 
 ## Pruebas
 
-**Beta.3.1: @@RES@@**
+**Beta.3.1: 543 de 543 aprobadas** (173 de lógica, 164 del motor, 206 de la ventana), en la [compilación final](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51690644133), commit e82b8b3. Lo posterior es documentación y el retiro de un paso temporal que mostraba capturas en el registro.
 
-Beta.3: 534 de 534 aprobadas (173 de lógica, 155 del motor, 206 de la ventana), en la [compilación final](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51686283520), commit 5cac4a2. Lo posterior es solo documentación. La beta.2 tenía 510; ninguna se quitó. La primera compilación de esta beta tuvo 12 fallos en las pruebas de la ventana: unos eran de las pruebas y otros, defectos reales de accesibilidad, ya corregidos.
+Beta.3: 534 de 534 aprobadas (173 de lógica, 155 del motor, 206 de la ventana), en la [compilación de la beta.3](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51686283520), commit 5cac4a2. Lo posterior es solo documentación. La beta.2 tenía 510; ninguna se quitó. La primera compilación de esta beta tuvo 12 fallos en las pruebas de la ventana: unos eran de las pruebas y otros, defectos reales de accesibilidad, ya corregidos.
 
 ## Seguridad
 
