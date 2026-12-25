@@ -20,7 +20,9 @@
 | Change the document's text or images | Edit › Edit text / Images |
 | Sign with my handwritten signature | Comment › Sign |
 | Fill in a form | Click the field, or use the Form tab of the side panel |
-| Reorder, rotate, delete or insert pages | Organize › Organize with thumbnails |
+| Reorder, rotate, crop, duplicate, delete or insert pages | Organize › Organize with thumbnails |
+| Split a PDF, by pages, by size or by its outline | Organize › Split |
+| Join front and back sides scanned separately | Organize › Interleave |
 | Save with comments | Ctrl+S · Save as (Ctrl+Shift+S) for PDF, Word, Excel, PowerPoint, text or images |
 | Protect with a password | Protect › Set password |
 | Remove hidden data before sharing | Protect › Clean hidden data |
@@ -92,6 +94,54 @@
 - **Your name:** in Preferences › Comments. It is optional, is written inside the PDF, and applies to new notes, replies, states, highlights,
   drawings, text boxes, stamps and handwritten signatures. It does not change the author of what already exists.
 - **Locked comments** can be read and answered (unless they are read-only), not changed or deleted. If the PDF does not allow comments, they can only be read.
+
+## Organizing pages
+
+In **Organize with thumbnails** nothing changes until you press “Save as new PDF…”, and the original file is not touched.
+
+- **Select several:** Ctrl+click, Shift+click or “Select” (all, odd, even, invert). Whatever you do applies to all the selected pages.
+- **Undo and redo:** Ctrl+Z and Ctrl+Y, step by step, until you save.
+- **Duplicate:** Ctrl+D. The copy is independent: changing a comment on one does not change the other.
+- **Insert:** a blank page (same size as the selected one, letter, oficio 216 × 330 mm, A4…), a file, or pages from another tab. You can also copy
+  them with Ctrl+C and paste them with Ctrl+V into another document. If a PDF does not allow its pages to be taken out, THOR respects it.
+- **Crop or resize:** these are two different things. Cropping **hides** the margins, but what is in them stays inside the PDF: do not use it to remove
+  data. Paper size changes the page dimensions and, if you wish, fits the content.
+- **Split by size:** each file is created and actually measured. If a single page already exceeds the maximum, it stays on its own and you are told which one. Esc cancels.
+- **Split by outline:** choose the level. Anything before the first heading goes into a file called “Beginning”.
+- **Extracting, deleting and rotating a range** accept “even only” or “odd only” within that range.
+- **Interleave:** alternates the pages of two documents. If the second one is reversed, tick the box. Extra pages go at the end.
+
+## Moving and changing images
+
+Edit › Images. Click an image to select it; its tools are in the second row.
+
+- **Size:** drag a corner. Proportions are kept; hold Shift, or turn off the padlock, to change width and height separately. You can also type the width or height in
+  millimeters and press Enter.
+- **Move:** drag it, or use the arrow keys: 0.5 mm per press, 5 mm with Shift. While dragging it lines up with other images, paragraphs and the center of the page. Turn that
+  off with “Align when moving”, or for a moment with Alt.
+- **Rotation and transparency:** type the degrees or the percentage, or use the quarter-turn buttons. A tilted image can only be resized proportionally.
+- **Crop:** drag the corners and press Enter; Esc cancels. Nothing else on the page moves. Cropping **hides**: the removed part may still be inside the file. To delete
+  information use Protect › Mark areas.
+- **Copy and paste:** Ctrl+C and Ctrl+V, to another page or to another open document that is also in Edit › Images. The first one doesn't change. It doesn't go through the
+  Windows clipboard. A password-protected PDF can't be modified, and its images can't be copied either.
+
+Ctrl+Z undoes each change.
+
+## Compressing
+
+Convert › Compress PDF, or the arrow next to Save › Save a lighter copy. Only the photos change: text and drawings stay the same, and the original isn't touched.
+
+- **Three levels:** high quality (200 dpi), balanced (150) and maximum reduction (100).
+- **Custom:** type the resolution (50 to 600 dpi) and the quality (20 to 95). An **estimate** appears below; the real size is known after compressing.
+- **Smaller than…:** type the MB. THOR tries up to three qualities and keeps the best one that fits. If none fits, it tells you the exact size of the smallest result: it never turns pages into photos
+  to get there. Esc cancels when the current attempt ends.
+- **Before and after:** it opens the page where the change is most noticeable. Zoom in to check small lettering inside photos. “Discard” saves nothing.
+
+Photos repeated on several pages and those with transparency are left as they are.
+
+## Printing
+
+If the document has comments, THOR asks whether to print them and shows how the sheet will look. It doesn't depend on “Hide comments”, which is for the screen only.
 
 ## Preferences (Ctrl+,)
 

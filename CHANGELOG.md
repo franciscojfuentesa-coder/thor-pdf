@@ -2,6 +2,48 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.8-beta.3] — 2026-12-25
+
+Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
+
+### Añadido
+
+- **Comprimir hasta un tamaño:** por ejemplo, que pese menos de 5 MB. Prueba hasta tres calidades y mide cada archivo. Si no cabe, dice cuánto pesa exactamente lo que logró.
+- **Compresión personalizada:** resolución y calidad a mano, con una estimación del tamaño.
+- **Comparar antes de guardar** una página comprimida con la original, a la misma escala.
+- **Guardar una copia más liviana**, en la flecha de Guardar. Guardar nunca comprime por su cuenta.
+
+### Corregido
+
+- **Dividir por tamaño** se detenía con un error si el mejor intento no era el último (beta.1).
+
+## [1.3.8-beta.2] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Imágenes:** ancho y alto en milímetros con bloqueo de proporciones, ajuste fino con las flechas, giro, transparencia, recorte, y alineación con otras imágenes, los párrafos y el centro de
+  la página.
+- **Copiar imágenes** a otra página o a otro documento.
+- **Imprimir con o sin comentarios**, con vista previa, si el documento tiene.
+
+### Corregido
+
+- Mover una imagen que sale en parte de la página la achicaba o la corría de más. Venía de versiones anteriores.
+- Después de cada cambio la imagen sigue elegida.
+
+## [1.3.8-beta.1] — 2026-12-25
+
+Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7. Resultados: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
+
+### Añadido
+
+- **Organizar con miniaturas:** páginas en blanco y duplicadas, recortar, cambiar el tamaño del papel, copiar páginas entre documentos, elegir pares o impares, y deshacer y rehacer cada paso.
+- **Dividir por tamaño o según el índice.** Cada archivo se mide de verdad, y se avisa si una página sola ya supera el máximo.
+- **Intercalar** dos documentos, con el segundo al revés si hace falta.
+- **Pares e impares** dentro de un intervalo al extraer, eliminar y girar.
+
 ## [1.3.7-beta.3] — 2026-12-25
 
 Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.7.md](docs/pruebas/resultados-1.3.7.md).

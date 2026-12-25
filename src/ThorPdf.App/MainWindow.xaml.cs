@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Deactivated += (_, _) => ReleaseArrow();
         Tabs.ItemsSource = _documents;
         DocTabStrip.ItemsSource = _documents; // pestañas en la barra de título, misma selección que Tabs
         DocTabStrip.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(DocTabStrip_MouseLeftButtonDown), handledEventsToo: true);
@@ -1008,7 +1009,18 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && _cancelWork is { IsCancellationRequested: false } work)
+        {
+            work.Cancel();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && CancelTabDrag())
+        {
+            e.Handled = true;
+            return;
+        }
+        if (HandleImageKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
         {
             e.Handled = true;
             return;
@@ -1914,7 +1926,7 @@ public partial class MainWindow : Window
     private async void Organize(OrganizeOperation initial)
     {
         if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc)) return;
-        if (OrganizeDialog.Ask(this, doc.Title, doc.PageCount, doc.CurrentPage, initial) is not { } choice) return;
+        if (OrganizeDialog.Ask(this, doc.Title, doc.PageCount, doc.CurrentPage, initial, OutlineOf(doc)) is not { } choice) return;
 
         switch (choice.Operation)
         {
@@ -1937,17 +1949,27 @@ public partial class MainWindow : Window
                 break;
             }
             case OrganizeOperation.Split:
-                _ = SplitAsync(doc, choice.SplitEvery);
+                _ = SplitAsync(doc, choice.Split!);
                 break;
         }
     }
 
-    private static void ShowAssemblyRestricted(Window owner, string name) =>
+    /// <summary>Recibe el nombre del documento restringido en vez de mostrar el aviso (solo en las pruebas).</summary>
+    internal static Action<string>? Restricted { get; set; }
+
+    private static void ShowAssemblyRestricted(Window owner, string name)
+    {
+        if (Restricted is { } restricted)
+        {
+            restricted(name);
+            return;
+        }
         MessageBox.Show(owner,
             L.F($"«{name}» está protegido por su autor: permite verlo, buscar e imprimir, pero no modificarlo ni reorganizar sus páginas " +
             $"(tampoco extraerlas ni combinarlas con otros documentos).\n\n" +
             $"THOR PDF respeta esa restricción. Si necesita esas páginas en otro documento, pida al autor una versión sin restricciones."),
             L.T("Documento protegido"), MessageBoxButton.OK, MessageBoxImage.Information);
+    }
 
     /// <summary>Texto corto para el nombre sugerido: «1-3», «5», «2, 4».</summary>
     private static string Describe(int[] indices)
@@ -1998,7 +2020,8 @@ public partial class MainWindow : Window
 
     private static PagePick[] AllPages(DocumentViewModel doc) => [.. Enumerable.Range(0, doc.PageCount).Select(i => new PagePick(0, i, 0))];
 
-    private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null)
+    /// <param name="keepSources">Los otros PDF cargados se siguen usando si esto no termina bien: los suelta quien llama.</param>
+    private async Task<bool> BuildAndSaveAsync(DocumentViewModel doc, PagePick[] picks, string suffix, string doneMessage, Window? owner = null, bool keepSources = false)
     {
         owner ??= this;
         if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, owner, picks) || AskTarget(doc, suffix, L.T("Guardar el resultado como"), owner) is not { } target) return false;
@@ -2007,7 +2030,7 @@ public partial class MainWindow : Window
         {
             StatusText.Text = L.T("Generando el documento en el motor aislado…");
             Mouse.OverrideCursor = Cursors.Wait;
-            byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
+            byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks, keepSources), CancellationToken.None);
             await WriteAtomicAsync(target, pdf, client, doc);
             Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"{doneMessage}: {target} ({picks.Length} páginas, {pdf.Length / 1024.0:N0} KB).");
@@ -2027,54 +2050,6 @@ public partial class MainWindow : Window
             StatusText.Text = L.T("No se pudo guardar el resultado.");
             ErrorDialog.Show(owner, L.T("No se pudo generar el documento nuevo."), ex);
             return false;
-        }
-        finally
-        {
-            Mouse.OverrideCursor = null;
-            _organizing = false;
-        }
-    }
-
-    private async Task SplitAsync(DocumentViewModel doc, int every)
-    {
-        if (doc.Client is not { } client || !await AcceptPlainResultAsync(doc, this, AllPages(doc)) || AskTarget(doc, L.T(" - parte"), L.T("Nombre base de las partes (se añadirá 1, 2, 3…)")) is not { } baseTarget) return;
-        string dir = Path.GetDirectoryName(baseTarget)!;
-        string stem = Path.GetFileNameWithoutExtension(baseTarget);
-        int parts = (doc.PageCount + every - 1) / every;
-        var targets = Enumerable.Range(1, parts).Select(n => Path.Combine(dir, $"{stem} {n}.pdf")).ToArray();
-
-        int existing = targets.Count(File.Exists);
-        if (existing > 0 && MessageBox.Show(this,
-                L.F($"Ya existen {existing} de los {parts} archivos que se van a crear ({Path.GetFileName(targets.First(File.Exists))}…). ¿Desea reemplazarlos?"),
-                L.T("Dividir documento"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        _organizing = true;
-        Mouse.OverrideCursor = Cursors.Wait;
-        int done = 0;
-        try
-        {
-            for (int n = 0; n < parts; n++)
-            {
-                StatusText.Text = L.F($"Dividiendo: parte {n + 1} de {parts}…");
-                int from = n * every, to = Math.Min(doc.PageCount, from + every);
-                var picks = Enumerable.Range(from, to - from).Select(i => new PagePick(0, i, 0)).ToArray();
-                byte[] pdf = await client.BuildDocumentAsync(new BuildDocumentRequest(picks), CancellationToken.None);
-                await WriteAtomicAsync(targets[n], pdf, client, doc);
-                done++;
-            }
-            Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"Documento dividido en {parts} archivos en {dir}.");
-            MessageBox.Show(this, L.F($"Se crearon {parts} archivos en:\n{dir}\n\n{Path.GetFileName(targets[0])} … {Path.GetFileName(targets[^1])}"),
-                L.T("Dividir documento"), MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"La división se detuvo tras {done} de {parts} archivos.");
-            ErrorDialog.Show(this, L.F($"No se pudo completar la división ({done} de {parts} archivos creados)."), ex);
         }
         finally
         {
@@ -2180,62 +2155,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string FormatSize(long bytes) =>
+    internal static string FormatSize(long bytes) =>
         bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):N1} MB" : $"{Math.Max(1, bytes / 1024):N0} KB";
-
-    private async void Compress_Click(object sender, RoutedEventArgs e)
-    {
-        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        if (!await AcceptPlainResultAsync(doc, this, AllPages(doc)) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
-
-        _organizing = true;
-        try
-        {
-            StatusText.Text = L.T("Comprimiendo en el motor aislado… (puede tardar con documentos grandes)");
-            Mouse.OverrideCursor = Cursors.Wait;
-            var result = await client.CompressAsync(level, CancellationToken.None);
-            Mouse.OverrideCursor = null;
-
-            long before = doc.FileSize, after = result.Pdf.Length;
-            string sizes = $"{FormatSize(before)} → {FormatSize(after)}";
-            string notes = result.PagesReverted > 0
-                ? L.F($"\n{result.PagesReverted} páginas se dejaron como estaban porque su aspecto cambiaba.")
-                : "";
-            if (after >= before * 0.97)
-            {
-                StatusText.Text = L.F($"No se logró reducir el tamaño ({sizes}).");
-                MessageBox.Show(this,
-                    L.F($"Este documento no se puede reducir de forma útil ({sizes}). Suele pasar cuando casi todo es texto " +
-                    $"o sus imágenes ya están comprimidas.{notes}\n\nNo se guardó nada."),
-                    L.T("Comprimir PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            int percent = (int)Math.Round(100.0 * (before - after) / before);
-            var answer = MessageBox.Show(this,
-                L.F($"Tamaño: {sizes} (−{percent} %).\n{result.ImagesRecompressed} imágenes recomprimidas.{notes}\n\n¿Desea guardar el resultado?"),
-                L.T("Comprimir PDF"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
-            if (answer != MessageBoxResult.Yes) return;
-            if (AskTarget(doc, L.T(" - comprimido"), L.T("Guardar el PDF comprimido como")) is not { } target) return;
-            await WriteAtomicAsync(target, result.Pdf, client, doc);
-            StatusText.Text = L.F($"PDF comprimido guardado: {target} ({sizes}).");
-            OfferToOpen(target);
-        }
-        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
-        {
-            ShowAssemblyRestricted(this, doc.Title);
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            StatusText.Text = L.T("No se pudo comprimir.");
-            ErrorDialog.Show(this, L.T("No se pudo comprimir el documento."), ex);
-        }
-        finally
-        {
-            Mouse.OverrideCursor = null;
-            _organizing = false;
-        }
-    }
 
     // ---------------------------------------------------------------- Comentar (fase 3)
 
@@ -3379,30 +3300,6 @@ public partial class MainWindow : Window
 
     private void OrganizerView_Executed(object sender, ExecutedRoutedEventArgs e) => OrganizerView_Click(sender, e);
 
-    private async void OrganizerView_Click(object sender, RoutedEventArgs e)
-    {
-        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        _sources.Clear();
-        var window = new OrganizerWindow(doc,
-            (owner, picks) => BuildAndSaveAsync(doc, picks, L.T(" - organizado"), L.T("Documento organizado"), owner),
-            async owner =>
-            {
-                var dialog = new OpenFileDialog { Filter = L.T("Documentos PDF (*.pdf)|*.pdf"), Title = L.T("Elija el PDF cuyas páginas se insertarán") };
-                if (dialog.ShowDialog(owner) != true) return null;
-                try
-                {
-                    return await LoadSourceFileAsync(client, dialog.FileName, owner);
-                }
-                catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException)
-                {
-                    ErrorDialog.Show(owner, L.T("No se pudo insertar ese PDF."), ex);
-                    return null;
-                }
-            })
-        { Owner = this };
-        window.ShowDialog();
-    }
-
     /// <summary>
     /// Guarda un PDF recién generado: se escribe aparte, se comprueba y solo entonces reemplaza al que hubiera.
     /// </summary>
@@ -3421,8 +3318,16 @@ public partial class MainWindow : Window
         if (pdf.Length > LargeBufferBytes) AfterLargeWork?.Invoke();
     }
 
+    /// <summary>Recibe el archivo creado en vez de preguntar si abrirlo (solo en las pruebas).</summary>
+    internal Action<string>? Created { get; set; }
+
     private void OfferToOpen(string path, Window? owner = null)
     {
+        if (Created is { } created)
+        {
+            created(path);
+            return;
+        }
         if (MessageBox.Show(owner ?? this, L.F($"Archivo guardado:\n{path}\n\n¿Desea abrirlo en una pestaña nueva?"), "THOR PDF",
                 MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes) == MessageBoxResult.Yes)
         {
@@ -3598,9 +3503,23 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Impresión
 
-    private void Print_Executed(object sender, ExecutedRoutedEventArgs e)
+    private async void Print_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc) return;
+        if (Current is not { IsLoaded: true, Client: not null } doc || _printing) return;
+        _printing = true;
+        try
+        {
+            bool ask = await doc.MayHaveCommentsAsync();
+            if (Current == doc && doc.Client is { } client) PrintDocument(doc, client, ask);
+        }
+        finally
+        {
+            _printing = false;
+        }
+    }
+
+    private void PrintDocument(DocumentViewModel doc, RenderClient client, bool askComments)
+    {
         var dialog = new PrintDialog
         {
             UserPageRangeEnabled = true,
@@ -3609,6 +3528,17 @@ public partial class MainWindow : Window
             MaxPage = (uint)doc.PageCount,
             PageRange = new PageRange(1, doc.PageCount),
         };
+        bool comments = true;
+        if (askComments)
+        {
+            var all = Enumerable.Range(0, doc.PageCount).ToList();
+            var sheet = PaperOf(dialog);
+            var ask = new Printing.PrintCommentsWindow(
+                (with, page) => new Printing.PdfPaginator(client, doc.Pages, all, sheet, null, with).PreviewAsync(page, Printing.PrintCommentsWindow.PreviewDpi),
+                doc.PageCount, doc.CurrentPage - 1, doc.HideComments) { Owner = this };
+            if (ask.ShowDialog() != true) return;
+            comments = ask.Comments;
+        }
         if (dialog.ShowDialog() != true) return;
 
         IReadOnlyList<int> indices = dialog.PageRangeSelection switch
@@ -3622,11 +3552,10 @@ public partial class MainWindow : Window
 
         var paper = new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
         var paginator = new Printing.PdfPaginator(client, doc.Pages, indices, paper,
-            (n, total) => StatusText.Text = L.F($"Preparando página {n} de {total} para imprimir…"));
+            (n, total) => StatusText.Text = L.F($"Preparando página {n} de {total} para imprimir…"), comments);
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
-            _printing = true;
             dialog.PrintDocument(paginator, $"THOR PDF — {doc.Title}");
             StatusText.Text = L.F($"Enviadas {indices.Count} páginas a la impresora.");
         }
@@ -3636,9 +3565,22 @@ public partial class MainWindow : Window
         }
         finally
         {
-            _printing = false;
             Mouse.OverrideCursor = null;
         }
+    }
+
+    /// <summary>La hoja de la impresora predeterminada, para la vista previa. Sin impresora, carta.</summary>
+    private static Size PaperOf(PrintDialog dialog)
+    {
+        try
+        {
+            if (dialog is { PrintableAreaWidth: > 0 and var width, PrintableAreaHeight: > 0 and var height }) return new Size(width, height);
+        }
+        catch (Exception ex) when (ex is System.Printing.PrintSystemException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // La ventana de imprimir de Windows dirá qué pasa.
+        }
+        return new Size(816, 1056);
     }
 
     // ---------------------------------------------------------------- Utilidades

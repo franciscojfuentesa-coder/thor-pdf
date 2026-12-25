@@ -134,6 +134,8 @@ public sealed partial class LocalizationTests : IDisposable
         string name = "Notas de 1 páginas.pdf";
         Assert.Equal("Notas de 1 páginas.pdf: 1 página", L.F($"{name}: {1} páginas"));
         Assert.Equal("Notas de 1 páginas.pdf: 21 páginas", L.F($"{name}: {21} páginas"));
+        Assert.Equal(" · 1 elegida", L.F($" · {1} elegidas"));
+        Assert.Equal(" · 2 elegidas", L.F($" · {2} elegidas"));
         var toEnglish = L.Use(_english);
         Assert.Equal("1 page", L.F($"{1} páginas"));
         Assert.Equal("Informe.pdf: 1 page", toEnglish("Informe.pdf: 1 página"));

@@ -260,7 +260,7 @@ public partial class MainWindow
             }
         }
         string text = PlainResultText(doc.IsEncrypted || _sources.Any(s => s.IsEncrypted), doc.IsSigned || _sources.Any(s => s.IsSigned),
-            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, losses);
+            doc.FormKind != FormKind.None || _sources.Any(s => s.HasForm), _sources.Count > 0, WithPastedLosses(losses, pages));
         return text.Length == 0 || (AskPlainResult?.Invoke(text) ?? MessageBox.Show(owner, text, L.T("Crear un documento nuevo"),
             MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
     }

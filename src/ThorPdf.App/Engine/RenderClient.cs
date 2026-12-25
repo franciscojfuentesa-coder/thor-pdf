@@ -323,6 +323,21 @@ public sealed class RenderClient : IAsyncDisposable
     public async Task<PlaceResult> AddImageAsync(AddImageRequest request, CancellationToken ct) =>
         await PlaceAsync(MessageType.AddImage, () => MessageCodec.Encode(request), ct, request.Data).ConfigureAwait(false);
 
+    /// <summary>Gira, recorta o hace transparente una imagen.</summary>
+    public async Task<PlaceResult> AdjustImageAsync(AdjustImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.AdjustImage, () => MessageCodec.Encode(request), ct).ConfigureAwait(false);
+
+    /// <summary>Los datos de una imagen, para copiarla a otro documento. No cambia nada.</summary>
+    public async Task<ImageContent> GetImageContentAsync(int pageIndex, PageImageInfo image, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetImageContent, MessageCodec.EncodeImageRef(pageIndex, image), Limits.BuildTimeout, ct, Limits.MaxImageBytes + 1024).ConfigureAwait(false);
+        Expect(type, MessageType.ImageContent);
+        return MessageCodec.DecodeImageContent(payload);
+    }
+
+    public async Task<PlaceResult> PasteImageAsync(PasteImageRequest request, CancellationToken ct) =>
+        await PlaceAsync(MessageType.PasteImage, () => MessageCodec.Encode(request), ct, request.Image.Data).ConfigureAwait(false);
+
     private async Task<PlaceResult> PlaceAsync(MessageType request, Func<ReadOnlyMemory<byte>> body, CancellationToken ct, byte[]? shared = null)
     {
         var (type, payload) = await ChangeAsync(request, body, Limits.BuildTimeout, ct, shared).ConfigureAwait(false);
@@ -425,9 +440,17 @@ public sealed class RenderClient : IAsyncDisposable
     public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.CompressDocument, MessageCodec.Encode(request),
-            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes + 8).ConfigureAwait(false);
+            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes + MessageCodec.CompressHeaderSize).ConfigureAwait(false);
         Expect(type, MessageType.CompressedDocument);
         return MessageCodec.DecodeCompressResult(payload);
+    }
+
+    /// <summary>Cuánto se ahorraría comprimiendo así. Es una estimación: el motor solo prueba con unas pocas imágenes.</summary>
+    public async Task<CompressEstimate> EstimateCompressionAsync(CompressRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.EstimateCompression, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.CompressEstimate);
+        return MessageCodec.DecodeCompressEstimate(payload);
     }
 
     public async Task<PageBitmap> RenderSourcePageAsync(SourceRenderRequest request, CancellationToken ct)
@@ -511,13 +534,20 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeSelfTest(payload).Checks;
     }
 
-    /// <summary>Carga otro PDF en el motor de este documento, para combinarlo. Solo vive hasta el siguiente <see cref="BuildDocumentAsync"/>.</summary>
+    /// <summary>Carga otro PDF en el motor de este documento, para combinarlo. Vive hasta el siguiente <see cref="BuildDocumentAsync"/>, salvo que pida conservarlo.</summary>
     public async Task<SourceInfo> LoadSourceAsync(byte[] data, string? password, CancellationToken ct)
     {
         var (type, payload) = await SendSensitiveAsync(MessageType.LoadSource,
             MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct, Limits.MaxResponsePayloadBytes).ConfigureAwait(false);
         Expect(type, MessageType.SourceInfo);
         return MessageCodec.DecodeSourceInfo(payload);
+    }
+
+    /// <summary>Suelta los documentos cargados para combinar: ya no se van a usar.</summary>
+    public async Task ReleaseSourcesAsync(CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(MessageType.ReleaseSources, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
     }
 
     /// <summary>Lo que un documento nuevo con esas páginas no conservaría, para avisar antes de crearlo.</summary>

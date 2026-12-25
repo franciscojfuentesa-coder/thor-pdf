@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using ThorPdf.Core.Pages;
 
 namespace ThorPdf.Core.Ipc;
 
@@ -68,7 +69,24 @@ public sealed record PlaceResult(bool Undoable, int MovedBelow = 0, bool NoRoom 
     int UndoDepth = 0);
 
 /// <summary>Imagen movible de una página (Editar → Imágenes), relativa a la página tal como se ve (0..1).</summary>
-public sealed record PageImageInfo(int Id, float X, float Y, float W, float H);
+/// <param name="Angle">Cuánto está girada, en grados y como las agujas del reloj, tal como se ve (−180 a 180).</param>
+/// <param name="Opacity">De 0 (invisible) a 1 (sin transparencia).</param>
+public sealed record PageImageInfo(int Id, float X, float Y, float W, float H, float Angle = 0, float Opacity = 1);
+
+/// <summary>
+/// Girar, recortar o hacer transparente una imagen, sin mover lo demás. El recorte va en partes de su recuadro (0 a 1), tal como se ve, y se aplica
+/// antes que el giro.
+/// </summary>
+/// <param name="Turn">Cuánto girar desde como está, en grados y como las agujas del reloj, alrededor de su centro.</param>
+/// <param name="Opacity">La transparencia nueva, o −1 para dejarla como está.</param>
+public sealed record AdjustImageRequest(int PageIndex, PageImageInfo From, float Turn = 0, float Opacity = -1, float Left = 0, float Top = 0, float Right = 0, float Bottom = 0);
+
+/// <summary>Una imagen copiada de un documento: sus datos y cómo se veía (tamaño, giro e inclinación, en puntos y con el eje Y hacia arriba).</summary>
+/// <param name="IsJpeg">El JPEG original tal cual; si no, los píxeles BGRA comprimidos sin pérdida (zlib).</param>
+public sealed record ImageContent(bool IsJpeg, int Width, int Height, byte[] Data, float A, float B, float C, float D, float Opacity);
+
+/// <summary>Poner una imagen copiada con su centro en (X, Y), relativos a la página tal como se ve. Si no cabe, se achica.</summary>
+public sealed record PasteImageRequest(int PageIndex, float X, float Y, ImageContent Image);
 
 /// <summary>Mover o cambiar el tamaño de una imagen: de dónde estaba (para comprobar que es la misma) a dónde va.</summary>
 public sealed record MoveImageRequest(int PageIndex, int Id, PageImageInfo From, float X, float Y, float W, float H, bool PushBelow = true);
@@ -518,19 +536,35 @@ public sealed record AttachmentList(AttachmentInfo[] Items);
 public sealed record SourceInfo(int SourceId, int PageCount, PageSize[] Pages, bool IsEncrypted = false, bool IsSigned = false, bool HasForm = false);
 
 /// <summary>Compresión: resolución máxima de las imágenes (ppp) y calidad JPEG (20–95).</summary>
-public sealed record CompressRequest(int MaxDpi, int Quality);
+/// <param name="Again">Volver a comprimir también las que ya son JPEG con una resolución razonable. Pierden otra vez, así que solo si se pide.</param>
+public sealed record CompressRequest(int MaxDpi, int Quality, bool Again = false);
 
 /// <summary>Resultado de comprimir: imágenes recomprimidas, páginas devueltas a su original por diferir demasiado, y el PDF.</summary>
-public sealed record CompressResult(int ImagesRecompressed, int PagesReverted, byte[] Pdf);
+/// <param name="Page">La página donde más se nota el cambio, para compararla; −1 si no cambió ninguna.</param>
+public sealed record CompressResult(int ImagesRecompressed, int PagesReverted, byte[] Pdf, int Page = -1);
+
+/// <summary>Estimación: bytes que se ahorrarían e imágenes que cambiarían. Sale de comprimir unas pocas.</summary>
+public sealed record CompressEstimate(long Saved, int Images);
 
 /// <summary>Miniatura de una página de un documento cargado para combinar (Source ≥ 1).</summary>
 public sealed record SourceRenderRequest(int Source, RenderPageRequest Page);
 
-/// <summary>Página que formará parte del documento nuevo: origen, índice y giro adicional en cuartos de vuelta (0–3).</summary>
-public sealed record PagePick(int Source, int PageIndex, int QuarterTurns);
+/// <summary>
+/// Página que formará parte del documento nuevo: origen, índice y giro adicional en cuartos de vuelta (0–3). Con <paramref name="Shape"/> además se recorta o
+/// cambia de tamaño, antes de ese giro. Una página en blanco no tiene origen y su tamaño va en <paramref name="Shape"/>.
+/// </summary>
+public sealed record PagePick(int Source, int PageIndex, int QuarterTurns, PageShape? Shape = null)
+{
+    public const int BlankSource = -1;
+
+    public bool IsBlank => Source == BlankSource;
+
+    public static PagePick Blank(float widthPt, float heightPt) => new(BlankSource, 0, 0, PageShape.Blank(widthPt, heightPt));
+}
 
 /// <summary>Receta de un documento nuevo: las páginas en el orden final.</summary>
-public sealed record BuildDocumentRequest(PagePick[] Pages);
+/// <param name="KeepSources">Los demás documentos cargados se siguen usando: se sueltan después, con <see cref="MessageType.ReleaseSources"/>.</param>
+public sealed record BuildDocumentRequest(PagePick[] Pages, bool KeepSources = false);
 
 /// <summary>Saludo del trabajador: informa qué mitigaciones logró aplicar sobre sí mismo.</summary>
 public sealed record WorkerHello(int ProtocolVersion, string[] AppliedMitigations, string[] FailedMitigations);
@@ -936,7 +970,7 @@ public static class MessageCodec
         w.Write(images.Length);
         foreach (var i in images)
         {
-            w.Write(i.Id); w.Write(i.X); w.Write(i.Y); w.Write(i.W); w.Write(i.H);
+            w.Write(i.Id); w.Write(i.X); w.Write(i.Y); w.Write(i.W); w.Write(i.H); w.Write(i.Angle); w.Write(i.Opacity);
         }
     });
 
@@ -947,10 +981,73 @@ public static class MessageCodec
         var list = new PageImageInfo[count];
         for (int i = 0; i < count; i++)
         {
-            list[i] = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            list[i] = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             Require(IsUnit(list[i].X) && IsUnit(list[i].Y) && IsUnit(list[i].W) && IsUnit(list[i].H), "Imagen fuera de la página.");
+            Require(list[i].Angle is >= -180 and <= 180 && IsUnit(list[i].Opacity), "Imagen inválida.");
         }
         return list;
+    });
+
+    public static byte[] Encode(AdjustImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.From.Id); w.Write(m.From.X); w.Write(m.From.Y); w.Write(m.From.W); w.Write(m.From.H);
+        w.Write(m.Turn); w.Write(m.Opacity); w.Write(m.Left); w.Write(m.Top); w.Write(m.Right); w.Write(m.Bottom);
+    });
+
+    public static AdjustImageRequest DecodeAdjustImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        var image = new PageImageInfo(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(page >= 0 && page < Limits.MaxPages && image.Id >= 0 && image.Id < Limits.MaxTextBlocks, "Imagen fuera de rango.");
+        Require(IsUnit(image.X) && IsUnit(image.Y) && IsUnit(image.W) && IsUnit(image.H), "Imagen fuera de la página.");
+        var m = new AdjustImageRequest(page, image, r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        Require(m.Turn is >= -360 and <= 360, "Giro inválido.");
+        Require(m.Opacity == -1 || IsUnit(m.Opacity), "Transparencia inválida.");
+        Require(IsUnit(m.Left) && IsUnit(m.Top) && IsUnit(m.Right) && IsUnit(m.Bottom) && m.Left + m.Right <= 0.99f && m.Top + m.Bottom <= 0.99f, "Recorte inválido.");
+        return m;
+    });
+
+    private static void WriteImage(BinaryWriter w, ImageContent m)
+    {
+        w.Write(m.IsJpeg);
+        w.Write(m.Width); w.Write(m.Height);
+        w.Write(m.A); w.Write(m.B); w.Write(m.C); w.Write(m.D); w.Write(m.Opacity);
+        w.Write(m.Data.Length);
+        w.Write(m.Data);
+    }
+
+    private static ImageContent ReadImage(BinaryReader r)
+    {
+        bool jpeg = r.ReadBoolean();
+        int width = r.ReadInt32(), height = r.ReadInt32();
+        Require(width is > 0 and <= Limits.MaxImageSide && height is > 0 and <= Limits.MaxImageSide && (long)width * height <= Limits.MaxBitmapPixels, "Imagen de tamaño inválido.");
+        float a = r.ReadSingle(), b = r.ReadSingle(), c = r.ReadSingle(), d = r.ReadSingle(), opacity = r.ReadSingle();
+        Require(Length(a, b) && Length(c, d) && Math.Abs((double)a * d - (double)b * c) > 1e-3 && IsUnit(opacity), "Imagen de tamaño inválido.");
+        int length = r.ReadInt32();
+        Require(length > 0 && length <= Limits.MaxImageBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Imagen de tamaño inválido.");
+        return new ImageContent(jpeg, width, height, r.ReadBytes(length), a, b, c, d, opacity);
+
+        static bool Length(float x, float y) => float.IsFinite(x) && float.IsFinite(y) && Math.Abs(x) <= 100_000 && Math.Abs(y) <= 100_000;
+    }
+
+    public static byte[] Encode(ImageContent m) => Write(w => WriteImage(w, m));
+
+    public static ImageContent DecodeImageContent(byte[] payload) => Read(payload, ReadImage);
+
+    public static byte[] Encode(PasteImageRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.X); w.Write(m.Y);
+        WriteImage(w, m.Image);
+    });
+
+    public static PasteImageRequest DecodePasteImage(byte[] payload) => Read(payload, r =>
+    {
+        int page = r.ReadInt32();
+        float x = r.ReadSingle(), y = r.ReadSingle();
+        Require(page >= 0 && page < Limits.MaxPages && IsUnit(x) && IsUnit(y), "Posición inválida.");
+        return new PasteImageRequest(page, x, y, ReadImage(r));
     });
 
     public static byte[] Encode(MoveImageRequest m) => Write(w =>
@@ -1893,35 +1990,54 @@ public static class MessageCodec
     {
         w.Write(m.MaxDpi);
         w.Write(m.Quality);
+        w.Write(m.Again);
     });
 
     public static CompressRequest DecodeCompress(byte[] payload) => Read(payload, r =>
     {
-        var m = new CompressRequest(r.ReadInt32(), r.ReadInt32());
-        Require(m.MaxDpi is >= 50 and <= 600, "Resolución fuera de rango.");
-        Require(m.Quality is >= 20 and <= 95, "Calidad fuera de rango.");
+        var m = new CompressRequest(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean());
+        Require(m.MaxDpi is >= Limits.MinCompressDpi and <= Limits.MaxCompressDpi, "Resolución fuera de rango.");
+        Require(m.Quality is >= Limits.MinCompressQuality and <= Limits.MaxCompressQuality, "Calidad fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(CompressEstimate m) => Write(w =>
+    {
+        w.Write(m.Saved);
+        w.Write(m.Images);
+    });
+
+    public static CompressEstimate DecodeCompressEstimate(byte[] payload) => Read(payload, r =>
+    {
+        var m = new CompressEstimate(r.ReadInt64(), r.ReadInt32());
+        Require(m.Saved is >= 0 and <= Limits.MaxDocumentBytes && m.Images >= 0, "Estimación inválida.");
         return m;
     });
 
     public static byte[] Encode(CompressResult m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        var payload = new byte[8 + m.Pdf.Length];
+        var payload = new byte[CompressHeaderSize + m.Pdf.Length];
         BinaryPrimitives.WriteInt32LittleEndian(payload, m.ImagesRecompressed);
         BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), m.PagesReverted);
-        m.Pdf.CopyTo(payload, 8);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), m.Page);
+        m.Pdf.CopyTo(payload, CompressHeaderSize);
         return payload;
     }
 
     public static CompressResult DecodeCompressResult(byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        Require(payload.Length > 8 && payload.Length - 8 <= Limits.MaxDocumentBytes, "Resultado de compresión con tamaño inválido.");
+        Require(payload.Length > CompressHeaderSize && payload.Length - CompressHeaderSize <= Limits.MaxDocumentBytes, "Resultado de compresión con tamaño inválido.");
         int images = BinaryPrimitives.ReadInt32LittleEndian(payload);
         int reverted = BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4));
-        Require(images >= 0 && reverted >= 0 && reverted <= Limits.MaxPages, "Estadísticas de compresión inválidas.");
-        return new CompressResult(images, reverted, payload[8..]);
+        int page = BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8));
+        Require(images >= 0 && reverted >= 0 && reverted <= Limits.MaxPages && page is >= -1 and < Limits.MaxPages, "Estadísticas de compresión inválidas.");
+        return new CompressResult(images, reverted, payload[CompressHeaderSize..], page);
     }
+
+    /// <summary>Lo que va antes del PDF en un <see cref="CompressResult"/>.</summary>
+    public const int CompressHeaderSize = 12;
 
     public static SourceRenderRequest DecodeSourceRender(byte[] payload)
     {
@@ -1935,14 +2051,19 @@ public static class MessageCodec
     public static byte[] Encode(BuildDocumentRequest m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return Write(4 + m.Pages.Length * 12, w =>
+        return Write(5 + m.Pages.Length * 13, w =>
         {
+            w.Write(m.KeepSources);
             w.Write(m.Pages.Length);
             foreach (var p in m.Pages)
             {
                 w.Write(p.Source);
                 w.Write(p.PageIndex);
                 w.Write(p.QuarterTurns);
+                w.Write(p.Shape is not null);
+                if (p.Shape is not { } s) continue;
+                foreach (float value in (float[])[s.Left, s.Top, s.Right, s.Bottom, s.WidthPt, s.HeightPt]) w.Write(value);
+                w.Write(s.Scale);
             }
         });
     }
@@ -1960,19 +2081,25 @@ public static class MessageCodec
 
     public static BuildDocumentRequest DecodeBuildDocument(byte[] payload) => Read(payload, r =>
     {
+        bool keep = r.ReadBoolean();
         int count = r.ReadInt32();
         Require(count >= 1 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
-        Require((long)count * 12 == r.BaseStream.Length - r.BaseStream.Position, "Lista de páginas con tamaño incorrecto.");
+        Require((long)count * 13 <= r.BaseStream.Length - r.BaseStream.Position, "Lista de páginas con tamaño incorrecto.");
         var pages = new PagePick[count];
         for (int i = 0; i < count; i++)
         {
             var p = new PagePick(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
-            Require(p.Source >= 0 && p.Source <= Limits.MaxSources, "Documento de origen fuera de rango.");
+            if (r.ReadBoolean())
+            {
+                p = p with { Shape = new PageShape(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean()) };
+                Require(p.Shape.IsValid, "Recorte o tamaño de página fuera de rango.");
+            }
+            Require(p.IsBlank ? p.Shape is { Resizes: true, Crops: false } && p.PageIndex == 0 : p.Source >= 0 && p.Source <= Limits.MaxSources, "Documento de origen fuera de rango.");
             Require(p.PageIndex >= 0 && p.PageIndex < Limits.MaxPages, "Página fuera de rango.");
             Require(p.QuarterTurns >= 0 && p.QuarterTurns <= 3, "Giro fuera de rango.");
             pages[i] = p;
         }
-        return new BuildDocumentRequest(pages);
+        return new BuildDocumentRequest(pages, keep);
     });
 
     private static void WriteRect(BinaryWriter w, HitRect r)

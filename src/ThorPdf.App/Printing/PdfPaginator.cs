@@ -23,10 +23,13 @@ public sealed class PdfPaginator : DocumentPaginator
     private readonly IReadOnlyList<PageViewModel> _pages;
     private readonly IReadOnlyList<int> _indices;
     private readonly Action<int, int>? _progress;
+    private readonly CommentView _comments;
     private Size _pageSize;
 
-    public PdfPaginator(RenderClient client, IReadOnlyList<PageViewModel> pages, IReadOnlyList<int> indices, Size paperSize, Action<int, int>? progress)
+    /// <param name="comments">Imprimir los comentarios o no. No depende de si en pantalla están ocultos.</param>
+    public PdfPaginator(RenderClient client, IReadOnlyList<PageViewModel> pages, IReadOnlyList<int> indices, Size paperSize, Action<int, int>? progress, bool comments = true)
     {
+        _comments = comments ? CommentView.AsInFile : CommentView.Hidden;
         _client = client;
         _pages = pages;
         _indices = indices;
@@ -41,8 +44,38 @@ public sealed class PdfPaginator : DocumentPaginator
 
     public override DocumentPage GetPage(int pageNumber)
     {
-        var page = _pages[_indices[pageNumber]];
         _progress?.Invoke(pageNumber + 1, _indices.Count);
+        // GetPage es síncrono por diseño de WPF. Nada de lo que se espera vuelve al hilo de la ventana, así que esperar aquí no bloquea al motor.
+        var (bitmap, target) = DrawAsync(pageNumber, PrintDpi).GetAwaiter().GetResult();
+        var source = BitmapFactory.Create(bitmap, PrintDpi, PrintDpi);
+
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawImage(source, target);
+        }
+        return new DocumentPage(visual, _pageSize, new Rect(_pageSize), target);
+    }
+
+    /// <summary>La hoja como saldrá, con menos resolución: la dibuja lo mismo que imprime. Se llama desde el hilo de la ventana.</summary>
+    public async Task<ImageSource> PreviewAsync(int pageNumber, double dpi)
+    {
+        var (bitmap, target) = await DrawAsync(pageNumber, dpi);
+        var sheet = new DrawingGroup();
+        using (var dc = sheet.Open())
+        {
+            dc.DrawRectangle(Brushes.White, null, new Rect(_pageSize));
+            dc.DrawImage(BitmapFactory.Create(bitmap, dpi, dpi), target);
+        }
+        sheet.Freeze();
+        var image = new DrawingImage(sheet);
+        image.Freeze();
+        return image;
+    }
+
+    private async Task<(PageBitmap Bitmap, Rect Target)> DrawAsync(int pageNumber, double dpi)
+    {
+        var page = _pages[_indices[pageNumber]];
 
         // Girar si la página es apaisada y el papel vertical, o al revés.
         bool pageLandscape = page.WidthPt > page.HeightPt;
@@ -60,22 +93,13 @@ public sealed class PdfPaginator : DocumentPaginator
         double drawH = hPt * 96 / 72 * scale;
         var target = new Rect((_pageSize.Width - drawW) / 2, (_pageSize.Height - drawH) / 2, drawW, drawH);
 
-        // Píxeles a 300 ppp para el tamaño impreso, dentro de los límites del motor (se piden sin rotar).
-        double pxW = (rotation == 1 ? drawH : drawW) / 96 * PrintDpi;
-        double pxH = (rotation == 1 ? drawW : drawH) / 96 * PrintDpi;
+        // Píxeles para el tamaño impreso, dentro de los límites del motor (se piden sin rotar).
+        double pxW = (rotation == 1 ? drawH : drawW) / 96 * dpi;
+        double pxH = (rotation == 1 ? drawW : drawH) / 96 * dpi;
         double limit = Math.Min(1.0, Math.Min(Limits.MaxBitmapDimension / Math.Max(pxW, pxH), Math.Sqrt(Limits.MaxBitmapPixels / (pxW * pxH))));
         int w = Math.Max(1, (int)(pxW * limit));
         int h = Math.Max(1, (int)(pxH * limit));
 
-        // GetPage es síncrono por diseño de WPF. RenderClient usa ConfigureAwait(false), así que esperar aquí no bloquea al motor.
-        var bitmap = _client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation), CancellationToken.None).GetAwaiter().GetResult();
-        var source = BitmapFactory.Create(bitmap, PrintDpi, PrintDpi);
-
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            dc.DrawImage(source, target);
-        }
-        return new DocumentPage(visual, _pageSize, new Rect(_pageSize), target);
+        return (await _client.RenderAsync(new RenderPageRequest(page.Index, w, h, rotation, Comments: _comments), CancellationToken.None).ConfigureAwait(false), target);
     }
 }

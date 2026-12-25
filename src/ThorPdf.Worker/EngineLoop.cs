@@ -130,6 +130,9 @@ internal static class EngineLoop
                         await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                         break;
                     }
+                    case MessageType.EstimateCompression:
+                        await FrameIO.WriteAsync(output, MessageType.CompressEstimate, MessageCodec.Encode(engine.EstimateCompression(MessageCodec.DecodeCompress(payload))), ct);
+                        break;
                     case MessageType.AddMarkup:
                         engine.AddMarkup(MessageCodec.DecodeAddMarkup(payload));
                         await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
@@ -296,6 +299,18 @@ internal static class EngineLoop
                     case MessageType.AddImage:
                         await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.AddImage(MessageCodec.DecodeAddImage(payload))), ct);
                         break;
+                    case MessageType.AdjustImage:
+                        await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.AdjustImage(MessageCodec.DecodeAdjustImage(payload))), ct);
+                        break;
+                    case MessageType.GetImageContent:
+                    {
+                        var (pageIndex, image) = MessageCodec.DecodeImageRef(payload);
+                        await FrameIO.WriteAsync(output, MessageType.ImageContent, MessageCodec.Encode(engine.GetImageContent(pageIndex, image)), ct);
+                        break;
+                    }
+                    case MessageType.PasteImage:
+                        await FrameIO.WriteAsync(output, MessageType.Placed, MessageCodec.Encode(engine.PasteImage(MessageCodec.DecodePasteImage(payload))), ct);
+                        break;
                     case MessageType.ReplaceImage:
                         await FrameIO.WriteAsync(output, MessageType.ImageMoved,
                             MessageCodec.EncodeIndex(engine.ReplaceImage(MessageCodec.DecodeReplaceImage(payload)) ? engine.UndoDepth : 0), ct);
@@ -322,6 +337,11 @@ internal static class EngineLoop
                         await SendPdfAsync(output, engine, MessageType.BuiltDocument, pdf.Memory, pdf.Memory, ct);
                         break;
                     }
+                    case MessageType.ReleaseSources:
+                        MessageCodec.RequireEmpty(payload);
+                        engine.ReleaseSources();
+                        await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                        break;
                     case MessageType.InspectLosses:
                         await FrameIO.WriteAsync(output, MessageType.Losses, MessageCodec.Encode(engine.InspectLosses(MessageCodec.DecodeBuildDocument(payload))), ct);
                         break;

@@ -20,7 +20,9 @@
 | Cambiar el texto o las imágenes del documento | Editar › Editar texto / Imágenes |
 | Firmar con mi firma manuscrita | Comentar › Firmar |
 | Rellenar un formulario | Clic sobre el campo, o pestaña Formulario del panel lateral |
-| Reordenar, girar, borrar o unir páginas | Organizar › Organizar con miniaturas |
+| Reordenar, girar, recortar, duplicar, borrar o insertar páginas | Organizar › Organizar con miniaturas |
+| Dividir un PDF, por páginas, por tamaño o según su índice | Organizar › Dividir |
+| Juntar anversos y reversos escaneados por separado | Organizar › Intercalar |
 | Guardar los cambios | Ctrl+S o Inicio › Guardar. En la flecha de al lado: Guardar como (Ctrl+Mayús+S) para PDF, Word, Excel, PowerPoint, texto o imágenes, y Guardar una copia |
 | Proteger con contraseña | Proteger › Poner contraseña |
 | Quitar datos ocultos antes de compartir | Proteger › Limpiar datos ocultos |
@@ -93,6 +95,54 @@
 - **Su nombre:** en Preferencias › Comentarios. Es opcional, queda escrito dentro del PDF y vale para notas, respuestas, estados, resaltados,
   dibujos, textos, sellos y firmas manuscritas nuevos. No cambia el autor de lo que ya existe.
 - **Bloqueados:** se pueden leer y responder (salvo que sean de solo lectura), no cambiar ni eliminar. Si el PDF no permite comentar, solo se leen.
+
+## Organizar páginas
+
+En **Organizar con miniaturas** nada cambia hasta pulsar «Guardar como nuevo PDF…», y el archivo original no se toca.
+
+- **Elegir varias:** Ctrl+clic, Mayús+clic o «Elegir» (todas, impares, pares, invertir). Lo que haga vale para todas las elegidas.
+- **Deshacer y rehacer:** Ctrl+Z y Ctrl+Y, paso a paso, hasta que guarde.
+- **Duplicar:** Ctrl+D. La copia es independiente: cambiar un comentario en una no cambia la otra.
+- **Insertar:** una página en blanco (del tamaño de la elegida, carta, oficio de 216 × 330 mm, A4…), un archivo o páginas de otra pestaña. También puede
+  copiarlas con Ctrl+C y pegarlas con Ctrl+V en otro documento. Si un PDF no permite sacar sus páginas, THOR lo respeta.
+- **Recortar o cambiar el tamaño:** son dos cosas distintas. Recortar **esconde** los bordes, pero lo que hay en ellos sigue dentro del PDF: no sirve para
+  eliminar datos. El tamaño del papel cambia la medida de la página y, si quiere, ajusta el contenido.
+- **Dividir por tamaño:** cada archivo se genera y se mide de verdad. Si una sola página ya supera el máximo, queda sola y se avisa cuál es. Esc cancela.
+- **Dividir según el índice:** elija el nivel. Lo que haya antes del primer título queda en un archivo llamado «Comienzo».
+- **Extraer, eliminar y girar por intervalo** aceptan «solo las pares» o «solo las impares» dentro de ese intervalo.
+- **Intercalar:** alterna las páginas de dos documentos. Si el segundo quedó al revés, márquelo. Las páginas que sobren van al final.
+
+## Mover y cambiar imágenes
+
+Editar › Imágenes. Haga clic en una para elegirla; sus herramientas están en la segunda fila.
+
+- **Tamaño:** arrastre una esquina. Conserva la proporción; con Mayús, o apagando el candado, el ancho y el alto cambian por separado. También puede escribir el ancho
+  o el alto en milímetros y pulsar Enter.
+- **Mover:** arrastre, o use las flechas: 0,5 mm por toque, 5 mm con Mayús. Al arrastrar se alinea con otras imágenes, los párrafos y el centro de la página. Se apaga
+  en «Alinear al mover», o por un momento con Alt.
+- **Giro y transparencia:** escriba los grados o el porcentaje, o use los botones de un cuarto de vuelta. Una imagen inclinada solo crece en proporción.
+- **Recortar:** arrastre las esquinas y pulse Enter; Esc cancela. Lo demás de la página no se mueve. Recortar **esconde**: la parte quitada puede seguir dentro del
+  archivo. Para borrar información use Proteger › Marcar zonas.
+- **Copiar y pegar:** Ctrl+C y Ctrl+V, en otra página o en otro documento abierto que también esté en Editar › Imágenes. El primero no cambia. No pasa por el Portapapeles
+  de Windows. Un PDF con contraseña no se puede modificar, y tampoco copiar sus imágenes.
+
+Ctrl+Z deshace cada cambio.
+
+## Comprimir
+
+Convertir › Comprimir PDF, o la flecha de Guardar › Guardar una copia más liviana. Solo cambian las fotos: el texto y los dibujos quedan igual, y el original no se toca.
+
+- **Tres niveles:** alta calidad (200 ppp), equilibrada (150) y máxima reducción (100).
+- **Personalizada:** escriba la resolución (50 a 600 ppp) y la calidad (20 a 95). Debajo aparece una **estimación**; el tamaño real se sabe al comprimir.
+- **Que pese menos de…:** escriba los MB. THOR prueba hasta tres calidades y se queda con la mejor que cabe. Si no cabe, dice cuánto pesa exactamente lo más pequeño que logró: nunca
+  convierte páginas en fotos para cumplir. Esc cancela al terminar el intento en curso.
+- **Antes y después:** se abre la página donde más se nota el cambio. Acérquela para mirar las letras pequeñas dentro de las fotos. «Descartar» no guarda nada.
+
+Las fotos que se repiten en varias páginas y las que tienen transparencia se dejan como están.
+
+## Imprimir
+
+Si el documento tiene comentarios, THOR pregunta si los imprime y muestra cómo queda la hoja. No depende de «Ocultar comentarios», que es solo para la pantalla.
 
 ## Preferencias (Ctrl+,)
 
