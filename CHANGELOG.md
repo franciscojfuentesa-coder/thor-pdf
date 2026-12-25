@@ -65,6 +65,9 @@ Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/re
 - **Comprimir:** una imagen con transparencia suave podía quedar opaca sin aviso. Venía de versiones anteriores.
 - **Word y Excel con palabras partidas** («O bj e t i vo s»): pasaba cuando el PDF declara un tamaño de letra y lo escala aparte.
 - **Ícono de las notas en páginas giradas:** algunos lectores no lo dibujaban. Vale para las notas nuevas o a las que se les cambie el color.
+- **Página actual:** en un equipo lento, al saltar a otra página el número podía quedar en una anterior a la que se veía, y ese número es el que usan girar, imprimir o exportar «la página actual».
+  Venía de versiones anteriores.
+- **Cambiar entre claro y oscuro** devolvía la vista al comienzo del documento, aunque el número de página seguía igual. Venía de versiones anteriores.
 - La barra de página se salía del borde al aparecer «Atrás» y «Adelante», y el texto de algunos botones quedaba corrido.
 
 ## [1.3.7-beta.2] — 2026-12-25
