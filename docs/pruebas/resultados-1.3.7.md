@@ -57,7 +57,38 @@ que cambien de color: las que ya estaban en un archivo no se corrigen solas.
 
 ## Rendimiento frente a la 1.3.6
 
-@@RENDIMIENTO@@
+Las dos versiones, alternadas en la misma máquina de GitHub, nueve rondas cada una: mediana y, entre paréntesis, la peor ronda. Las dos últimas filas son un ciclo repetido 12 veces, en dos rondas.
+
+| Medida | 1.3.6 | 1.3.7 |
+|---|---|---|
+| Abrir y ver un PDF de texto de 2.000 páginas | 562 (620) ms | 580 (621) ms |
+| Abrir y ver uno mixto de 1.000 páginas | 501 (522) ms | 500 (849) ms |
+| Abrir y ver uno de imágenes de 100 MB | 477 (493) ms | 499 (517) ms |
+| Saltar a una página, 2.000 de texto: mediana y percentil 95 | 49 y 83 ms | 44 y 76 ms |
+| Pausa más larga de la ventana al recorrerlo | 100 (131) ms | 98 (138) ms |
+| Memoria máxima al recorrer 1.000 páginas mixtas | 206 (252) MB | 222 (252) MB |
+| Memoria con 10 pestañas abiertas, y en reposo | 399 y 228 MB | 394 y 227 MB |
+| Volver a una pestaña dormida, entre 10 | 219 (244) ms | 222 (265) ms |
+| Volver a una pestaña dormida, entre 5 | 206 (223) ms | 239 (255) ms |
+| Guardar una nota en 100 MB: tiempo y memoria extra | 866 ms, 117 MB | 861 ms, 115 MB |
+| Ventana vacía | 55 MB | 57 MB |
+| Tras cerrar el documento de 100 MB | 74 (78) MB | 75 (79) MB |
+| En reposo tras abrir, editar, guardar y cerrar 12 veces | 75 MB | 74 MB |
+| Documentos retenidos y archivos temporales al final | 1 y 0 | 1 y 0 |
+
+**En resumen:** la 1.3.7 no es más rápida ni más liviana: queda igual, con unos 2 MB más de ventana y hasta 30 ms más en volver a algunas pestañas dormidas, porque ahora repone el lugar exacto. La memoria al
+recorrer páginas mixtas salió entre 8 y 16 % más alta en dos mediciones; la peor ronda es parecida en ambas versiones. No hay fuga.
+
+**Lo que la medición corrigió.** Las diferencias con la 1.3.6 mostraron dos defectos de la beta 3:
+
+- Al cambiar de pestaña antes de que terminara un salto de página, se volvía a un lugar equivocado: unas tres de diez pestañas. Ahora se anota el destino del salto. Una prueba falla con el código anterior y pasa con
+  el nuevo, y la medición repetida da cero en las nueve rondas.
+- Contar los pendientes de las miniaturas le quitaba turno a las páginas. Ahora va al final.
+
+**Búsqueda sin tildes.** El motor tarda 0,7 ms por página, frente a 0,6 ms de la búsqueda anterior (en Linux): unos 1,5 segundos en 2.000 páginas. La prueba en la ventana anota más de 20 segundos porque duerme entre una página y
+otra para comprobar que la ventana responde.
+
+**Sin conexión.** El motor aislado sigue sin acceso a la red, y ninguna función nueva la necesita. Lo comprueba la autoprueba de aislamiento.
 
 ## Limitaciones y riesgos
 

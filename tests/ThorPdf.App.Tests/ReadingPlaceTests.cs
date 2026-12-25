@@ -587,7 +587,10 @@ public sealed class ReadingPlaceTests : IDisposable
         WpfThread.Pump();
         Assert.Equal(20, doc.CurrentPage);
 
-        // En reposo no usa procesador.
+        // En reposo no usa procesador: se mide después de que terminen las páginas y miniaturas del salto.
+        WpfThread.PumpUntil(() => doc.Pages[19].Image is not null);
+        clock.Restart();
+        WpfThread.PumpUntil(() => clock.ElapsedMilliseconds > 2000);
         self.Refresh();
         cpu = self.TotalProcessorTime;
         clock.Restart();
