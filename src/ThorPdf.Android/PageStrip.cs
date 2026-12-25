@@ -131,7 +131,9 @@ public sealed class PageStrip
     {
         get
         {
-            int first = PageAt(0), last = first;
+            int first = PageAt(0);
+            if (first + 1 < _pages.Length && _tops[first] + PageHeight(first) < Y + 1) first++; // termina justo en el borde: no se ve nada de ella
+            int last = first;
             while (last + 1 < _pages.Length && _tops[last + 1] < Y + _viewHeight) last++;
             return (first, last);
         }
@@ -139,6 +141,30 @@ public sealed class PageStrip
 
     /// <summary>Dónde se dibuja una página en la pantalla.</summary>
     public (double Left, double Top, double Width, double Height) Area(int page) => (Left - X, _tops[page] - Y, PageWidth, PageHeight(page));
+
+    /// <summary>
+    /// Las páginas que conviene tener listas aunque no se vean, la de abajo primero, si caben en <paramref name="budget"/> junto con las visibles. Sin
+    /// mirar el tope, con el teléfono de lado se dibujaban, se soltaban por falta de lugar y se volvían a dibujar sin parar.
+    /// </summary>
+    public IEnumerable<int> Neighbours(long maxPixels, long budget)
+    {
+        if (Zoom > 1.5) yield break; // de cerca no se gasta memoria en lo que no se ve
+        var (first, last) = Visible;
+        long used = 0;
+        for (int i = first; i <= last; i++) used += Bytes(i);
+        foreach (int page in (int[])[last + 1, first - 1])
+        {
+            if (page < 0 || page >= Count || used + Bytes(page) > budget) continue;
+            used += Bytes(page);
+            yield return page;
+        }
+
+        long Bytes(int page)
+        {
+            var (width, height) = RenderSize(page, maxPixels);
+            return 4L * width * height;
+        }
+    }
 
     /// <summary>
     /// Tamaño al que conviene dibujarla: el que se ve, sin pasar de <paramref name="maxPixels"/>. Muy de cerca se agranda la imagen en vez de

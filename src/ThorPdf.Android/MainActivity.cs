@@ -101,12 +101,7 @@ public sealed class MainActivity : Activity
         SetContentView(_root);
         // Desde Android 15 el contenido ya llega siempre hasta los bordes.
         if (OperatingSystem.IsAndroidVersionAtLeast(30) && !OperatingSystem.IsAndroidVersionAtLeast(35)) Window!.SetDecorFitsSystemWindows(false);
-        else if (!OperatingSystem.IsAndroidVersionAtLeast(30))
-        {
-#pragma warning disable CA1422 // la única forma en Android 10
-            Window!.DecorView.SystemUiFlags = SystemUiFlags.LayoutStable | SystemUiFlags.LayoutFullscreen | SystemUiFlags.LayoutHideNavigation;
-#pragma warning restore CA1422
-        }
+        BarIcons();
         _root.SetOnApplyWindowInsetsListener(new Insets(this));
         Recolor();
     }
@@ -181,12 +176,22 @@ public sealed class MainActivity : Activity
         base.OnConfigurationChanged(newConfig);
         Palette.Follow(newConfig);
         Recolor();
-        // Como la ventana no se rehace, los íconos de las barras del sistema se cambian a mano.
+        BarIcons();
+    }
+
+    /// <summary>Íconos oscuros sobre fondo claro y al revés. Como la ventana no se rehace al cambiar el tema, se cambian a mano.</summary>
+    private void BarIcons()
+    {
         if (OperatingSystem.IsAndroidVersionAtLeast(30))
         {
             const int Light = (int)(WindowInsetsControllerAppearance.LightStatusBars | WindowInsetsControllerAppearance.LightNavigationBars);
             Window?.InsetsController?.SetSystemBarsAppearance(Palette.Dark ? 0 : Light, Light);
+            return;
         }
+#pragma warning disable CA1422 // la única forma en Android 10; va todo junto porque reemplaza lo que hubiera
+        Window!.DecorView.SystemUiFlags = SystemUiFlags.LayoutStable | SystemUiFlags.LayoutFullscreen | SystemUiFlags.LayoutHideNavigation |
+            (Palette.Dark ? 0 : SystemUiFlags.LightStatusBar | SystemUiFlags.LightNavigationBar);
+#pragma warning restore CA1422
     }
 
     /// <summary>El contenido llega hasta los bordes; los botones, no: ahí están la cámara y los gestos del sistema.</summary>

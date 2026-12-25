@@ -172,9 +172,8 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
             if (current + away <= last && Missing(current + away) is { } next) return next;
             if (away > 0 && current - away >= first && Missing(current - away) is { } previous) return previous;
         }
-        // Las vecinas solo sin acercamiento: así pasar de página no espera, y de cerca no se gasta memoria.
-        if (strip.Zoom > 1.5) return null;
-        return last + 1 < strip.Count && Missing(last + 1) is { } below ? below : first > 0 ? Missing(first - 1) : null;
+        foreach (int page in strip.Neighbours(_maxPixels, _budget)) if (Missing(page) is { } neighbour) return neighbour; // así pasar de página no espera
+        return null;
 
         (int, int, int)? Missing(int page)
         {
@@ -222,13 +221,13 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
         DrawPending();
     }
 
-    /// <summary>Se sueltan las más lejanas hasta caber en el tope. Las visibles se quedan siempre.</summary>
+    /// <summary>Se sueltan las más lejanas hasta caber en el tope; a igual distancia, las de arriba. Las visibles se quedan siempre.</summary>
     private void Trim()
     {
         if (_strip is not { } strip) return;
         var (first, last) = strip.Visible;
         long total = CachedBytes;
-        foreach (int page in _drawn.Keys.Where(p => p < first || p > last).OrderByDescending(p => Math.Max(first - p, p - last)).ToList())
+        foreach (int page in _drawn.Keys.Where(p => p < first || p > last).OrderByDescending(p => Math.Max(first - p, p - last)).ThenBy(p => p).ToList())
         {
             if (total <= _budget) return;
             total -= _drawn[page].Image.ByteCount;
@@ -310,9 +309,13 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
         }
     }
 
-    public bool OnDoubleTap(MotionEvent e)
+    /// <summary>
+    /// Se acerca al levantar el dedo del segundo toque. Hacerlo en OnDoubleTap no sirve: Android llama después a OnDown por ese mismo toque, y poner el dedo
+    /// detiene cualquier movimiento.
+    /// </summary>
+    public bool OnDoubleTapEvent(MotionEvent e)
     {
-        if (_strip is null) return false;
+        if (_strip is null || _pinching || e.ActionMasked != MotionEventActions.Up) return false;
         double to = _strip.Zoom > 1.05 ? 1 : DoubleTapZoom;
         _zooming = (_strip.Zoom, to, e.GetX(), e.GetY(), AnimationUtils.CurrentAnimationTimeMillis());
         PostInvalidateOnAnimation();
@@ -347,7 +350,7 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
         return true;
     }
 
-    public bool OnDoubleTapEvent(MotionEvent e) => false;
+    public bool OnDoubleTap(MotionEvent e) => false;
     public bool OnSingleTapUp(MotionEvent e) => false;
     public void OnLongPress(MotionEvent e) { }
     public void OnShowPress(MotionEvent e) { }

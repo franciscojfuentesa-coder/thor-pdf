@@ -112,6 +112,22 @@ public sealed class PageStripTests
         Assert.InRange(12345, first, last);
     }
 
+    /// <summary>Con el teléfono de lado cada página ocupa mucho más: las que no caben en el tope no se piden, o se dibujarían y soltarían sin parar.</summary>
+    [Theory]
+    [InlineData(1080, 2400, 100L << 20, new[] { 12, 9 })]
+    [InlineData(2400, 1080, 100L << 20, new[] { 11, 9 })]
+    [InlineData(2400, 1080, 60L << 20, new[] { 11 })]
+    [InlineData(2400, 1080, 30L << 20, new int[0])]
+    public void Neighbours_FitInMemory_WithWhatIsShown(int width, int height, long budget, int[] expected)
+    {
+        var strip = new PageStrip([.. Enumerable.Repeat(new PageSize(595, 842), 100)], 21, 2205);
+        strip.Resize(width, height);
+        strip.GoToPage(10);
+        Assert.Equal(expected, strip.Neighbours(8_000_000, budget));
+        strip.ZoomTo(2, 0, 0);
+        Assert.Empty(strip.Neighbours(8_000_000, budget));
+    }
+
     [Fact]
     public void RenderSize_FollowsTheScreen_ButHasACeiling()
     {

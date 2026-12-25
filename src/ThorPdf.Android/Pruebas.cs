@@ -179,7 +179,9 @@ public sealed class Pruebas : Instrumentation
         {
             for (int x = 0; x < 595; x += 2) if (Color.GetGreenComponent(image.GetPixel(x, y)) < 128) dark++;
         }
-        Check(image.GetPixel(2, 2) == Color.White.ToArgb() && dark > 300, $"La página debía ser blanca con texto ({dark} puntos oscuros).");
+        // Arriba hay una franja azul; el papel se mira abajo.
+        int paper = image.GetPixel(2, 838);
+        Check(paper == Color.White.ToArgb() && dark > 300, $"La página debía ser blanca con texto (papel {paper:X8}, {dark} puntos oscuros).");
     }
 
     private void Damaged()
@@ -346,8 +348,8 @@ public sealed class Pruebas : Instrumentation
     private void DarkModes()
     {
         OnWindow(() => _window.Pages.SetMode(ReadingMode.Dark));
-        Shell("cmd uimode night yes");
-        Until(() => Palette.Dark, "El tema no cambió", 15);
+        string answer = Shell("cmd uimode night yes").Trim();
+        Until(() => Palette.Dark, $"El tema no cambió: «{answer}», {Shell("cmd uimode night").Trim()}, {OnWindow(() => _window.Resources!.Configuration!.UiMode)}", 15);
         Sharp();
         Shot("lectura-oscuro");
         OnWindow(() => _window.Pages.SetMode(ReadingMode.Original));
