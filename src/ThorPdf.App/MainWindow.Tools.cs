@@ -55,6 +55,7 @@ public partial class MainWindow
         "sello" => _tool == AnnotTool.Stamp,
         "firma" => _tool == AnnotTool.Signature,
         "ocultar" => _tool == AnnotTool.Redact,
+        "sin-comentarios" => Current is { HideComments: true },
         _ => false,
     };
 

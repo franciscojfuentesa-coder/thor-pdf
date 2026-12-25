@@ -115,6 +115,7 @@ public partial class MainWindow
     /// <summary>Centra la barra sobre las páginas, sin contar el panel lateral. Si no cabe ahí, queda dentro de la ventana.</summary>
     private void PlacePageBar()
     {
+        PageBarComments.Visibility = Current is { HideComments: true } ? Visibility.Visible : Visibility.Collapsed;
         if (GetPagesHost() is not { } host || !ViewerArea.IsAncestorOf(host) || host.ActualWidth <= 0) return;
         double total = ViewerArea.ActualWidth, bar = PagePill.ActualWidth;
         PageBarFirst.Visibility = PageBarLast.Visibility = total < (PageBarBack.Visibility == Visibility.Visible ? 890 : 820) ? Visibility.Collapsed : Visibility.Visible;

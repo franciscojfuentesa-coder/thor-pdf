@@ -385,6 +385,42 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="Thor.MiniToggle" TargetType="ToggleButton">
+        <Setter Property="Foreground" Value="{DynamicResource Thor.SubText}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" MinWidth="24" Height="24" CornerRadius="6" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Padding="4,0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource Thor.IconFont}" FontSize="12" VerticalAlignment="Center" Text="{TemplateBinding local:Ui.Glyph}" />
+                            <ContentPresenter VerticalAlignment="Center" Margin="4,0,0,0" x:Name="Label" />
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}">
+                            <Setter TargetName="Label" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.Pressed}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.Text}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Thor.AccentSoft}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Thor.AccentText}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Thor.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <!-- Miniatura del panel Páginas: marco Azul Thor suave en la página actual, sin bloque de color completo -->
     <Style x:Key="Thor.ThumbItem" TargetType="ListBoxItem">

@@ -94,6 +94,8 @@ public sealed class PageViewModel : ObservableObject
     {
         AccessibleName = convert(AccessibleName);
         OnPropertyChanged(nameof(AccessibleName));
+        OnPropertyChanged(nameof(PendingText));
+        OnPropertyChanged(nameof(ThumbName));
         if (Error is { } error) Error = convert(error);
         if (Links.Count > 0) RefreshLinks(rotation); // la ayuda de cada enlace
         foreach (var f in FieldProposals) f.RefreshLanguage();
@@ -107,6 +109,27 @@ public sealed class PageViewModel : ObservableObject
     /// <summary>El comentario elegido en el panel, marcado sobre la página (null: ninguno de esta).</summary>
     public CommentFocus? CommentFocus { get => _commentFocus; set => Set(ref _commentFocus, value); }
     private CommentFocus? _commentFocus;
+
+    /// <summary>Conversaciones sin resolver de la página, para su miniatura.</summary>
+    public int PendingComments
+    {
+        get => _pendingComments;
+        set
+        {
+            if (!Set(ref _pendingComments, value)) return;
+            OnPropertyChanged(nameof(HasPending));
+            OnPropertyChanged(nameof(PendingText));
+            OnPropertyChanged(nameof(ThumbName));
+        }
+    }
+    private int _pendingComments;
+    public bool HasPending => _pendingComments > 0;
+    public string PendingText => _pendingComments == 1 ? L.T("1 comentario pendiente") : L.F($"{_pendingComments} comentarios pendientes");
+    public string ThumbName => HasPending ? AccessibleName + ". " + PendingText : AccessibleName;
+
+    /// <summary>La cantidad es la de ahora (un cambio en la página la vuelve incierta).</summary>
+    internal bool PendingKnown { get; set; }
+    internal bool CountingPending { get; set; }
 
     public ImageSource? Image { get => _image; set => Set(ref _image, value); }
     public ImageSource? Thumb { get => _thumb; set => Set(ref _thumb, value); }

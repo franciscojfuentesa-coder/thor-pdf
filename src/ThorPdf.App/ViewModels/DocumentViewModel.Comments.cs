@@ -59,6 +59,28 @@ public sealed partial class DocumentViewModel
         }
     }
 
+    public CommentSort CommentSort
+    {
+        get => _commentSort;
+        set
+        {
+            if (!Set(ref _commentSort, value)) return;
+            OnPropertyChanged(nameof(CommentSortText));
+            ShowComments();
+        }
+    }
+    private CommentSort _commentSort;
+
+    public string CommentSortText => SortName(_commentSort);
+
+    public static string SortName(CommentSort sort) => sort switch
+    {
+        CommentSort.Newest => L.T("Más recientes primero"),
+        CommentSort.Oldest => L.T("Más antiguos primero"),
+        CommentSort.Author => L.T("Por autor"),
+        _ => L.T("Por página"),
+    };
+
     /// <summary>Los resueltos no se ven en la página ni en la lista. No se eliminan, y el PDF no cambia.</summary>
     public bool HideResolved
     {
@@ -72,8 +94,20 @@ public sealed partial class DocumentViewModel
         }
     }
 
+    /// <summary>Ningún comentario se ve en la página. Siguen en el PDF, en la lista y al imprimir; los campos de formulario no se tocan.</summary>
+    public bool HideComments
+    {
+        get => _hideComments;
+        set
+        {
+            if (!Set(ref _hideComments, value)) return;
+            RefreshReading();
+        }
+    }
+    private bool _hideComments;
+
     /// <summary>Cómo se dibujan los comentarios en pantalla.</summary>
-    private CommentView CommentsOnPage => _hideResolved ? CommentView.HideResolved : CommentView.Threads;
+    private CommentView CommentsOnPage => _hideComments ? CommentView.Hidden : _hideResolved ? CommentView.HideResolved : CommentView.Threads;
 
     /// <summary>El comentario elegido en el panel; queda marcado también en su página.</summary>
     public CommentEntry? SelectedComment
@@ -97,7 +131,7 @@ public sealed partial class DocumentViewModel
             page.FirstOrDefault(t => t.Replies.Any(r => r.Info.Index == info.Index)) is { } thread && !IsExpanded(thread))
         {
             _expanded[(info.PageIndex, thread.Root.Info.Index)] = true; // una respuesta de una conversación contraída
-            ShowComments();
+            ShowComments(reveal: true);
             return;
         }
         SelectedComment = Comments.FirstOrDefault(IsSelected);
@@ -158,23 +192,58 @@ public sealed partial class DocumentViewModel
         ShowComments();
     }
 
-    private void ShowComments()
+    /// <summary>La lista se está rehaciendo: que un comentario vuelva a quedar elegido no es motivo para mover la lista ni la página.</summary>
+    internal bool KeepsView { get; private set; }
+
+    /// <summary>La lista se rehízo.</summary>
+    internal event Action? CommentsShown;
+
+    private void ShowComments(bool reveal = false)
     {
         if (!_commentsPanelOpen) return;
+        KeepsView = !reveal;
+        try
+        {
+            FillComments();
+        }
+        finally
+        {
+            KeepsView = false;
+        }
+        CommentsShown?.Invoke();
+    }
+
+    private void FillComments()
+    {
         string query = _commentQuery.Trim();
-        int all = 0, resolved = 0, visible = 0;
-        var entries = new List<CommentEntry>();
+        int all = 0, resolved = 0;
+        var shown = new List<CommentThread>();
         foreach (var thread in _threads.Values.SelectMany(p => p))
         {
             all++;
             if (thread.Root.IsResolved) resolved++;
-            if (!thread.Matches(_commentFilter, query) || (_hideResolved && _commentFilter != CommentFilter.Resolved && thread.Root.IsResolved)) continue;
-            visible++;
+            if (thread.Matches(_commentFilter, query) && !(_hideResolved && _commentFilter != CommentFilter.Resolved && thread.Root.IsResolved)) shown.Add(thread);
+        }
+        int visible = shown.Count;
+        // Solo cuenta lo elegido que está a la vista: nada se resuelve sin que se vea en la lista.
+        if (_chosen.Count > 0) _chosen.IntersectWith(shown.Where(t => t.Root.CanAnswer).Select(t => (t.Root.Info.PageIndex, t.Root.Info.Index)));
+        var entries = new List<CommentEntry>();
+        CommentThread? before = null;
+        foreach (var thread in CommentThread.Sort(shown, _commentSort))
+        {
             bool expanded = thread.Replies.Count > 0 && (IsExpanded(thread) || thread.RepliesMatch(query));
-            entries.Add(thread.Root with { Expanded = expanded });
+            entries.Add(thread.Root with
+            {
+                Expanded = expanded,
+                Group = GroupOf(thread, before),
+                Choosing = _choosing,
+                Chosen = _chosen.Contains((thread.Root.Info.PageIndex, thread.Root.Info.Index)),
+            });
+            before = thread;
             if (expanded) entries.AddRange(thread.Replies);
         }
         (AllComments, ResolvedComments, PendingComments) = (all, resolved, all - resolved);
+        ChosenChanged(entries);
         Comments.Show(entries);
         SelectedComment = entries.FirstOrDefault(IsSelected);
         // Si a quien se responde le cambió el texto, se responde al de ahora.
@@ -185,6 +254,131 @@ public sealed partial class DocumentViewModel
             : visible < all ? L.F($"Se muestran {visible} de {all} comentarios.")
             : _threadsTruncated ? L.F($"Se muestran los primeros {all} comentarios.")
             : L.F($"{all} comentarios.");
+    }
+
+    /// <summary>«Página 3 · 2 pendientes», o el autor; vacío si la conversación anterior ya era del mismo grupo.</summary>
+    private string GroupOf(CommentThread thread, CommentThread? before)
+    {
+        var info = thread.Root.Info;
+        switch (_commentSort)
+        {
+            case CommentSort.Page when before?.Root.Info.PageIndex != info.PageIndex:
+                int pending = PendingOn(_threads[info.PageIndex]);
+                return pending == 0 ? L.F($"Página {info.PageIndex + 1}") : L.F($"Página {info.PageIndex + 1}") + " · " + L.F($"{pending} pendientes");
+            case CommentSort.Author when before is null || !CommentThread.Authors.Equals(before.Root.Info.Author.Trim(), info.Author.Trim()):
+                return info.Author.Trim() is { Length: > 0 } author ? author : L.T("Sin autor");
+            default:
+                return "";
+        }
+    }
+
+    // ---------------------------------------------------------------- Pendientes por página
+
+    /// <summary>Conversaciones sin resolver: las respuestas y los estados no cuentan aparte.</summary>
+    private static int PendingOn(IEnumerable<CommentThread> threads) => threads.Count(t => !t.Root.IsResolved);
+
+    /// <summary>
+    /// La cantidad que muestra la miniatura. Se lee página por página a medida que se ven: leer los comentarios de un documento largo
+    /// completo solo para esto no se justifica.
+    /// </summary>
+    private async Task CountPendingAsync(PageViewModel page)
+    {
+        if (page.PendingKnown || page.CountingPending || _client is not { IsFaulted: false } client) return;
+        page.CountingPending = true;
+        try
+        {
+            do
+            {
+                page.PendingKnown = true; // si cambia mientras se lee, se vuelve a leer
+                var list = await client.ListPageAnnotationsAsync(page.Index, _lifetime.Token);
+                page.PendingComments = list.Items.Length == 0 ? 0 : PendingOn(CommentThread.Build(list.Items));
+            }
+            while (!page.PendingKnown);
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or ObjectDisposedException)
+        {
+            page.PendingKnown = false; // se intentará cuando se vuelva a ver
+        }
+        finally
+        {
+            page.CountingPending = false;
+        }
+    }
+
+    // ---------------------------------------------------------------- Elegir varios
+
+    private readonly HashSet<(int Page, int Index)> _chosen = [];
+    private bool _choosing;
+    private int _chosenPending, _chosenResolved, _blockedShown;
+
+    /// <summary>El panel muestra casillas para resolver o reabrir varios comentarios de una vez.</summary>
+    public bool Choosing
+    {
+        get => _choosing;
+        set
+        {
+            if (!Set(ref _choosing, value)) return;
+            _chosen.Clear();
+            ShowComments();
+        }
+    }
+
+    public int ChosenPending { get => _chosenPending; private set { if (Set(ref _chosenPending, value)) OnPropertyChanged(nameof(ResolveChosenText)); } }
+    public int ChosenResolved { get => _chosenResolved; private set { if (Set(ref _chosenResolved, value)) OnPropertyChanged(nameof(ReopenChosenText)); } }
+    public bool CanResolveChosen => _chosenPending > 0;
+    public bool CanReopenChosen => _chosenResolved > 0;
+    public string ResolveChosenText => L.F($"Resolver ({_chosenPending})");
+    public string ReopenChosenText => L.F($"Reabrir ({_chosenResolved})");
+
+    /// <summary>«3 elegidos. 1 bloqueado por su autor no se puede cambiar.»</summary>
+    public string ChosenText => (_chosen.Count == 0 ? L.T("Marque los comentarios que quiera resolver o reabrir.") : L.F($"{_chosen.Count} elegidos.")) +
+        (_blockedShown switch { 0 => "", 1 => " " + L.T("Hay 1 bloqueado por su autor, que no se puede cambiar."), _ => " " + L.F($"Hay {_blockedShown} bloqueados por su autor, que no se pueden cambiar.") });
+
+    private void ChosenChanged(List<CommentEntry> entries)
+    {
+        if (!_choosing) return;
+        (ChosenPending, ChosenResolved) = (entries.Count(e => e.Chosen && !e.IsResolved), entries.Count(e => e.Chosen && e.IsResolved));
+        _blockedShown = entries.Count(e => e is { IsReply: false, IsBlocked: true });
+        foreach (string name in new[] { nameof(ChosenText), nameof(CanResolveChosen), nameof(CanReopenChosen) }) OnPropertyChanged(name);
+    }
+
+    public void ToggleChosen(CommentEntry entry)
+    {
+        if (!_choosing || entry.IsReply || entry.IsBlocked) return;
+        var key = (entry.Info.PageIndex, entry.Info.Index);
+        if (!_chosen.Remove(key) && _chosen.Count < Limits.MaxBatchComments) _chosen.Add(key);
+        ShowComments();
+    }
+
+    /// <summary>Todos los que se ven con este filtro, o ninguno si ya lo estaban.</summary>
+    public void ChooseAll()
+    {
+        if (!_choosing) return;
+        var all = Comments.Where(c => c is { IsReply: false, CanAnswer: true }).Select(c => (c.Info.PageIndex, c.Info.Index)).Take(Limits.MaxBatchComments).ToList();
+        bool none = all.All(_chosen.Contains);
+        _chosen.Clear();
+        if (!none) _chosen.UnionWith(all);
+        ShowComments();
+    }
+
+    /// <summary>Resuelve o reabre los elegidos que haga falta, todos o ninguno. Es un solo paso para Ctrl+Z.</summary>
+    /// <returns>Cuántos cambiaron.</returns>
+    public async Task<int> SetChosenAsync(bool resolved)
+    {
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        CommentRef[] items = [.. Comments.Where(c => c.Chosen && c.IsResolved != resolved).Select(c => new CommentRef(c.Info.PageIndex, c.Info.Index, c.Info.Subtype, c.Info.Check))];
+        if (items.Length == 0) return 0;
+        string state = resolved ? "Completed" : "None";
+        var mark = NewMark();
+        await client.SetStatesAsync(new SetStatesRequest(items, StateText(state, mark), state, mark), _lifetime.Token);
+        AnnotationsChanged([.. items.Select(i => i.PageIndex).Distinct()]);
+        return items.Length;
+    }
+
+    private static string StateText(string state, AnnotationMark mark)
+    {
+        string name = CommentEntry.StateName(state);
+        return mark.Author.Length > 0 ? L.F($"{name} por {mark.Author}") : name;
     }
 
     /// <summary>Carga la lista de comentarios de todo el documento (al abrir el panel).</summary>
@@ -249,8 +443,9 @@ public sealed partial class DocumentViewModel
             a.Index == b.Index && a.Subtype == b.Subtype && (b.Incomplete || a.Check == b.Check);
     }
 
-    /// <summary>Notas de la página que la vista no muestra (resueltas, si se ocultan).</summary>
+    /// <summary>Notas de la página que la vista no muestra (resueltas, si se ocultan, o todas).</summary>
     public IReadOnlySet<int> HiddenNotes(AnnotationInfo[] page) =>
+        _hideComments ? page.Select(a => a.Index).ToHashSet() :
         _hideResolved ? CommentTree.Build(page).Where(t => t.Root.IsResolved).Select(t => t.Root.Info.Index).ToHashSet() : NoNotes;
     private static readonly HashSet<int> NoNotes = [];
 
@@ -302,9 +497,7 @@ public sealed partial class DocumentViewModel
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
         var mark = NewMark();
-        string name = CommentEntry.StateName(state);
-        string text = mark.Author.Length > 0 ? L.F($"{name} por {mark.Author}") : name;
-        await client.AddReplyAsync(new AddReplyRequest(info.PageIndex, info.Index, info.Subtype, info.Check, text, state, mark), _lifetime.Token);
+        await client.AddReplyAsync(new AddReplyRequest(info.PageIndex, info.Index, info.Subtype, info.Check, StateText(state, mark), state, mark), _lifetime.Token);
         AnnotationAdded(Pages[info.PageIndex]);
     }
 
@@ -337,6 +530,7 @@ public sealed partial class DocumentViewModel
         ForgetUndo();
         _pageAnnotations.Clear();
         _expanded.Clear();
+        _chosen.Clear();
         SelectComment(null);
         OnPropertyChanged(nameof(CanUndoAnnotation));
         if (_commentsPanelOpen) _ = LoadCommentsAsync();
@@ -349,8 +543,30 @@ public sealed partial class DocumentViewModel
 /// </summary>
 public sealed class CommentList : ObservableCollection<CommentEntry>
 {
-    internal void Show(IEnumerable<CommentEntry> entries)
+    private bool _forget;
+
+    /// <summary>La próxima vez se muestra entera de nuevo.</summary>
+    internal void Forget() => _forget = true;
+
+    internal void Show(IReadOnlyList<CommentEntry> entries)
     {
+        // Con pocos cambios se tocan solo esos: la lista no se mueve, no parpadea y no pierde el foco del teclado.
+        int start = 0, end = 0, shared = Math.Min(Count, entries.Count);
+        while (start < shared && this[start] == entries[start]) start++;
+        while (end < shared - start && this[Count - 1 - end] == entries[entries.Count - 1 - end]) end++;
+        int old = Count - start - end, now = entries.Count - start - end;
+        if (old == 0 && now == 0 && !_forget) return;
+        if (Count > 0 && !_forget && Math.Max(old, now) <= 60)
+        {
+            for (int i = 0; i < Math.Min(old, now); i++)
+            {
+                if (this[start + i] != entries[start + i]) this[start + i] = entries[start + i];
+            }
+            for (int i = now; i < old; i++) RemoveAt(start + now);
+            for (int i = old; i < now; i++) Insert(start + i, entries[start + i]);
+            return;
+        }
+        _forget = false;
         Items.Clear();
         foreach (var entry in entries) Items.Add(entry);
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));

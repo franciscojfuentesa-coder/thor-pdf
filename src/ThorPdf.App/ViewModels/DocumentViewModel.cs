@@ -795,6 +795,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
                 page.ApplyZoom(_zoom, _rotation);
             }
             page.RenderedZoom = -1;
+            page.PendingKnown = false;
             if (page.IsRealized) RequestRender(page);
             page.Thumb = null;
             if (page.IsThumbRealized) RequestThumbnail(page);
@@ -898,9 +899,12 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         if (Error is { } error) Error = convert(error);
         foreach (var p in Pages) p.RefreshLanguage(_rotation, convert);
         foreach (var f in FormFields) f.RefreshLanguage();
-        if (_threads.Count > 0) ShowComments();
+        OnPropertyChanged(nameof(CommentSortText));
         for (int i = 0; i < Attachments.Count; i++) Attachments[i] = Attachments[i] with { };
         for (int i = 0; i < Outline.Count; i++) Outline[i] = Outline[i] with { Title = Outline[i].Untitled ? L.T("(sin título)") : Outline[i].Title };
+        if (_threads.Count == 0) return;
+        Comments.Forget(); // son los mismos comentarios, con otros textos
+        ShowComments();
     }
 
     /// <summary>El motor cargó otro contenido (OCR, campos nuevos, deshacer texto): páginas, caché y paneles de nuevo.</summary>
@@ -1486,6 +1490,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private void RefreshPage(PageViewModel page)
     {
         _pageAnnotations.Remove(page.Index);
+        page.PendingKnown = false;
         RenderCache.Invalidate(this, page.Index);
         page.RenderedZoom = -1; // la imagen actual sigue visible hasta que llegue la nueva
         if (page.IsRealized) RequestRender(page);
@@ -1863,11 +1868,13 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     public void RequestThumbnail(PageViewModel page)
     {
+        if (page.Thumb is not null) _ = CountPendingAsync(page);
         if (_client is null || page.IsThumbRendering || page.Thumb is not null) return;
         if (RenderCache.Take(this, true, page.Index, 0, _rotation) is { } cached)
         {
             page.Thumb = cached;
             page.ThumbRotation = _rotation;
+            _ = CountPendingAsync(page);
             return;
         }
         _ = ThumbnailAsync(page);
@@ -1921,6 +1928,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         {
             page.IsThumbRendering = false;
             if (again) _ = ThumbnailAsync(page);
+            else if (page.IsThumbRealized) _ = CountPendingAsync(page);
         }
     }
 

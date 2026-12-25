@@ -8,6 +8,9 @@ namespace ThorPdf.App.ViewModels;
 /// <summary>Qué comentarios muestra el panel.</summary>
 public enum CommentFilter { All, Pending, Resolved }
 
+/// <summary>En qué orden van las conversaciones. Las respuestas siempre siguen a su comentario.</summary>
+public enum CommentSort { Page, Newest, Oldest, Author }
+
 /// <summary>Un comentario en el panel lateral, o una respuesta a otro.</summary>
 public sealed record CommentEntry(AnnotationInfo Info)
 {
@@ -34,6 +37,18 @@ public sealed record CommentEntry(AnnotationInfo Info)
 
     /// <summary>En el panel, sus respuestas están a la vista.</summary>
     public bool Expanded { get; init; }
+
+    /// <summary>Título sobre la primera conversación de cada página o autor, según el orden.</summary>
+    public string Group { get; init; } = "";
+    public bool HasGroup => Group.Length > 0;
+
+    /// <summary>Lo bloqueó su autor: no se puede responder ni cambiar su estado.</summary>
+    public bool IsBlocked => (Info.Flags & 64) != 0;
+    public bool CanAnswer => !IsBlocked;
+
+    /// <summary>Se están eligiendo varios, y este está elegido.</summary>
+    public bool Choosing { get; init; }
+    public bool Chosen { get; init; }
 
     public bool HasReplies => !IsReply && Replies > 0;
     public string ExpandGlyph => Expanded ? "\uE70D" : "\uE76C";
@@ -117,7 +132,7 @@ public sealed record CommentEntry(AnnotationInfo Info)
         ? System.Windows.Media.Brushes.Transparent
         : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(Info.Rgb >> 16), (byte)(Info.Rgb >> 8), (byte)Info.Rgb));
 
-    public string AccessibleName => string.Join(". ", new[] { Header, Byline, StatusText, HasText ? Text : "" }.Where(t => t.Length > 0));
+    public string AccessibleName => string.Join(". ", new[] { Group, Header, Chosen ? L.T("Elegido") : "", IsBlocked ? L.T("Bloqueado") : "", Byline, StatusText, HasText ? Text : "" }.Where(t => t.Length > 0));
 }
 
 /// <summary>Un comentario con sus respuestas, para el panel y la tarjeta (los arma <see cref="CommentTree"/>).</summary>
@@ -147,6 +162,23 @@ public sealed record CommentThread(CommentEntry Root, IReadOnlyList<CommentEntry
     {
         if (filter != CommentFilter.All && Root.IsResolved != (filter == CommentFilter.Resolved)) return false;
         return query.Length == 0 || Has(Root.Info, query) || Replies.Any(r => Has(r.Info, query));
+    }
+
+    /// <summary>«Ana» y «ana» son el mismo autor.</summary>
+    public static StringComparer Authors => StringComparer.Create(CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace);
+
+    /// <summary>Las conversaciones en el orden pedido. Lo que no tiene fecha o autor va al final, y lo que empata, por página.</summary>
+    public static IEnumerable<CommentThread> Sort(IEnumerable<CommentThread> threads, CommentSort sort)
+    {
+        static DateTimeOffset? When(CommentThread t) => PdfDate.Parse(t.Root.Info.Modified.Length > 0 ? t.Root.Info.Modified : t.Root.Info.Created);
+        return sort switch
+        {
+            CommentSort.Newest => threads.Select(t => (Thread: t, When: When(t))).OrderByDescending(t => t.When ?? DateTimeOffset.MinValue).Select(t => t.Thread),
+            CommentSort.Oldest => threads.Select(t => (Thread: t, When: When(t))).OrderBy(t => t.When ?? DateTimeOffset.MaxValue).Select(t => t.Thread),
+            CommentSort.Author => threads.OrderBy(t => t.Root.Info.Author.Trim().Length == 0)
+                .ThenBy(t => t.Root.Info.Author.Trim(), Authors),
+            _ => threads,
+        };
     }
 
     public bool RepliesMatch(string query) => query.Length > 0 && Replies.Any(r => Has(r.Info, query));

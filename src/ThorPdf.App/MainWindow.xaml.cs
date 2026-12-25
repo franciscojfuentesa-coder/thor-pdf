@@ -459,6 +459,7 @@ public partial class MainWindow : Window
             _lastCurrent = Current;
             RenderCache.ActiveOwner = Current;
             ShowCommentsPanel();
+            PlacePageBar();
             if (Current is { IsHibernated: true } sleeping) _ = WakeAsync(sleeping);
             Dispatcher.InvokeAsync(() => RenderCache.TrimInactive(8L << 20), DispatcherPriority.Background);
         }
@@ -2302,6 +2303,7 @@ public partial class MainWindow : Window
     {
         if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature or AnnotTool.FreeText or AnnotTool.Redact or AnnotTool.FormField) && ColorForDrawing() is null) return;
         _tool = tool;
+        if (tool is not (AnnotTool.None or AnnotTool.Redact or AnnotTool.FormField)) ShowComments(); // lo que se agregue se tiene que ver
         if (GetPagesHost() is { } host)
         {
             host.Cursor = tool switch { AnnotTool.None => null, AnnotTool.Ink => Cursors.Pen, _ => Cursors.Cross };
@@ -3085,6 +3087,7 @@ public partial class MainWindow : Window
             StatusText.Text = L.T("Primero seleccione texto arrastrando sobre la página.");
             return;
         }
+        ShowComments(); // lo que se agregue se tiene que ver
         uint rgb = _annotColor;
         if (rgb == NoColor) kind = MarkupKind.EraseHighlight; // transparente: quita resaltado, subrayado o tachado
         if (kind == MarkupKind.StrikeOut && rgb == 0xFFE600) rgb = 0xE0322D; // tachado amarillo casi no se ve

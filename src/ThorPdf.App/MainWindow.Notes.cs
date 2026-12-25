@@ -683,7 +683,8 @@ public partial class MainWindow
     private void CommentList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         e.Handled = true;
-        if (sender is not ListBox { SelectedItem: CommentEntry entry } list) return;
+        if (sender is not ListBox { SelectedItem: CommentEntry entry } list || Current is { KeepsView: true }) return;
+        if (entry.Choosing) return; // al elegir varios, la página se queda donde está
         if (list.IsKeyboardFocusWithin || (list.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed)) JumpTo(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
         else list.ScrollIntoView(entry);
     }
@@ -696,9 +697,92 @@ public partial class MainWindow
     private async void CommentResolve_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not CommentEntry entry || AnnotatableDocument() is not { } doc) return;
+        var cancel = KeepPanelFocus(doc, entry);
         // Con su tarjeta abierta, se resuelve desde ella: así lo que se esté escribiendo se aplica y la tarjeta queda al día.
         if (_noteDoc == doc && _note is { } open && open.PageIndex == entry.Info.PageIndex && open.Index == entry.Info.Index) await ToggleResolvedAsync();
-        else await SetStateAsync(doc, entry.Info, entry.IsResolved ? "None" : "Completed");
+        else if (!await SetStateAsync(doc, entry.Info, entry.IsResolved ? "None" : "Completed")) cancel();
+    }
+
+    /// <summary>Con el teclado, el foco sigue en la lista después del cambio, aunque ese comentario ya no esté por el filtro.</summary>
+    /// <returns>Lo que hay que llamar si al final no hubo cambio.</returns>
+    private Action KeepPanelFocus(DocumentViewModel doc, CommentEntry entry)
+    {
+        if (Descendants<ListBox>(Tabs).FirstOrDefault(l => l.ItemsSource == doc.Comments) is not { IsKeyboardFocusWithin: true } list) return () => { };
+        int index = doc.Comments.IndexOf(entry);
+        doc.CommentsShown += Restore;
+        return () => doc.CommentsShown -= Restore;
+
+        void Restore()
+        {
+            doc.CommentsShown -= Restore;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (list.IsKeyboardFocusWithin || Keyboard.FocusedElement is TextBox || doc.Comments.Count == 0 || index < 0) return;
+                if (list.ItemContainerGenerator.ContainerFromIndex(Math.Min(index, doc.Comments.Count - 1)) is ListBoxItem item) item.Focus();
+                else list.Focus();
+            }, DispatcherPriority.Input);
+        }
+    }
+
+    // ---------------------------------------------------------------- Ordenar, elegir varios y ocultar
+
+    private void CommentSort_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu menu || Current is not { } doc) return;
+        foreach (var item in menu.Items.OfType<MenuItem>()) item.IsChecked = (string)item.Tag == doc.CommentSort.ToString();
+    }
+
+    private void CommentSort_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && Current is { } doc) doc.CommentSort = Enum.Parse<CommentSort>(tag);
+    }
+
+    private void ChooseAll_Click(object sender, RoutedEventArgs e) => Current?.ChooseAll();
+
+    private async void ResolveChosen_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string state }) await SetChosenAsync(resolved: state == "Completed");
+    }
+
+    /// <summary>Resuelve o reabre los comentarios elegidos. Si alguno no se puede, no cambia ninguno.</summary>
+    private async Task SetChosenAsync(bool resolved)
+    {
+        if (AnnotatableDocument() is not { } doc || !await FinishNoteAsync()) return;
+        try
+        {
+            int changed = await doc.SetChosenAsync(resolved);
+            if (changed == 0) return;
+            StatusText.Text = (resolved ? L.F($"Comentarios resueltos: {changed}.") : L.F($"Comentarios reabiertos: {changed}.")) + L.T(" Ctrl+Z los deshace todos juntos, Ctrl+S para guardar.");
+        }
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException or InvalidOperationException)
+        {
+            StatusText.Text = L.T("No se cambió ninguno de los comentarios elegidos. ") + ex.Message;
+            if (_commentsTab && doc.Client is not null) _ = doc.LoadCommentsAsync();
+        }
+    }
+
+    private void HideComments_Click(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { IsLoaded: true } doc) return;
+        if (doc.HideComments) ShowComments();
+        else SetHideComments(doc, true);
+    }
+
+    private void ShowComments()
+    {
+        if (Current is { HideComments: true } doc) SetHideComments(doc, false);
+    }
+
+    private async void SetHideComments(DocumentViewModel doc, bool hide)
+    {
+        if (hide && !await FinishNoteAsync()) return;
+        doc.HideComments = hide;
+        PlacePageBar();
+        ShowPageBar();
+        UpdateTools();
+        StatusText.Text = hide
+            ? L.T("Comentarios ocultos solo en pantalla: siguen en el PDF, al imprimir y al compartirlo.")
+            : L.T("Los comentarios se ven otra vez.");
     }
 
     private void NextPending_Click(object sender, RoutedEventArgs e) => StepPending(1);
@@ -782,14 +866,27 @@ public partial class MainWindow
     private void CommentList_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject from && FindAncestor<Button>(from) is null &&
-            FindAncestor<ListBoxItem>(from) is { DataContext: CommentEntry entry }) OpenFromPanel(entry);
+            FindAncestor<ListBoxItem>(from) is { DataContext: CommentEntry entry })
+        {
+            if (entry.Choosing) Current?.ToggleChosen(entry);
+            else if (Current is not { Choosing: true }) OpenFromPanel(entry); // las respuestas no se eligen: van con su comentario
+        }
     }
 
     private async void CommentList_KeyDown(object sender, KeyEventArgs e)
     {
         if (sender is not ListBox { SelectedItem: CommentEntry entry } || Keyboard.Modifiers != ModifierKeys.None) return;
         if (e.OriginalSource is DependencyObject from && FindAncestor<Button>(from) is not null) return; // Enter en el botón de eliminar
-        if (e.Key is Key.Enter or Key.F2)
+        if (Current is { Choosing: true } choosing)
+        {
+            if (e.Key is not (Key.Space or Key.Enter or Key.Escape)) return;
+            e.Handled = true;
+            if (e.Key != Key.Escape && (entry.IsReply || entry.IsBlocked)) return;
+            KeepPanelFocus(choosing, entry);
+            if (e.Key == Key.Escape) choosing.Choosing = false;
+            else choosing.ToggleChosen(entry);
+        }
+        else if (e.Key is Key.Enter or Key.F2)
         {
             e.Handled = true;
             OpenFromPanel(entry);
