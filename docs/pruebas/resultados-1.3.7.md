@@ -69,4 +69,44 @@ que cambien de color: las que ya estaban en un archivo no se corrigen solas.
 
 ## Pruebas manuales de Francisco
 
-@@MANUAL@@
+De la más a la menos importante. Con documentos de prueba o copias.
+
+### Windows Sandbox
+
+| # | Qué hacer | Qué debería ver |
+|---|---|---|
+| 1 | Abrir un PDF largo, bajar a la mitad de una página, cambiar el zoom, cerrar THOR y abrirlo otra vez | La misma línea y el mismo zoom |
+| 2 | Escribir una nota, cerrar la pestaña eligiendo **no** guardar y pulsar Ctrl+Mayús+T | El documento vuelve en el mismo lugar, **sin** la nota |
+| 3 | Convertir a Word un PDF con una página escaneada | El aviso «No se ha detectado Microsoft Word». Al continuar, esa página aparece como imagen |
+| 4 | Marcar «No volver a mostrar este mensaje», convertir otra vez y activarlo en Preferencias | No aparece; después de activarlo, sí |
+| 5 | Borrar la lista de recientes y abrir un PDF ya leído | Se abre desde el principio |
+
+### Windows 11, equipo físico
+
+| # | Qué hacer | Qué debería ver |
+|---|---|---|
+| 6 | Con el panel táctil y con la rueda, activar «Desplazamiento suave» y recorrer un PDF | Movimiento continuo, sin saltos ni parpadeos. Al soltar, se detiene |
+| 7 | Seguir un enlace del índice y usar el botón lateral del mouse | Vuelve al punto exacto de antes |
+| 8 | Arrastrar una pestaña con cambios sin guardar; en otro intento, pulsar Esc a mitad de camino | Una línea marca dónde caerá. Conserva el punto de cambios pendientes. Con Esc no se mueve |
+| 9 | Escala de Windows en 125, 150 y 200 %: abrir notas en las cuatro esquinas | La tarjeta entera, con Responder, Aplicar y Cancelar a la vista |
+| 10 | Con el Narrador, recorrer el panel de comentarios y la lista de resultados | Dice el nombre de cada botón, el estado y la cantidad |
+| 11 | Elegir tres comentarios, resolverlos juntos y pulsar Ctrl+Z una vez | Los tres vuelven a pendientes |
+| 12 | «Ocultar comentarios», imprimir a PDF y volver a mostrarlos | En pantalla no se ven; en lo impreso, sí |
+
+### Con Office 2021
+
+| # | Qué hacer | Qué debería ver |
+|---|---|---|
+| 13 | Convertir a Word y a Excel **el PDF de 46 páginas** que dio palabras partidas. Para usar el conversor propio, hacerlo en Windows Sandbox y abrir el resultado aquí | «Objetivos», no «O bj e t i vo s». Las páginas 1, 5, 12, 17, 26 y 45, como imagen |
+| 14 | Convertir a Word en el equipo con Office | Sin el aviso de que falta Word |
+
+### Otros lectores
+
+Con un PDF guardado por THOR que tenga una nota azul con respuesta, una resuelta y una página girada con nota:
+
+| # | Dónde | Qué debería ver |
+|---|---|---|
+| 15 | Edge | Las notas con su color y el texto. Las respuestas pueden verse como notas aparte |
+| 16 | Adobe Acrobat Reader | Color, respuestas agrupadas, estado «Completado» |
+| 17 | Foxit y PDF-XChange Editor | Lo mismo que en Adobe |
+| 18 | SumatraPDF | El ícono de la nota, también en la página girada |
