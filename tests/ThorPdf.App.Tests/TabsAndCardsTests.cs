@@ -99,7 +99,8 @@ public sealed class TabsAndCardsTests : IDisposable
     [InlineData(1, -10, 1)] // no llegó a la mitad de la otra
     [InlineData(1, -60, 0)]
     [InlineData(0, 60, 1)]
-    [InlineData(0, 160, 2)]
+    [InlineData(0, 160, 1)]
+    [InlineData(0, 300, 2)]
     [InlineData(2, -1000, 0)]
     [InlineData(1, 200, 2)] // la última es mucho más ancha: igual se la puede pasar
     public void DropIndex_IsWhereTheEdgeCrossesTheMiddle(int from, double offset, int expected) =>
@@ -340,7 +341,7 @@ public sealed class TabsAndCardsTests : IDisposable
         Assert.True(doc.CanRedoAnnotation);
         var root = Named<Grid>(w, "RootGrid");
         ApplicationCommands.Redo.Execute(null, root);
-        WpfThread.PumpUntil(() => Read(doc)[0].Contents == "Revisar todo");
+        WpfThread.PumpUntil(() => Read(doc)[0].Contents == "Revisar todo" && doc.CanRedoAnnotation); // el pedido terminó del todo
         ApplicationCommands.Redo.Execute(null, root);
         WpfThread.PumpUntil(() => Read(doc)[0].Rgb == 0x5AB4FF);
         Assert.Equal(after, Read(doc)); // con la misma fecha

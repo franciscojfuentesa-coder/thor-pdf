@@ -32,10 +32,10 @@ public partial class MainWindow
         if (!doc.IsLoaded || doc.PageCount == 0) return null;
         if (!doc.PlaceShown) return doc.Place;
         if (GetPagesHost() is not { } host || host.DataContext != doc || GetScroller() is not { ViewportHeight: > 0 } scroller) return doc.Place;
-        int row = Math.Clamp(doc.RowIndexOf(doc.CurrentPage - 1), 0, doc.Rows.Count - 1);
-        while (row > 0 && RowArea(host, scroller, row - 1) is { } above && above.Top + above.Height > 0) row--;
-        while (row + 1 < doc.Rows.Count && RowArea(host, scroller, row) is { } here && here.Top + here.Height <= 0) row++;
-        if (RowArea(host, scroller, row) is not { Height: > 0 } area) return doc.Place;
+        if (ShownRow(doc, host, scroller, doc.RowIndexOf(doc.CurrentPage - 1)) is not { } shown) return doc.Place;
+        int row = shown.Row;
+        while (row > 0 && ShownArea(host, scroller, row - 1) is not null) row--;
+        if (ShownArea(host, scroller, row) is not { } area) return doc.Place;
         double left = scroller.ExtentWidth > scroller.ViewportWidth ? (scroller.HorizontalOffset + scroller.ViewportWidth / 2) / scroller.ExtentWidth : 0.5;
         var fit = doc.AutoFitView && doc.Mode != ViewMode.Continuous ? ZoomFit.Whole : doc.FitsWidth ? ZoomFit.Width : ZoomFit.None;
         return new ReadingPlace(doc.Rows[row].Pages[0].Number, Math.Clamp(-area.Top / area.Height, ReadingPlace.Highest, 1), Math.Clamp(left, 0, 1),
@@ -47,6 +47,13 @@ public partial class MainWindow
         host.ItemContainerGenerator.ContainerFromIndex(row) is FrameworkElement { ActualHeight: > 2 * RowMargin } container && TopWithin(container, scroller) is { } top
             ? (top + RowMargin, container.ActualHeight - 2 * RowMargin)
             : null;
+
+    /// <summary>
+    /// Igual, solo si se ve en pantalla. Las filas que WPF dejó de mostrar siguen armadas un momento y las pone a continuación de las visibles,
+    /// no en su lugar: esas posiciones no dicen dónde están.
+    /// </summary>
+    private static (double Top, double Height)? ShownArea(ItemsControl host, ScrollViewer scroller, int row) =>
+        RowArea(host, scroller, row) is { } area && area.Top < scroller.ViewportHeight && area.Top + area.Height > 0 ? area : null;
 
     /// <summary>
     /// Muestra un lugar guardado. Lo hace de una vez, antes de que se dibuje el cuadro: no se ve pasar por el comienzo del documento.
@@ -73,7 +80,20 @@ public partial class MainWindow
         doc.CurrentPage = FirstInView(doc, host, scroller, row) ?? place.Page;
         doc.Place = place;
         UpdateToolbar();
+        Settle(doc, _move, row, height => place.Top * height);
     }
+
+    /// <summary>
+    /// Después de un salto, WPF arma en segundo plano las páginas cercanas y, si miden distinto de lo que suponía, corre la vista. Se vuelve a
+    /// poner en su lugar, salvo que entre medio la persona se haya movido.
+    /// </summary>
+    private void Settle(DocumentViewModel doc, int move, int row, Func<double, double> inside, int times = 3) => Dispatcher.InvokeAsync(() =>
+    {
+        if (move != _move || doc != Current || !doc.IsLoaded || row >= doc.Rows.Count || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
+        ScrollToRow(doc, host, scroller, row, inside);
+        UpdatePageBox();
+        if (times > 1) Settle(doc, move, row, inside, times - 1);
+    }, DispatcherPriority.Background);
 
     /// <summary>Al desplazar: por dónde va la lectura. Recién abierto o al volver a su pestaña no cuenta hasta que se muestre el lugar guardado.</summary>
     private void KeepPlace(DocumentViewModel doc)
@@ -88,35 +108,36 @@ public partial class MainWindow
         for (int attempt = 0; attempt < 6; attempt++)
         {
             double distance;
-            bool built = false;
-            if (RowArea(host, scroller, row) is { } area)
+            bool shown = false;
+            if (ShownArea(host, scroller, row) is { } area)
             {
                 distance = area.Top + inside(area.Height);
-                built = true;
+                shown = true;
             }
-            else if (BuiltRow(doc, host, scroller, row) is { } near)
+            else if (ShownRow(doc, host, scroller, row) is { } near)
             {
-                // Todavía no está armada: se calcula desde la que sí, con los tamaños conocidos.
+                // Todavía no está a la vista: se calcula desde la que sí, con los tamaños conocidos.
                 distance = near.Top;
                 for (int i = near.Row; i < row; i++) distance += doc.Rows[i].Height + PageViewModel.Gap;
                 for (int i = near.Row; i > row; i--) distance -= doc.Rows[i - 1].Height + PageViewModel.Gap;
                 distance += inside(doc.Rows[row].Height);
             }
             else break;
-            if (built && Math.Abs(distance) < 0.5) break;
+            if (Math.Abs(distance) < 0.5) break;
             double before = scroller.VerticalOffset;
             scroller.ScrollToVerticalOffset(Math.Max(0, before + distance));
             host.UpdateLayout();
-            if (built && scroller.VerticalOffset == before) break; // el final del documento
+            if (shown && scroller.VerticalOffset == before) break; // el final del documento
         }
     }
 
-    private static (int Row, double Top)? BuiltRow(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int around)
+    /// <summary>La fila a la vista más cercana a la que se busca.</summary>
+    private static (int Row, double Top)? ShownRow(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int around)
     {
         for (int away = 0; away < doc.Rows.Count; away++)
         {
-            if (around - away >= 0 && RowArea(host, scroller, around - away) is { } above) return (around - away, above.Top);
-            if (around + away < doc.Rows.Count && RowArea(host, scroller, around + away) is { } below) return (around + away, below.Top);
+            if (around - away >= 0 && ShownArea(host, scroller, around - away) is { } above) return (around - away, above.Top);
+            if (around + away < doc.Rows.Count && ShownArea(host, scroller, around + away) is { } below) return (around + away, below.Top);
         }
         return null;
     }
@@ -125,7 +146,7 @@ public partial class MainWindow
     private static int? FirstInView(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int from)
     {
         if (doc.Mode == ViewMode.SinglePage) return null;
-        for (int row = Math.Max(0, from); row < doc.Rows.Count && RowArea(host, scroller, row) is { } area; row++)
+        for (int row = Math.Max(0, from); row < doc.Rows.Count && ShownArea(host, scroller, row) is { } area; row++)
         {
             if (area.Top + area.Height > scroller.ViewportHeight / 3) return doc.Rows[row].Pages[0].Number;
         }
@@ -136,9 +157,15 @@ public partial class MainWindow
     /// Al abrir un documento o volver a su pestaña: el lugar donde se estaba o, la primera vez, encajado al ancho. Las pestañas
     /// comparten el visor, así que cada una tiene que volver a poner el suyo.
     /// </summary>
-    private void ShowLastPlace(DocumentViewModel doc)
+    private void ShowLastPlace(DocumentViewModel doc, int attempts = 5)
     {
         if (doc != Current || !doc.IsLoaded) return; // se hará cuando se la mire
+        if (GetScroller() is not { ViewportHeight: > 0 } || GetPagesHost()?.DataContext != doc)
+        {
+            // Al volver de Inicio, WPF arma el visor de nuevo y todavía no está.
+            if (attempts > 0) Dispatcher.InvokeAsync(() => ShowLastPlace(doc, attempts - 1), DispatcherPriority.Loaded);
+            return;
+        }
         if (doc.Place is { } place && place.IsValid(doc.PageCount)) ShowPlace(doc, place);
         else FitWidth(doc);
         doc.PlaceShown = true;
@@ -220,6 +247,7 @@ public partial class MainWindow
 
     private void ScrollBy(ScrollViewer scroller, double distance)
     {
+        _move++;
         if (!GlideEnabled)
         {
             scroller.ScrollToVerticalOffset(scroller.VerticalOffset + distance);

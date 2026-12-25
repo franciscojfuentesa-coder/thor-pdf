@@ -577,7 +577,8 @@ public partial class MainWindow : Window
             if (c.IsVisible)
             {
                 if (TopWithin(c, scroller) is not { } top) continue;
-                if (top + c.ActualHeight > threshold)
+                // Una que ya no se muestra puede seguir armada un momento, puesta después de las visibles: no es la que se lee.
+                if (top + c.ActualHeight > threshold && top < scroller.ViewportHeight)
                 {
                     doc.CurrentPage = page.Index + 1;
                     break;
@@ -590,6 +591,7 @@ public partial class MainWindow : Window
 
     private void Pages_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        _move++; // se mueve la persona: el salto anterior ya no corrige nada
         if (Keyboard.Modifiers == ModifierKeys.Control && Current is { IsLoaded: true } doc)
         {
             doc.SetZoom(doc.NextZoomStep(e.Delta > 0));
@@ -721,19 +723,17 @@ public partial class MainWindow : Window
         {
             if (move != _move || doc != Current) return; // entre medio se pidió otro lugar
             // Con páginas de varios tamaños, o después de cambiar el zoom, WPF calcula mal lo que no ha armado y se queda corto.
-            if (RowArea(host, scroller, row) is null) ScrollToRow(doc, host, scroller, row, _ => inside - 8);
-            FrameworkElement? target = _pageElements.TryGetValue(doc.Pages[index], out var el) ? el : null;
-            if (target is not null && TopWithin(target, scroller) is { } y)
-            {
-                scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + y + inside - 8));
-            }
-            else if (host.ItemContainerGenerator.ContainerFromIndex(row) is FrameworkElement c && TopWithin(c, scroller) is { } y2)
-            {
-                scroller.ScrollToVerticalOffset(Math.Max(0, scroller.VerticalOffset + y2 + 6 + inside - 8));
-            }
+            double Inside(double height) => PageInset(doc, host, scroller, row, index) + inside - 8;
+            ScrollToRow(doc, host, scroller, row, Inside);
             UpdatePageBox();
+            Settle(doc, move, row, Inside);
         }, DispatcherPriority.Loaded);
     }
+
+    /// <summary>En «Dos páginas», la más baja del par no empieza donde empieza la fila.</summary>
+    private double PageInset(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int row, int index) =>
+        doc.Rows[row].Pages.Count > 1 && RowArea(host, scroller, row) is { } area && _pageElements.TryGetValue(doc.Pages[index], out var element) &&
+        TopWithin(element, scroller) is { } top ? top - area.Top : 0;
 
     /// <summary>Orden para dibujar una página que está en pantalla o cerca: menos es antes. Null si su elemento no está a la vista del visor.</summary>
     internal int? Nearness(PageViewModel page)
