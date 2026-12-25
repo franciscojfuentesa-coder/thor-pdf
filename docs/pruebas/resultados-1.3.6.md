@@ -1,6 +1,6 @@
 # 1.3.6: resultados de la versión definitiva
 
-Fecha: 2026-12-25. **Preparada, sin fusionar ni publicar.** Francisco aprobó la beta.3.1 y autorizó pasar a la definitiva sin versión candidata.
+Fecha: 2026-12-25. Francisco aprobó la beta.3.1, autorizó pasar a la definitiva sin versión candidata y, el 2026-12-25, fusionarla y publicarla.
 
 El programa es el de la beta.3.1 (commit e82b8b3): `src` y `tests` son idénticos. Cambian el número de versión, la documentación y **qpdf, de la 12.4.3 a la 12.4.4**, por decisión de Francisco del 2026-12-25.
 
@@ -86,6 +86,8 @@ THOR usa qpdf para poner y quitar contraseñas, guardar un PDF protegido, crear 
 - [ ] Crear un campo de texto y una casilla, guardar, reabrir y rellenarlos.
 - [ ] Extraer páginas de un PDF con adjuntos o enlaces internos: aparece el aviso de lo que se perdería.
 
+**Conformidad general:** el 2026-12-25, con esta lista a la vista, Francisco respondió que lo veía bien y autorizó publicar. No detalló cada punto; por eso las casillas siguen sin marcar.
+
 No hace falta repetir Office, Narrador, monitores, OCR, traducción, preferencias ni rendimiento.
 
 ## Validaciones externas pendientes
@@ -104,7 +106,6 @@ No hace falta repetir Office, Narrador, monitores, OCR, traducción, preferencia
 - **Exportar a Word:** sin imágenes ni colores. Lo pendiente de Word y Excel está en la [hoja de ruta](../hoja-de-ruta.md), para la 1.3.9.
 - **ZIP portable:** sin firma digital; Windows puede bloquearlo.
 
-## Para publicar
+## Publicación
 
-Falta la autorización expresa de Francisco. Fusionar en `main` compila de nuevo y publica: el archivo publicado será el de esa compilación, no el de esta. Antes: cambiar la base del
-pull request #17 a `main`, y ajustar la fecha del `CHANGELOG.md` si se publica otro día.
+Fusionar en `main` compila de nuevo: el archivo publicado es el de esa compilación, no el de la 51715028753. El código es el mismo.

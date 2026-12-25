@@ -12,10 +12,11 @@ Lo publicado y lo que sigue. El detalle de lo hecho está en [CHANGELOG.md](../C
 | 1.2.0 y 1.2.1 | 2026-12-20 y 21 | Identificar formularios, editar texto e imágenes, recientes, una sola ventana |
 | 1.3.0 | 2026-12-22 | Preferencias, inglés, modos de lectura, menos memoria |
 | 1.3.5 | 2026-12-24 | Comentarios con respuestas y estados, recuperación de cambios, lectura con el teclado, guardado sin pérdidas |
+| 1.3.6 | 2026-12-25 | Limpieza e informes más seguros, guardado comprobado, navegación más rápida y avisos precisos |
 
-## Preparada, sin publicar: 1.3.6, estabilidad, integridad y privacidad
+## Detalle de la 1.3.6: estabilidad, integridad y privacidad
 
-Francisco aprobó la beta.3.1 el 2026-12-24 y autorizó preparar la definitiva sin versión candidata. **Falta su autorización para fusionar y publicar.** Los 16 puntos: [resultados](pruebas/resultados-1.3.6.md).
+Francisco aprobó la beta.3.1 el 2026-12-24 y autorizó preparar la definitiva sin versión candidata. El 2026-12-25 autorizó fusionar y publicar. Los 16 puntos: [resultados](pruebas/resultados-1.3.6.md).
 
 | Beta | Puntos | Estado |
 |---|---|---|

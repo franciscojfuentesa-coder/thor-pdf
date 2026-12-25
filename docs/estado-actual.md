@@ -1,19 +1,17 @@
 # Estado actual
 
-Actualizado el 2026-12-24. Actualizar al cerrar cada versión.
+Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
 
 | | |
 |---|---|
-| **Definitiva preparada** | **1.3.6**, rama `claude/project-thread-0d2c4t`, pull request #17 en borrador. Es la beta.3.1 (commit e82b8b3) con el número final y qpdf 12.4.4. **Falta la autorización de Francisco para fusionar y publicar** |
-| Versión publicada | **1.3.5** |
-| Rama y commit | `main`, `62e6769294246c1184c622ccdd263a366c2349e1` (etiqueta `v1.3.5`) |
-| Desarrollo | Rama `v1.3.1`, commit `d922848`, pull request #12, ya fusionada |
-| Compilación | [51500895027](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51500895027), correcta |
-| GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.5) el 2026-12-24 |
-| Microsoft Store | Actualización **en certificación** el 2026-12-24 a la 01:03. Falta confirmar que el paquete enviado sea el 1.3.5.0 y su aprobación |
+| Versión publicada | **1.3.6**, autorizada por Francisco el 2026-12-25. Es la beta.3.1 (commit e82b8b3) con el número final y qpdf 12.4.4 |
+| Rama y commit | `main`, etiqueta `v1.3.6`: fusión del pull request [#17](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/17) |
+| Compilación | La de `main` que creó la etiqueta. La revisada antes por Francisco: [51715028753](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51715028753), 543 de 543 pruebas |
+| GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
+| Microsoft Store | La 1.3.5 entró en certificación el 2026-12-24 a la 01:03; falta confirmar su aprobación. La 1.3.6 la envía Francisco |
 | Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas. La 1.3.7 y la 1.4 no están empezadas |
 
-La versión se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
+La 1.3.5 se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
 aprobada y la 1.3.5 solo cambiaron el número y los textos.
 
 **La 1.3.6** reúne tres betas. Resultados, estado de los 16 puntos y validaciones pendientes: [resultados-1.3.6.md](pruebas/resultados-1.3.6.md).
@@ -96,7 +94,7 @@ No hay defectos abiertos informados. Riesgos aceptados: [riesgos.md](riesgos.md)
 
 ## Validaciones pendientes
 
-- [ ] La Store aprueba la 1.3.5 y muestra esa versión.
+- [ ] La Store aprueba la 1.3.6 y muestra esa versión.
 - [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
 - [x] Un PDF real de más de 400 MB (426 MB, 200 páginas): beta.1 en Windows Sandbox, 2026-12-24.

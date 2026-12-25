@@ -49,6 +49,7 @@ Código fuente, licencias de terceros y lista de componentes (SBOM): github.com/
 • Avisos si otro programa cambió el archivo, si se eliminó o si falta espacio
 • Saltar entre páginas es más rápido y guardar usa menos memoria
 • Avisos claros de lo que se perdería al organizar, dividir, combinar o comprimir
+• Correcciones de seguridad en un componente que procesa los PDF
 • Mejoras para el lector de pantalla y pantallas pequeñas
 
 ## Palabras clave (hasta 7)
@@ -91,6 +92,7 @@ Source code, third-party licenses and component list (SBOM): github.com/francisc
 • Warnings if another program changed the file, if it was deleted or if space is missing
 • Faster jumps between pages, and less memory when saving
 • Clear warnings about what would be lost when organizing, splitting, merging or compressing
+• Security fixes in a component that processes PDF files
 • Improvements for screen readers and small screens
 
 ## Keywords (up to 7)
