@@ -298,64 +298,67 @@ public sealed class ReadingPlaceTests : IDisposable
         Read(other, 4, expected: 1);
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern nint SendMessageTimeoutW(nint window, int message, nint w, string l, int flags, int timeout, out nint result);
+
     [Theory]
-    [InlineData(true, 40, 1)]
-    [InlineData(false, 40, 1)]
-    [InlineData(true, 40, 2)]
-    [InlineData(false, 40, 2)]
-    public void Repetir_Salto(bool antes, int demora, int semilla) => Session(w =>
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Repetir_TemaDeWindows(bool antes) => Session(w =>
     {
-        int bad = 0, late = 0, total = 0;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var random = new Random(semilla);
-        bool slow = false;
-        System.Windows.Threading.DispatcherHookEventHandler hook = (_, e) =>
+        MainWindow.Antes = antes;
+        const string key = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+        var doc = Open(w, File_("Windows.pdf", 40));
+        ScrollTo(w, doc, 22, 0.3);
+        MainWindow.Rastro = [];
+        w.Anota("previo");
+        foreach (int light in new[] { 0, 1, 0, 1 })
         {
-            if (slow && random.Next(demora > 300 ? 12 : 4) == 0) Thread.Sleep(random.Next(1, demora));
-        };
-        w.Dispatcher.Hooks.OperationStarted += hook;
-        bool was = MainWindow.Antes;
+            Microsoft.Win32.Registry.SetValue(key, "AppsUseLightTheme", light);
+            Task.Run(() => SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 2, 3000, out _));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < 1500) { WpfThread.Pump(); Thread.Sleep(20); }
+            w.Anota($"claro {light}");
+        }
+        DocumentNoticesTests.Report($"SALTO WINDOWS antes={antes}: " + string.Join(" | ", MainWindow.Rastro));
+        MainWindow.Rastro = null;
+        MainWindow.Antes = false;
+    });
+
+    /// <summary>Cambiar entre claro y oscuro devolvía la vista al comienzo, con el número de la página que se leía todavía escrito.</summary>
+    [Theory]
+    [InlineData(ViewMode.Continuous)]
+    [InlineData(ViewMode.SinglePage)]
+    [InlineData(ViewMode.Book)]
+    public void Theme_DoesNotMoveTheView(ViewMode mode) => Session(w =>
+    {
+        var doc = Open(w, File_("Tema.pdf", 40));
+        Named<ListBox>(w, "ViewModeBox").SelectedIndex = (int)mode;
+        WpfThread.Pump();
+        doc.SetZoom(1.25);
+        doc.AutoFitView = false;
+        ScrollTo(w, doc, 22, 0.3);
+        var place = w.CapturePlace(doc)!;
+        double offset = Scroller(w).VerticalOffset;
+        Assert.Equal(22, doc.CurrentPage);
+        Assert.True(offset > 100);
+        var was = Preferences.Theme;
         try
         {
-            MainWindow.Antes = antes;
-            var doc = Open(w, File_("Enlaces.pdf", 40, linkTo: 25));
-            for (int i = 0; i < 400 && clock.Elapsed.TotalSeconds < 140; i++)
+            foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light, AppTheme.Dark })
             {
-                doc.SetZoom(1.25);
-                ScrollTo(w, doc, 1, 0.1);
-                w.JumpTo(25);
+                Preferences.Theme = theme;
+                ThorTheme.Refresh(Application.Current);
                 WpfThread.Pump();
-                doc.SetZoom(3);
-                WpfThread.Pump();
-                for (int k = 0; k < 5; k++) w.HandleNavigationKey(Key.Down, ModifierKeys.None, null);
-                WpfThread.Pump();
-                w.Travel(false); WpfThread.Pump();
-                w.Travel(true); WpfThread.Pump();
-                w.Travel(false); WpfThread.Pump();
-                int target = i % 2 == 0 ? 40 : random.Next(5, 40);
-                MainWindow.Rastro = [];
-                slow = true;
-                w.JumpTo(target);
-                WpfThread.Pump();
-                slow = false;
-                w.Anota("final");
-                int at = doc.CurrentPage;
-                var trace = MainWindow.Rastro;
-                Thread.Sleep(20);
-                WpfThread.Pump();
-                w.Anota("despues");
-                MainWindow.Rastro = null;
-                total++;
-                if (at != target) bad++;
-                if (doc.CurrentPage != target) late++;
-                if (at != target && bad <= 3) DocumentNoticesTests.Report($"SALTO antes={antes} demora={demora} vuelta {i}: a la {target} y quedó en {at} | " + string.Join(" | ", trace));
+                Assert.Equal(offset, Scroller(w).VerticalOffset, 2.0);
+                Same(place, w.CapturePlace(doc));
+                Assert.Equal(22, doc.CurrentPage);
             }
         }
         finally
         {
-            MainWindow.Antes = was;
-            w.Dispatcher.Hooks.OperationStarted -= hook;
-            DocumentNoticesTests.Report($"SALTO RESUMEN antes={antes} demora={demora}: mal {bad} de {total}, y siguen mal {late}; {clock.ElapsedMilliseconds} ms");
+            Preferences.Theme = was;
+            ThorTheme.Refresh(Application.Current);
         }
     });
 
@@ -387,27 +390,6 @@ public sealed class ReadingPlaceTests : IDisposable
             scroller.UpdateLayout();
             Assert.Equal(page, doc.CurrentPage);
         }
-    });
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Repetir_Rodar(bool antes) => Session(w =>
-    {
-        bool was = MainWindow.Antes;
-        MainWindow.Antes = antes;
-        var doc = Open(w, File_("Largo.pdf", 600));
-        var scroller = Scroller(w);
-        for (int i = 0; i < 100; i++) { scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 90); scroller.UpdateLayout(); }
-        MainWindow.Ticks = 0;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (int i = 0; i < 600; i++) { scroller.ScrollToVerticalOffset(scroller.VerticalOffset + 90); scroller.UpdateLayout(); if (i % 10 == 0) WpfThread.Pump(); }
-        double each = MainWindow.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 600, all = clock.Elapsed.TotalMilliseconds / 600;
-        MainWindow.Ticks = 0;
-        for (int i = 0; i < 40; i++) { scroller.ScrollToVerticalOffset(i % 2 == 0 ? scroller.ExtentHeight * 0.9 : 0); scroller.UpdateLayout(); WpfThread.Pump(); }
-        double far = MainWindow.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / 40;
-        MainWindow.Antes = was;
-        DocumentNoticesTests.Report($"SALTO RODAR antes={antes}: buscar la página {each:0.000} ms por paso, paso completo {all:0.00} ms; de punta a punta de 600 páginas {far:0.000} ms");
     });
 
     [Fact]
