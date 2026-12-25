@@ -49,9 +49,10 @@ internal sealed class OcrSummary
     {
         get
         {
-            long difference = After - Before;
+            // En KB se resta lo que se muestra: «85 → 88 KB (+2 KB)» parecería un error de cuentas.
+            long difference = Math.Max(Before, After) < 1 << 20 ? (After / 1024 - Before / 1024) * 1024 : After - Before;
             string sign = difference < 0 ? "−" : "+";
-            string percent = (Before == 0 ? 0 : 100.0 * Math.Abs(difference) / Before).ToString("0.#", CultureInfo.CurrentCulture);
+            string percent = (Before == 0 ? 0 : 100.0 * Math.Abs(After - Before) / Before).ToString("0.#", CultureInfo.CurrentCulture);
             return $"{MainWindow.FormatSize(Before)} → {MainWindow.FormatSize(After)} ({sign}{MainWindow.FormatSize(Math.Abs(difference))}, {sign}{percent} %)";
         }
     }
@@ -112,7 +113,8 @@ public sealed class OcrWindow : Window
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         _pages.GotFocus += (_, _) => _some.IsChecked = true;
         _again.Visibility = Visibility.Collapsed;
-        _skip.Click += (_, _) => _again.Visibility = _skip.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+        _skip.Checked += (_, _) => _again.Visibility = Visibility.Collapsed;
+        _skip.Unchecked += (_, _) => _again.Visibility = Visibility.Visible;
         _start.SetResourceReference(StyleProperty, "AccentButtonStyle");
         _add.SetResourceReference(StyleProperty, "AccentButtonStyle");
         _start.Click += async (_, _) => await RunAsync();

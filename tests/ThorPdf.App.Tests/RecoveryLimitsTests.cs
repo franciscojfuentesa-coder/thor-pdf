@@ -364,12 +364,7 @@ public sealed class RecoveryLimitsTests : IDisposable
     public void OcrOfALargeDocument_StaysProtected() => WithWindow(w =>
     {
         string path = Path.Combine(_dir, "Escaneo.pdf");
-        EngineMemoryExperiment.WriteIllustrated(path, 100, scan: Result(Task.Run(async () =>
-        {
-            await using var engine = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
-            await engine.OpenAsync(ScanPdf.Document(null, ScanPdf.Text([.. ScanPdf.Lines, .. ScanPdf.Lines])), null, CancellationToken.None);
-            return ScanPdf.Scan(await engine.RenderAsync(new RenderPageRequest(0, 1600, 2260, 0), CancellationToken.None));
-        })));
+        EngineMemoryExperiment.WriteIllustrated(path, 100, scan: EngineMemoryExperiment.ScannedSheet());
         long size = new FileInfo(path).Length;
         Assert.True(size > ChangeLog.MaxBytes, $"El documento de prueba pesa {size}.");
         var doc = Open(w, path);

@@ -2,6 +2,21 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.5] — 2026-12-25
+
+Versión de prueba, sin publicar. Cierra la 1.3.9: sin funciones nuevas.
+
+### Comprobado
+
+- Ninguna conversión recupera lo que se corrigió, eliminó, ocultó o limpió en el PDF.
+- Convertir un documento largo con fotos devuelve la memoria al terminar.
+- Conversiones medidas otra vez con 21 documentos ficticios; rendimiento comparado con la 1.3.6 y la 1.3.8.
+
+### Corregido
+
+- En «Imágenes a PDF», la lista de tamaños cortaba su texto (beta.3).
+- En el resultado del OCR, la diferencia en KB no coincidía con los tamaños mostrados (beta.4).
+
 ## [1.3.9-beta.4] — 2026-12-25
 
 Versión de prueba, sin publicar.
