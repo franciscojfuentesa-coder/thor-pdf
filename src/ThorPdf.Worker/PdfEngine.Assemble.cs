@@ -192,6 +192,11 @@ internal sealed partial class PdfEngine
             Marshal.FreeHGlobal(buffer);
             return (copy, size);
         }
+        catch
+        {
+            Marshal.FreeHGlobal(buffer); // quien llama ya no lo recibe
+            throw;
+        }
         finally
         {
             QpdfNative.qpdf_oh_release_all(q);
