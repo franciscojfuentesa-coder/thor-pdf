@@ -40,7 +40,7 @@ internal sealed partial class PdfEngine
             var (moved, noRoom) = request.PushBelow
                 ? MakeRoom(page, block.Left + dx, block.Right + dx, block.Top + dy, block.Bottom + dy, VisualParagraphGap(blocks, block), members)
                 : (0, false);
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+            WriteStep(page);
             return new PlaceResult(true, moved, noRoom, UndoDepth: CommitStep());
         }
         catch
@@ -105,7 +105,7 @@ internal sealed partial class PdfEngine
             {
                 if (lines[i].Text.Length > 0) InsertTextLine(page, font, size, request.Rgb, lines[i].Text, left, baselines[i]);
             }
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+            WriteStep(page);
             return new PlaceResult(true, moved, noRoom, false, substitute, CommitStep());
         }
         catch
@@ -175,7 +175,7 @@ internal sealed partial class PdfEngine
             _ = FPDFImageObj_SetMatrix(image, ma, mb, mc, md, me, mf);
             InsertRecorded(page, image);
             image = IntPtr.Zero; // ahora pertenece a la página
-            if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo guardar el cambio en la página.");
+            WriteStep(page);
             return new PlaceResult(true, moved, noRoom, shrunk, UndoDepth: CommitStep());
         }
         catch
