@@ -57,7 +57,7 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 Motores nativos dentro del Worker: PDFium (sin V8 ni XFA), qpdf, Tesseract, Bergamot. Versiones en `native/*/*.lock.json`.
 
 **Protocolo.** Tramas binarias por dos tuberías anónimas heredadas (`Core/Ipc/FrameIO.cs`, `Messages.cs`). Cada lado valida longitudes, rangos y bytes
-sobrantes; los topes están en `Core/Limits.cs`. Mensaje nuevo: tipo en `MessageType`, registro y códec en `Messages.cs`, caso en `Worker/Program.cs`, método
+sobrantes; los topes están en `Core/Limits.cs`. Mensaje nuevo: tipo en `MessageType`, registro y códec en `Messages.cs`, caso en `Worker/EngineLoop.cs`, método
 en `App/Engine/RenderClient.cs` y prueba de ida y vuelta en `ProtocolTests`.
 
 **Archivos.** El motor nunca abre rutas: el broker le duplica un *handle* de solo lectura. Así un PDF de cientos de MB no se copia en memoria.
