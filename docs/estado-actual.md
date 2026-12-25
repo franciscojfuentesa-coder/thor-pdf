@@ -10,7 +10,7 @@ Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
 | Microsoft Store | La 1.3.5 entró en certificación el 2026-12-24 a la 01:03; falta confirmar su aprobación. La 1.3.6 la envía Francisco |
 | Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas |
-| **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [662 de 662 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51745363345). La 1.3.8 sigue en su propia rama; la 1.3.9 y la 1.4 no están empezadas |
+| **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [667 de 667 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51768588852). La 1.3.8 sigue en su propia rama; la 1.3.9 y la 1.4 no están empezadas |
 | Android | Experimental, sin publicar: pull request [#19](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/19), rama `claude/android-experimental`. Se apoya en la #18 y se fusiona después de ella |
 
 La 1.3.5 se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5

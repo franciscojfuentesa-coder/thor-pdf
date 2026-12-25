@@ -4,15 +4,15 @@ Fecha: 2026-12-25. Versión `1.3.7-beta.3`, que reúne las tres betas. **Sin fus
 
 ## Compilación
 
-[Compilación de cierre](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51745363345) del 2026-12-25, commit `91c0a6c`: **662 pruebas aprobadas de 662** (218 de
-lógica, 196 del motor y 248 de la ventana). La 1.3.6 tenía 543.
+[Compilación de cierre](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51768588852) del 2026-12-25, commit `bca13b3`: **667 pruebas aprobadas de 667** (218 de
+lógica, 196 del motor y 253 de la ventana). La 1.3.6 tenía 543.
 
 | Archivo de la compilación | Tamaño | Disponible hasta |
 |---|---|---|
 | `thor-pdf-portable` | 137,4 MB, igual que la 1.3.6 | 2027-03-25 |
 | `thor-pdf-msix` | 414 MB | 2027-03-25 |
 
-SHA-256 de `THOR-PDF-1.3.7-beta.3-win-x64-portable.zip`: `5cb97c033d75d022999755b944ad365e0888c8979f4030d9845d0b642342cfdc`. Sin firma, como toda versión de prueba.
+SHA-256 de `THOR-PDF-1.3.7-beta.3-win-x64-portable.zip`: `6d86e77b8716f57ab3d0a02e82b3c75bb7fa9309be3ff34ad6b9089676cb6aa8`. Sin firma, como toda versión de prueba.
 
 ## Los 17 puntos
 
@@ -151,6 +151,7 @@ De la más a la menos importante. Con documentos de prueba o copias.
 |---|---|---|
 | 6 | Con el panel táctil y con la rueda, activar «Desplazamiento suave» y recorrer un PDF | Movimiento continuo, sin saltos ni parpadeos. Al soltar, se detiene |
 | 7 | Seguir un enlace del índice y usar el botón lateral del mouse | Vuelve al punto exacto de antes |
+| 7b | A mitad de un PDF largo, cambiar entre claro y oscuro en Preferencias y después en Windows | La misma línea y el mismo número de página |
 | 8 | Arrastrar una pestaña con cambios sin guardar; en otro intento, pulsar Esc a mitad de camino | Una línea marca dónde caerá. Conserva el punto de cambios pendientes. Con Esc no se mueve |
 | 9 | Escala de Windows en 125, 150 y 200 %: abrir notas en las cuatro esquinas | La tarjeta entera, con Responder, Aplicar y Cancelar a la vista |
 | 10 | Con el Narrador, recorrer el panel de comentarios y la lista de resultados | Dice el nombre de cada botón, el estado y la cantidad |
