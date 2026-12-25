@@ -170,20 +170,23 @@ internal sealed class EngineLink : IDisposable
         }
     }
 
-#if THOR_PRUEBAS
-    /// <summary>El motor cae de golpe, como ante un PDF que lo hace fallar.</summary>
-    internal void KillForTest()
+    /// <summary>Termina el proceso del motor, aunque esté pegado. Sin esperar respuesta. Las pruebas lo usan para simular una caída.</summary>
+    internal void Quit()
     {
+        var data = Parcel.Obtain()!;
         try
         {
-            Transact(EngineBinder.Kill, _ => { });
+            _engine?.Transact(EngineBinder.Quit, data, null, TransactionFlags.Oneway);
         }
-        catch (EngineStoppedException)
+        catch (RemoteException)
         {
-            // Es lo que se busca.
+            // Ya no estaba.
+        }
+        finally
+        {
+            data.Recycle();
         }
     }
-#endif
 
     /// <summary>Un motor que falló no se vuelve a usar: se suelta, y Android termina su proceso.</summary>
     private void Stop()
@@ -203,6 +206,7 @@ internal sealed class EngineLink : IDisposable
         {
             // Ya se había soltado.
         }
+        Quit();
         // Al cerrar su entrada, el motor sale solo; la lectura de aquí termina cuando él ya no está.
         _toEngine?.Dispose();
         _fromEngine?.Dispose();

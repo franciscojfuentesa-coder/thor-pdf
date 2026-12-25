@@ -334,7 +334,7 @@ public sealed class Pruebas : Instrumentation
 
     private void Survives()
     {
-        OnWindow(() => _window.Pdf!.Engine.KillForTest());
+        OnWindow(() => _window.Pdf!.Engine.Quit());
         Thread.Sleep(500);
         var clock = Stopwatch.StartNew();
         OnWindow(() => _window.Pages.GoToPage(900));

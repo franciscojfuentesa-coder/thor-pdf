@@ -14,7 +14,7 @@ namespace ThorPdf.Movil;
 [Register("thorpdf.motor.EngineBinder")]
 public sealed class EngineBinder : Binder
 {
-    internal const int Start = 1, ShareFile = 2, Kill = 99;
+    internal const int Start = 1, ShareFile = 2, Quit = 3;
 
     private bool _started;
 
@@ -36,11 +36,10 @@ public sealed class EngineBinder : Binder
             case ShareFile:
                 reply?.WriteInt(data.ReadFileDescriptor()!.DetachFd());
                 return true;
-#if THOR_PRUEBAS
-            case Kill:
+            case Quit:
+                // Llega por otro hilo: también termina un motor que se quedó pegado en un documento. La ventana no puede matarlo, porque tiene otra identidad.
                 Process.KillProcess(Process.MyPid());
                 return true;
-#endif
             default:
                 return base.OnTransact(code, data, reply, flags);
         }
