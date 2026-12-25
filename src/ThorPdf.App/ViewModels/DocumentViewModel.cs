@@ -1628,6 +1628,31 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         return result;
     }
 
+    /// <summary>Gira, recorta o hace transparente una imagen, sin mover lo demás.</summary>
+    public async Task<PlaceResult> AdjustImageAsync(PageViewModel page, PageImageInfo image, float turn = 0, float opacity = -1,
+        (float Left, float Top, float Right, float Bottom) crop = default)
+    {
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        var result = await client.AdjustImageAsync(new AdjustImageRequest(page.Index, image, turn, opacity, crop.Left, crop.Top, crop.Right, crop.Bottom), _lifetime.Token);
+        AfterPageEdit(page, result.UndoDepth);
+        return result;
+    }
+
+    /// <summary>Los datos de una imagen, para pegarla en otra parte. No cambia el documento.</summary>
+    public async Task<ImageContent> GetImageContentAsync(PageViewModel page, PageImageInfo image)
+    {
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        return await client.GetImageContentAsync(page.Index, image, _lifetime.Token);
+    }
+
+    public async Task<PlaceResult> PasteImageAsync(PageViewModel page, float x, float y, ImageContent image)
+    {
+        if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        var result = await client.PasteImageAsync(new PasteImageRequest(page.Index, x, y, image), _lifetime.Token);
+        AfterPageEdit(page, result.UndoDepth);
+        return result;
+    }
+
     public async Task<bool> DeleteImageAsync(PageViewModel page, PageImageInfo image)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));

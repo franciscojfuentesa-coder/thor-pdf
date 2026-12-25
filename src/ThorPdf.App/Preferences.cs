@@ -49,6 +49,9 @@ internal static class Preferences
     /// <summary>La tarjeta de comentarios quedó ampliada. Como el ancho del panel, se cambia con su botón y no es parte de «Restablecer».</summary>
     public static bool NoteCardWide { get => Read(d => d.NoteCardWide); set => Write(d => d.NoteCardWide = value); }
 
+    /// <summary>Al mover una imagen, alinearla con lo demás de la página. Se cambia en la barra de Imágenes y no es parte de «Restablecer».</summary>
+    public static bool ImageGuides { get => Read(d => d.ImageGuides); set => Write(d => d.ImageGuides = value); }
+
     public static int RecentCount { get => Read(d => d.RecentCount); set => Write(d => d.RecentCount = value); }
 
     /// <summary>El panel lateral quedó desplegado la última vez. No es parte de «Restablecer»: se cambia con F4 o sus botones.</summary>
@@ -189,6 +192,7 @@ internal static class Preferences
         public bool SidePanelOpen { get; set; } = true;
         public int SidePanelWidth { get; set; } = NormalPanelWidth;
         public bool PageBarPinned { get; set; }
+        public bool ImageGuides { get; set; } = true;
         public string NoteAuthor { get; set; } = "";
     }
 }

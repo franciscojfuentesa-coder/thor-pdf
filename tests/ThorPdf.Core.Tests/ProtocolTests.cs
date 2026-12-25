@@ -573,4 +573,41 @@ public class InteractionMessagesTests
         var page = new RenderPageRequest(0, 10, 10, 0, ReadingMode.Original, CommentView.Hidden);
         Assert.Equal(page, MessageCodec.DecodeRenderPage(MessageCodec.Encode(page)));
     }
+
+    [Fact]
+    public void ImageChanges_RoundTrip_AndRejectInvalidInput()
+    {
+        var image = new PageImageInfo(2, 0.1f, 0.2f, 0.3f, 0.4f);
+        PageImageInfo[] listed = [image with { Angle = -90, Opacity = 0.5f }];
+        Assert.Equal(listed, MessageCodec.DecodeImages(MessageCodec.EncodeImages(listed)));
+        foreach (var bad in new[] { image with { Angle = 181 }, image with { Angle = float.NaN }, image with { Opacity = 1.5f }, image with { Opacity = float.NaN } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImages(MessageCodec.EncodeImages([bad])));
+        }
+
+        var change = new AdjustImageRequest(3, image, 45, 0.4f, 0.1f, 0.2f, 0.3f, 0.4f);
+        Assert.Equal(change, MessageCodec.DecodeAdjustImage(MessageCodec.Encode(change)));
+        foreach (var bad in new[] { change with { PageIndex = -1 }, change with { From = image with { Id = -1 } }, change with { From = image with { X = 2 } }, change with { Turn = float.NaN },
+            change with { Turn = 361 }, change with { Opacity = -0.5f }, change with { Opacity = 2 }, change with { Left = 0.8f }, change with { Top = -0.1f }, change with { Bottom = float.NaN } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAdjustImage(MessageCodec.Encode(bad)));
+        }
+
+        var content = new ImageContent(false, 2, 3, [1, 2, 3], 10, 0, 0, 20, 0.5f);
+        var paste = MessageCodec.DecodePasteImage(MessageCodec.Encode(new PasteImageRequest(1, 0.5f, 0.6f, content)));
+        Assert.Equal((1, 0.5f, 0.6f), (paste.PageIndex, paste.X, paste.Y));
+        Assert.Equal(content.Data, paste.Image.Data);
+        Assert.Equal(content with { Data = paste.Image.Data }, paste.Image);
+        Assert.Equal(content.Data, MessageCodec.DecodeImageContent(MessageCodec.Encode(content)).Data);
+        foreach (var bad in new[] { content with { Width = 0 }, content with { Height = Limits.MaxImageSide + 1 }, content with { Width = Limits.MaxImageSide, Height = Limits.MaxImageSide },
+            content with { Data = [] }, content with { A = 0 }, content with { B = float.NaN }, content with { D = 1e9f }, content with { Opacity = -1 } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodePasteImage(MessageCodec.Encode(new PasteImageRequest(1, 0.5f, 0.6f, bad))));
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImageContent(MessageCodec.Encode(bad)));
+        }
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodePasteImage(MessageCodec.Encode(new PasteImageRequest(1, 1.5f, 0.6f, content))));
+        byte[] whole = MessageCodec.Encode(content);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImageContent(whole[..^1]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImageContent([.. whole, 0]));
+    }
 }

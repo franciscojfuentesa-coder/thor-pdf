@@ -322,7 +322,9 @@ public sealed class OrganizerTests : IDisposable
         // Menos que una página: cada una sola, y se dice.
         string? question = null;
         w.AskReplace = q => { question = q; return true; };
-        Split(w, doc, new SplitChoice([], 20_000));
+        Call(w, "GoToTab", doc);
+        WpfThread.PumpUntil(() => doc.Client is not null);
+        Split(w, doc, new SplitChoice([], 20_000)); // reemplaza archivos que están abiertos en otras pestañas
         Assert.Contains($"{files.Length}, desde «parte 1.pdf»", question, StringComparison.Ordinal);
         Assert.Contains("Estas páginas pesan por sí solas más de 19 KB: 1, 2, 3", said, StringComparison.Ordinal);
         Assert.Equal(original, File.ReadAllBytes(path));

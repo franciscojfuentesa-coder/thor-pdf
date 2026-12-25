@@ -7,7 +7,7 @@
         Background="{DynamicResource Thor.Base}" Foreground="{DynamicResource Thor.Text}"
         FontFamily="Segoe UI Variable Text, Segoe UI"
         AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
-        Closing="Window_Closing" DpiChanged="Window_DpiChanged" KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown"
+        Closing="Window_Closing" DpiChanged="Window_DpiChanged" KeyDown="Window_KeyDown" PreviewKeyDown="Window_PreviewKeyDown" PreviewKeyUp="Window_PreviewKeyUp"
         PreviewMouseDown="Window_PreviewMouseDown" PreviewMouseMove="Window_PreviewMouseMove"
         StateChanged="Window_StateChanged">
 
@@ -234,7 +234,7 @@
                             <DataTemplate>
                                 <Grid Width="{Binding Width}" Height="{Binding Height}">
                                     <Rectangle x:Name="Frame" Stroke="#2457D6" StrokeThickness="1.5" StrokeDashArray="4 2" Fill="#102457D6"
-                                               Cursor="SizeAll" Tag="move" ToolTip="{local:T 'Imagen · arrastre para mover · esquinas: tamaño (Mayús: libre)'}"
+                                               Cursor="SizeAll" Tag="move" ToolTip="{local:T 'Imagen · arrastre para mover · esquinas: tamaño (Mayús: libre) · flechas: ajuste fino'}"
                                                MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
                                     <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-5" Fill="White"
                                                Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNWSE" Tag="nw" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
@@ -742,24 +742,71 @@
             <!-- Mover imágenes -->
             <Border x:Name="ImageEditBar" Visibility="Collapsed" Background="{DynamicResource Thor.Surface}" Padding="16,6,12,6"
                     BorderBrush="{DynamicResource Thor.Border}" BorderThickness="0,1,0,0">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="{local:T 'Terminar'}" Click="EndImageEdit_Click" />
-                    <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}"
-                            Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Deshacer el último cambio (Ctrl+Z)'}" />
-                    <CheckBox x:Name="ImagePushBelowCheck" DockPanel.Dock="Right" Content="{local:T 'Correr lo de abajo'}" IsChecked="True" VerticalAlignment="Center" Margin="8,0,8,0"
-                              ToolTip="{local:T 'Al agregar una imagen, lo que sigue debajo en su columna se corre según el alto de la imagen'}" />
-                    <Button x:Name="DeleteImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;"
-                            Content="{local:T 'Eliminar'}" Click="DeleteImage_Click" IsEnabled="False" ToolTip="{local:T 'Quitar la imagen seleccionada (Supr)'}" />
-                    <Button x:Name="ReplaceImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;"
-                            Content="{local:T 'Reemplazar…'}" Click="ReplaceImage_Click" IsEnabled="False"
-                            ToolTip="{local:T 'Poner otra imagen (JPG, PNG…) en el mismo lugar, sin deformarla'}" />
-                    <Button x:Name="AddImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;"
-                            Content="{local:T 'Agregar imagen…'}" Click="AddImage_Click"
-                            ToolTip="{local:T 'Elegir una imagen y hacer clic donde va: se acomoda entre los párrafos y lo de abajo se corre'}" />
-                    <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xEB9F;" FontSize="16" VerticalAlignment="Center" />
-                    <TextBlock x:Name="ImageEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               Text="{local:T 'Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño (con Mayús, sin mantener la proporción).'}" />
-                </DockPanel>
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="{local:T 'Terminar'}" Click="EndImageEdit_Click" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}"
+                                Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Deshacer el último cambio (Ctrl+Z)'}" />
+                        <CheckBox x:Name="ImagePushBelowCheck" DockPanel.Dock="Right" Content="{local:T 'Correr lo de abajo'}" IsChecked="True" VerticalAlignment="Center" Margin="8,0,8,0"
+                                  ToolTip="{local:T 'Al agregar una imagen, lo que sigue debajo en su columna se corre según el alto de la imagen'}" />
+                        <Button x:Name="DeleteImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE74D;"
+                                Content="{local:T 'Eliminar'}" Click="DeleteImage_Click" IsEnabled="False" ToolTip="{local:T 'Quitar la imagen seleccionada (Supr)'}" />
+                        <Button x:Name="ReplaceImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8B5;"
+                                Content="{local:T 'Reemplazar…'}" Click="ReplaceImage_Click" IsEnabled="False"
+                                ToolTip="{local:T 'Poner otra imagen (JPG, PNG…) en el mismo lugar, sin deformarla'}" />
+                        <Button x:Name="AddImageButton" DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE710;"
+                                Content="{local:T 'Agregar imagen…'}" Click="AddImage_Click"
+                                ToolTip="{local:T 'Elegir una imagen y hacer clic donde va: se acomoda entre los párrafos y lo de abajo se corre'}" />
+                        <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xEB9F;" FontSize="16" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ImageEditInfo" Margin="10,0,10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Text="{local:T 'Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño (con Mayús, sin mantener la proporción).'}" />
+                    </DockPanel>
+                    <WrapPanel x:Name="ImageToolsRow" Margin="0,6,0,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <TextBlock Text="{local:T 'Ancho'}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="ImageWidthBox" Width="52" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Ancho de la imagen en milímetros'}" ToolTip="{local:T 'Ancho del marco. Enter lo aplica; la esquina de arriba a la izquierda no se mueve'}" />
+                            <TextBlock Text="{local:T 'Alto'}" VerticalAlignment="Center" Margin="10,0,6,0" />
+                            <TextBox x:Name="ImageHeightBox" Width="52" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Alto de la imagen en milímetros'}" ToolTip="{local:T 'Alto del marco. Enter lo aplica; la esquina de arriba a la izquierda no se mueve'}" />
+                            <TextBlock Text="mm" VerticalAlignment="Center" Margin="6,0,4,0" />
+                            <ToggleButton x:Name="ImageLockRatio" Style="{StaticResource Thor.MiniToggle}" local:Ui.Glyph="&#xE72E;" IsChecked="True" VerticalAlignment="Center"
+                                          ToolTip="{local:T 'Conservar la proporción. Apagado, el ancho y el alto cambian por separado'}" AutomationProperties.Name="{local:T 'Conservar la proporción'}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <TextBlock Text="{local:T 'Giro'}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="ImageAngleBox" Width="48" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Giro de la imagen en grados'}" ToolTip="{local:T 'Grados, como las agujas del reloj. 0 la endereza'}" />
+                            <TextBlock Text="°" VerticalAlignment="Center" Margin="3,0,4,0" />
+                            <Button x:Name="ImageTurnLeftButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A7;" Click="ImageTurnLeft_Click" IsEnabled="False" VerticalAlignment="Center"
+                                    ToolTip="{local:T 'Girar la imagen un cuarto de vuelta a la izquierda'}" AutomationProperties.Name="{local:T 'Girar la imagen a la izquierda'}" />
+                            <Button x:Name="ImageTurnRightButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7AD;" Click="ImageTurnRight_Click" IsEnabled="False" VerticalAlignment="Center"
+                                    ToolTip="{local:T 'Girar la imagen un cuarto de vuelta a la derecha'}" AutomationProperties.Name="{local:T 'Girar la imagen a la derecha'}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <TextBlock Text="{local:T 'Transparencia'}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="ImageTransparencyBox" Width="40" MaxLength="8" VerticalAlignment="Center" TextAlignment="Right" IsEnabled="False"
+                                     KeyDown="ImageBox_KeyDown" LostKeyboardFocus="ImageBox_LostFocus" GotKeyboardFocus="ImageBox_GotFocus"
+                                     AutomationProperties.Name="{local:T 'Transparencia de la imagen, en porcentaje'}" ToolTip="{local:T '0 se ve entera; mientras más alto, más se ve lo de atrás'}" />
+                            <TextBlock Text="%" VerticalAlignment="Center" Margin="3,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,14,0">
+                            <Button x:Name="ImageCropButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A8;" Content="{local:T 'Recortar'}" Click="ImageCrop_Click" IsEnabled="False"
+                                    VerticalAlignment="Center" ToolTip="{local:T 'Dejar a la vista solo una parte de la imagen, sin mover lo demás. La parte quitada puede seguir dentro del archivo'}" />
+                            <Button x:Name="ImageCropCancel" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE711;" Content="{local:T 'Cancelar'}" Click="ImageCropCancel_Click" Visibility="Collapsed"
+                                    VerticalAlignment="Center" />
+                            <Button x:Name="ImageCopyButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE8C8;" Content="{local:T 'Copiar'}" Click="ImageCopy_Click" IsEnabled="False"
+                                    VerticalAlignment="Center" ToolTip="{local:T 'Copiar la imagen para pegarla en otra página o documento abierto (Ctrl+C)'}" />
+                            <Button x:Name="ImagePasteButton" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE77F;" Content="{local:T 'Pegar'}" Click="ImagePaste_Click" IsEnabled="False"
+                                    VerticalAlignment="Center" ToolTip="{local:T 'Pegar en esta página la imagen copiada (Ctrl+V)'}" />
+                        </StackPanel>
+                        <CheckBox x:Name="ImageGuidesCheck" Content="{local:T 'Alinear al mover'}" IsChecked="True" VerticalAlignment="Center" Checked="ImageGuides_Changed" Unchecked="ImageGuides_Changed"
+                                  ToolTip="{local:T 'Al arrastrar, los bordes y el centro se acomodan con los de otras imágenes, los párrafos y el centro de la página (Alt: libre por un momento)'}" />
+                    </WrapPanel>
+                </StackPanel>
             </Border>
             <!-- Editar texto -->
             <Border x:Name="TextEditBar" Visibility="Collapsed" Background="{DynamicResource Thor.Surface}" Padding="16,6,12,6"

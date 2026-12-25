@@ -112,6 +112,26 @@ En **Organizar con miniaturas** nada cambia hasta pulsar «Guardar como nuevo PD
 - **Extraer, eliminar y girar por intervalo** aceptan «solo las pares» o «solo las impares» dentro de ese intervalo.
 - **Intercalar:** alterna las páginas de dos documentos. Si el segundo quedó al revés, márquelo. Las páginas que sobren van al final.
 
+## Mover y cambiar imágenes
+
+Editar › Imágenes. Haga clic en una para elegirla; sus herramientas están en la segunda fila.
+
+- **Tamaño:** arrastre una esquina. Conserva la proporción; con Mayús, o apagando el candado, el ancho y el alto cambian por separado. También puede escribir el ancho
+  o el alto en milímetros y pulsar Enter.
+- **Mover:** arrastre, o use las flechas: 0,5 mm por toque, 5 mm con Mayús. Al arrastrar se alinea con otras imágenes, los párrafos y el centro de la página. Se apaga
+  en «Alinear al mover», o por un momento con Alt.
+- **Giro y transparencia:** escriba los grados o el porcentaje, o use los botones de un cuarto de vuelta. Una imagen inclinada solo crece en proporción.
+- **Recortar:** arrastre las esquinas y pulse Enter; Esc cancela. Lo demás de la página no se mueve. Recortar **esconde**: la parte quitada puede seguir dentro del
+  archivo. Para borrar información use Proteger › Marcar zonas.
+- **Copiar y pegar:** Ctrl+C y Ctrl+V, en otra página o en otro documento abierto que también esté en Editar › Imágenes. El primero no cambia. No pasa por el Portapapeles
+  de Windows. Un PDF con contraseña no se puede modificar, y tampoco copiar sus imágenes.
+
+Ctrl+Z deshace cada cambio.
+
+## Imprimir
+
+Si el documento tiene comentarios, THOR pregunta si los imprime y muestra cómo queda la hoja. No depende de «Ocultar comentarios», que es solo para la pantalla.
+
 ## Preferencias (Ctrl+,)
 
 Se abren con el engranaje de la barra de título o en Herramientas › Preferencias.

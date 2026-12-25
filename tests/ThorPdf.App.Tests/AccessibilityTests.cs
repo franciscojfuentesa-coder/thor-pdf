@@ -150,6 +150,7 @@ public sealed class AccessibilityTests : IDisposable
                 ("en-blanco", () => new BlankPageDialog(new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }, true)),
                 ("recortar", () => new PageShapeDialog([new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }])),
                 ("intercalar", () => new InterleaveDialog("Anversos.pdf", 12, "Reversos.pdf", 11)),
+                ("imprimir", () => new Printing.PrintCommentsWindow((_, _) => Task.FromResult<ImageSource>(new DrawingImage()), 3, 0, true)),
                 ("limpiar", () => Private(typeof(SanitizeDialog), "Contrato.pdf", new HiddenDataReport(["Autor: Ejemplo"], 2, 1, 5, 3, true) { FilledFields = 4, Layers = 2, HiddenLayers = 1, LayerPages = [0], Signatures = 1 })),
                 ("disco", () => new SaveProblemDialog(SaveProblem.From(new DiskFullException(325_600_000, 125_900_000, new IOException("", unchecked((int)0x80070070))))!, @"C:\Ejemplos\Contrato.pdf")),
             };

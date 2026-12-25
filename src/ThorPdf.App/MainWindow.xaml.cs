@@ -1032,6 +1032,11 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (HandleImageKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
+        {
+            e.Handled = true;
+            return;
+        }
         if (HandleNavigationKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement))
         {
             e.Handled = true;
@@ -3564,9 +3569,23 @@ public partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Impresión
 
-    private void Print_Executed(object sender, ExecutedRoutedEventArgs e)
+    private async void Print_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc) return;
+        if (Current is not { IsLoaded: true, Client: not null } doc || _printing) return;
+        _printing = true;
+        try
+        {
+            bool ask = await doc.MayHaveCommentsAsync();
+            if (Current == doc && doc.Client is { } client) PrintDocument(doc, client, ask);
+        }
+        finally
+        {
+            _printing = false;
+        }
+    }
+
+    private void PrintDocument(DocumentViewModel doc, RenderClient client, bool askComments)
+    {
         var dialog = new PrintDialog
         {
             UserPageRangeEnabled = true,
@@ -3575,6 +3594,17 @@ public partial class MainWindow : Window
             MaxPage = (uint)doc.PageCount,
             PageRange = new PageRange(1, doc.PageCount),
         };
+        bool comments = true;
+        if (askComments)
+        {
+            var all = Enumerable.Range(0, doc.PageCount).ToList();
+            var sheet = PaperOf(dialog);
+            var ask = new Printing.PrintCommentsWindow(
+                (with, page) => new Printing.PdfPaginator(client, doc.Pages, all, sheet, null, with).PreviewAsync(page, Printing.PrintCommentsWindow.PreviewDpi),
+                doc.PageCount, doc.CurrentPage - 1, doc.HideComments) { Owner = this };
+            if (ask.ShowDialog() != true) return;
+            comments = ask.Comments;
+        }
         if (dialog.ShowDialog() != true) return;
 
         IReadOnlyList<int> indices = dialog.PageRangeSelection switch
@@ -3588,11 +3618,10 @@ public partial class MainWindow : Window
 
         var paper = new Size(dialog.PrintableAreaWidth, dialog.PrintableAreaHeight);
         var paginator = new Printing.PdfPaginator(client, doc.Pages, indices, paper,
-            (n, total) => StatusText.Text = L.F($"Preparando página {n} de {total} para imprimir…"));
+            (n, total) => StatusText.Text = L.F($"Preparando página {n} de {total} para imprimir…"), comments);
         try
         {
             Mouse.OverrideCursor = Cursors.Wait;
-            _printing = true;
             dialog.PrintDocument(paginator, $"THOR PDF — {doc.Title}");
             StatusText.Text = L.F($"Enviadas {indices.Count} páginas a la impresora.");
         }
@@ -3602,9 +3631,22 @@ public partial class MainWindow : Window
         }
         finally
         {
-            _printing = false;
             Mouse.OverrideCursor = null;
         }
+    }
+
+    /// <summary>La hoja de la impresora predeterminada, para la vista previa. Sin impresora, carta.</summary>
+    private static Size PaperOf(PrintDialog dialog)
+    {
+        try
+        {
+            if (dialog is { PrintableAreaWidth: > 0 and var width, PrintableAreaHeight: > 0 and var height }) return new Size(width, height);
+        }
+        catch (Exception ex) when (ex is System.Printing.PrintSystemException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // La ventana de imprimir de Windows dirá qué pasa.
+        }
+        return new Size(816, 1056);
     }
 
     // ---------------------------------------------------------------- Utilidades

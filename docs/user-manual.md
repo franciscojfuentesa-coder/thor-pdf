@@ -111,6 +111,26 @@ In **Organize with thumbnails** nothing changes until you press “Save as new P
 - **Extracting, deleting and rotating a range** accept “even only” or “odd only” within that range.
 - **Interleave:** alternates the pages of two documents. If the second one is reversed, tick the box. Extra pages go at the end.
 
+## Moving and changing images
+
+Edit › Images. Click an image to select it; its tools are in the second row.
+
+- **Size:** drag a corner. Proportions are kept; hold Shift, or turn off the padlock, to change width and height separately. You can also type the width or height in
+  millimeters and press Enter.
+- **Move:** drag it, or use the arrow keys: 0.5 mm per press, 5 mm with Shift. While dragging it lines up with other images, paragraphs and the center of the page. Turn that
+  off with “Align when moving”, or for a moment with Alt.
+- **Rotation and transparency:** type the degrees or the percentage, or use the quarter-turn buttons. A tilted image can only be resized proportionally.
+- **Crop:** drag the corners and press Enter; Esc cancels. Nothing else on the page moves. Cropping **hides**: the removed part may still be inside the file. To delete
+  information use Protect › Mark areas.
+- **Copy and paste:** Ctrl+C and Ctrl+V, to another page or to another open document that is also in Edit › Images. The first one doesn't change. It doesn't go through the
+  Windows clipboard. A password-protected PDF can't be modified, and its images can't be copied either.
+
+Ctrl+Z undoes each change.
+
+## Printing
+
+If the document has comments, THOR asks whether to print them and shows how the sheet will look. It doesn't depend on “Hide comments”, which is for the screen only.
+
 ## Preferences (Ctrl+,)
 
 Open them with the gear in the title bar or from Tools › Preferences.

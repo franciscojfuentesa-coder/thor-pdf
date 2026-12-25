@@ -21,6 +21,13 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 | T41 | Dividir por tamaño | 1 | @@ | Se mide cada archivo ya generado. Avisa qué página supera sola el máximo |
 | T42 | Dividir según el índice | 1 | @@ | Con nivel. Los destinos repetidos no crean archivos vacíos; la portada sin título queda en «Comienzo» |
 | T43 | Intercalar | 1 | @@ | Con el segundo al revés si hace falta. Las páginas que sobran se conservan |
+| T17 | Proporciones al cambiar el tamaño | 2 | @@ | Se conservan por defecto; libres con Mayús o sin el candado. También en páginas giradas |
+| T18 | Recortar una imagen | 2 | @@ | Lo demás no se mueve. Dice que solo cambia lo visible. Una imagen inclinada hay que enderezarla antes |
+| T19 | Giro y transparencia | 2 | @@ | Se guardan, se releen y se deshacen. La transparencia que ya traía el PDF también se lee |
+| T20 | Teclado y medidas | 2 | @@ | Flechas de 0,5 y 5 mm, ancho y alto en milímetros. Mantener la tecla es un solo paso de deshacer |
+| T21 | Alineación y guías | 2 | @@ | Bordes y centros, con otras imágenes, párrafos y la página. Tira igual con cualquier ampliación y se puede apagar |
+| T22 | Copiar imágenes entre PDF | 2 | @@ | La copia no depende del origen, que no cambia. Un JPEG común va sin perder calidad. Los permisos se respetan |
+| T32 | Imprimir con o sin comentarios | 2 | @@ | Aparte de lo que se oculta en pantalla. La vista previa la dibuja lo mismo que imprime |
 
 ## Pruebas manuales pendientes
 
@@ -34,3 +41,8 @@ Con documentos ficticios. Conviene hacerlas después de las de la 1.3.7.
 | 4 | Windows 11 | Con dos documentos abiertos, copie páginas de uno (Ctrl+C) y péguelas en el otro (Ctrl+V) | Entran donde se eligió. El primer documento no cambia |
 | 5 | Windows 11 | Divida un PDF grande por tamaño, y pulse Esc a mitad de camino en un segundo intento | Archivos bajo el máximo. Al cancelar dice cuántos quedaron |
 | 6 | Windows 11 | Intercale un escaneo de anversos con uno de reversos | Las páginas quedan alternadas |
+| 7 | Windows 11 | Editar › Imágenes: elija una, escriba otro ancho, gírela 15°, póngale 40 % de transparencia y muévala con las flechas | Cada cambio se ve en la página. Ctrl+Z los deshace uno por uno |
+| 8 | Windows 11 | Recorte una imagen, guarde una copia y ábrala en Edge | Se ve solo la parte elegida, en su lugar, y lo demás no se movió |
+| 9 | Windows 11 | Arrastre una imagen cerca del borde de otra, con y sin «Alinear al mover» | Aparece una línea y la imagen se acomoda. Apagado, no |
+| 10 | Windows 11 | Copie una imagen de un documento a otro | Queda del mismo tamaño y en el mismo lugar |
+| 11 | Con impresora | Imprima un documento con comentarios, una vez con ellos y otra sin ellos («Microsoft Print to PDF» sirve) | Lo impreso es igual a la vista previa |

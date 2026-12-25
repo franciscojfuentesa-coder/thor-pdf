@@ -20,8 +20,33 @@ internal static class WpfThread
             try { action(); }
             catch (Exception ex) { failure = ex; }
         });
-        if (operation.Wait(TimeSpan.FromMinutes(minutes)) != DispatcherOperationStatus.Completed) throw new TimeoutException("La ventana no terminó.");
+        if (operation.Wait(TimeSpan.FromMinutes(minutes)) != DispatcherOperationStatus.Completed)
+        {
+            // Casi siempre es una ventana que espera una respuesta: se dice cuál, y se cierra para que no estorbe a las pruebas que siguen.
+            string open = Ui.Value.Invoke(() => string.Join("\n---\n", Application.Current.Windows.OfType<Window>().Where(w => w.IsVisible).ToList().Select(Describe)));
+            throw new TimeoutException($"La ventana no terminó. Abiertas:\n{open}");
+        }
         if (failure is not null) throw new InvalidOperationException(failure.ToString());
+    }
+
+    private static string Describe(Window window)
+    {
+        var text = new List<string> { window.Title };
+        if (window is MainWindow) return window.Title;
+        Collect(window);
+        window.Close();
+        return string.Join("\n", text);
+
+        void Collect(DependencyObject at)
+        {
+            for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(at); i++)
+            {
+                var child = System.Windows.Media.VisualTreeHelper.GetChild(at, i);
+                if (child is System.Windows.Controls.TextBlock { Text.Length: > 0 } line) text.Add(line.Text);
+                else if (child is System.Windows.Controls.TextBox { Text.Length: > 0 } box) text.Add(box.Text);
+                else Collect(child);
+            }
+        }
     }
 
     private static Dispatcher Start()

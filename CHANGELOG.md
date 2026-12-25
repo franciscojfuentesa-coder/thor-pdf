@@ -2,6 +2,22 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.8-beta.2] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Imágenes:** ancho y alto en milímetros con bloqueo de proporciones, ajuste fino con las flechas, giro, transparencia, recorte, y alineación con otras imágenes, los párrafos y el centro de
+  la página.
+- **Copiar imágenes** a otra página o a otro documento.
+- **Imprimir con o sin comentarios**, con vista previa, si el documento tiene.
+
+### Corregido
+
+- Mover una imagen que sale en parte de la página la achicaba o la corría de más. Venía de versiones anteriores.
+- Después de cada cambio la imagen sigue elegida.
+
 ## [1.3.8-beta.1] — 2026-12-25
 
 Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7. Resultados: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
