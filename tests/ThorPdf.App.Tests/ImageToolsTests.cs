@@ -254,7 +254,9 @@ public sealed class ImageToolsTests : IDisposable
             double start = moving.Left, off = target - start + 4; // a 4 puntos de pantalla del borde izquierdo de la otra
             w.DragImageTo(off, 40, ModifierKeys.None);
             Near(target, moving.Left, 0.01);
-            Assert.Contains(page.Guides, g => g.X1 == g.X2 && Math.Abs(g.X1 - target) < 0.01);
+            // Si miden lo mismo, también coinciden los centros y los bordes derechos: la línea puede marcar cualquiera de los tres.
+            var other = page.ImageOverlays[0];
+            Assert.Contains(page.Guides, g => g.X1 == g.X2 && new[] { other.Left, other.Left + other.Width / 2, other.Left + other.Width }.Any(x => Math.Abs(g.X1 - x) < 0.01));
             if (zoom == 1.0) SaveProblemDialogTests.Picture(w, "imagenes-guias");
             w.DragImageTo(off, 40, ModifierKeys.Alt);
             Near(start + off, moving.Left, 0.01);
@@ -450,7 +452,11 @@ public sealed class ImageToolsTests : IDisposable
         foreach (bool comments in new[] { true, false })
         {
             var page = Paginator(comments).GetPage(0);
-            var printed = Draw(dc => dc.DrawDrawing(VisualTreeHelper.GetDrawing(page.Visual)), paper);
+            var printed = Draw(dc =>
+            {
+                dc.DrawRectangle(Brushes.White, null, new Rect(paper)); // el papel
+                dc.DrawDrawing(VisualTreeHelper.GetDrawing(page.Visual));
+            }, paper);
             var ask = new PrintCommentsWindow((with, n) => Paginator(with).PreviewAsync(n, PrintCommentsWindow.PreviewDpi), 1, 0, hiddenOnScreen) { ShowActivated = false };
             ask.Show();
             if (!comments) All<RadioButton>(ask).Last().IsChecked = true;
