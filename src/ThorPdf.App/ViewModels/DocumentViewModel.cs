@@ -1401,6 +1401,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task UndoAnnotationAsync()
     {
         if (_client is not { } client || _undoDepth == 0) return;
+        bool inARow = CanRedoAnnotation; // antes de pedirlo: deshacer también cuenta como un cambio del motor
         int index;
         try
         {
@@ -1419,7 +1420,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
             var (step, changed) = _undoSteps[^1];
             _undoSteps.RemoveAt(_undoSteps.Count - 1);
             pages = [.. changed.Append(index).Distinct()]; // una operación puede haber cambiado varias páginas
-            if (!CanRedoAnnotation) _redoSteps.Clear(); // hubo otro cambio entremedio: lo anterior ya no se puede rehacer
+            if (!inARow) _redoSteps.Clear(); // hubo otro cambio entremedio: lo anterior ya no se puede rehacer
             _redoSteps.Add((step, changed));
             _redoAfter = (client, client.ChangeCount);
         }

@@ -371,7 +371,7 @@ public sealed class DocumentNoticesTests : IDisposable
         Assert.Equal("word/media/pagina1.jpg", Assert.Single(zip.Entries, e => e.FullName.StartsWith("word/media/", StringComparison.Ordinal)).FullName);
         using var xml = zip.GetEntry("word/document.xml")!.Open();
         Assert.Contains(XDocument.Load(xml).Descendants(), e => e.Name.LocalName == "t" && e.Value == "Objetivos");
-        Assert.Contains("1 página sin texto", note!, StringComparison.Ordinal);
+        Assert.Contains("1 página(s) sin texto quedaron como imagen", note!, StringComparison.Ordinal);
     });
 
     /// <summary>El aviso de que no hay Word: cancela con Esc, recuerda «No volver a mostrar» solo si se continúa, y vuelve desde Preferencias.</summary>
