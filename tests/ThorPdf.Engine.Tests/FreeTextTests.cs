@@ -315,4 +315,70 @@ public class FreeTextTests
             }
         }
     }
+
+    /// <summary>
+    /// Un dibujo queda en las coordenadas de donde se hizo aunque después se mueva el cuadro. Al deshacer un cambio posterior se perdía de vista: volvía su
+    /// recuadro, pero vacío.
+    /// </summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(90, false)]
+    [InlineData(180, false)]
+    [InlineData(0, true)]
+    [InlineData(270, true)]
+    public void MovedAndThenChanged_UndoGivesBackEachStep(int rotate, bool withoutFrame)
+    {
+        using var e = Open(Page(rotate));
+        Add(e, "Cuadro\ncambiado", 18);
+        if (withoutFrame)
+        {
+            // Como los guardaba la 1.3.8: sin el marco anotado en el dibujo.
+            byte[] old = e.SaveWithChanges();
+            Load(e, WithoutFrame(old, rotate));
+        }
+        var states = new List<(byte[] Picture, AnnotationInfo Box)>();
+        void Note() => states.Add((Picture(e, rotate), Box(e)));
+        void Move(float x, float y, float factor)
+        {
+            var b = Box(e).Bounds;
+            e.MoveAnnotation(new MoveAnnotationRequest(0, Box(e).Index, 3, x, y, x + b.Width * factor, y + b.Height * factor));
+        }
+        Note();
+        Move(0.3f, 0.55f, 1); Note();
+        Move(0.3f, 0.55f, 1.5f); Note();
+        Move(0.1f, 0.2f, 1); Note();
+        Edit(e, "Otro texto", rgb: 0xD42020); Note();
+        for (int i = states.Count - 2; i >= 0; i--)
+        {
+            e.UndoAnnotation();
+            Assert.Equal(states[i].Box, Box(e));
+            int different = Different(states[i].Picture, Picture(e, rotate), withoutFrame ? 90 : 4);
+            Assert.True(different <= (withoutFrame ? 40 : 0), $"Paso {i}: {different} píxeles distintos.");
+        }
+    }
+
+    /// <summary>El mismo cuadro como lo guardaba la 1.3.8: su dibujo, sin el marco anotado.</summary>
+    private static byte[] WithoutFrame(byte[] pdf, int rotate)
+    {
+        string text = Encoding.Latin1.GetString(pdf), drawing = "";
+        for (int at = text.IndexOf("stream\r\n", StringComparison.Ordinal); at >= 0 && !drawing.Contains(" re n\n", StringComparison.Ordinal); at = text.IndexOf("stream\r\n", at + 8, StringComparison.Ordinal))
+        {
+            try
+            {
+                using var reader = new StreamReader(new System.IO.Compression.ZLibStream(new MemoryStream(pdf, at + 8, pdf.Length - at - 8), System.IO.Compression.CompressionMode.Decompress), Encoding.Latin1);
+                drawing = reader.ReadToEnd();
+            }
+            catch (InvalidDataException)
+            {
+                // Otro flujo, sin comprimir.
+            }
+        }
+        int to = drawing.IndexOf(" re n\n", StringComparison.Ordinal), from = drawing.LastIndexOf('\n', to) + 1;
+        Assert.True(to > from, "No está el dibujo del cuadro en el archivo.");
+        float[] n = [.. drawing[from..to].Split(' ').Take(4).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture))];
+        string rect = FormattableString.Invariant($"[{n[0]} {n[1]} {n[0] + n[2]} {n[1] + n[3]}]");
+        return Page(rotate, "5 0 R",
+            Obj($"<< /Type /Annot /Subtype /FreeText /Rect {rect} /Contents (Cuadro\\ncambiado) /DA (/Helv 18 Tf 0.122 0.31 0.847 rg) /F 4 /M (D:20250101100000Z) /AP << /N 6 0 R >> >>"),
+            Stream($"/Type /XObject /Subtype /Form /BBox {rect}", drawing.Remove(from, to + 6 - from)));
+    }
 }

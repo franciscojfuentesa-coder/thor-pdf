@@ -7,14 +7,14 @@ public enum EditKind
     Page,
 }
 
-/// <summary>Un cambio hecho: su clase, cómo repetirlo y las páginas que cambió.</summary>
-public sealed record EditEntry<TStep>(EditKind Kind, TStep Step, int[] Pages);
+/// <summary>Un cambio hecho: su clase, cómo repetirlo (null si ya no se guarda: se puede deshacer, pero no rehacer) y las páginas que cambió.</summary>
+public sealed record EditEntry<TStep>(EditKind Kind, TStep? Step, int[] Pages) where TStep : class;
 
 /// <summary>
 /// Lo que se puede deshacer y rehacer en un documento, en el orden en que se hizo. El motor lleva dos listas aparte (comentarios y contenido), y cada una
 /// deshace solo lo último suyo: esta es la que dice a cuál le toca. Sin ella, tras alternar textos y comentarios se deshacía uno que no era el último.
 /// </summary>
-public sealed class EditHistory<TStep>
+public sealed class EditHistory<TStep> where TStep : class
 {
     /// <summary>Las que guarda el motor en su lista más larga.</summary>
     public const int Max = 200;
@@ -40,8 +40,8 @@ public sealed class EditHistory<TStep>
     public void Undone(bool keepOlder = true)
     {
         if (_done.Count == 0) return;
-        if (!keepOlder) _undone.Clear();
-        _undone.Add(_done[^1]);
+        if (!keepOlder || _done[^1].Step is null) _undone.Clear();
+        if (_done[^1].Step is not null) _undone.Add(_done[^1]);
         _done.RemoveAt(_done.Count - 1);
     }
 
@@ -56,12 +56,29 @@ public sealed class EditHistory<TStep>
 
     public void ForgetUndone() => _undone.Clear();
 
-    /// <summary>El motor olvidó lo de una clase. Lo más antiguo que eso tampoco se puede deshacer ya: quedaría debajo de un cambio que sigue puesto.</summary>
+    /// <summary>El motor olvidó lo de una clase. Lo de la otra se sigue pudiendo deshacer: vive aparte y no depende de aquello.</summary>
     public void Forget(EditKind kind)
     {
         _undone.Clear();
-        int last = _done.FindLastIndex(e => e.Kind == kind);
-        if (last >= 0) _done.RemoveRange(0, last + 1);
+        _done.RemoveAll(e => e.Kind == kind);
+    }
+
+    /// <summary>
+    /// Suelta los pedidos más antiguos hasta que los demás ocupen lo indicado: llevan dentro las imágenes agregadas, y un documento abierto no debe
+    /// retenerlas sin límite. Esos cambios se pueden deshacer igual; solo no se podrán rehacer.
+    /// </summary>
+    public void Trim(long max, Func<TStep, long> size)
+    {
+        ArgumentNullException.ThrowIfNull(size);
+        long used = _undone.Sum(e => size(e.Step!));
+        if (used > max) _undone.Clear();
+        used = _undone.Count == 0 ? 0 : used;
+        for (int i = _done.Count - 1; i >= 0; i--)
+        {
+            if (_done[i].Step is not { } step) continue;
+            used += size(step);
+            if (used > max) _done[i] = _done[i] with { Step = null };
+        }
     }
 
     public void Clear()

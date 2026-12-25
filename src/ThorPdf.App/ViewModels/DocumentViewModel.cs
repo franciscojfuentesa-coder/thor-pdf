@@ -165,7 +165,11 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         FilePath = filePath;
         FileSize = fileSize;
         Title = Path.GetFileName(filePath);
-        Changes.ProtectionLost += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => OnPropertyChanged(nameof(ShowsRecoveryLost)));
+        Changes.ProtectionLost += () => System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            _edits.Trim(RedoAfterSaving, StepSize); // si no cabían para recuperarlos, tampoco para rehacerlos
+            OnPropertyChanged(nameof(ShowsRecoveryLost));
+        });
     }
 
     public string FilePath { get; }
@@ -435,6 +439,11 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     // Lo que se puede deshacer y rehacer en esta pestaña, en el orden en que se hizo: comentarios, textos e imágenes.
     private readonly EditHistory<ChangeStep> _edits = new();
 
+    /// <summary>Lo que pueden ocupar los pedidos para rehacer cuando ya no hacen falta para recuperar el documento.</summary>
+    private const long RedoAfterSaving = 8L << 20;
+
+    private static long StepSize(ChangeStep step) => step.Bytes + (step.Shared?.LongLength ?? 0);
+
     /// <summary>Lo último que se hizo, y lo próximo que se deshace, es un comentario.</summary>
     public bool CanUndoAnnotation => _edits.Last is { Kind: EditKind.Comment };
 
@@ -538,6 +547,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         KeepFile(file);
         _contentIsSource = true;
         Changes.Clear();
+        _edits.Trim(RedoAfterSaving, StepSize);
     }
 
     private void KeepFile(FileStream file)
@@ -1449,7 +1459,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         int depth;
         try
         {
-            depth = await client.RedoAsync(next.Step, _lifetime.Token);
+            depth = await client.RedoAsync(next.Step!, _lifetime.Token);
         }
         catch (EngineErrorException)
         {
@@ -1479,6 +1489,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private void AnnotationsChanged(int[] pages)
     {
         if (_client?.LastChange is { } step) _edits.Add(EditKind.Comment, step, pages);
+        _edits.Trim(ChangeLog.MaxBytes, StepSize);
         _unsavedAnnotations++;
         UnsavedChanged();
         HistoryChanged();
@@ -1665,6 +1676,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         // El motor dice cuántos pasos puede deshacer; 0 es que este no cambió nada que deshacer.
         if (undoDepth > 0 && _client?.LastChange is { } step) _edits.Add(EditKind.Page, step, [page.Index], undoDepth);
         else _edits.ForgetUndone();
+        _edits.Trim(ChangeLog.MaxBytes, StepSize);
         UnsavedChanged();
         HistoryChanged();
         RefreshPage(page);
@@ -2030,6 +2042,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         }
         ClearImageCache();
         Changes.Clear();
+        _edits.Clear();
         _sourceFile?.Dispose();
         _sourceFile = null;
         foreach (var p in Pages)

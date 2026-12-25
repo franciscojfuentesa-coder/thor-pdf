@@ -101,7 +101,9 @@ public sealed class EditingTests : IDisposable
     {
         Assert.True(expected.Comments == actual.Comments, $"{when}: comentarios\n{expected.Comments}\n--- y quedó\n{actual.Comments}");
         Assert.True(expected.Text == actual.Text, $"{when}: párrafos\n{expected.Text}\n--- y quedó\n{actual.Text}");
-        Assert.True(expected.Picture.AsSpan().SequenceEqual(actual.Picture), $"{when}: la página no se ve igual.");
+        // Un dibujo que volvió a su lugar puede diferir en el redondeo de un borde suavizado, nunca en más.
+        int different = expected.Picture.Zip(actual.Picture).Count(p => Math.Abs(p.First - p.Second) > 4);
+        Assert.True(expected.Picture.Length == actual.Picture.Length && different == 0, $"{when}: la página no se ve igual ({different}).");
     }
 
     [Fact]
@@ -217,7 +219,7 @@ public sealed class EditingTests : IDisposable
             Assert.Equal(5, lists[1].SelectedIndex); // «El que tiene»
             Assert.Contains("Ω", ById<TextBlock>(dialog, "letras-que-faltan").Text, StringComparison.Ordinal);
             Assert.False(ById<TextBlock>(dialog, "hecho-en-otro-programa").IsVisible);
-            text.Text = "Resistencia \uE123"; // un carácter que nadie tiene: se avisa y no se deja aceptar
+            text.Text = "Resistencia \u0378"; // un código sin letra asignada, que ninguna fuente tiene: se avisa y no se deja aceptar
             WpfThread.Pump();
             Assert.False(All<Button>(dialog).Single(b => Equals(b.Content, "Guardar cambios")).IsEnabled);
             text.Text = "Resistencia de 22 Ω\r\ny otra línea";

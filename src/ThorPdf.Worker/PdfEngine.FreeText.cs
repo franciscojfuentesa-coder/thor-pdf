@@ -177,9 +177,23 @@ internal sealed partial class PdfEngine
         try
         {
             FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, null);
+            // El dibujo está donde se hizo, no donde se movió después, y PDFium toma por BBox el recuadro de ese momento: primero aquel y al final este.
+            string? drawing = old.Drawing is null ? null : Unpack(old.Drawing);
             var rect = old.Rect;
+            // El marco va redondeado: si no se movió, vale el recuadro exacto.
+            if (drawing is not null && Marked(drawing) is var (made, _) && Math.Max(Math.Abs(made.Left - rect.Left), Math.Abs(made.Bottom - rect.Bottom)) + Math.Max(Math.Abs(made.Right - rect.Right), Math.Abs(made.Top - rect.Top)) > 0.05f) rect = made;
+            if (drawing is not null && Marked(drawing) is null && !Surrounds(old.Rect, drawing) && old.Style is { } style && ShownSize(style, drawing, old.Rect) is > 0 and var size)
+            {
+                // Uno anterior a la 1.3.9, sin su marco y movido: no hay cómo saber dónde se dibujó, así que se escribe igual en su lugar.
+                using var letters = new BoxLetters(StyleFont(style).Name, null);
+                var frame = Frame.Over(page, rect);
+                uint rgb = (uint)Math.Max(0, ReadColor(annot, FPDF_ANNOT_FREETEXT));
+                drawing = DrawBox(letters, old.Contents, size, StyleColor(style) ?? rgb, frame, (frame.Sideways ? rect.Top - rect.Bottom : rect.Right - rect.Left) * 1.005f, pad: Pad * size / StyleSize(style)).Drawing;
+            }
             FPDFAnnot_SetRect(annot, ref rect);
-            if (old.Drawing is { } drawing) FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, Unpack(drawing));
+            if (drawing is not null) FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, drawing);
+            rect = old.Rect;
+            FPDFAnnot_SetRect(annot, ref rect);
             FPDFAnnot_SetStringValue(annot, "Contents", old.Contents);
             if (old.Rich is not null) FPDFAnnot_SetStringValue(annot, "RC", old.Rich);
             if (old.Style is not null) FPDFAnnot_SetStringValue(annot, "DA", old.Style);
@@ -328,7 +342,13 @@ internal sealed partial class PdfEngine
     }
 
     /// <summary>Lo que miden los contornos.</summary>
-    private static (float W, float H) Extent(string drawing)
+    private static (float W, float H) Extent(string drawing) => Bounds(drawing) is { } r ? (r.Right - r.Left, r.Top - r.Bottom) : (0, 0);
+
+    /// <summary>Si los contornos están dentro del recuadro: el cuadro sigue donde se dibujó.</summary>
+    private static bool Surrounds(FS_RECTF rect, string drawing) =>
+        Bounds(drawing) is not { } r || (r.Left >= rect.Left - 1 && r.Right <= rect.Right + 1 && r.Bottom >= rect.Bottom - 1 && r.Top <= rect.Top + 1);
+
+    private static FS_RECTF? Bounds(string drawing)
     {
         float l = float.MaxValue, b = float.MaxValue, r = float.MinValue, t = float.MinValue;
         bool x = true;
@@ -340,7 +360,7 @@ internal sealed partial class PdfEngine
             else (b, t) = (Math.Min(b, v), Math.Max(t, v));
             x = !x;
         }
-        return r >= l && t >= b ? (r - l, t - b) : (0, 0);
+        return r >= l && t >= b ? new FS_RECTF { Left = l, Right = r, Bottom = b, Top = t } : null;
     }
 
     [GeneratedRegex(@"/(\S+)\s+(\d*\.?\d+)\s+Tf", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
@@ -350,6 +370,17 @@ internal sealed partial class PdfEngine
     {
         var m = StyleParts().Match(style);
         return m.Success && float.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float size) && float.IsFinite(size) ? size : 0;
+    }
+
+    [GeneratedRegex(@"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+rg", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
+    private static partial Regex ColorParts();
+
+    private static uint? StyleColor(string style)
+    {
+        var m = ColorParts().Match(style);
+        if (!m.Success) return null;
+        uint Part(int i) => (uint)Math.Clamp(MathF.Round(float.Parse(m.Groups[i].Value, NumberStyles.Float, CultureInfo.InvariantCulture) * 255), 0, 255);
+        return (Part(1) << 16) | (Part(2) << 8) | Part(3);
     }
 
     private static string Style(string font, float size, uint rgb) =>

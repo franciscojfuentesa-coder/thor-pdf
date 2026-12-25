@@ -19,10 +19,10 @@ public class EditHistoryTests
     {
         var h = With((EditKind.Page, "texto 1"), (EditKind.Comment, "nota"), (EditKind.Page, "texto 2"));
         var undone = new List<string>();
-        while (h.Last is { } last) { undone.Add(last.Step); h.Undone(); }
+        while (h.Last is { } last) { undone.Add(last.Step!); h.Undone(); }
         Assert.Equal(["texto 2", "nota", "texto 1"], undone);
         var redone = new List<string>();
-        while (h.Next is { } next) { redone.Add(next.Step); h.Redone(); }
+        while (h.Next is { } next) { redone.Add(next.Step!); h.Redone(); }
         Assert.Equal(["texto 1", "nota", "texto 2"], redone);
         Assert.Equal("texto 2", h.Last!.Step);
     }
@@ -61,15 +61,39 @@ public class EditHistoryTests
         h.Add(EditKind.Page, "2", [0], 2);
         h.Add(EditKind.Page, "3", [0], 2);
         var left = new List<string>();
-        while (h.Last is { } last) { left.Add(last.Step); h.Undone(); }
+        while (h.Last is { } last) { left.Add(last.Step!); h.Undone(); }
         Assert.Equal(["3", "2", "nota"], left);
 
         h = With((EditKind.Page, "texto"), (EditKind.Comment, "nota"), (EditKind.Page, "texto 2"));
-        h.Forget(EditKind.Comment); // al guardar se purgan los comentarios: lo anterior a ellos queda debajo
+        h.Forget(EditKind.Comment); // al guardar se purgan los comentarios: los textos se siguen pudiendo deshacer
         Assert.Equal("texto 2", h.Last!.Step);
+        h.Undone();
+        Assert.Equal("texto", h.Last!.Step);
         h.Undone();
         Assert.Null(h.Last);
         h.Clear();
+        Assert.Null(h.Next);
+    }
+
+    [Fact]
+    public void OldRequestsAreLetGo_ButCanStillBeUndone()
+    {
+        var h = With((EditKind.Page, "12345"), (EditKind.Comment, "1234"), (EditKind.Page, "123"));
+        h.Trim(8, s => s.Length);
+        Assert.Equal("123", h.Last!.Step);
+        h.Undone();
+        Assert.Equal("123", h.Next!.Step);
+        Assert.Equal("1234", h.Last!.Step);
+        h.Undone();
+        Assert.Equal("1234", h.Next!.Step);
+        Assert.Null(h.Last!.Step); // no cabía: se deshace, y desde ahí no hay camino de vuelta
+        h.Undone();
+        Assert.Null(h.Next);
+        Assert.Null(h.Last);
+
+        h = With((EditKind.Page, "12345"));
+        h.Undone();
+        h.Trim(2, s => s.Length);
         Assert.Null(h.Next);
     }
 
