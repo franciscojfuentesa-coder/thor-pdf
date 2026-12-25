@@ -299,22 +299,29 @@ public sealed class ReadingPlaceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, 0)]
-    [InlineData(false, 0)]
-    [InlineData(true, 1)]
-    [InlineData(false, 1)]
-    public void Repetir_Salto(bool antes, int carga) => Session(w =>
+    [InlineData(true, 40, 1)]
+    [InlineData(false, 40, 1)]
+    [InlineData(true, 150, 2)]
+    [InlineData(false, 150, 2)]
+    [InlineData(true, 700, 3)]
+    [InlineData(false, 700, 3)]
+    public void Repetir_Salto(bool antes, int demora, int semilla) => Session(w =>
     {
-        var stop = new CancellationTokenSource();
-        var burners = Enumerable.Range(0, carga * Environment.ProcessorCount * 2).Select(_ => new Thread(() => { while (!stop.IsCancellationRequested) { Thread.SpinWait(200_000); if (Random.Shared.Next(3) == 0) Thread.Sleep(Random.Shared.Next(1, 12)); } }) { IsBackground = true }).ToList();
-        int bad = 0, late = 0;
+        int bad = 0, late = 0, total = 0;
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        var random = new Random(semilla);
+        bool slow = false;
+        System.Windows.Threading.DispatcherHookEventHandler hook = (_, e) =>
+        {
+            if (slow && random.Next(demora > 300 ? 12 : 4) == 0) Thread.Sleep(random.Next(1, demora));
+        };
+        w.Dispatcher.Hooks.OperationStarted += hook;
+        bool was = MainWindow.Antes;
         try
         {
             MainWindow.Antes = antes;
             var doc = Open(w, File_("Enlaces.pdf", 40, linkTo: 25));
-            burners.ForEach(b => b.Start());
-            for (int i = 0; i < 100; i++)
+            for (int i = 0; i < 400 && clock.Elapsed.TotalSeconds < 100; i++)
             {
                 doc.SetZoom(1.25);
                 ScrollTo(w, doc, 1, 0.1);
@@ -327,25 +334,30 @@ public sealed class ReadingPlaceTests : IDisposable
                 w.Travel(false); WpfThread.Pump();
                 w.Travel(true); WpfThread.Pump();
                 w.Travel(false); WpfThread.Pump();
+                int target = i % 2 == 0 ? 40 : random.Next(5, 40);
                 MainWindow.Rastro = [];
-                w.JumpTo(40);
+                slow = true;
+                w.JumpTo(target);
                 WpfThread.Pump();
+                slow = false;
                 w.Anota("final");
                 int at = doc.CurrentPage;
                 var trace = MainWindow.Rastro;
-                Thread.Sleep(30);
+                Thread.Sleep(20);
                 WpfThread.Pump();
                 w.Anota("despues");
                 MainWindow.Rastro = null;
-                if (at != 40) bad++;
-                if (doc.CurrentPage != 40) late++;
-                if (at != 40 && bad <= 2 || i == 0) DocumentNoticesTests.Report($"SALTO antes={antes} carga={carga} vuelta {i}: {at} | " + string.Join(" | ", trace));
+                total++;
+                if (at != target) bad++;
+                if (doc.CurrentPage != target) late++;
+                if (at != target && bad <= 3) DocumentNoticesTests.Report($"SALTO antes={antes} demora={demora} vuelta {i}: a la {target} y quedó en {at} | " + string.Join(" | ", trace));
             }
         }
         finally
         {
-            stop.Cancel();
-            DocumentNoticesTests.Report($"SALTO RESUMEN antes={antes} carga={carga}: mal {bad} de 100, y siguen mal {late}; {clock.ElapsedMilliseconds} ms");
+            MainWindow.Antes = was;
+            w.Dispatcher.Hooks.OperationStarted -= hook;
+            DocumentNoticesTests.Report($"SALTO RESUMEN antes={antes} demora={demora}: mal {bad} de {total}, y siguen mal {late}; {clock.ElapsedMilliseconds} ms");
         }
     });
 
