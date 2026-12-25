@@ -4,11 +4,11 @@ Lo que se ejecutó de verdad, con su resultado. Lo que no está aquí no se prob
 
 ## 0.1.0-experimental.1 (2026-12-25)
 
-[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51742647592), commit `d58563d`: **todo aprobado**.
+[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51747941909), commit `a8a81f2`, con el cierre de la 1.3.7: **todo aprobado**.
 
 | Qué | Resultado |
 |---|---|
-| APK para teléfonos y tabletas (ARM64) | 9,05 MB. Permisos: ninguno. Alineado a 16 KB. SHA-256 `032a23b0367c8e0bd76da98b2ad66002c17f00445739825a2aa014eb5b2d6f06` |
+| APK para teléfonos y tabletas (ARM64) | 9,05 MB. Permisos: ninguno. Alineado a 16 KB. SHA-256 `1dcfea213423969f46f988a82a0e966be391cd50243b32d984a6e0ca8a0d3fc0` |
 | Pruebas unitarias | 22 de 22 |
 | Emulador con Android 15 (API 35) | 16 de 16 |
 | Emulador con Android 10 (API 29) | 16 de 16 |
@@ -19,11 +19,14 @@ contraseña, abren un archivo dañado y hacen caer el motor a propósito.
 
 | Medición (emulador x64, no un teléfono) | Android 15 | Android 10 |
 |---|---|---|
-| Abrir 2.000 páginas | 678 ms | 269 ms |
-| Primera página y siguiente, nítidas | 1.282 ms | 557 ms |
-| Ir a la página 1.500 | 352 ms | 261 ms |
-| Volver a dibujar tras una caída del motor | 968 ms | 399 ms |
-| Memoria tras 100 saltos: ventana y motor | 182 → 173 MB y 34 → 36 MB | No se pudo medir |
+| Abrir 2.000 páginas | 572 ms | 1.177 ms |
+| Primera página y siguiente, nítidas | 1.343 ms | 1.775 ms |
+| Ir a la página 1.500 | 431 ms | 473 ms |
+| Volver a dibujar tras una caída del motor | 837 ms | 1.283 ms |
+| Memoria tras 100 saltos: ventana y motor | 182 → 173 MB y 33 → 36 MB | No se pudo medir |
+
+Los tiempos de un emulador compartido cambian mucho: en la compilación anterior, con el mismo código de Android, los de Android 10 fueron entre dos y cuatro veces menores. No sirven para comparar
+versiones ni para saber cuánto tardará un teléfono.
 
 ### Un defecto que encontraron estas pruebas
 
