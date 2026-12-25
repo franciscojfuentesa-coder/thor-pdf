@@ -629,4 +629,39 @@ public class InteractionMessagesTests
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImageContent(whole[..^1]));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImageContent([.. whole, 0]));
     }
+
+    [Fact]
+    public void TextBoxes_RoundTrip_AndRejectInvalidInput()
+    {
+        var edit = new EditFreeTextRequest(2, 5, 77, "Señor Ω\nuno", 12.5f, 0x1F4FD8, "D:20261225100000Z");
+        Assert.Equal(edit, MessageCodec.DecodeEditFreeText(MessageCodec.Encode(edit)));
+        Assert.Equal([1, 2, 3], MessageCodec.DecodeEditFreeText(MessageCodec.Encode(edit with { FallbackFont = [1, 2, 3] })).FallbackFont!);
+        Assert.Equal([1, 2, 3], MessageCodec.DecodeAddFreeText(MessageCodec.Encode(new AddFreeTextRequest(0, 0.1f, 0.2f, 0.4f, 12, 0, "Hola") { FallbackFont = [1, 2, 3] })).FallbackFont!);
+        foreach (var bad in new[] { edit with { PageIndex = -1 }, edit with { Index = -1 }, edit with { Text = " " }, edit with { Text = "a\0" }, edit with { FontSize = float.NaN }, edit with { FontSize = 73 },
+            edit with { Rgb = 0x1000000 }, edit with { Text = new string('a', Limits.MaxFreeTextChars + 1) } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeEditFreeText(MessageCodec.Encode(bad)));
+        }
+        byte[] whole = MessageCodec.Encode(edit);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeEditFreeText([.. whole, 0]));
+        BitConverter.GetBytes(1_000).CopyTo(whole, whole.Length - 4); // dice traer una fuente que no viene
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeEditFreeText(whole));
+
+        var box = new AnnotationInfo(0, 1, 3, 0, "Hola", new HitRect(0, 0.1f, 0.1f, 0.2f, 0.1f)) { FontSize = 14, ForeignDrawing = true };
+        Assert.Equal(box, MessageCodec.DecodeAnnotationList(MessageCodec.Encode(new AnnotationListResult([box], false))).Items.Single());
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAnnotationList(MessageCodec.Encode(new AnnotationListResult([box with { FontSize = float.NaN }], false))));
+    }
+
+    [Fact]
+    public void MissingLetters_RoundTrip_AndRejectInvalidInput()
+    {
+        var ask = new CheckLettersRequest(1, 4, "ñandú €");
+        Assert.Equal(ask, MessageCodec.DecodeCheckLetters(MessageCodec.Encode(ask)));
+        var answer = new CheckLettersResult("ñ€", true);
+        Assert.Equal(answer, MessageCodec.DecodeCheckLettersResult(MessageCodec.Encode(answer)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCheckLetters(MessageCodec.Encode(ask with { BlockId = -1 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCheckLetters(MessageCodec.Encode(ask with { PageIndex = Limits.MaxPages })));
+        Assert.True(MessageCodec.DecodeReplaceText(MessageCodec.Encode(new ReplaceTextRequest(0, 0, "a", "b", "Arial", [1]) { OnlyMissing = true })).OnlyMissing);
+        Assert.True(MessageCodec.DecodeAddText(MessageCodec.Encode(new AddTextRequest(0, 0.1f, 0.1f, 0.5f, "b", 12, 0) { OnlyMissing = true })).OnlyMissing);
+    }
 }

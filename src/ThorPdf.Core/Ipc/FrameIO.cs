@@ -128,6 +128,11 @@ public enum MessageType : byte
     /// <summary>Cuánto pesaría el documento comprimido así, sin comprimirlo (la carga es la de CompressDocument). Respuesta: CompressEstimate.</summary>
     EstimateCompression = 155,
     CompressEstimate = 156,
+    /// <summary>Cambiar un cuadro de texto ya puesto. Respuesta: Ok.</summary>
+    EditFreeText = 157,
+    /// <summary>Qué letras de un texto no tiene la fuente de un párrafo, antes de cambiarlo. Respuesta: LettersChecked.</summary>
+    CheckLetters = 158,
+    LettersChecked = 159,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

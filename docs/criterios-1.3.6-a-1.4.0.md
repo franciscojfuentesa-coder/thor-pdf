@@ -7,7 +7,8 @@ Hoja de trabajo original de Francisco, del 24 de diciembre de 2026, sobre la 1.3
 | 1.3.6 | Publicada el 2026-12-25: [resultados](pruebas/resultados-1.3.6.md) |
 | 1.3.7 | Programada; falta la validación manual de Francisco: [resultados](pruebas/resultados-1.3.7.md) |
 | **1.3.8** | **Criterios aprobados por Francisco el 2026-12-25.** Inicio autorizado, sin fusionar ni publicar |
-| 1.3.9 en adelante | Propuesta. **No empezar sin una autorización nueva** |
+| 1.3.9 | Autorizada por Francisco el 2026-12-25, con sus cinco betas y ampliaciones en las conversiones. Sin fusionar ni publicar |
+| 1.4.0 en adelante | Propuesta. **No empezar ni analizar sin una autorización nueva** |
 
 Los criterios no se ablandan: si uno no se puede cumplir, se anota el motivo y queda para que Francisco decida. Las pruebas con lectores comerciales, impresora o equipos reales
 las hace él.

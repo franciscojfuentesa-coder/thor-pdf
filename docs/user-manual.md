@@ -47,7 +47,7 @@
 | F3 / Shift+F3 | Next or previous result |
 | Ctrl+Shift+T | Reopen the last closed tab |
 | Ctrl+Shift+Page Up / Page Down | Move the tab left or right |
-| Ctrl+Y | Redo an undone comment |
+| Ctrl+Y or Ctrl+Shift+Z | Redo what was undone: comments, text and images |
 | Ctrl+W | Close the tab (also with the middle mouse button) |
 | Ctrl+F1 | See all shortcuts |
 | F4 | Collapse or expand the side panel |
@@ -94,6 +94,24 @@
 - **Your name:** in Preferences › Comments. It is optional, is written inside the PDF, and applies to new notes, replies, states, highlights,
   drawings, text boxes, stamps and handwritten signatures. It does not change the author of what already exists.
 - **Locked comments** can be read and answered (unless they are read-only), not changed or deleted. If the PDF does not allow comments, they can only be read.
+
+## Text boxes
+
+- **Add one:** Comment › Text, then click on the page.
+- **Change it:** double-click the box, also in a PDF you saved earlier. It opens with the text, size and color it has. The author and creation date do not change.
+- **Resize it:** select it and drag a corner. The text wraps to the new width; the letters are not stretched.
+- **Symbols:** if the box font does not have them (Ω, ≤, →), THOR tells you while you type and draws them with another Windows font.
+- **Made in another program:** they can be changed, but THOR draws them its own way and says so. If they have a callout line or replies that would be lost, it does not change them.
+
+A text box is a comment placed over the page. To correct the document's own text use Edit › Text.
+
+## When a font is missing letters
+
+Many PDFs only carry the letters they used. If you type one that is missing, THOR tells you **before** touching the document and shows how it would look in another font. You can choose:
+
+- **Only those letters** (recommended): the rest of the paragraph keeps its font.
+- **The whole paragraph:** even, but all of it changes.
+- **Keep editing:** back to the paragraph; the document does not change.
 
 ## Organizing pages
 

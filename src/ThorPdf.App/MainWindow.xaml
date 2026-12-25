@@ -565,6 +565,7 @@
                         ToolTip="{local:T 'Convierte los cuadros, casillas y círculos dibujados en la página en campos rellenables. Usted revisa cada uno antes de crearlos.'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" local:Tool.Needs="Undo" Command="ApplicationCommands.Undo" ToolTip="{local:T 'Deshacer (Ctrl+Z)'}" />
+                <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A6;" Content="{local:T 'Rehacer'}" local:Tool.Needs="Redo" Command="ApplicationCommands.Redo" ToolTip="{local:T 'Rehacer lo que se deshizo (Ctrl+Y)'}" />
             </local:ToolRow>
 
             <!-- Comentar -->
@@ -747,6 +748,8 @@
                 <StackPanel>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="{local:T 'Terminar'}" Click="EndImageEdit_Click" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A6;" VerticalAlignment="Center" AutomationProperties.Name="{local:T 'Rehacer'}"
+                                Command="ApplicationCommands.Redo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Rehacer (Ctrl+Y)'}" />
                         <Button DockPanel.Dock="Right" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}"
                                 Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Deshacer el último cambio (Ctrl+Z)'}" />
                         <CheckBox x:Name="ImagePushBelowCheck" DockPanel.Dock="Right" Content="{local:T 'Correr lo de abajo'}" IsChecked="True" VerticalAlignment="Center" Margin="8,0,8,0"
@@ -825,6 +828,8 @@
                                   ToolTip="{local:T 'Si el párrafo crece o se achica, lo que está debajo en su columna se corre para que no se encime (si cabe en la página)'}" />
                         <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE7A7;" Content="{local:T 'Deshacer'}" Margin="0,0,6,0"
                                 Command="ApplicationCommands.Undo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Deshacer el último cambio (Ctrl+Z)'}" />
+                        <Button Style="{StaticResource Thor.MiniButton}" local:Ui.Glyph="&#xE7A6;" VerticalAlignment="Center" Margin="0,0,6,0" AutomationProperties.Name="{local:T 'Rehacer'}"
+                                Command="ApplicationCommands.Redo" CommandTarget="{Binding ElementName=RootGrid}" ToolTip="{local:T 'Rehacer (Ctrl+Y)'}" />
                         <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE73E;" Content="{local:T 'Terminar edición'}" Click="EndTextEdit_Click" />
                     </StackPanel>
                     <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE8AC;" FontSize="16" VerticalAlignment="Center" />

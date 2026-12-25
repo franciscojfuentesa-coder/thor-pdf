@@ -54,7 +54,17 @@ X
 cd "$work/pruebas"
 # Dos motores con formulario abiertos a la vez hacen caer PDFium al cerrarlos (en THOR hay uno por proceso): el aviso va al final, porque el
 # resumen de dotnet cuenta solo las que alcanzaron a correr.
-out=$(dotnet test ${1:+--filter "$1"} 2>&1 | grep -v ' warning ') || failed=1
-echo "$out"
-if grep -q 'Test host process crashed' <<< "$out"; then echo "CAYÓ EL PROCESO DE PRUEBAS: el recuento de arriba está incompleto."; fi
-exit ${failed:-0}
+errors=$(dotnet build -v q 2>&1 | grep -E "error [A-Z]+[0-9]+" | sort -u || true)
+if [ -n "$errors" ]; then echo "$errors"; exit 1; fi
+if [ -n "${1:-}" ]; then filters=("$1"); else
+  # En cuatro procesos a la vez, repartidos por clase: tarda la cuarta parte y PDFium no comparte nada entre ellos.
+  mapfile -t classes < <(grep -hoP '^public (sealed )?(partial )?class \K\w+' "$tests"/*Tests*.cs | sort -u)
+  filters=("" "" "" "")
+  for i in "${!classes[@]}"; do filters[i%4]+="${filters[i%4]:+|}FullyQualifiedName~ThorPdf.Engine.Tests.${classes[i]}."; done
+fi
+rm -f "$work"/salida.*
+for i in "${!filters[@]}"; do dotnet test --no-build --filter "${filters[i]}" > "$work/salida.$i" 2>&1 & done
+wait
+cat "$work"/salida.* | grep -v ' warning '
+if grep -q 'Test host process crashed' "$work"/salida.*; then echo "CAYÓ EL PROCESO DE PRUEBAS: el recuento de arriba está incompleto."; fi
+! grep -qE '^Failed!|crashed|error MSB' "$work"/salida.*

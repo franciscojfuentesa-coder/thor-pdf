@@ -47,7 +47,7 @@
 | F3 / Mayús+F3 | Resultado siguiente o anterior |
 | Ctrl+Mayús+T | Volver a abrir la última pestaña cerrada |
 | Ctrl+Mayús+RePág / AvPág | Mover la pestaña a la izquierda o a la derecha |
-| Ctrl+Y | Rehacer un comentario deshecho |
+| Ctrl+Y o Ctrl+Mayús+Z | Rehacer lo que se deshizo: comentarios, textos e imágenes |
 | Ctrl+W | Cerrar la pestaña (también con el botón central del mouse) |
 | Ctrl+F1 | Ver todos los atajos |
 | F4 | Contraer o desplegar el panel lateral |
@@ -95,6 +95,24 @@
 - **Su nombre:** en Preferencias › Comentarios. Es opcional, queda escrito dentro del PDF y vale para notas, respuestas, estados, resaltados,
   dibujos, textos, sellos y firmas manuscritas nuevos. No cambia el autor de lo que ya existe.
 - **Bloqueados:** se pueden leer y responder (salvo que sean de solo lectura), no cambiar ni eliminar. Si el PDF no permite comentar, solo se leen.
+
+## Cuadros de texto
+
+- **Poner uno:** Comentar › Texto, y clic en la página.
+- **Cambiarlo:** doble clic sobre el cuadro, también en un PDF que guardó antes. Se abre con el texto, el tamaño y el color que tiene. El autor y la fecha de creación no cambian.
+- **Agrandarlo o achicarlo:** elíjalo y arrastre una esquina. El texto se acomoda al ancho; las letras no se estiran.
+- **Símbolos:** si la letra del cuadro no los tiene (Ω, ≤, →), THOR avisa mientras escribe y los dibuja con otra fuente de Windows.
+- **Hechos en otro programa:** se pueden cambiar, pero THOR los dibuja a su manera y lo avisa. Si tienen una línea de llamada o respuestas que se perderían, no los cambia.
+
+Un cuadro de texto es un comentario puesto sobre la página. Para corregir el texto propio del documento use Editar › Texto.
+
+## Cuando a la fuente le faltan letras
+
+Muchos PDF traen solo las letras que usaban. Si escribe una que falta, THOR lo dice **antes** de tocar el documento y muestra cómo se vería con otra fuente. Puede elegir:
+
+- **Solo esas letras** (recomendado): lo demás del párrafo conserva su fuente.
+- **Todo el párrafo:** queda parejo, pero cambia entero.
+- **Seguir editando:** vuelve al párrafo; el documento no cambia.
 
 ## Organizar páginas
 

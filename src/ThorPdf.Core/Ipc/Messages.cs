@@ -42,7 +42,17 @@ public sealed record TextBlockInfo(int Id, float X, float Y, float W, float H, s
 /// tiene acceso a archivos) que se incrusta solo si la fuente original no tiene todas las letras nuevas.
 /// </summary>
 public sealed record ReplaceTextRequest(int PageIndex, int BlockId, string OriginalText, string NewText,
-    string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true);
+    string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true)
+{
+    /// <summary>La fuente de reemplazo solo para las letras que faltan: el resto del párrafo conserva la suya.</summary>
+    public bool OnlyMissing { get; init; }
+}
+
+/// <summary>Pregunta, antes de escribir, si la fuente de un párrafo tiene las letras de un texto. No cambia nada.</summary>
+public sealed record CheckLettersRequest(int PageIndex, int BlockId, string Text);
+
+/// <summary>Las letras que faltan, sin repetir (vacío: ninguna), y si la fuente viene incompleta dentro del PDF: solo con las letras que se usaron.</summary>
+public sealed record CheckLettersResult(string Missing, bool Partial);
 
 /// <summary>Resultado de editar un párrafo: fuente usada si la original no tenía las letras, y líneas antes y después.</summary>
 public sealed record TextEditResult(string SubstituteFont, int OriginalLines, int NewLines, bool Undoable = true,
@@ -59,7 +69,10 @@ public sealed record MoveTextRequest(int PageIndex, int BlockId, string Original
 /// (<see cref="StyleBlockId"/>, −1 si no hay) y, si su fuente no tiene las letras, la de Windows que envía la ventana.
 /// </summary>
 public sealed record AddTextRequest(int PageIndex, float X, float Y, float W, string Text, float FontSize, uint Rgb,
-    int StyleBlockId = -1, string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true);
+    int StyleBlockId = -1, string FallbackName = "", byte[]? FallbackFont = null, bool PushBelow = true)
+{
+    public bool OnlyMissing { get; init; }
+}
 
 /// <summary>Poner una imagen nueva con su esquina superior izquierda en (X, Y) y como máximo el ancho MaxW (relativos).</summary>
 public sealed record AddImageRequest(int PageIndex, float X, float Y, float MaxW, byte[] Data, bool PushBelow = true);
@@ -216,6 +229,12 @@ public sealed record AnnotationInfo(int PageIndex, int Index, int Subtype, int R
 
     /// <summary>Solo viene el principio del texto.</summary>
     public bool Incomplete { get; init; }
+
+    /// <summary>Cuadro de texto: tamaño de la letra tal como se ve (0: no se sabe).</summary>
+    public float FontSize { get; init; }
+
+    /// <summary>Cuadro de texto que dibujó otro programa: al cambiarlo, THOR lo dibuja a su manera.</summary>
+    public bool ForeignDrawing { get; init; }
 
     public bool IsHidden => (Flags & 2) != 0;
 
@@ -418,7 +437,20 @@ public sealed record RedactRequest(RedactArea[] Areas);
 /// Cuadro de texto libre. X, Y: esquina superior izquierda (0..1 de la página sin girar). Width: ancho máximo de las
 /// líneas como fracción del ancho de la página; el texto se reparte en líneas que caben en ese ancho.
 /// </summary>
-public sealed record AddFreeTextRequest(int PageIndex, float X, float Y, float Width, float FontSize, uint Rgb, string Text, AnnotationMark? Mark = null);
+public sealed record AddFreeTextRequest(int PageIndex, float X, float Y, float Width, float FontSize, uint Rgb, string Text, AnnotationMark? Mark = null)
+{
+    /// <summary>Fuente de Windows con las letras que Helvetica no tiene (la lee la ventana). Solo se usa su contorno: no se incrusta.</summary>
+    public byte[]? FallbackFont { get; init; }
+}
+
+/// <summary>
+/// Cambiar un cuadro de texto ya puesto, en su mismo lugar. <see cref="Check"/> es la huella del texto que vio el usuario. El motor conserva el autor,
+/// la fecha de creación, las respuestas y el ancho.
+/// </summary>
+public sealed record EditFreeTextRequest(int PageIndex, int Index, uint Check, string Text, float FontSize, uint Rgb, string When)
+{
+    public byte[]? FallbackFont { get; init; }
+}
 
 /// <summary>Rotación en cuartos de vuelta en sentido horario (0..3).</summary>
 public sealed record RenderPageRequest(int PageIndex, int PixelWidth, int PixelHeight, int Rotation, ReadingMode Mode = ReadingMode.Original,
@@ -809,7 +841,32 @@ public static class MessageCodec
         w.Write(font.Length);
         w.Write(font);
         w.Write(m.PushBelow);
+        w.Write(m.OnlyMissing);
     });
+
+    public static byte[] Encode(CheckLettersRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.BlockId);
+        WriteString(w, m.Text);
+    });
+
+    public static CheckLettersRequest DecodeCheckLetters(byte[] payload) => Read(payload, r =>
+    {
+        var m = new CheckLettersRequest(r.ReadInt32(), r.ReadInt32(), ReadString(r, Limits.MaxTextBlockChars));
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
+        Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(CheckLettersResult m) => Write(w =>
+    {
+        WriteString(w, m.Missing);
+        w.Write(m.Partial);
+    });
+
+    public static CheckLettersResult DecodeCheckLettersResult(byte[] payload) =>
+        Read(payload, r => new CheckLettersResult(ReadString(r, Limits.MaxTextBlockChars), r.ReadBoolean()));
 
     public static ReplaceTextRequest DecodeReplaceText(byte[] payload) => Read(payload, r =>
     {
@@ -817,7 +874,7 @@ public static class MessageCodec
         string original = ReadString(r, Limits.MaxTextBlockChars), text = ReadString(r, Limits.MaxTextBlockChars), fallback = ReadString(r, 120);
         int length = r.ReadInt32();
         Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
-        var m = new ReplaceTextRequest(page, block, original, text, fallback, r.ReadBytes(length), r.ReadBoolean());
+        var m = new ReplaceTextRequest(page, block, original, text, fallback, r.ReadBytes(length), r.ReadBoolean()) { OnlyMissing = r.ReadBoolean() };
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(m.BlockId >= 0 && m.BlockId < Limits.MaxTextBlocks, "Párrafo fuera de rango.");
         return m;
@@ -908,6 +965,7 @@ public static class MessageCodec
         w.Write(font.Length);
         w.Write(font);
         w.Write(m.PushBelow);
+        w.Write(m.OnlyMissing);
     });
 
     public static AddTextRequest DecodeAddText(byte[] payload) => Read(payload, r =>
@@ -921,7 +979,7 @@ public static class MessageCodec
         string fallback = ReadString(r, 120);
         int length = r.ReadInt32();
         Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
-        var m = new AddTextRequest(page, x, y, width, text, size, rgb & 0xFFFFFF, style, fallback, r.ReadBytes(length), r.ReadBoolean());
+        var m = new AddTextRequest(page, x, y, width, text, size, rgb & 0xFFFFFF, style, fallback, r.ReadBytes(length), r.ReadBoolean()) { OnlyMissing = r.ReadBoolean() };
         Require(page >= 0 && page < Limits.MaxPages, "Página fuera de rango.");
         Require(IsUnit(x) && IsUnit(y) && float.IsFinite(width) && width >= 0.01f && width <= 1, "Posición inválida.");
         Require(float.IsFinite(size) && size >= 4 && size <= 200, "Tamaño de letra inválido.");
@@ -1352,12 +1410,49 @@ public static class MessageCodec
         w.Write(m.Rgb);
         WriteString(w, m.Text);
         WriteMark(w, m.Mark);
+        WriteFont(w, m.FallbackFont);
+    });
+
+    private static void WriteFont(BinaryWriter w, byte[]? font)
+    {
+        w.Write(font?.Length ?? 0);
+        w.Write(font ?? []);
+    }
+
+    private static byte[]? ReadFont(BinaryReader r)
+    {
+        int length = r.ReadInt32();
+        Require(length >= 0 && length <= Limits.MaxFontBytes && length <= r.BaseStream.Length - r.BaseStream.Position, "Fuente de tamaño inválido.");
+        return length == 0 ? null : r.ReadBytes(length);
+    }
+
+    public static byte[] Encode(EditFreeTextRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Index);
+        w.Write(m.Check);
+        WriteString(w, m.Text);
+        w.Write(m.FontSize);
+        w.Write(m.Rgb);
+        WriteString(w, m.When);
+        WriteFont(w, m.FallbackFont);
+    });
+
+    public static EditFreeTextRequest DecodeEditFreeText(byte[] payload) => Read(payload, r =>
+    {
+        var m = new EditFreeTextRequest(r.ReadInt32(), r.ReadInt32(), r.ReadUInt32(), ReadString(r, Limits.MaxFreeTextChars), r.ReadSingle(), r.ReadUInt32(),
+            ReadString(r, MaxDateChars)) { FallbackFont = ReadFont(r) };
+        Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0, "Comentario fuera de rango.");
+        Require(float.IsFinite(m.FontSize) && m.FontSize >= Limits.MinFreeTextSize && m.FontSize <= Limits.MaxFreeTextSize, "Tamaño de letra inválido.");
+        Require(m.Rgb <= 0xFFFFFF, "Color inválido.");
+        Require(m.Text.Trim().Length > 0 && !m.Text.Contains('\0'), "Texto vacío o inválido.");
+        return m;
     });
 
     public static AddFreeTextRequest DecodeAddFreeText(byte[] payload) => Read(payload, r =>
     {
         var m = new AddFreeTextRequest(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadUInt32(),
-            ReadString(r, Limits.MaxFreeTextChars), ReadMark(r));
+            ReadString(r, Limits.MaxFreeTextChars), ReadMark(r)) { FallbackFont = ReadFont(r) };
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages, "Página fuera de rango.");
         Require(IsUnit(m.X) && IsUnit(m.Y), "Posición fuera de la página.");
         Require(float.IsFinite(m.Width) && m.Width >= 0.02f && m.Width <= 1, "Ancho inválido.");
@@ -1560,6 +1655,8 @@ public static class MessageCodec
                 w.Write(a.Flags);
                 w.Write(a.HasFormat);
                 w.Write(a.Incomplete || a.Contents.Length > Limits.MaxNoteChars);
+                w.Write(a.FontSize);
+                w.Write(a.ForeignDrawing);
             }
         });
     }
@@ -1593,7 +1690,10 @@ public static class MessageCodec
                 Flags = r.ReadInt32(),
                 HasFormat = r.ReadBoolean(),
                 Incomplete = r.ReadBoolean(),
+                FontSize = r.ReadSingle(),
+                ForeignDrawing = r.ReadBoolean(),
             };
+            Require(float.IsFinite(items[i].FontSize) && items[i].FontSize >= 0 && items[i].FontSize <= 1000, "Tamaño de letra inválido.");
             Require(items[i].ReplyTo >= -1, "Comentario con datos fuera de rango.");
         }
         return new AnnotationListResult(items, truncated);

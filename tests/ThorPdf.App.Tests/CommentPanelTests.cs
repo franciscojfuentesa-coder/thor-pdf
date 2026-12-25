@@ -254,7 +254,7 @@ public sealed class CommentPanelTests : IDisposable
         WpfThread.Wait(doc.UndoAnnotationAsync()); // un solo Ctrl+Z
         WpfThread.PumpUntil(() => doc.ResolvedComments == 1);
         Assert.False(doc.CanUndoAnnotation);
-        WpfThread.Wait(doc.RedoAnnotationAsync());
+        WpfThread.Wait(doc.RedoAsync());
         WpfThread.PumpUntil(() => doc.ResolvedComments == 4);
         doc.Choosing = false;
         Assert.DoesNotContain(doc.Comments, c => c.Choosing || c.Chosen);

@@ -2,6 +2,26 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.1] — 2026-12-25
+
+Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7 y la 1.3.8.
+
+### Añadido
+
+- **Editar un cuadro de texto ya puesto:** doble clic, también después de guardar, cerrar y volver a abrir. Conserva el lugar, el autor, el tamaño y el color. Con la herramienta Texto, un clic
+  sobre un cuadro lo edita en vez de poner otro encima.
+- **Símbolos en los cuadros de texto** (Ω, ≤, →…), dibujados con una fuente de Windows.
+- **Aviso antes de cambiar una fuente:** si a la del párrafo le faltan letras, THOR dice cuáles y muestra el reemplazo. Se puede cambiar solo esas letras o todo el párrafo.
+- **Rehacer (Ctrl+Y o Ctrl+Mayús+Z)** también para textos e imágenes. Antes, solo para comentarios.
+
+### Corregido
+
+- Al alternar textos y comentarios, el segundo Ctrl+Z podía deshacer algo que no era lo último.
+- Cada edición de un párrafo lo corría una fracción de punto a la derecha y podía cambiar apenas el tamaño de la letra. Venía de versiones anteriores.
+- Agrandar un cuadro de texto estiraba las letras. Ahora se acomoda el texto.
+- El dibujo anterior de un cuadro cambiado ya no queda oculto dentro del archivo guardado.
+- El panel perdía el color de los cuadros con mucho texto.
+
 ## [1.3.8-beta.3] — 2026-12-25
 
 Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).

@@ -1033,13 +1033,19 @@ public partial class MainWindow : Window
         if (HandleUndoKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement)) e.Handled = true;
     }
 
-    /// <summary>Ctrl+Z en Editar texto o Imágenes. Dentro del cuadro donde se escribe, deshace lo escrito (lo hace el propio cuadro).</summary>
+    /// <summary>
+    /// Ctrl+Z, Ctrl+Y y Ctrl+Mayús+Z en Editar texto o Imágenes. Dentro del cuadro donde se escribe valen para lo escrito (lo hace el propio
+    /// cuadro), y no para el documento.
+    /// </summary>
     internal bool HandleUndoKey(Key key, ModifierKeys modifiers, IInputElement? focus)
     {
-        if (key != Key.Z || modifiers != ModifierKeys.Control || !(InTextEdit || InImageEdit)) return false;
+        bool undo = key == Key.Z && modifiers == ModifierKeys.Control;
+        bool redo = (key == Key.Y && modifiers == ModifierKeys.Control) || (key == Key.Z && modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
+        if (!(undo || redo) || !(InTextEdit || InImageEdit)) return false;
         if (focus is TextBox { DataContext: TextBlockOverlay }) return false;
-        if (Current is { CanUndoTextEdit: true } doc) _ = UndoTextEditAsync(doc);
-        else StatusText.Text = L.T("No hay cambios para deshacer.");
+        if (undo && Current is { CanUndo: true } doc) _ = UndoLastAsync(doc);
+        else if (redo && Current is { CanRedo: true } again) _ = RedoLastAsync(again);
+        else StatusText.Text = undo ? L.T("No hay cambios para deshacer.") : L.T("No hay nada que rehacer.");
         return true;
     }
 
@@ -2276,7 +2282,9 @@ public partial class MainWindow : Window
                 return;
             case AnnotTool.FreeText:
                 SetTool(AnnotTool.None);
-                _ = PlaceFreeTextAsync(doc, page, u, v);
+                // Sobre un cuadro que ya está, lo que se quiere es cambiarlo, no escribir otro encima.
+                if (MovableAt(doc, page, border, at, out _) is { Subtype: 3 } box) _ = EditFreeTextAsync(doc, page, box);
+                else _ = PlaceFreeTextAsync(doc, page, u, v);
                 return;
             case AnnotTool.Stamp:
                 SetTool(AnnotTool.None);
@@ -3054,13 +3062,28 @@ public partial class MainWindow : Window
             StatusText.Text = L.T("El autor de este PDF no permite modificar comentarios.");
             return;
         }
-        if (FreeTextDialog.Ask(this, info.Contents, (uint)info.Rgb & 0xFFFFFF) is not { } choice) return;
+        if (info.IsLocked || info.IsTextLocked)
+        {
+            StatusText.Text = L.T("El autor de este comentario lo bloqueó: no se puede cambiar.");
+            return;
+        }
+        if (info.Incomplete || info.Contents.Length > Limits.MaxFreeTextChars)
+        {
+            StatusText.Text = L.T("Este cuadro es demasiado largo para cambiarlo aquí sin perder una parte.");
+            return;
+        }
+        if (FreeTextDialog.Edit(this, info) is not { } choice) return;
+        if (choice.Text == info.Contents.TrimEnd() && choice.FontSize == info.FontSize && choice.Rgb == (uint)info.Rgb)
+        {
+            StatusText.Text = L.T("Sin cambios en el cuadro de texto.");
+            return;
+        }
         try
         {
-            await doc.ReplaceFreeTextAsync(page, info, choice.Text, choice.FontSize, choice.Rgb);
-            StatusText.Text = L.T("Texto cambiado. Ctrl+S para guardar.");
+            await doc.EditFreeTextAsync(page, info, choice.Text, choice.FontSize, choice.Rgb);
+            StatusText.Text = L.T("Texto cambiado. Ctrl+Z lo deshace, Ctrl+S guarda.");
         }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)
+        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or TimeoutException or OperationCanceledException or InvalidOperationException)
         {
             ErrorDialog.Show(this, L.T("No se pudo cambiar el texto."), ex);
         }
@@ -3095,18 +3118,23 @@ public partial class MainWindow : Window
     }
 
     private void UndoAnnotation_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = Current is { CanUndoAnnotation: true } or { CanUndoTextEdit: true };
+        e.CanExecute = Current is { CanUndo: true };
 
     private async void UndoAnnotation_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (NotePending) return; // se está escribiendo: Ctrl+Z es del cuadro
+        if (Current is { CanUndo: true } doc) await UndoLastAsync(doc);
+    }
+
+    /// <summary>Deshace lo último que se hizo en el documento, sea un comentario o un cambio en la página.</summary>
+    private async Task UndoLastAsync(DocumentViewModel doc)
+    {
         bool noteOpen = NoteOpen;
-        if (Current is { CanUndoTextEdit: true } textDoc)
+        if (doc.CanUndoTextEdit)
         {
-            await UndoTextEditAsync(textDoc);
+            await UndoTextEditAsync(doc);
             return;
         }
-        if (Current is not { CanUndoAnnotation: true } doc) return;
         try
         {
             await doc.UndoAnnotationAsync();
@@ -3123,17 +3151,28 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Redo_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = Current is { CanRedoAnnotation: true };
+    private void Redo_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = Current is { CanRedo: true };
 
-    /// <summary>Vuelve a hacer el último cambio deshecho en los comentarios.</summary>
     private async void Redo_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (NotePending || Current is not { CanRedoAnnotation: true } doc) return;
+        if (!NotePending && Current is { CanRedo: true } doc) await RedoLastAsync(doc);
+    }
+
+    /// <summary>Vuelve a hacer lo último que se deshizo: un comentario, un texto o una imagen.</summary>
+    private async Task RedoLastAsync(DocumentViewModel doc)
+    {
+        if (ParagraphPending)
+        {
+            StatusText.Text = L.T("Termine primero de editar el párrafo: Ctrl+Enter para aplicar o Esc para cancelar.");
+            return;
+        }
+        if (_editingBlock is not null) CancelTextEdit();
         bool noteOpen = NoteOpen;
         try
         {
-            await doc.RedoAnnotationAsync();
+            var redone = await doc.RedoAsync();
             StatusText.Text = L.T("Cambio rehecho. Ctrl+Z para deshacer, Ctrl+S para guardar.");
+            if (redone == EditKind.Page) await ReloadPageMarksAsync(doc);
             if (noteOpen) await ReloadNoteAsync();
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or OperationCanceledException)

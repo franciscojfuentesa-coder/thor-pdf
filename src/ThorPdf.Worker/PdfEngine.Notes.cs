@@ -132,6 +132,11 @@ internal sealed partial class PdfEngine
         }
         _listedChars += contents.Length;
         string relation = ReadText(annot, "RT", 32, out _);
+        if (info.Subtype == FPDF_ANNOT_FREETEXT)
+        {
+            var (size, foreign) = DescribeBox(annot);
+            info = info with { FontSize = size, ForeignDrawing = foreign };
+        }
         return info with
         {
             Contents = WholeCharacters(contents),
@@ -161,8 +166,8 @@ internal sealed partial class PdfEngine
         if (FPDFAnnot_HasKey(annot, "C") == 0 && subtype != FPDF_ANNOT_FREETEXT) return -1;
         if (TryColor(annot, out int own)) return own;
         uint bytes = FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, IntPtr.Zero, 0);
-        if (bytes <= 2 || bytes > 1024 * 1024) return -1;
-        string drawing = ReadUtf16((buf, len) => FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, buf, len));
+        if (bytes <= 2 || bytes > (subtype == FPDF_ANNOT_FREETEXT ? 32 : 1) * 1024 * 1024) return -1; // las letras de un cuadro largo pasan de 1 MB
+        string drawing = ReadUtf16((buf, len) => FPDFAnnot_GetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, buf, len), 16 * 1024 * 1024);
         if (subtype == FPDF_ANNOT_TEXT && drawing.StartsWith(PdfiumNote, StringComparison.Ordinal))
         {
             FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL, null);

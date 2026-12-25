@@ -176,6 +176,10 @@ internal static class EngineLoop
                         engine.AddFreeText(MessageCodec.DecodeAddFreeText(payload));
                         await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                         break;
+                    case MessageType.EditFreeText:
+                        engine.EditFreeText(MessageCodec.DecodeEditFreeText(payload));
+                        await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                        break;
                     case MessageType.AddStamp:
                         engine.AddStamp(MessageCodec.DecodeAddStamp(payload));
                         await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
@@ -271,6 +275,9 @@ internal static class EngineLoop
                     case MessageType.GetTextBlocks:
                         await FrameIO.WriteAsync(output, MessageType.TextBlocks,
                             MessageCodec.EncodeTextBlocks(engine.GetTextBlocks(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                        break;
+                    case MessageType.CheckLetters:
+                        await FrameIO.WriteAsync(output, MessageType.LettersChecked, MessageCodec.Encode(engine.CheckLetters(MessageCodec.DecodeCheckLetters(payload))), ct);
                         break;
                     case MessageType.ReplaceTextBlock:
                         await FrameIO.WriteAsync(output, MessageType.TextReplaced,

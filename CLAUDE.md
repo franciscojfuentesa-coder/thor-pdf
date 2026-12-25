@@ -20,7 +20,8 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 ## Reglas que no se negocian
 
 1. **No publicar sin autorización expresa de Francisco.** Un push a `main` con un número de versión nuevo **publica solo** (ver «Compilación»).
-2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique. La 1.3.9 tampoco se empieza sin una autorización nueva.
+2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique. La 1.3.9 está autorizada con sus cinco betas (2026-12-25), sin fusionar ni
+   publicar.
 3. **Costo cero.** Sin servicios externos ni dependencias nuevas innecesarias. Una dependencia nueva exige licencia compatible (nada de GPL ni AGPL),
    versión y SHA-256 fijados, y registro en `docs/dependencias.md` antes de agregarla.
 4. **La integridad del PDF va primero.** Si una operación no se puede hacer de forma segura, se avisa y no se guarda.

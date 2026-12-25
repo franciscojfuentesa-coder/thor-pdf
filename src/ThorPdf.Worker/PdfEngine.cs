@@ -715,12 +715,12 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     /// <summary>Lee una cadena UTF-16LE con el patrón de PDFium: primero la longitud en bytes, luego el contenido.</summary>
-    private static string ReadUtf16(Func<IntPtr, uint, uint> call)
+    private static string ReadUtf16(Func<IntPtr, uint, uint> call, int max = Limits.MaxMessageChars)
     {
         uint bytes = call(IntPtr.Zero, 0);
         if (bytes <= 2) return string.Empty;
         // PDFium no escribe nada si el búfer es menor que lo requerido: no se puede truncar.
-        if (bytes > (uint)Limits.MaxMessageChars * 2 + 2) return "(texto demasiado largo)";
+        if (bytes > (uint)max * 2 + 2) return "(texto demasiado largo)";
         IntPtr buffer = Marshal.AllocHGlobal((int)bytes);
         try
         {
