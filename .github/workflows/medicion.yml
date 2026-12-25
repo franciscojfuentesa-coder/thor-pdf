@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        documento: [imagenes-100, ciclos-imagenes-100]
+        documento: [navegar-texto-2000, navegar-mixto-1000, pestanas]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { path: nueva, persist-credentials: false }
@@ -28,3 +28,23 @@ jobs:
           ./nueva/tools/desarrollo/comparar-versiones/comparar.ps1 -Variants ([ordered]@{ '1.3.6' = 'vieja'; '1.3.7' = 'nueva' }) -Work D:\medir -Document '${{ matrix.documento }}' -Out resultados.csv -Rounds ${{ startsWith(matrix.documento, 'ciclos') && 2 || 9 }}
           python nueva/tools/desarrollo/comparar-versiones/resumen.py resultados.csv
           Get-Content resultados.csv
+          if (Test-Path "$env:TEMP/thor-perdidas.txt") { Get-Content "$env:TEMP/thor-perdidas.txt" -Encoding utf8 }
+  hipotesis:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        codigo: [antes, ahora]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with: { global-json-file: global.json }
+      - shell: pwsh
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ('${{ matrix.codigo }}' -eq 'antes') { git checkout 912cceb -- src }
+          foreach ($m in 'pdfium', 'qpdf', 'tesseract') { & "./native/fetch-$m.ps1" }
+          dotnet test tests/ThorPdf.App.Tests -c Release -clp:ErrorsOnly --logger "console;verbosity=normal" --filter "FullyQualifiedName~ReadingPlaceTests|FullyQualifiedName~TabsAndCardsTests"
