@@ -250,6 +250,14 @@ while (true)
                 engine.AddReply(MessageCodec.DecodeAddReply(payload));
                 await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                 break;
+            case MessageType.RecolorAnnotation:
+                engine.RecolorAnnotation(MessageCodec.DecodeRecolorAnnotation(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
+            case MessageType.SetStates:
+                engine.SetStates(MessageCodec.DecodeSetStates(payload));
+                await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                break;
             case MessageType.PurgeAnnotations:
                 MessageCodec.RequireEmpty(payload);
                 await FrameIO.WriteAsync(output, MessageType.AnnotationsPurged, MessageCodec.EncodeIndex(engine.PurgeAnnotations()), ct);

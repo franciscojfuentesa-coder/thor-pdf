@@ -87,7 +87,7 @@ public sealed record CommentEntry(AnnotationInfo Info)
     {
         string author = info.Author.Trim();
         string date = PdfDate.Parse(info.Modified.Length > 0 ? info.Modified : info.Created) is { } when
-            ? when.LocalDateTime.ToString("g", CultureInfo.CurrentCulture) : "";
+            ? Dates.Short(when) : "";
         return author.Length == 0 ? date : date.Length == 0 ? author : author + " · " + date;
     }
 

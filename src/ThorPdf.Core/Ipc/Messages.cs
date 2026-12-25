@@ -238,6 +238,15 @@ public sealed record AddReplyRequest(int PageIndex, int Index, int Subtype, uint
 /// <summary>Texto nuevo de una nota (u otro comentario con texto propio). <paramref name="When"/>: fecha del cambio, en formato PDF.</summary>
 public sealed record EditAnnotationRequest(int PageIndex, int Index, int Subtype, uint Check, string Text, string When = "");
 
+/// <summary>Color nuevo de una nota. <paramref name="When"/>: fecha del cambio, en formato PDF.</summary>
+public sealed record RecolorAnnotationRequest(int PageIndex, int Index, int Subtype, uint Check, uint Rgb, string When = "");
+
+/// <summary>Un comentario entre varios, con lo necesario para comprobar que sigue siendo el mismo.</summary>
+public readonly record struct CommentRef(int PageIndex, int Index, int Subtype, uint Check);
+
+/// <summary>El mismo estado para varios comentarios: se aplica a todos o a ninguno, y se deshace de una vez.</summary>
+public sealed record SetStatesRequest(CommentRef[] Items, string Text, string State, AnnotationMark? Mark = null);
+
 /// <summary>
 /// Guardar. <paramref name="AllowSignatureLoss"/>: el usuario aceptó que la firma digital deje de ser válida si no hay otra forma.
 /// <paramref name="QuarterTurns"/>: giro que se aplica a todas las páginas solo en lo guardado (el documento abierto no cambia).
@@ -407,6 +416,9 @@ public enum CommentView
 
     /// <summary>Igual, pero sin los comentarios resueltos.</summary>
     HideResolved = 2,
+
+    /// <summary>Sin ningún comentario. Los campos de formulario y los enlaces siguen a la vista.</summary>
+    Hidden = 3,
 }
 
 /// <summary>Aspecto de las páginas en pantalla. Solo lo pide el visor: nunca al imprimir, exportar, reconocer texto ni guardar.</summary>
@@ -1800,6 +1812,59 @@ public static class MessageCodec
         Require(m.PageIndex >= 0 && m.PageIndex < Limits.MaxPages && m.Index >= 0 && m.Index < 100_000 && m.Subtype >= 0 && m.Subtype < 64,
             "Comentario fuera de rango.");
         Require(!m.Text.Contains('\0') && !m.When.Contains('\0'), "Texto inválido.");
+        return m;
+    });
+
+    public static byte[] Encode(RecolorAnnotationRequest m) => Write(w =>
+    {
+        w.Write(m.PageIndex);
+        w.Write(m.Index);
+        w.Write(m.Subtype);
+        w.Write(m.Check);
+        w.Write(m.Rgb);
+        WriteString(w, m.When);
+    });
+
+    public static RecolorAnnotationRequest DecodeRecolorAnnotation(byte[] payload) => Read(payload, r =>
+    {
+        var m = new RecolorAnnotationRequest(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadUInt32(), r.ReadUInt32(), ReadString(r, MaxDateChars));
+        RequireComment(new CommentRef(m.PageIndex, m.Index, m.Subtype, m.Check));
+        Require(m.Rgb <= 0xFFFFFF && !m.When.Contains('\0'), "Color inválido.");
+        return m;
+    });
+
+    private static void RequireComment(CommentRef c) =>
+        Require(c.PageIndex >= 0 && c.PageIndex < Limits.MaxPages && c.Index >= 0 && c.Index < 100_000 && c.Subtype >= 0 && c.Subtype < 64, "Comentario fuera de rango.");
+
+    public static byte[] Encode(SetStatesRequest m) => Write(w =>
+    {
+        w.Write(m.Items.Length);
+        foreach (var c in m.Items)
+        {
+            w.Write(c.PageIndex);
+            w.Write(c.Index);
+            w.Write(c.Subtype);
+            w.Write(c.Check);
+        }
+        WriteString(w, m.Text);
+        WriteString(w, m.State);
+        WriteMark(w, m.Mark);
+    });
+
+    public static SetStatesRequest DecodeSetStates(byte[] payload) => Read(payload, r =>
+    {
+        int count = r.ReadInt32();
+        Require(count > 0 && count <= Limits.MaxBatchComments, "Cantidad de comentarios fuera de rango.");
+        var items = new CommentRef[count];
+        var seen = new HashSet<(int, int)>(count);
+        for (int i = 0; i < count; i++)
+        {
+            items[i] = new CommentRef(r.ReadInt32(), r.ReadInt32(), r.ReadInt32(), r.ReadUInt32());
+            RequireComment(items[i]);
+            Require(seen.Add((items[i].PageIndex, items[i].Index)), "Comentario repetido.");
+        }
+        var m = new SetStatesRequest(items, ReadString(r, Limits.MaxNoteChars), ReadString(r, MaxDateChars), ReadMark(r));
+        Require(!m.Text.Contains('\0') && AddReplyRequest.IsState(m.State), "Estado inválido.");
         return m;
     });
 

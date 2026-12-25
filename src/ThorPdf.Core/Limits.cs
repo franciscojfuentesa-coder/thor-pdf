@@ -117,6 +117,9 @@ public static class Limits
     /// <summary>Comentarios que se listan en el panel (todo el documento).</summary>
     public const int MaxListedAnnotations = 20_000;
 
+    /// <summary>Comentarios que se resuelven de una vez.</summary>
+    public const int MaxBatchComments = 5_000;
+
     /// <summary>Largo máximo del texto de una nota.</summary>
     public const int MaxNoteChars = 100_000;
 

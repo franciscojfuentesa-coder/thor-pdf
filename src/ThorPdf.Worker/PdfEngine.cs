@@ -363,7 +363,7 @@ internal sealed partial class PdfEngine : IDisposable
         foreach (var (tag, name) in tags)
         {
             string value = ReadUtf16((buf, len) => FPDF_GetMetaText(_document, tag, buf, len));
-            entries.Add(new PropertyEntry(name, tag.EndsWith("Date", StringComparison.Ordinal) ? FormatPdfDate(value) : value));
+            entries.Add(new PropertyEntry(name, value)); // las fechas, como están escritas: la ventana las muestra según la región de Windows
         }
 
         entries.Add(new PropertyEntry("Versión PDF",
@@ -385,19 +385,6 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     private static string Allowed(uint permissions, int bit) => (permissions & (uint)bit) != 0 ? "permitido" : "no";
-
-    /// <summary>Convierte "D:AAAAMMDDHHmmSS+HH'mm'" en "AAAA-MM-DD HH:mm:SS +HH:mm"; si no encaja, devuelve el texto original.</summary>
-    private static string FormatPdfDate(string raw)
-    {
-        string s = raw.StartsWith("D:", StringComparison.Ordinal) ? raw[2..] : raw;
-        if (s.Length < 8 || !s[..8].All(char.IsAsciiDigit)) return raw;
-        string Part(int start, int len, string fallback) => s.Length >= start + len ? s.Substring(start, len) : fallback;
-        string date = $"{s[..4]}-{s.Substring(4, 2)}-{s.Substring(6, 2)}";
-        if (s.Length < 12) return date;
-        string time = $"{Part(8, 2, "00")}:{Part(10, 2, "00")}:{Part(12, 2, "00")}";
-        string zone = s.Length > 14 ? " " + s[14..].Replace("'", ":", StringComparison.Ordinal).TrimEnd(':') : "";
-        return $"{date} {time}{zone}";
-    }
 
     public unsafe SearchHits Search(SearchPageRequest request)
     {

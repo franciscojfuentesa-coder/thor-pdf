@@ -233,17 +233,7 @@ internal sealed class RecentEntry(string path, DateTime opened) : System.Compone
             .All(word => compare.IndexOf(where, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
     }
 
-    public string When
-    {
-        get
-        {
-            if (!Exists) return L.T("No disponible");
-            var today = DateTime.Today;
-            if (opened.Date == today) return L.T("Hoy, ") + opened.ToString("HH:mm", CultureInfo.InvariantCulture);
-            if (opened.Date == today.AddDays(-1)) return L.T("Ayer, ") + opened.ToString("HH:mm", CultureInfo.InvariantCulture);
-            return opened.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
-        }
-    }
+    public string When => Exists ? Dates.Recent(opened, DateTime.Now) : L.T("No disponible");
 
     private bool _exists = true;
 

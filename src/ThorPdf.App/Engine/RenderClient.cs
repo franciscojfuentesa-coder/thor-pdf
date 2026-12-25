@@ -241,6 +241,23 @@ public sealed class RenderClient : IAsyncDisposable
     public Task AddReplyAsync(AddReplyRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.AddReply, MessageCodec.Encode(request), ct);
 
+    public Task RecolorAnnotationAsync(RecolorAnnotationRequest request, CancellationToken ct) =>
+        SendOkAsync(MessageType.RecolorAnnotation, MessageCodec.Encode(request), ct);
+
+    public async Task SetStatesAsync(SetStatesRequest request, CancellationToken ct)
+    {
+        byte[] payload = MessageCodec.Encode(request);
+        var (type, _) = await ChangeAsync(MessageType.SetStates, () => payload, Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
+    /// <summary>Hace otra vez un cambio que se deshizo: el documento está como cuando se hizo, así que el mismo pedido da lo mismo.</summary>
+    public async Task RedoAsync(ChangeStep step, CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(step.Type, step.Encode(), Limits.BuildTimeout, ct, change: step).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
+    }
+
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
         SendOkAsync(MessageType.DeleteAnnotation, MessageCodec.Encode(request), ct);
 

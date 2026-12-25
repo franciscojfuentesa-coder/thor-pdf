@@ -52,4 +52,9 @@ cat > "$work/pruebas/ThorPdf.Engine.Tests.csproj" <<X
 <PackageReference Include="xunit.runner.visualstudio" Version="$(version xunit.runner.visualstudio)" /><ProjectReference Include="../worker/ThorPdf.Worker.csproj" /></ItemGroup></Project>
 X
 cd "$work/pruebas"
-dotnet test ${1:+--filter "$1"} 2>&1 | grep -v ' warning '
+# Dos motores con formulario abiertos a la vez hacen caer PDFium al cerrarlos (en THOR hay uno por proceso): el aviso va al final, porque el
+# resumen de dotnet cuenta solo las que alcanzaron a correr.
+out=$(dotnet test ${1:+--filter "$1"} 2>&1 | grep -v ' warning ') || failed=1
+echo "$out"
+if grep -q 'Test host process crashed' <<< "$out"; then echo "CAYÓ EL PROCESO DE PRUEBAS: el recuento de arriba está incompleto."; fi
+exit ${failed:-0}
