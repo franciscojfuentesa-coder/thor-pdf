@@ -5,7 +5,9 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.9`, creada desde la última compilac
 
 ## Compilación
 
-**Pendiente:** la de la beta.5 está en curso ([51802752428](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51802752428)). La anterior, de la beta.4 ([51800168255](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51800168255)): lógica 432 de 432, motor 301 de 301 y ventana 318 de 321. Las tres fallas eran de las pruebas.
+[La de la beta.5](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51814473412), commit `9d9876d`: **1.068 de 1.068 pruebas** (lógica 436, motor 307 y ventana 325), sin vulnerabilidades conocidas en los paquetes, con su SBOM, el portable y los MSIX de prueba.
+
+Antes hubo dos con una falla cada una, y las dos llevaron a corregir el programa: los guiones de la fuente de reemplazo, y un mensaje que quedó en español con la interfaz en inglés. De esta última la causa probable es un límite de tiempo con el equipo muy cargado; no se pudo repetir.
 
 ## Los 14 puntos
 
@@ -72,6 +74,7 @@ Medianas de 9 rondas alternadas en la misma máquina de GitHub, con documentos f
 | Abrir y ver 1.000 páginas con imágenes | 536 ms | 571 ms | 549 ms |
 | 100 imágenes grandes: primera página | 373 ms | 382 ms | 447 ms |
 | 100 imágenes grandes: guardar | 676 ms | 677 ms | 678 ms |
+| Tamaño instalado | 257,2 MB | 257,5 MB | 258,1 MB |
 | Ventana vacía | 52 MB | 53 MB | 52 MB |
 | Memoria máxima, 1.000 páginas con imágenes | 213 MB | 203 MB | 194 MB |
 | 10 pestañas abiertas y luego en reposo | 407 y 227 MB | 410 y 228 MB | 406 y 225 MB |
@@ -98,12 +101,12 @@ número de página mientras se arrastra.
 
 ### Conversiones y otros
 
-| Medida (compilación de la beta.5) | Resultado |
+| Medida (cuatro compilaciones de la beta.5) | Resultado |
 |---|---|
-| 60 páginas con fotos (50 MB) a Word | 4,4 a 6,8 s; 0,8 MB; como máximo 299 MB más en la ventana y 84 en el motor; al terminar, se devuelven |
-| Lo mismo a PowerPoint | 10,5 a 16 s; 20,7 MB; 390 y 95 MB más; al terminar, quedan entre 3 y 6 MB |
-| Guardar una copia de 133 MB | 2,1 s |
-| Buscar en 2.000 páginas | 18,3 s, y la ventana nunca espera más de 2 ms |
+| 60 páginas con fotos (50 MB) a Word | 4,4 a 7,9 s; 0,8 MB; entre 264 y 572 MB más en la ventana en el peor momento y 84 en el motor; al terminar quedan 38 MB como máximo |
+| Lo mismo a PowerPoint | 10,5 a 18,6 s; 20,7 MB; 339 a 390 MB más en la ventana y 95 en el motor; al terminar quedan 23 MB como máximo |
+| Guardar una copia de 133 MB | 1,6 a 2,1 s |
+| Buscar en 2.000 páginas | 18 a 26 s, y la ventana nunca espera más de 4 ms |
 
 ## OCR y traducción
 
