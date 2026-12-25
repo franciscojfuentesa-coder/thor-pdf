@@ -122,6 +122,9 @@ public class AnnotationCodecTests
         var back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m));
         Assert.False(back.CanAssemble);
         Assert.True(back.CanAnnotate);
+        Assert.True(back.CanCopy);
+        back = MessageCodec.DecodeDocumentInfo(MessageCodec.Encode(m with { CanCopy = false, IsEncrypted = true, IsSigned = true }));
+        Assert.Equal((false, true, true, true), (back.CanCopy, back.CanAnnotate, back.IsEncrypted, back.IsSigned));
     }
 }
 

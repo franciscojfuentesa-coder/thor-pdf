@@ -29,16 +29,29 @@ public partial class MainWindow
     /// <summary>Las pruebas reciben aquí el aviso final, que de otro modo esperaría una respuesta.</summary>
     internal Action<string>? Converted { get; set; }
 
+    /// <summary>
+    /// Si el autor permite llevarse el contenido; si no, lo explica. Lo mira cada conversión y no solo el botón: también se llega desde «Guardar como».
+    /// </summary>
+    private bool MayConvert(DocumentViewModel doc)
+    {
+        if (doc.CanCopy) return true;
+        string why = L.T("El autor de este PDF no permite copiar su contenido, así que no se puede convertir a otro formato.\n\nSi tiene la contraseña de permisos, guarde una copia sin protección (Proteger → Quitar contraseña) y convierta esa copia.");
+        StatusText.Text = L.T("No se convirtió: el autor de este PDF no permite copiar su contenido.");
+        if (Converted is { } told) told(why);
+        else MessageBox.Show(this, why, doc.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
     private async void ExportExcel_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is { IsLoaded: true } && !_organizing && SheetModeDialog.Ask(this) is not null) await AskAndConvertAsync(BuiltInFormat.Excel);
+        if (Current is { IsLoaded: true } doc && !_organizing && MayConvert(doc) && SheetModeDialog.Ask(this) is not null) await AskAndConvertAsync(BuiltInFormat.Excel);
     }
 
     private async void ExportPowerPoint_Click(object sender, RoutedEventArgs e) => await AskAndConvertAsync(BuiltInFormat.PowerPoint);
 
     private async Task AskAndConvertAsync(BuiltInFormat format)
     {
-        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !MayConvert(doc) || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
         var (title, filter, ext) = format switch
         {
             BuiltInFormat.Excel => (L.T("Exportar a Excel"), L.T("Libro de Excel (*.xlsx)|*.xlsx"), ".xlsx"),
@@ -60,6 +73,7 @@ public partial class MainWindow
     /// <returns>True si el archivo quedó guardado.</returns>
     internal async Task<bool> ConvertBuiltInAsync(DocumentViewModel doc, RenderClient client, BuiltInFormat format, string target)
     {
+        if (!MayConvert(doc)) return false;
         string what = format switch { BuiltInFormat.Excel => "Excel", BuiltInFormat.PowerPoint => "PowerPoint", BuiltInFormat.Text => L.T("texto"), _ => "Word" };
         string title = format == BuiltInFormat.Text ? L.T("Exportar texto") : L.F($"Exportar a {what}");
         var (words, sheets) = (Preferences.WordMode, Preferences.SheetMode);

@@ -61,7 +61,7 @@ internal sealed partial class PdfEngine : IDisposable
         int formType = FPDF_GetFormType(_document);
         var form = formType switch { 0 => FormKind.None, 1 => FormKind.AcroForm, _ => FormKind.Xfa };
         return new DocumentInfo(count, PageSizes(_document, count), AssemblyAllowed(_document), AnnotationsAllowed(_document),
-            FormsAllowed(_document), form, IsEncrypted, HasSignature());
+            FormsAllowed(_document), form, IsEncrypted, HasSignature(), CopyAllowed(_document));
     }
 
     private static PageSize[] PageSizes(IntPtr document, int count)
@@ -1110,6 +1110,14 @@ internal sealed partial class PdfEngine : IDisposable
         if (FPDF_GetSecurityHandlerRevision(document) == -1) return true; // sin cifrar
         const uint Modify = 1 << 3, Assemble = 1 << 10;
         return (FPDF_GetDocPermissions(document) & (Modify | Assemble)) != 0;
+    }
+
+    /// <summary>Con la contraseña de permisos, PDFium los concede todos.</summary>
+    private static bool CopyAllowed(IntPtr document)
+    {
+        if (FPDF_GetSecurityHandlerRevision(document) == -1) return true;
+        const uint Copy = 1 << 4;
+        return (FPDF_GetDocPermissions(document) & Copy) != 0;
     }
 
     private static bool AnnotationsAllowed(IntPtr document)

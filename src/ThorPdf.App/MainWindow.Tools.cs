@@ -74,6 +74,7 @@ public partial class MainWindow
             ToolNeed.Edit when doc.IsEncrypted => L.T("No disponible: el documento está protegido. Quite primero la contraseña (Proteger → Quitar contraseña)."),
             ToolNeed.Edit when !doc.CanAnnotate => L.T("No disponible: el autor de este PDF no permite modificarlo."),
             ToolNeed.Annotate when !doc.CanAnnotate => L.T("No disponible: el autor de este PDF no permite agregar comentarios."),
+            ToolNeed.Convert when !doc.CanCopy => L.T("No disponible: el autor de este PDF no permite copiar su contenido. Con la contraseña de permisos, guarde antes una copia sin protección (Proteger → Quitar contraseña)."),
             ToolNeed.Selection when !doc.HasMarkableSelection => L.T("No disponible: seleccione primero texto de la página."),
             ToolNeed.Undo when !doc.CanUndo => L.T("No disponible: no hay cambios para deshacer."),
             ToolNeed.Redo when !doc.CanRedo => L.T("No disponible: no hay nada que rehacer."),

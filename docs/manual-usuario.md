@@ -194,6 +194,9 @@ Si tiene Microsoft Word, en Preferencias › Convertir con puede elegir quién c
 Con Microsoft Word, lo que se obtiene depende de Word: revise que no aparezca texto que estaba tapado.
 
 
+**PDF que no permite copiar:** si su autor lo protegió así, THOR no lo convierte a Word, Excel, PowerPoint, texto ni imágenes, y lo explica. Si tiene la contraseña de permisos, use antes Proteger ›
+Quitar contraseña y convierta esa copia.
+
 ## Convertir a Excel, PowerPoint o texto
 
 Convertir › Exportar. No hace falta tener Office. En todas verá el avance, podrá cancelar sin que quede nada a medias y, al terminar, un informe con lo que conviene revisar.

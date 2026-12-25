@@ -1555,7 +1555,7 @@ public partial class MainWindow : Window
 
     private async void ExportWord_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true } doc || _organizing || !await ReadyToSaveAsync(doc)) return;
+        if (Current is not { IsLoaded: true } doc || _organizing || !MayConvert(doc) || !await ReadyToSaveAsync(doc)) return;
         // Sin Word, con un PDF protegido (que Word no abre) o porque así se prefiere, convierte THOR: Office es opcional.
         if (!UsesWord(doc))
         {
@@ -1730,7 +1730,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async void ExportImages_Click(object sender, RoutedEventArgs e)
     {
-        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing) return;
+        if (Current is not { IsLoaded: true, Client: { } client } doc || _organizing || !MayConvert(doc)) return;
         if (ExportImagesDialog.Ask(this, [.. doc.Pages.Select(p => (p.WidthPt, p.HeightPt))], doc.CurrentPage) is not { } choice) return;
         var folderDialog = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Carpeta donde guardar las imágenes") };
         if (doc.FilePath is { } path) folderDialog.InitialDirectory = Path.GetDirectoryName(path);
@@ -1754,6 +1754,7 @@ public partial class MainWindow : Window
     /// <summary>De a una página: nunca hay más de una imagen en memoria. Al cancelar quedan las ya terminadas, todas completas.</summary>
     internal void ExportImagesCore(DocumentViewModel doc, RenderClient client, ImageExportChoice choice, List<string> names, string folder)
     {
+        if (!MayConvert(doc)) return;
         _organizing = true;
         int saved = 0;
         try
@@ -1842,6 +1843,7 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) != true) return;
         string target = dialog.FileName;
+        if (dialog.FilterIndex is >= 2 and <= 7 && !MayConvert(doc)) return; // antes de preguntar cómo debe quedar
         switch (dialog.FilterIndex)
         {
             case 2:

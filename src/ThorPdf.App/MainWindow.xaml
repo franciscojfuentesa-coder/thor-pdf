@@ -688,14 +688,14 @@
             <!-- Convertir -->
             <local:ToolRow Style="{StaticResource Thor.RibbonPanel}" Visibility="{Binding IsChecked, ElementName=RibbonConvert, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Exportar a'}" />
-                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Word" Click="ExportWord_Click"
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Word" Click="ExportWord_Click"
                         ToolTip="{local:T 'Documento de Word (.docx): con Microsoft Word si está instalado; si no, con la conversión integrada'}" />
-                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Excel" Click="ExportExcel_Click"
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="Excel" Click="ExportExcel_Click"
                         ToolTip="{local:T 'Libro de Excel (.xlsx): una hoja por página; las tablas se reconstruyen por columnas. No necesita Office.'}" />
-                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="PowerPoint" Click="ExportPowerPoint_Click"
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8A5;" Content="PowerPoint" Click="ExportPowerPoint_Click"
                         ToolTip="{local:T 'Presentación (.pptx): una diapositiva por página con su apariencia exacta y el texto en las notas. No necesita Office.'}" />
-                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="ExportText_Click" ToolTip="{local:T 'Texto (.txt)'}" />
-                <Button local:Tool.Needs="Document" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="ExportImages_Click" ToolTip="{local:T 'Páginas como imágenes (PNG o JPEG)'}" />
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xE8D2;" Content="{local:T 'Texto'}" Click="ExportText_Click" ToolTip="{local:T 'Texto (.txt)'}" />
+                <Button local:Tool.Needs="Convert" Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Imágenes'}" Click="ExportImages_Click" ToolTip="{local:T 'Páginas como imágenes (PNG o JPEG)'}" />
                 <Border Style="{StaticResource Thor.Separator}" />
                 <TextBlock Style="{StaticResource Thor.GroupLabel}" Text="{local:T 'Crear un PDF'}" />
                 <Button Style="{StaticResource Thor.ToolButton}" local:Ui.Glyph="&#xEB9F;" Content="{local:T 'Desde imágenes'}" Click="ImagesToPdf_Click"

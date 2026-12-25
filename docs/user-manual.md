@@ -193,6 +193,9 @@ If you have Microsoft Word, Preferences › Convert with lets you choose who con
 Word, the result depends on Word: check that no text that was covered shows up.
 
 
+**PDF that forbids copying:** if its author protected it that way, THOR does not convert it to Word, Excel, PowerPoint, text or images, and explains why. If you have the permissions password, first use
+Protect › Remove password and convert that copy.
+
 ## Convert to Excel, PowerPoint or text
 
 Convert › Export. Office is not needed. All of them show progress, can be cancelled without leaving anything half done, and end with a report of what to review.

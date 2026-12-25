@@ -163,6 +163,49 @@ public sealed class OtherConversionTests : ConversionWindow
         Assert.Contains("menos resolución", big.Said.Size, StringComparison.Ordinal);
     });
 
+    /// <summary>«No copiar» impide cada conversión, también la que no pasa por los botones; quitada la protección, se puede.</summary>
+    [Fact]
+    public void APdfThatForbidsCopying_IsNotConverted()
+    {
+        byte[] Protected(bool copy)
+        {
+            byte[] pdf = [];
+            With(Tables(), (_, doc) => pdf = WpfThread.Wait(doc.Client!.ProtectAsync(new ProtectRequest("", "permisos", true, copy, true, true, true, true), CancellationToken.None)));
+            return pdf;
+        }
+        string[] all = ["Word", "Excel", "PowerPoint", "Texto", "Imágenes"];
+        List<Button> Tools(MainWindow w)
+        {
+            System.Windows.Input.CommandManager.InvalidateRequerySuggested(); // las herramientas se revisan solas; aquí, enseguida
+            WpfThread.Pump();
+            return [.. ((StackPanel)w.FindName("ToolBars")).Children.OfType<ToolRow>().SelectMany(r => r.Buttons).Where(b => Tool.GetNeeds(b) == ToolNeed.Convert)];
+        }
+        With(Protected(copy: false), (w, doc) =>
+        {
+            Assert.True(doc.IsEncrypted);
+            Assert.False(doc.CanCopy);
+            var told = new List<string>();
+            w.Converted = told.Add;
+            foreach (var format in Enum.GetValues<BuiltInFormat>()) Assert.False(WpfThread.Wait(w.ConvertBuiltInAsync(doc, doc.Client!, format, Path.Combine(_dir, "Salida.bin"))));
+            w.ExportImagesCore(doc, doc.Client!, new ImageExportChoice([0], ImageExportFormat.Png, 100), [Path.Combine(_dir, "a.png")], _dir);
+            Assert.Equal(5, told.Count);
+            Assert.All(told, t => Assert.Contains("no permite copiar", t, StringComparison.Ordinal));
+            Assert.Equal(["Ficticio.pdf"], Files());
+            Assert.Equal(all.Order(), Tools(w).Select(ToolRow.Label).Order());
+            Assert.All(Tools(w), b => Assert.False(b.IsEnabled));
+            Assert.All(Tools(w), b => Assert.Contains("Quitar contraseña", Tool.GetWhy(b), StringComparison.Ordinal));
+            // Se sigue leyendo igual.
+            WpfThread.PumpUntil(() => doc.Pages[0].Image is not null);
+        });
+        With(Protected(copy: true), (w, doc) =>
+        {
+            w.Converted = _ => { };
+            Assert.True(doc is { IsEncrypted: true, CanCopy: true });
+            Assert.All(Tools(w), b => Assert.True(b.IsEnabled));
+            Assert.True(WpfThread.Wait(w.ConvertBuiltInAsync(doc, doc.Client!, BuiltInFormat.Text, Path.Combine(_dir, "Salida.txt"))));
+        });
+    }
+
     [Fact]
     public void Pages_BecomeImages_OfTheRightSize() => With(Tables(), (w, doc) =>
     {

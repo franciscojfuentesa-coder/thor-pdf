@@ -126,8 +126,8 @@ motor del traductor usa unos 380 MB y se cierra solo.
 - Ninguna conversión recupera lo corregido, eliminado, ocultado o limpiado: una prueba lo busca en los cuatro formatos.
 - El motor sigue en su proceso aislado. No hay permisos, dependencias, conexiones ni registros nuevos en el programa.
 - Los archivos de Excel no llevan fórmulas ni vínculos sacados del PDF, y los de Word solo vínculos a direcciones web o de correo.
-- Convertir no respeta la restricción de «no copiar» de un PDF protegido, igual que copiar texto en todas las versiones anteriores: THOR la muestra en Propiedades y dice que es de cortesía. Las imágenes sí la respetan. Cambiarlo es
-  decisión de Francisco.
+- Convertir respeta «no copiar» de un PDF protegido, por decisión de Francisco: Word, Excel, PowerPoint, texto e imágenes, también desde «Guardar como». Se puede con la contraseña de permisos. Seleccionar y copiar texto a mano sigue
+  igual que en las versiones anteriores.
 - El análisis de vulnerabilidades no encontró ninguna conocida en los paquetes NuGet, que solo usan las pruebas. Los motores nativos los revisa `vigilancia.yml` cada lunes.
 
 ## Límites

@@ -24,6 +24,9 @@ public enum ToolNeed
     /// <summary>Poder agregar comentarios.</summary>
     Annotate,
 
+    /// <summary>Poder llevar el contenido a otro formato.</summary>
+    Convert,
+
     /// <summary>Texto seleccionado.</summary>
     Selection,
 
