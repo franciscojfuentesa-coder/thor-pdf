@@ -279,19 +279,29 @@ public sealed partial class DocumentViewModel
 
     /// <summary>
     /// La cantidad que muestra la miniatura. Se lee página por página a medida que se ven: leer los comentarios de un documento largo
-    /// completo solo para esto no se justifica.
+    /// completo solo para esto no se justifica. Va de último, después de páginas y miniaturas: no puede demorar lo que se está leyendo.
     /// </summary>
     private async Task CountPendingAsync(PageViewModel page)
     {
-        if (page.PendingKnown || page.CountingPending || _client is not { IsFaulted: false } client) return;
+        if (page.PendingKnown || page.CountingPending || _client is not { IsFaulted: false }) return;
         page.CountingPending = true;
         try
         {
             do
             {
-                page.PendingKnown = true; // si cambia mientras se lee, se vuelve a leer
-                var list = await client.ListPageAnnotationsAsync(page.Index, _lifetime.Token);
-                page.PendingComments = list.Items.Length == 0 ? 0 : PendingOn(CommentThread.Build(list.Items));
+                while (Volatile.Read(ref _pendingMainRenders) > 0) await Task.Delay(40, _lifetime.Token);
+                await _renderGate.WaitAsync(() => AfterThumbs, _lifetime.Token);
+                try
+                {
+                    if (!page.IsThumbRealized || _client is not { IsFaulted: false } client) return; // ya no se ve: se contará cuando vuelva
+                    page.PendingKnown = true; // si cambia mientras se lee, se vuelve a leer
+                    var list = await client.ListPageAnnotationsAsync(page.Index, _lifetime.Token);
+                    page.PendingComments = list.Items.Length == 0 ? 0 : PendingOn(CommentThread.Build(list.Items));
+                }
+                finally
+                {
+                    _renderGate.Release();
+                }
             }
             while (!page.PendingKnown);
         }

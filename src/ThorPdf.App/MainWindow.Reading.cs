@@ -22,6 +22,11 @@ public partial class MainWindow
     /// <summary>Lugar pedido más reciente: uno anterior que todavía esperaba el diseño ya no vale.</summary>
     private int _move;
 
+    /// <summary>El salto que WPF todavía está terminando de colocar. Mientras tanto, el lugar del documento es el destino y no por dónde va pasando.</summary>
+    private (DocumentViewModel Doc, int Move)? _settling;
+
+    private bool IsSettling(DocumentViewModel doc) => _settling == (doc, _move);
+
     // ---------------------------------------------------------------- Lugar de lectura
 
     /// <summary>
@@ -30,15 +35,20 @@ public partial class MainWindow
     internal ReadingPlace? CapturePlace(DocumentViewModel doc)
     {
         if (!doc.IsLoaded || doc.PageCount == 0) return null;
-        if (!doc.PlaceShown) return doc.Place;
+        if (!doc.PlaceShown || IsSettling(doc)) return doc.Place;
         if (GetPagesHost() is not { } host || host.DataContext != doc || GetScroller() is not { ViewportHeight: > 0 } scroller) return doc.Place;
         if (ShownRow(doc, host, scroller, doc.RowIndexOf(doc.CurrentPage - 1)) is not { } shown) return doc.Place;
         int row = shown.Row;
         while (row > 0 && ShownArea(host, scroller, row - 1) is not null) row--;
         if (ShownArea(host, scroller, row) is not { } area) return doc.Place;
+        return PlaceAt(doc, scroller, row, -area.Top / area.Height);
+    }
+
+    private static ReadingPlace PlaceAt(DocumentViewModel doc, ScrollViewer scroller, int row, double top)
+    {
         double left = scroller.ExtentWidth > scroller.ViewportWidth ? (scroller.HorizontalOffset + scroller.ViewportWidth / 2) / scroller.ExtentWidth : 0.5;
         var fit = doc.AutoFitView && doc.Mode != ViewMode.Continuous ? ZoomFit.Whole : doc.FitsWidth ? ZoomFit.Width : ZoomFit.None;
-        return new ReadingPlace(doc.Rows[row].Pages[0].Number, Math.Clamp(-area.Top / area.Height, ReadingPlace.Highest, 1), Math.Clamp(left, 0, 1),
+        return new ReadingPlace(doc.Rows[row].Pages[0].Number, Math.Clamp(top, ReadingPlace.Highest, 1), Math.Clamp(left, 0, 1),
             doc.Zoom, fit, (int)doc.Mode, doc.Rotation);
     }
 
@@ -79,6 +89,7 @@ public partial class MainWindow
         scroller.ScrollToHorizontalOffset(Math.Max(0, place.Left * scroller.ExtentWidth - scroller.ViewportWidth / 2));
         doc.CurrentPage = FirstInView(doc, host, scroller, row) ?? place.Page;
         doc.Place = place;
+        _settling = (doc, _move);
         UpdateToolbar();
         Settle(doc, _move, row, height => place.Top * height);
     }
@@ -92,13 +103,29 @@ public partial class MainWindow
         if (move != _move || doc != Current || !doc.IsLoaded || row >= doc.Rows.Count || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
         ScrollToRow(doc, host, scroller, row, inside);
         UpdatePageBox();
-        if (times > 1) Settle(doc, move, row, inside, times - 1);
+        if (times > 1)
+        {
+            Settle(doc, move, row, inside, times - 1);
+            return;
+        }
+        _settling = null;
+        KeepPlace(doc);
     }, DispatcherPriority.Background);
 
     /// <summary>Al desplazar: por dónde va la lectura. Recién abierto o al volver a su pestaña no cuenta hasta que se muestre el lugar guardado.</summary>
     private void KeepPlace(DocumentViewModel doc)
     {
         if (doc.PlaceShown) doc.Place = CapturePlace(doc);
+    }
+
+    /// <summary>
+    /// Se pasó a otra pestaña. El visor es el mismo para todas y WPF ya le puso el documento nuevo: el lugar del que se deja es el último que se
+    /// anotó o, si iba en medio de un salto, su destino.
+    /// </summary>
+    private void LeavePlace(DocumentViewModel doc)
+    {
+        if (IsSettling(doc) && doc.Place is { } going) doc.CurrentPage = going.Page;
+        doc.PlaceShown = false;
     }
 
     /// <summary>Lleva una fila al borde superior del visor, aunque todavía no esté armada.</summary>

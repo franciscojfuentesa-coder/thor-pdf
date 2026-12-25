@@ -1781,7 +1781,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         page.RenderedComments == CommentsOnPage;
 
     /// <summary>Las miniaturas, después de cualquier página.</summary>
-    private const int AfterPages = int.MaxValue - 1;
+    private const int AfterPages = int.MaxValue - 2, AfterThumbs = int.MaxValue - 1;
 
     /// <summary>
     /// A qué distancia de lo que se ve está una página en este instante; null si no se sabe. Lo pone la ventana. No basta con
