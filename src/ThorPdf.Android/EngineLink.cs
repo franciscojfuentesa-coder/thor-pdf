@@ -124,6 +124,20 @@ internal sealed class EngineLink : IDisposable
     public async Task<PageBitmap> RenderAsync(RenderPageRequest request) =>
         MessageCodec.DecodePageBitmap(await AskAsync(MessageType.RenderPage, MessageCodec.Encode(request), MessageType.PageBitmap, Limits.RequestTimeout), request);
 
+    public async Task<SearchHits> SearchAsync(SearchPageRequest request) =>
+        MessageCodec.DecodeSearchHits(await AskAsync(MessageType.SearchPage, MessageCodec.Encode(request), MessageType.SearchHits, Limits.RequestTimeout));
+
+    public async Task<DocumentOutline> OutlineAsync(int pages) => MessageCodec.DecodeOutline(await AskAsync(MessageType.GetOutline, [], MessageType.Outline, Limits.RequestTimeout), pages);
+
+    public async Task<PageLinks> LinksAsync(int page, int pages) =>
+        MessageCodec.DecodePageLinks(await AskAsync(MessageType.GetLinks, MessageCodec.EncodeIndex(page), MessageType.PageLinks, Limits.RequestTimeout), pages);
+
+    public async Task<TextSelection> SelectAsync(SelectTextRequest request) =>
+        MessageCodec.DecodeTextSelection(await AskAsync(MessageType.SelectText, MessageCodec.Encode(request), MessageType.TextSelection, Limits.RequestTimeout));
+
+    public async Task<PageLayout> LayoutAsync(int page) =>
+        MessageCodec.DecodePageLayout(await AskAsync(MessageType.GetPageLayout, MessageCodec.Encode(new ExtractTextRequest(page)), MessageType.PageLayout, Limits.RequestTimeout));
+
     public async Task<SelfTestResult> SelfTestAsync() => MessageCodec.DecodeSelfTest(await AskAsync(MessageType.SelfTest, [], MessageType.SelfTestResult, Limits.RequestTimeout));
 
     private async Task<byte[]> AskAsync(MessageType type, byte[] payload, MessageType expected, TimeSpan timeout)

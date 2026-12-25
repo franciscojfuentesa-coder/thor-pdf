@@ -17,7 +17,7 @@ namespace ThorPdf.Movil;
 /// se compilan con ThorPruebas=true. Resultado por el registro de «am instrument»: [PASA], [FALLA], [MEDICION] y capturas en la carpeta propia.
 /// </summary>
 [Instrumentation(Name = "thorpdf.pruebas.Pruebas")]
-public sealed class Pruebas : Instrumentation
+public sealed partial class Pruebas : Instrumentation
 {
     private readonly List<string> _failed = [];
     private int _passed;
@@ -52,6 +52,7 @@ public sealed class Pruebas : Instrumentation
         Try("Si el motor cae, la lectura sigue", Survives);
         Try("Modo oscuro de lectura y tema oscuro", DarkModes);
         Try("Leer mucho no acumula memoria", Memory);
+        Reading();
         Try("La contraseña se pide y se comprueba", Password);
         Try("Un archivo dañado avisa y no cierra THOR", DamagedInWindow);
         Say($"[RESULTADO] {_passed} aprobadas, {_failed.Count} fallidas{(_failed.Count > 0 ? ": " + string.Join("; ", _failed) : "")}");
@@ -340,7 +341,7 @@ public sealed class Pruebas : Instrumentation
     private void Survives()
     {
         int before = OnWindow(() => _window.Pdf!.Restarts);
-        OnWindow(() => _window.Pdf!.Engine.Quit());
+        OnWindow(() => _window.Pdf!.Engine!.Quit());
         Thread.Sleep(500);
         var clock = Stopwatch.StartNew();
         OnWindow(() => _window.Pages.GoToPage(900));
@@ -424,8 +425,7 @@ public sealed class Pruebas : Instrumentation
 
     private void DamagedInWindow()
     {
-        OnWindow(_window.OnBackPressed);
-        Check(OnWindow(() => _window.Pdf) is null, "Atrás debía cerrar el documento.");
+        CloseAll();
         Open([.. Enumerable.Repeat((byte)'x', 5000)], "Dañado.pdf");
         Until(() => _window.Status.Length > 0 && _window.Status != L.T("Abriendo…"), "No avisó");
         Shot("inicio-oscuro");

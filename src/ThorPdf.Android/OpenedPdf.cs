@@ -18,8 +18,10 @@ internal sealed class OpenedPdf : IDisposable
     private readonly ParcelFileDescriptor _file;
     private readonly long _length;
     private readonly string? _password;
-    private EngineLink _engine;
+    private readonly SemaphoreSlim _starting = new(1, 1);
+    private EngineLink? _engine;
     private int _restarts;
+    private bool _resting;
     private bool _disposed;
 
     private OpenedPdf(Context context, ParcelFileDescriptor file, long length, string? password, EngineLink engine, DocumentInfo info, string title)
@@ -29,7 +31,7 @@ internal sealed class OpenedPdf : IDisposable
 
     public DocumentInfo Info { get; }
     public string Title { get; }
-    internal EngineLink Engine => _engine;
+    internal EngineLink? Engine => _engine;
     internal int Restarts => _restarts;
 
     /// <summary>Por qué se detuvo el motor la última vez, y con qué pedido. Solo para las pruebas: no se guarda ni se muestra.</summary>
@@ -56,31 +58,91 @@ internal sealed class OpenedPdf : IDisposable
     }
 
     /// <summary>Una página dibujada, o null si se cerró el documento mientras tanto.</summary>
-    public async Task<Bitmap?> RenderAsync(int page, int width, int height, ReadingMode mode)
-    {
-        while (!_disposed)
+    public Task<Bitmap?> RenderAsync(int page, int width, int height, ReadingMode mode) =>
+        AskAsync(async engine =>
         {
-            var engine = _engine;
+            var drawn = await engine.RenderAsync(new RenderPageRequest(page, width, height, 0, mode));
+            return await Task.Run(() => ToBitmap(drawn));
+        }, $"página {page + 1} a {width} × {height}");
+
+    public Task<SearchHits?> SearchAsync(SearchPageRequest request) => AskAsync(e => e.SearchAsync(request), "buscar");
+
+    public Task<DocumentOutline?> OutlineAsync() => AskAsync(e => e.OutlineAsync(Info.PageCount), "índice");
+
+    public Task<PageLinks?> LinksAsync(int page) => AskAsync(e => e.LinksAsync(page, Info.PageCount), "enlaces");
+
+    public Task<TextSelection?> SelectAsync(SelectTextRequest request) => AskAsync(e => e.SelectAsync(request), "seleccionar");
+
+    public Task<PageLayout?> LayoutAsync(int page) => AskAsync(e => e.LayoutAsync(page), "palabras");
+
+    /// <summary>Hace un pedido; si el motor cae, arranca otro y lo repite. Null si el documento se cerró o quedó en reposo.</summary>
+    private async Task<T?> AskAsync<T>(Func<EngineLink, Task<T>> ask, string what) where T : class
+    {
+        while (await ReadyAsync() is { } engine)
+        {
             try
             {
-                var drawn = await engine.RenderAsync(new RenderPageRequest(page, width, height, 0, mode));
-                return await Task.Run(() => ToBitmap(drawn));
+                return await ask(engine);
             }
-            catch (EngineStoppedException ex) when (!_disposed && _restarts < MaxRestarts)
+            catch (EngineStoppedException ex)
             {
-                _restarts++;
-                LastStop = $"página {page + 1} a {width} × {height}: {ex.InnerException?.GetType().Name ?? "el proceso terminó"} {ex.InnerException?.Message}";
+                if (_engine != engine) continue; // ya se reemplazó, o se lo dejó en reposo
+                _engine = null;
                 engine.Dispose();
-                _engine = await EngineLink.StartAsync(_context);
-                var again = await _engine.OpenAsync(_file, _length, _password);
-                if (again.PageCount != Info.PageCount) throw new InvalidDataException(L.T("El archivo cambió mientras estaba abierto. Ábralo de nuevo."));
-            }
-            catch (EngineStoppedException) when (_disposed)
-            {
+                if (_disposed) return null;
+                if (++_restarts > MaxRestarts) throw;
+                LastStop = $"{what}: {ex.InnerException?.GetType().Name ?? "el proceso terminó"} {ex.InnerException?.Message}";
             }
         }
         return null;
     }
+
+    private async Task<EngineLink?> ReadyAsync()
+    {
+        await _starting.WaitAsync();
+        try
+        {
+            if (_disposed || _resting) return null;
+            if (_engine is not null) return _engine;
+            var engine = await EngineLink.StartAsync(_context);
+            try
+            {
+                var again = await engine.OpenAsync(_file, _length, _password);
+                if (again.PageCount != Info.PageCount) throw new InvalidDataException(L.T("El archivo cambió mientras estaba abierto. Ábralo de nuevo."));
+            }
+            catch
+            {
+                engine.Dispose();
+                throw;
+            }
+            if (_disposed || _resting)
+            {
+                engine.Dispose();
+                return null;
+            }
+            return _engine = engine;
+        }
+        finally
+        {
+            _starting.Release();
+        }
+    }
+
+    /// <summary>Otro documento está a la vista: el motor de este se cierra y devuelve su memoria. No hay cambios que perder, y al volver se abre de nuevo.</summary>
+    public void Rest()
+    {
+        _resting = true;
+        var engine = _engine;
+        _engine = null;
+        engine?.Dispose();
+    }
+
+    public void Wake() => _resting = false;
+
+    /// <summary>El archivo, para copiarlo tal cual (al imprimir). Quien lo pide lo cierra.</summary>
+    public ParcelFileDescriptor Duplicate() => ParcelFileDescriptor.Dup(_file.FileDescriptor)!;
+
+    public long Length => _length;
 
     private static unsafe Bitmap ToBitmap(PageBitmap drawn)
     {
@@ -114,7 +176,8 @@ internal sealed class OpenedPdf : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _engine.Dispose();
+        _engine?.Dispose();
+        _engine = null;
         _file.Close();
     }
 }

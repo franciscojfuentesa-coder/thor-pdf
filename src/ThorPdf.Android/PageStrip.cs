@@ -142,6 +142,24 @@ public sealed class PageStrip
     /// <summary>Dónde se dibuja una página en la pantalla.</summary>
     public (double Left, double Top, double Width, double Height) Area(int page) => (Left - X, _tops[page] - Y, PageWidth, PageHeight(page));
 
+    /// <summary>El punto de una página que está ahí en la pantalla, de 0 a 1 desde arriba a la izquierda; null si es el fondo.</summary>
+    public (int Page, float X, float Y)? PointAt(double screenX, double screenY)
+    {
+        int page = PageAt(screenY);
+        var (left, top, width, height) = Area(page);
+        double x = (screenX - left) / width, y = (screenY - top) / height;
+        return x is >= 0 and <= 1 && y is >= 0 and <= 1 ? (page, (float)x, (float)y) : null;
+    }
+
+    /// <summary>Muestra una parte de una página en el primer tercio de la vista y, si se ve de cerca, también a lo ancho. No se mueve si ya está a la vista.</summary>
+    public void Reveal(int page, double x, double y)
+    {
+        page = Math.Clamp(page, 0, _pages.Length - 1);
+        double top = _tops[page] + y * PageHeight(page), left = Left + x * PageWidth, free = _viewHeight - _topInset - _bottomInset;
+        bool seenY = top - Y >= _topInset + 0.05 * free && top - Y <= _topInset + 0.85 * free, seenX = left - X >= 0.05 * _viewWidth && left - X <= 0.85 * _viewWidth;
+        ScrollTo(seenX ? X : left - _viewWidth / 3, seenY ? Y : top - _topInset - free / 3);
+    }
+
     /// <summary>
     /// Las páginas que conviene tener listas aunque no se vean, la de abajo primero, si caben en <paramref name="budget"/> junto con las visibles. Sin
     /// mirar el tope, con el teléfono de lado se dibujaban, se soltaban por falta de lugar y se volvían a dibujar sin parar.

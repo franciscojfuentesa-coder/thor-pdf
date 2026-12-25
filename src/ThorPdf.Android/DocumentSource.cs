@@ -25,6 +25,32 @@ internal static class DocumentSource
         using (file) return (Copy(context, file), title);
     }
 
+    /// <summary>Pide a Android poder abrir de nuevo este documento, y solo este. Si no se puede (lo compartió otra aplicación por una vez), da igual.</summary>
+    public static bool Keep(Context context, Uri uri)
+    {
+        try
+        {
+            context.ContentResolver!.TakePersistableUriPermission(uri, ActivityFlags.GrantReadUriPermission);
+            return true;
+        }
+        catch (Java.Lang.SecurityException)
+        {
+            return false;
+        }
+    }
+
+    public static void Forget(Context context, string address)
+    {
+        try
+        {
+            context.ContentResolver!.ReleasePersistableUriPermission(Uri.Parse(address)!, ActivityFlags.GrantReadUriPermission);
+        }
+        catch (Java.Lang.SecurityException)
+        {
+            // Ya no lo tenía.
+        }
+    }
+
     private static bool CanSeek(ParcelFileDescriptor file)
     {
         try

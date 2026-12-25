@@ -13,7 +13,7 @@ namespace ThorPdf.Movil;
 /// Las páginas en vertical, con los gestos de siempre: arrastrar, lanzar, separar los dedos y tocar dos veces. Se dibuja solo lo que se ve y la
 /// página vecina, de a una y empezando por la más cercana, como en Windows.
 /// </summary>
-internal sealed class PagesView : View, GestureDetector.IOnGestureListener, GestureDetector.IOnDoubleTapListener, ScaleGestureDetector.IOnScaleGestureListener
+internal sealed partial class PagesView : View, GestureDetector.IOnGestureListener, GestureDetector.IOnDoubleTapListener, ScaleGestureDetector.IOnScaleGestureListener
 {
     private const float DoubleTapZoom = 2.5f;
 
@@ -53,6 +53,9 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
 
     public event Action? Tapped;
 
+    /// <summary>Se tocó una página: quien atiende dice si ahí había algo (un enlace). Si no, es un toque cualquiera.</summary>
+    public Func<int, float, float, Task<bool>>? Touched { get; set; }
+
     public event Action<Exception>? Failed;
 
     public ReadingMode Mode { get; private set; }
@@ -73,6 +76,8 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
         _drawn.Clear();
         _pdf = pdf;
         _page = _failedPage = -1;
+        _marks = null;
+        Unselect();
         _strip = pdf is null ? null : new PageStrip(pdf.Info.Pages, 8 * _density, 840 * _density);
         if (_strip is not null)
         {
@@ -114,6 +119,23 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
         Moved();
     }
 
+    /// <summary>Lleva a un punto de una página, si no está ya a la vista.</summary>
+    public void Reveal(int page, HitRect at)
+    {
+        if (_strip is null) return;
+        StopMoving();
+        _strip.Reveal(page, at.X, at.Y);
+        Moved();
+    }
+
+    public void GoTo(Place place)
+    {
+        if (_strip is null) return;
+        StopMoving();
+        _strip.GoTo(place with { Zoom = _strip.Zoom });
+        Moved();
+    }
+
     private void Fit() => _strip?.Resize(Width, Height, PaddingTop, PaddingBottom);
 
     protected override void OnSizeChanged(int w, int h, int oldw, int oldh)
@@ -146,7 +168,9 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
             if (_drawn.TryGetValue(i, out var d)) canvas.DrawBitmap(d.Image, null, _area, _image);
             else canvas.DrawRect(_area, _paper);
             canvas.DrawRect(_area, _edge);
+            DrawMarks(canvas, i, left, top, width, height);
         }
+        DrawHandles(canvas);
     }
 
     private void Moved()
@@ -255,6 +279,7 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
     {
         if (e is null || _strip is null) return false;
         Parent?.RequestDisallowInterceptTouchEvent(true);
+        if (DragHandle(e)) return true;
         _pinch.OnTouchEvent(e);
         _gestures.OnTouchEvent(e);
         return true;
@@ -346,13 +371,20 @@ internal sealed class PagesView : View, GestureDetector.IOnGestureListener, Gest
 
     public bool OnSingleTapConfirmed(MotionEvent e)
     {
-        Tapped?.Invoke();
+        if (Selected is not null) Unselect();
+        else _ = TouchAsync(e.GetX(), e.GetY());
         return true;
+    }
+
+    private async Task TouchAsync(float x, float y)
+    {
+        if (Touched is { } touched && _strip?.PointAt(x, y) is { } at && await touched(at.Page, at.X, at.Y)) return;
+        Tapped?.Invoke();
     }
 
     public bool OnDoubleTap(MotionEvent e) => false;
     public bool OnSingleTapUp(MotionEvent e) => false;
-    public void OnLongPress(MotionEvent e) { }
+    public void OnLongPress(MotionEvent e) => SelectWord(e.GetX(), e.GetY());
     public void OnShowPress(MotionEvent e) { }
 
     /// <summary>La rueda de un mouse o el panel táctil de un teclado; con Ctrl, acerca.</summary>

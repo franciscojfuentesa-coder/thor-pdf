@@ -18,11 +18,11 @@ namespace ThorPdf.Movil;
 /// <summary>
 /// La ventana: la bienvenida y el visor. Al girar el teléfono o cambiar de tema no se rehace: se acomoda, y la lectura sigue en la misma línea.
 /// </summary>
-[Activity(Name = "thorpdf.MainActivity", Label = "THOR PDF", MainLauncher = true, Exported = true, Theme = "@style/Thor", WindowSoftInputMode = SoftInput.AdjustResize,
+[Activity(Name = "thorpdf.MainActivity", Label = "THOR PDF", MainLauncher = true, Exported = true, LaunchMode = LaunchMode.SingleTask, Theme = "@style/Thor", WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.UiMode |
                            ConfigChanges.Density | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Navigation)]
 [IntentFilter([Intent.ActionView], Categories = [Intent.CategoryDefault], DataScheme = "content", DataMimeType = "application/pdf")]
-public sealed class MainActivity : Activity
+public sealed partial class MainActivity : Activity
 {
     private const int PickPdf = 1;
 
@@ -31,6 +31,7 @@ public sealed class MainActivity : Activity
     private LinearLayout _bar = null!, _home = null!;
     private TextView _title = null!, _pill = null!, _status = null!;
     private Button _open = null!;
+    private ScrollView _homeScroll = null!;
     private OpenedPdf? _pdf;
     private Rect _insets = new();
     private bool _barsShown = true, _opening, _destroyed;
@@ -46,8 +47,17 @@ public sealed class MainActivity : Activity
         base.OnCreate(state);
         LoadLanguage();
         Palette.Follow(Resources!.Configuration);
+        LoadRecents();
         Build();
-        if (Intent?.Data is { } uri && Intent.Action == Intent.ActionView) _ = OpenAsync(uri);
+        if (state?.GetStringArray(OpenedKey) is { Length: > 0 } opened) _ = ReopenAsync(opened); // Android cerró THOR para liberar memoria: vuelve lo que estaba abierto
+        else if (Intent?.Data is { } uri && Intent.Action == Intent.ActionView) _ = OpenAsync(uri);
+    }
+
+    /// <summary>Otra aplicación pide abrir un PDF y THOR ya estaba abierto: se agrega a los documentos abiertos.</summary>
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (intent?.Action == Intent.ActionView && intent.Data is { } uri) _ = OpenAsync(uri);
     }
 
     /// <summary>En inglés si el teléfono está en inglés; en cualquier otro idioma, español, como en Windows.</summary>
@@ -77,6 +87,8 @@ public sealed class MainActivity : Activity
         _root = new FrameLayout(this);
         _pages = new PagesView(this) { Visibility = ViewStates.Gone };
         _pages.PageChanged += _ => ShowPage();
+        _pages.Touched = FollowLinkAsync;
+        _pages.SelectionChanged += ShowSelection;
         _pages.Tapped += () => ShowBars(!_barsShown);
         _pages.Failed += ex => CloseWith(Explain(ex));
         _root.AddView(_pages, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
@@ -86,9 +98,15 @@ public sealed class MainActivity : Activity
         _title = new TextView(this) { Ellipsize = TextUtils.TruncateAt.Middle, TextSize = 17 };
         _title.SetSingleLine(true);
         _title.SetTypeface(Typeface.Create("sans-serif-medium", TypefaceStyle.Normal), TypefaceStyle.Normal);
-        _bar.AddView(IconButton("‹", L.T("Cerrar el documento"), 30, _ => Close()), new LinearLayout.LayoutParams(Dp(48), Dp(48)));
+        _bar.AddView(IconButton(Resource.Drawable.ic_volver, L.T("Cerrar el documento"), _ => Close()), new LinearLayout.LayoutParams(Dp(48), Dp(48)));
         _bar.AddView(_title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1));
-        _bar.AddView(IconButton("⋮", L.T("Más opciones"), 24, ShowMenu), new LinearLayout.LayoutParams(Dp(48), Dp(48)));
+        _count = new Button(this, null, 0, global::Android.Resource.Style.WidgetDeviceDefaultButtonBorderless) { TextSize = 15, Visibility = ViewStates.Gone };
+        _count.SetPadding(0, 0, 0, 0);
+        _count.Click += (_, _) => ShowOpened(_count);
+        _bar.AddView(_count, new LinearLayout.LayoutParams(Dp(48), Dp(48)));
+        _bar.AddView(IconButton(Resource.Drawable.ic_buscar, L.T("Buscar"), _ => ShowSearch(true)), new LinearLayout.LayoutParams(Dp(48), Dp(48)));
+        _bar.AddView(IconButton(Resource.Drawable.ic_panel, L.T("Índice y páginas"), _ => TogglePanel()), new LinearLayout.LayoutParams(Dp(48), Dp(48)));
+        _bar.AddView(IconButton(Resource.Drawable.ic_mas, L.T("Más opciones"), ShowMenu), new LinearLayout.LayoutParams(Dp(48), Dp(48)));
         _root.AddView(_bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top));
 
         _pill = new TextView(this) { Visibility = ViewStates.Gone, TextSize = 15, Clickable = true, Focusable = true, Gravity = GravityFlags.Center };
@@ -97,6 +115,8 @@ public sealed class MainActivity : Activity
         _pill.Click += (_, _) => AskPage();
         _root.AddView(_pill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, Dp(48), GravityFlags.Bottom | GravityFlags.CenterHorizontal));
 
+        BuildSearch();
+        BuildPanel();
         BuildHome();
         SetContentView(_root);
         // Desde Android 15 el contenido ya llega siempre hasta los bordes.
@@ -125,7 +145,12 @@ public sealed class MainActivity : Activity
         _status.AccessibilityLiveRegion = AccessibilityLiveRegion.Polite;
         _home.AddView(_status, Wrap(16));
         _home.AddView(Text(L.T("Versión experimental. No usa internet ni pide permisos: solo ve los documentos que usted elige."), 13, "Thor.SubText"), Wrap(20));
-        _root.AddView(_home, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        _recentList = new LinearLayout(this) { Orientation = global::Android.Widget.Orientation.Vertical };
+        _home.AddView(_recentList, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { TopMargin = Dp(24) });
+        _homeScroll = new ScrollView(this) { FillViewport = true };
+        _homeScroll.AddView(_home, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        _root.AddView(_homeScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        ShowRecents();
 
         LinearLayout.LayoutParams Wrap(int top) => new(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { TopMargin = Dp(top) };
     }
@@ -138,12 +163,22 @@ public sealed class MainActivity : Activity
         return view;
     }
 
-    private Button IconButton(string glyph, string description, float size, Action<View> click)
+    private ImageButton IconButton(int icon, string description, Action<View> click)
     {
-        var button = new Button(this, null, 0, global::Android.Resource.Style.WidgetDeviceDefaultButtonBorderless) { Text = glyph, TextSize = size, ContentDescription = description };
+        var button = new ImageButton(this, null, 0, global::Android.Resource.Style.WidgetDeviceDefaultButtonBorderless) { ContentDescription = description };
         button.SetPadding(0, 0, 0, 0);
-        button.SetIncludeFontPadding(false);
+        button.SetScaleType(ImageView.ScaleType.Center);
+        button.SetImageResource(icon);
+        if (OperatingSystem.IsAndroidVersionAtLeast(26)) button.TooltipText = description;
         button.Click += (_, _) => click(button);
+        return button;
+    }
+
+    private Button TextButton(string text, Action click)
+    {
+        var button = new Button(this, null, 0, global::Android.Resource.Style.WidgetDeviceDefaultButtonBorderless) { Text = text, TextSize = 14 };
+        button.SetAllCaps(false);
+        button.Click += (_, _) => click();
         return button;
     }
 
@@ -162,13 +197,25 @@ public sealed class MainActivity : Activity
         _bar.SetBackgroundColor(Palette.Of("Thor.Surface"));
         _bar.Elevation = _pill.Elevation = Dp(3);
         _title.SetTextColor(Palette.Of("Thor.Text"));
-        for (int i = 0; i < _bar.ChildCount; i++) if (_bar.GetChildAt(i) is Button b) b.SetTextColor(Palette.Of("Thor.Text"));
+        Tint(_bar);
+        RecolorSearch();
+        RecolorPanel();
+        ShowRecents();
         for (int i = 0; i < _home.ChildCount; i++) if (_home.GetChildAt(i) is TextView { Tag: { } color } t) t.SetTextColor(Palette.Of(color.ToString()!));
         _pill.Background = Round("Thor.Surface", 24, "Thor.Border");
         _pill.SetTextColor(Palette.Of("Thor.Text"));
         _open.Background = new RippleDrawable(ColorStateList.ValueOf(Color.Argb(60, 128, 128, 128)), Round("Thor.Accent", 26), null);
         _open.SetTextColor(Palette.Of("Thor.OnAccent"));
         _pages.Recolor();
+    }
+
+    private static void Tint(ViewGroup bar)
+    {
+        for (int i = 0; i < bar.ChildCount; i++)
+        {
+            if (bar.GetChildAt(i) is ImageButton icon) icon.ImageTintList = ColorStateList.ValueOf(Palette.Of("Thor.Text"));
+            else if (bar.GetChildAt(i) is Button b) b.SetTextColor(Palette.Of("Thor.Text"));
+        }
     }
 
     public override void OnConfigurationChanged(Configuration newConfig)
@@ -199,6 +246,8 @@ public sealed class MainActivity : Activity
     {
         _insets = insets;
         _bar.SetPadding(insets.Left + Dp(4), insets.Top + Dp(4), insets.Right + Dp(4), Dp(4));
+        _searchBar.SetPadding(insets.Left + Dp(4), insets.Top + Dp(4), insets.Right + Dp(4), Dp(4));
+        PlacePanel();
         _home.SetPadding(insets.Left + Dp(24), insets.Top + Dp(24), insets.Right + Dp(24), insets.Bottom + Dp(24));
         ((FrameLayout.LayoutParams)_pill.LayoutParameters!).BottomMargin = insets.Bottom + Dp(12);
         _pill.RequestLayout();
@@ -211,7 +260,7 @@ public sealed class MainActivity : Activity
         {
             if (OperatingSystem.IsAndroidVersionAtLeast(30))
             {
-                var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout());
+                var bars = insets.GetInsets(WindowInsets.Type.SystemBars() | WindowInsets.Type.DisplayCutout() | WindowInsets.Type.Ime()); // el teclado no tapa la lista de resultados
                 owner.Place(new Rect(bars.Left, bars.Top, bars.Right, bars.Bottom));
             }
             else
@@ -228,7 +277,8 @@ public sealed class MainActivity : Activity
 
     private void Pick()
     {
-        var intent = new Intent(Intent.ActionOpenDocument).AddCategory(Intent.CategoryOpenable)!.SetType("application/pdf")!;
+        var intent = new Intent(Intent.ActionOpenDocument).AddCategory(Intent.CategoryOpenable)!.SetType("application/pdf")!
+            .AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantPersistableUriPermission);
         try
         {
             StartActivityForResult(intent, PickPdf);
@@ -247,20 +297,28 @@ public sealed class MainActivity : Activity
 
     private async Task OpenAsync(Uri uri)
     {
+        string address = uri.ToString()!;
+        if (_sessions.Find(s => s.Address == address) is { } already)
+        {
+            Switch(already);
+            return;
+        }
         Busy(true);
         try
         {
+            bool reopens = DocumentSource.Keep(ApplicationContext!, uri);
             var (file, title) = await Task.Run(() => DocumentSource.Open(ApplicationContext!, uri)); // puede estar en la nube: no en el hilo de la ventana
-            await OpenAsync(file, title);
+            await OpenAsync(file, title, address, reopens);
         }
         catch (Exception ex)
         {
             Busy(false);
-            _status.Text = Explain(ex);
+            Tell(Explain(ex));
         }
     }
 
-    internal async Task OpenAsync(ParcelFileDescriptor file, string title)
+    /// <param name="address">Para recordar el lugar; vacío si no se recuerda.</param>
+    internal async Task OpenAsync(ParcelFileDescriptor file, string title, string address = "", bool reopens = false)
     {
         int turn = ++_openCount;
         Busy(true);
@@ -277,7 +335,7 @@ public sealed class MainActivity : Activity
                         opened.Dispose();
                         return;
                     }
-                    Show(opened);
+                    Add(new Session(opened, address, reopens));
                     return;
                 }
                 catch (EngineRefusedException ex) when (ex.Code is WorkerErrorCode.PasswordRequired && !_destroyed)
@@ -294,7 +352,7 @@ public sealed class MainActivity : Activity
         {
             file.Close();
             Busy(false);
-            _status.Text = Explain(ex);
+            Tell(Explain(ex));
         }
     }
 
@@ -304,6 +362,15 @@ public sealed class MainActivity : Activity
         _open.Enabled = !on;
         _open.Alpha = on ? 0.5f : 1;
         _status.Text = on ? L.T("Abriendo…") : "";
+        if (on && _pdf is not null) _title.Text = L.T("Abriendo…");
+        else if (_pdf is not null) _title.Text = _pdf.Title;
+    }
+
+    /// <summary>En la bienvenida, el aviso va ahí; con un documento a la vista, en un cuadro.</summary>
+    private void Tell(string message)
+    {
+        _status.Text = message;
+        if (_pdf is not null) new AlertDialog.Builder(this).SetMessage(message)!.SetPositiveButton(L.T("Cerrar"), (_, _) => { })!.Show();
     }
 
     private static string Explain(Exception ex) => ex switch
@@ -312,33 +379,6 @@ public sealed class MainActivity : Activity
         IOException { InnerException: null } when ex.GetType() == typeof(IOException) => ex.Message,
         _ => L.T("No se pudo abrir el archivo."), // sin detalles técnicos ni rutas
     };
-
-    private void Show(OpenedPdf pdf)
-    {
-        _pdf?.Dispose();
-        _pdf = pdf;
-        Busy(false);
-        _title.Text = pdf.Title;
-        _home.Visibility = ViewStates.Gone;
-        _pages.Visibility = ViewStates.Visible;
-        _pages.Show(pdf);
-        ShowPage();
-        ShowBars(true);
-        _pages.RequestFocus();
-    }
-
-    private void Close()
-    {
-        _openCount++;
-        _pages.Show(null);
-        _pdf?.Dispose();
-        _pdf = null;
-        _pages.Visibility = _bar.Visibility = _pill.Visibility = ViewStates.Gone;
-        _home.Visibility = ViewStates.Visible;
-        Busy(false);
-        PayloadPool.Clear();
-        _open.RequestFocus();
-    }
 
     private void CloseWith(string message)
     {
@@ -349,7 +389,12 @@ public sealed class MainActivity : Activity
 #pragma warning disable CA1422, CS0672 // OnBackInvokedCallback solo existe desde Android 13
     public override void OnBackPressed()
     {
-        if (_pdf is not null) Close();
+        if (_panelShown && !Wide) ShowPanel(false);
+        else if (_pages.Selected is not null) _pages.Unselect();
+        else if (_searchShown) ShowSearch(false);
+        else if (_panelShown) ShowPanel(false);
+        else if (_session is { History.CanGoBack: true }) GoBack();
+        else if (_pdf is not null) Close();
         else if (_opening) CloseWith("");
         else base.OnBackPressed();
     }
@@ -359,7 +404,9 @@ public sealed class MainActivity : Activity
     {
         _destroyed = true;
         _pages.Show(null);
-        _pdf?.Dispose();
+        foreach (var s in _sessions) s.Pdf.Dispose();
+        _sessions.Clear();
+        _session = null;
         _pdf = null;
         base.OnDestroy();
     }
@@ -383,7 +430,9 @@ public sealed class MainActivity : Activity
     private void ShowBars(bool show)
     {
         _barsShown = show;
-        _bar.Visibility = _pill.Visibility = show && _pdf is not null ? ViewStates.Visible : ViewStates.Gone;
+        bool reading = _pdf is not null, sheet = _panelShown && !Wide;
+        _bar.Visibility = show && reading && !_searchShown && !sheet ? ViewStates.Visible : ViewStates.Gone;
+        _pill.Visibility = show && reading && !sheet ? ViewStates.Visible : ViewStates.Gone;
     }
 
     private void AskPage()
@@ -393,7 +442,7 @@ public sealed class MainActivity : Activity
         box.SetFilters([new InputFilterLengthFilter(6)]);
         Ask(L.T("Ir a la página"), box, L.T("Ir"), () =>
         {
-            if (int.TryParse(box.Text, out int page)) _pages.GoToPage(Math.Clamp(page, 1, pdf.Info.PageCount) - 1);
+            if (int.TryParse(box.Text, out int page)) JumpTo(Math.Clamp(page, 1, pdf.Info.PageCount) - 1);
         });
     }
 
@@ -438,7 +487,12 @@ public sealed class MainActivity : Activity
     {
         var menu = new PopupMenu(this, from);
         var items = menu.Menu!;
+        items.Add(0, 3, 0, L.T("Atrás"))!.SetEnabled(_session?.History.CanGoBack == true);
+        items.Add(0, 4, 0, L.T("Adelante"))!.SetEnabled(_session?.History.CanGoForward == true);
         items.Add(0, 1, 0, L.T("Ir a la página"));
+        items.Add(0, 5, 0, L.T("Seleccionar la página"));
+        items.Add(0, 6, 0, L.T("Abrir otro PDF"));
+        items.Add(0, 7, 0, L.T("Imprimir"));
         var modes = items.AddSubMenu(L.T("Modo de lectura"))!;
         for (int i = 0; i < Modes.Length; i++) modes.Add(1, 10 + i, i, L.T(Modes[i].Name))!.SetChecked(_pages.Mode == Modes[i].Mode);
         modes.SetGroupCheckable(1, true, true);
@@ -459,6 +513,21 @@ public sealed class MainActivity : Activity
                     break;
                 case 2:
                     About();
+                    break;
+                case 3:
+                    GoBack();
+                    break;
+                case 4:
+                    GoForward();
+                    break;
+                case 5:
+                    SelectPage();
+                    break;
+                case 6:
+                    Pick();
+                    break;
+                case 7:
+                    Print();
                     break;
                 case >= 10 and < 14:
                     _pages.SetMode(Modes[e.Item.ItemId - 10].Mode);

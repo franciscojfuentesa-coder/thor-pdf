@@ -12,6 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\ThorPdf.Core\ThorPdf.Core.csproj" />
-    <Compile Include="..\..\src\ThorPdf.Android\PageStrip.cs;..\..\src\ThorPdf.Android\Pixels.cs;..\..\src\ThorPdf.Android\PaletteColors.cs" LinkBase="Android" />
+    <Compile Include="..\..\src\ThorPdf.Android\PageStrip.cs;..\..\src\ThorPdf.Android\Pixels.cs;..\..\src\ThorPdf.Android\PaletteColors.cs;..\..\src\ThorPdf.Android\RecentPdfs.cs;..\..\src\ThorPdf.Android\SearchResults.cs" LinkBase="Android" />
   </ItemGroup>
 </Project>

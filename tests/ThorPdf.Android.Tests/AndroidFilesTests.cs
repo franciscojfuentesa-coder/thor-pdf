@@ -20,7 +20,7 @@ public sealed partial class AndroidFilesTests
     private static string Read(params string[] path) => File.ReadAllText(Path.Combine([s_root, "src", .. path]));
 
     private static IEnumerable<string> Sources() =>
-        Directory.GetFiles(Path.Combine(s_root, "src", "ThorPdf.Android"), "*.cs").Where(f => !f.EndsWith("Pruebas.cs", StringComparison.Ordinal)).Select(File.ReadAllText);
+        Directory.GetFiles(Path.Combine(s_root, "src", "ThorPdf.Android"), "*.cs").Where(f => !Path.GetFileName(f).StartsWith("Pruebas", StringComparison.Ordinal)).Select(File.ReadAllText);
 
     [Fact]
     public void Manifest_AsksForNoPermission_AndIsolatesTheEngine()
@@ -58,11 +58,11 @@ public sealed partial class AndroidFilesTests
         var missing = new List<string>();
         foreach (string source in Sources())
         {
-            missing.AddRange(Fixed().Matches(source).Select(m => m.Groups[1].Value).Where(t => !english.Contains(t)));
+            missing.AddRange(Fixed().Matches(source).Select(m => m.Groups[1].Value.Replace("\\n", "\n", StringComparison.Ordinal)).Where(t => !english.Contains(t)));
             foreach (Match m in WithData().Matches(source))
             {
                 int hole = 0;
-                string key = Regex.Replace(m.Groups[1].Value, @"\{[^}]*\}", _ => $"{{{hole++}}}");
+                string key = Regex.Replace(m.Groups[1].Value, @"\{[^}]*\}", _ => $"{{{hole++}}}").Replace("\\n", "\n", StringComparison.Ordinal);
                 if (!english.Contains(key)) missing.Add(key);
             }
         }
