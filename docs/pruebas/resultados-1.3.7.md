@@ -4,7 +4,15 @@ Fecha: 2026-12-25. Versión `1.3.7-beta.3`, que reúne las tres betas. **Sin fus
 
 ## Compilación
 
-@@COMPILACION@@
+[Compilación de cierre](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51737380491) del 2026-12-25, commit `bd58f9e`: **650 pruebas aprobadas de 650** (218 de
+lógica, 184 del motor y 248 de la ventana). La 1.3.6 tenía 543.
+
+| Archivo de la compilación | Tamaño | Disponible hasta |
+|---|---|---|
+| `thor-pdf-portable` | 137,4 MB, igual que la 1.3.6 | 2027-03-25 |
+| `thor-pdf-msix` | 414 MB | 2027-03-25 |
+
+SHA-256 de `THOR-PDF-1.3.7-beta.3-win-x64-portable.zip`: `cc89170545d3fab68e5b1372123c283cb7de09ab3c62a8f41faec3e7dae08b42`. Sin firma, como toda versión de prueba.
 
 ## Los 17 puntos
 
