@@ -262,6 +262,10 @@ public sealed class LargeDocumentMeasure
             WaitLong(() => clock.Elapsed > TimeSpan.FromSeconds(2));
             GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
             Add("cerrado_ventana_mb", Private() / Mb);
+            Add("cerrado_net_mb", GC.GetTotalMemory(false) / Mb);
+            for (int i = 0; i < 3; i++) { GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true); GC.WaitForPendingFinalizers(); WpfThread.Pump(); }
+            WaitLong(() => clock.Elapsed > TimeSpan.FromSeconds(6));
+            Add("cerrado_despues_mb", Private() / Mb);
             Assert.True(HasExited(engine));
             w.Close();
         }, minutes: 10);

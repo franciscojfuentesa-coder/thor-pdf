@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        documento: [imagenes-100]
+        documento: [imagenes-100, ciclos-imagenes-100]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { path: nueva, persist-credentials: false }
@@ -21,9 +21,10 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with: { global-json-file: nueva/global.json }
       - shell: pwsh
-        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        env: { GITHUB_TOKEN: '${{ github.token }}', THOR_CICLOS_N: '12' }
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($v in 'nueva', 'vieja') { foreach ($m in 'pdfium', 'qpdf', 'tesseract') { & "./$v/native/fetch-$m.ps1" } }
-          ./nueva/tools/desarrollo/comparar-versiones/comparar.ps1 -Variants ([ordered]@{ '1.3.6' = 'vieja'; '1.3.7' = 'nueva' }) -Work D:\medir -Document '${{ matrix.documento }}' -Out resultados.csv -Rounds 9
+          ./nueva/tools/desarrollo/comparar-versiones/comparar.ps1 -Variants ([ordered]@{ '1.3.6' = 'vieja'; '1.3.7' = 'nueva' }) -Work D:\medir -Document '${{ matrix.documento }}' -Out resultados.csv -Rounds ${{ startsWith(matrix.documento, 'ciclos') && 2 || 9 }}
           python nueva/tools/desarrollo/comparar-versiones/resumen.py resultados.csv
+          Get-Content resultados.csv
