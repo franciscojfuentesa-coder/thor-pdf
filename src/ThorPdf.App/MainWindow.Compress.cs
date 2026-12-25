@@ -57,7 +57,7 @@ public partial class MainWindow
                         show.Say(L.F($"comparando el aspecto de la página {p.Done} de {p.Total}"), p.Done, p.Total, last: false);
                         break;
                 }
-            }));
+            }), inMemory: true);
 
             long before = doc.FileSize, after = result.Pdf.Length;
             string sizes = $"{FormatSize(before)} → {FormatSize(after)}";

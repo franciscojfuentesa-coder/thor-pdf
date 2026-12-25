@@ -29,6 +29,7 @@ de esta beta, está validado a mano todavía.
 | 12 | Texto tapado que volvía al convertir (1.3.6) | beta.5 | Se mantiene. La prueba cubre ahora once maneras de quitar o tapar |
 | 13 | Imprimir páginas sueltas, pares, solo con comentarios, y un resumen | **beta.6** | Ventana de impresión con vista previa |
 | 14 | Respuestas y estados en Edge | Sin cambio | Ver «Edge» |
+| 15 | Cancelar justo al final no se respetaba (hallada por las pruebas automáticas, no a mano) | **beta.6** | No se guarda nada, tampoco si el resultado ya estaba listo |
 
 **Pendientes:** los tiempos de Office de verdad no se pueden medir en GitHub, y la mayor parte la ocupa el conversor de Word, que THOR no puede acelerar. El mensaje de Word antes de convertir un PDF no se puede evitar desde fuera: se quita con
 la casilla del propio Word.

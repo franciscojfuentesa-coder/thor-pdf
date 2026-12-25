@@ -85,9 +85,9 @@ public partial class MainWindow
     }
 
     /// <summary>Un trabajo sobre el documento, con su avance abajo a la izquierda. Esc o «Cancelar» lo detienen.</summary>
-    internal async Task<T> WorkAsync<T>(string title, string first, Func<WorkReport, CancellationToken, Task<T>> work, bool canCancel = true, Window? owner = null)
+    internal async Task<T> WorkAsync<T>(string title, string first, Func<WorkReport, CancellationToken, Task<T>> work, bool canCancel = true, Window? owner = null, bool inMemory = false)
     {
-        if (owner is OrganizerWindow organizer) return await organizer.Work.RunAsync(title, first, work, canCancel);
+        if (owner is OrganizerWindow organizer) return await organizer.Work.RunAsync(title, first, work, canCancel, inMemory: inMemory);
         while (WorkBar.IsRunning) await Task.Delay(30); // un guardado que ya estaba en curso
         var focus = Keyboard.FocusedElement;
         HideDone();
@@ -96,7 +96,7 @@ public partial class MainWindow
         CommandManager.InvalidateRequerySuggested();
         try
         {
-            return await WorkBar.RunAsync(title, first, work, canCancel);
+            return await WorkBar.RunAsync(title, first, work, canCancel, inMemory: inMemory);
         }
         finally
         {

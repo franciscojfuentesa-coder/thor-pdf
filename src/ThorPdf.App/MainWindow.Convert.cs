@@ -106,7 +106,7 @@ public partial class MainWindow
                         var word = await WordConversion.ConvertAsync(pages, words, null, told, ct);
                         return (word.Docx, ConversionNotes.ForWord(word.Report, words));
                 }
-            });
+            }, inMemory: true);
             StatusText.Text = L.F($"Guardando {Path.GetFileName(target)}…");
             await WriteFileAtomicAsync(target, bytes);
             ShowDone(L.F($"Guardado: {target}"));

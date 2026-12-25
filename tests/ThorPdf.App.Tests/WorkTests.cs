@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ThorPdf.App.Printing;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
@@ -59,6 +60,23 @@ public sealed class WorkTests : ConversionWindow
         show.Say("atrasado", 1, 2);
         WpfThread.Pump();
         Assert.False(bar.IsVisible);
+    });
+
+    /// <summary>«Cancelar» justo cuando el resultado ya está listo: si todavía no está en un archivo, se respeta; si ya se escribió, decir que se canceló sería falso.</summary>
+    [Fact]
+    public void CancellingAtTheLastMoment_IsHonoured_UnlessItIsAlreadyWritten() => With(Document(1), (w, _) =>
+    {
+        foreach (bool inMemory in new[] { true, false })
+        {
+            var running = w.WorkAsync("Convertir", "preparando…", (_, _) =>
+            {
+                w.WorkBar.Cancel();
+                return Task.FromResult(7);
+            }, inMemory: inMemory);
+            if (inMemory) Assert.ThrowsAny<OperationCanceledException>(() => WpfThread.Wait(running));
+            else Assert.Equal(7, WpfThread.Wait(running));
+            Assert.False(w.WorkBar.IsVisible || w.WorkBar.IsRunning);
+        }
     });
 
     /// <summary>Mientras se trabaja se puede leer, pero no cambiar el documento; al terminar, todo vuelve, también si falla o se cancela.</summary>
@@ -270,7 +288,7 @@ public sealed class WorkTests : ConversionWindow
             {
                 ("recortar", () => new PageShapeDialog([new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }])), ("en blanco", () => new BlankPageDialog(new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }, true)),
                 ("comprimir", () => new CompressDialog("Contrato.pdf", 18_400_000, null!)), ("dividir", () => new OrganizeDialog("Contrato", 48, 3, OrganizeOperation.Split, [])),
-                ("imágenes", () => new ExportImagesDialog([(595, 842)], 0)), ("fotos", () => new ImagesToPdfWindow([], _ => { })), ("lote", () => new BatchWindow([])),
+                ("imágenes", () => new ExportImagesDialog([(595, 842)], 0)), ("fotos", () => new ImagesToPdfWindow([Dot()], _ => { })), ("lote", () => new BatchWindow([])),
             })
             {
                 var window = create();
@@ -321,6 +339,17 @@ public sealed class WorkTests : ConversionWindow
                     }
                 }
             }
+        }
+
+        // Sin ninguna imagen, esa ventana abre sola el selector de archivos de Windows, que nadie cerraría.
+        string Dot()
+        {
+            string path = Path.Combine(_dir, "punto.png");
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(new WriteableBitmap(8, 8, 96, 96, PixelFormats.Bgr24, null)));
+            using var file = File.Create(path);
+            encoder.Save(file);
+            return path;
         }
 
         static void ShowClear(Button clear) => (clear.Visibility, clear.Margin) = (Visibility.Visible, new Thickness(0, 4, 4, 4));
