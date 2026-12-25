@@ -2,6 +2,29 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.6] — 2026-12-25
+
+Versión de prueba, sin publicar. Corrige lo observado por Francisco en las 53 pruebas manuales de la 1.3.8-beta.3.
+
+### Añadido
+
+- **Avance de los trabajos**, abajo a la izquierda: qué se está haciendo, página, porcentaje, tiempo y cancelar. Es el mismo para conversiones, OCR, compresión, traducción, imágenes, dividir, combinar y guardar documentos
+  pesados. Si el otro programa no informa cuánto lleva, la barra solo se mueve: nunca un porcentaje inventado.
+- **Imprimir por páginas:** todas, la actual, las que se escriban (`1-5,8,11`), solo las que tienen comentarios, pares o impares, con vista previa. Y un resumen de los comentarios con su texto, al final.
+- **Tamaño no alcanzado:** al comprimir hasta un tamaño, un aviso aparte compara lo pedido, lo original y lo logrado, y hay que elegir entre guardar, ajustar o cancelar.
+
+### Cambiado
+
+- **Comprimir, rehecho.** Achica también las fotos repetidas y las que tienen transparencia. Más reducción nunca da un archivo más pesado, y el modo por tamaño busca entre muchas más calidades. Si una foto cambia demasiado, se
+  devuelve esa foto y no la página entera.
+- **Office:** si Word, Excel o PowerPoint preguntan algo, su ventana pasa adelante y THOR lo avisa. El tiempo máximo ya no corre mientras se espera una respuesta.
+- Imprimir respeta «no imprimir» de un PDF protegido, y «solo en baja calidad».
+
+### Corregido
+
+- Los campos de número angostos tapaban lo escrito con la «×» de borrar: barra de página, recorte, imágenes, compresión y otros.
+- Una palabra escrita hacia abajo, letra por letra, se metía entre los párrafos al convertir, o formaba una tabla falsa. Ahora va aparte, en su lugar.
+
 ## [1.3.9-beta.5] — 2026-12-25
 
 Versión de prueba, sin publicar. Cierra la 1.3.9: sin funciones nuevas.

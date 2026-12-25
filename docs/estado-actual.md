@@ -25,7 +25,8 @@ lote en el panel de comentarios. Estado de cada punto, mediciones, límites y pr
 comentarios, y comprimir hasta un tamaño comparando antes y después. Resultados, límites y pruebas manuales: [resultados-1.3.8.md](pruebas/resultados-1.3.8.md).
 
 **La 1.3.9** programa sus 14 puntos: editar cuadros de texto, avisar de fuentes que faltan, rehacer, conversiones a Word, Excel, PowerPoint, texto e imágenes rehechas, OCR por páginas con resultado previo, y traducción por párrafos.
-Resultados, límites y pruebas manuales: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md) y [conversiones-1.3.9.md](pruebas/conversiones-1.3.9.md).
+Resultados y límites: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md) y [conversiones-1.3.9.md](pruebas/conversiones-1.3.9.md). La **beta.6** corrige lo observado a mano en la 1.3.8: compresión, ventanas de Office,
+avance de los trabajos, impresión por páginas y campos de números: [resultados-1.3.9-beta6.md](pruebas/resultados-1.3.9-beta6.md).
 
 ## Los 67 puntos, de la 1.3.6 a la 1.3.9
 
@@ -34,8 +35,8 @@ Resultados, límites y pruebas manuales: [resultados-1.3.9.md](pruebas/resultado
 | Versión | Puntos | Verificados | Verificados en parte | Validados por Francisco |
 |---|---|---|---|---|
 | 1.3.6 | 16 | [Detalle](pruebas/resultados-1.3.6.md) | — | Publicada con su aprobación |
-| 1.3.7 | 17 | 15 | 2: T26 y T35, con Narrador, escalas y otros lectores | Ninguno todavía |
-| 1.3.8 | 20 | 19 | 1: T32, con una impresora | Ninguno todavía |
+| 1.3.7 | 17 | 15 | 2: T26 y T35, con Narrador, escalas y otros lectores | Probada en la 1.3.8-beta.3 |
+| 1.3.8 | 20 | 19 | 1: T32, con una impresora | 53 pruebas en la beta.3: 45 bien, 7 con observaciones, 1 fallida |
 | 1.3.9 | 14 | 11 | 3: T47, T48 y T53, con Office de verdad | Ninguno todavía |
 
 **La 1.3.6** reúne tres betas. Resultados, estado de los 16 puntos y validaciones pendientes: [resultados-1.3.6.md](pruebas/resultados-1.3.6.md).
@@ -54,7 +55,7 @@ limitaciones y estado de los 16 puntos: [integridad-1.3.6-beta1.md](pruebas/inte
 
 El uso de cada una está en el [manual](manual-usuario.md).
 
-- **Leer:** pestañas, vista continua, una o dos páginas y libro, zoom, búsqueda, índice, miniaturas, adjuntos, enlaces, impresión, teclado, pantalla completa,
+- **Leer:** pestañas, vista continua, una o dos páginas y libro, zoom, búsqueda, índice, miniaturas, adjuntos, enlaces, impresión por páginas con vista previa y resumen de comentarios, teclado, pantalla completa,
   modos sepia, oscuro y gris suave.
 - **Comentar:** resaltar, subrayar, tachar, notas, dibujo, formas, sellos, cuadros de texto y firma manuscrita. Respuestas, estados con historial, panel
   con búsqueda y filtros, autor opcional.
@@ -105,7 +106,7 @@ Más detalle: [memoria](pruebas/memoria-1.3-beta8.md), [validación](pruebas/val
 - **Recuperación:** 64 MB de cambios por documento y 256 MB en total; al pasarlos, THOR avisa que guarde. No sobrevive a un cierre forzado de THOR.
 - **Comentarios:** los de solo lectura no admiten respuesta ni estado. Las respuestas no llevan estado propio. Al reabrir, otros lectores pueden mostrar
   «Ninguno». Las respuestas que **otro** programa puso a una nota sin `/Type` se ven sueltas.
-- **Compresión:** las fotos repetidas en varias páginas y las que tienen transparencia se dejan como están.
+- **Compresión:** una foto que cambiaría demasiado se deja como estaba. Tarda más que en la 1.3.8, porque prueba más calidades.
 - **Páginas:** organizar, dividir, combinar o comprimir crea un documento nuevo sin contraseña, firma, formulario, adjuntos, estado de las capas ni enlaces internos. THOR avisa de lo que haya.
 - **Nota en una página girada:** las que puso la 1.3.6 o una anterior no se ven en MuPDF (y es probable que tampoco en SumatraPDF); están en el archivo. Desde la 1.3.7 las nuevas sí se ven.
 - **Conversiones sin Office:** no son idénticas a las de Office. Lo que falta, medido: [límites](pruebas/conversiones-1.3.9.md#límites-frente-a-office).
@@ -120,8 +121,8 @@ Defectos encontrados al preparar la 1.3.9, y desde cuándo: [resultados](pruebas
 
 ## Validaciones pendientes
 
-- [ ] La 1.3.9, que incluye las dos anteriores: [lista en orden de importancia](pruebas/resultados-1.3.9.md#pruebas-manuales-pendientes).
-- [ ] La 1.3.7-beta.3 en Windows Sandbox, en el equipo físico y con Office: [lista](pruebas/resultados-1.3.7.md#pruebas-manuales-de-francisco).
+- [ ] La 1.3.9-beta.6: [20 pruebas](pruebas/resultados-1.3.9-beta6.md#pruebas-manuales-pendientes), sin repetir las ya aprobadas.
+- [x] La 1.3.7 y la 1.3.8, juntas en la 1.3.8-beta.3: 53 de 53 ejecutadas, 45 bien, 7 con observaciones y 1 fallida. [Qué pasó con cada una](pruebas/resultados-1.3.9-beta6.md#incidencias).
 - [ ] La Store aprueba la 1.3.6 y muestra esa versión.
 - [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
@@ -130,7 +131,7 @@ Defectos encontrados al preparar la 1.3.9, y desde cuándo: [resultados](pruebas
 - [x] La beta.2 en Windows Sandbox. Equipo físico: beta.3.1, 2026-12-25.
 - [x] La beta.3.1: aprobada por Francisco el 2026-12-24.
 - [ ] Las comprobaciones externas de la 1.3.6: [lista](pruebas/resultados-1.3.6.md#validaciones-externas-pendientes).
-- [ ] Respuestas y estados en Foxit y PDF-XChange.
+- [x] Comentarios en Adobe, Foxit, PDF-XChange y SumatraPDF: Francisco, 1.3.8-beta.3. En Edge no se pudieron comprobar respuestas ni estados.
 - [ ] Accessibility Insights. Narrador, comprobado por Francisco en la beta.3.1. Los nombres que Windows entrega al lector ya los comprueba una prueba.
 - [ ] Permisos de GitHub desde el proyecto nuevo de Claude: relanzar una compilación.
 - [x] Permisos de GitHub desde el proyecto nuevo: subir una rama, abrir un pull request y fusionarlo (#14, 2026-12-24).
