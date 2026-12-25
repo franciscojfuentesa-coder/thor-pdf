@@ -511,13 +511,20 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodeSelfTest(payload).Checks;
     }
 
-    /// <summary>Carga otro PDF en el motor de este documento, para combinarlo. Solo vive hasta el siguiente <see cref="BuildDocumentAsync"/>.</summary>
+    /// <summary>Carga otro PDF en el motor de este documento, para combinarlo. Vive hasta el siguiente <see cref="BuildDocumentAsync"/>, salvo que pida conservarlo.</summary>
     public async Task<SourceInfo> LoadSourceAsync(byte[] data, string? password, CancellationToken ct)
     {
         var (type, payload) = await SendSensitiveAsync(MessageType.LoadSource,
             MessageCodec.Encode(new OpenDocumentRequest(data, password)), Limits.OpenTimeout, ct, Limits.MaxResponsePayloadBytes).ConfigureAwait(false);
         Expect(type, MessageType.SourceInfo);
         return MessageCodec.DecodeSourceInfo(payload);
+    }
+
+    /// <summary>Suelta los documentos cargados para combinar: ya no se van a usar.</summary>
+    public async Task ReleaseSourcesAsync(CancellationToken ct)
+    {
+        var (type, _) = await RequestAsync(MessageType.ReleaseSources, [], Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.Ok);
     }
 
     /// <summary>Lo que un documento nuevo con esas páginas no conservaría, para avisar antes de crearlo.</summary>

@@ -159,6 +159,8 @@ public sealed class PagePlanTests
     {
         var request = new BuildDocumentRequest([PagePick.Blank(612, 936), new(0, 4, 1, new PageShape(0.1f, 0, 0.2f, 0, 595, 842, true)), new(2, 0, 0)]);
         Assert.Equal(request.Pages, MessageCodec.DecodeBuildDocument(MessageCodec.Encode(request)).Pages);
+        Assert.False(MessageCodec.DecodeBuildDocument(MessageCodec.Encode(request)).KeepSources);
+        Assert.True(MessageCodec.DecodeBuildDocument(MessageCodec.Encode(request with { KeepSources = true })).KeepSources);
     }
 
     public static TheoryData<PagePick> Hostile =>

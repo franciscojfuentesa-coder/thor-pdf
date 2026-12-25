@@ -898,7 +898,10 @@ internal sealed partial class PdfEngine : IDisposable
         }
         catch
         {
-            ReleaseSources();
+            // Solo este: los que ya estaban siguen en uso. Si se quitaran, el siguiente tomaría su número y el documento nuevo llevaría páginas de otro archivo.
+            _sources.RemoveAt(_sources.Count - 1);
+            FPDF_CloseDocument(document);
+            Marshal.FreeHGlobal(buffer);
             throw;
         }
         return new SourceInfo(_sources.Count, count, PageSizes(document, count),
@@ -957,7 +960,7 @@ internal sealed partial class PdfEngine : IDisposable
                 dest = IntPtr.Zero;
                 if (scaled.Count > 0) (buffer, length) = ScaleAnnotationPoints(buffer, length, scaled);
                 var result = WithOutlineAndInfoNative(buffer, length, pages);
-                ReleaseSources();
+                if (!request.KeepSources) ReleaseSources();
                 ExpectCopy(pages.Length);
                 return result;
             }
@@ -1236,7 +1239,8 @@ internal sealed partial class PdfEngine : IDisposable
         return 1;
     }
 
-    private void ReleaseSources()
+    /// <summary>Suelta los documentos cargados para combinar.</summary>
+    public void ReleaseSources()
     {
         foreach (var (buffer, document, _) in _sources)
         {

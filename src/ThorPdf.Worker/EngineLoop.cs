@@ -322,6 +322,11 @@ internal static class EngineLoop
                         await SendPdfAsync(output, engine, MessageType.BuiltDocument, pdf.Memory, pdf.Memory, ct);
                         break;
                     }
+                    case MessageType.ReleaseSources:
+                        MessageCodec.RequireEmpty(payload);
+                        engine.ReleaseSources();
+                        await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                        break;
                     case MessageType.InspectLosses:
                         await FrameIO.WriteAsync(output, MessageType.Losses, MessageCodec.Encode(engine.InspectLosses(MessageCodec.DecodeBuildDocument(payload))), ct);
                         break;

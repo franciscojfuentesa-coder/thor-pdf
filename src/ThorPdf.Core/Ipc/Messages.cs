@@ -541,7 +541,8 @@ public sealed record PagePick(int Source, int PageIndex, int QuarterTurns, PageS
 }
 
 /// <summary>Receta de un documento nuevo: las páginas en el orden final.</summary>
-public sealed record BuildDocumentRequest(PagePick[] Pages);
+/// <param name="KeepSources">Los demás documentos cargados se siguen usando: se sueltan después, con <see cref="MessageType.ReleaseSources"/>.</param>
+public sealed record BuildDocumentRequest(PagePick[] Pages, bool KeepSources = false);
 
 /// <summary>Saludo del trabajador: informa qué mitigaciones logró aplicar sobre sí mismo.</summary>
 public sealed record WorkerHello(int ProtocolVersion, string[] AppliedMitigations, string[] FailedMitigations);
@@ -1946,8 +1947,9 @@ public static class MessageCodec
     public static byte[] Encode(BuildDocumentRequest m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return Write(4 + m.Pages.Length * 13, w =>
+        return Write(5 + m.Pages.Length * 13, w =>
         {
+            w.Write(m.KeepSources);
             w.Write(m.Pages.Length);
             foreach (var p in m.Pages)
             {
@@ -1975,6 +1977,7 @@ public static class MessageCodec
 
     public static BuildDocumentRequest DecodeBuildDocument(byte[] payload) => Read(payload, r =>
     {
+        bool keep = r.ReadBoolean();
         int count = r.ReadInt32();
         Require(count >= 1 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
         Require((long)count * 13 <= r.BaseStream.Length - r.BaseStream.Position, "Lista de páginas con tamaño incorrecto.");
@@ -1992,7 +1995,7 @@ public static class MessageCodec
             Require(p.QuarterTurns >= 0 && p.QuarterTurns <= 3, "Giro fuera de rango.");
             pages[i] = p;
         }
-        return new BuildDocumentRequest(pages);
+        return new BuildDocumentRequest(pages, keep);
     });
 
     private static void WriteRect(BinaryWriter w, HitRect r)

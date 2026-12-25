@@ -252,6 +252,36 @@ public sealed class AssembleTests
         Assert.Equal(new PageSize(612, 792), Sizes(Make(empty, new PagePick(0, 0, 0, new PageShape(0, 0, 0, 0, 612, 792, Scale: true))))[0]);
     }
 
+    /// <summary>
+    /// Se inserta un PDF, se intenta con uno que su autor no deja reorganizar y se inserta un tercero. Antes el segundo soltaba a todos y el tercero
+    /// tomaba el número del primero: el documento nuevo llevaba páginas de otro archivo, sin aviso.
+    /// </summary>
+    [Fact]
+    public void ARejectedDocument_DoesNotChangeWhichPagesAreUsed()
+    {
+        byte[] locked;
+        using (var e = new PdfEngine())
+        {
+            e.Open(new OpenDocumentRequest(TestDocument.Build(1), null));
+            locked = e.Protect(new ProtectRequest("", "autor", true, true, false, false, false, false));
+        }
+        byte[] first = Make(SharedPhoto(3), new(0, 0, 0), new(0, 1, 0)), third = Make(SharedPhoto(3), new PagePick(0, 2, 0));
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(TestDocument.Build(1), null));
+        Assert.Equal(1, engine.LoadSource(new OpenDocumentRequest(first, null)).SourceId);
+        Assert.Equal(WorkerErrorCode.AssemblyNotAllowed, Assert.Throws<EngineException>(() => engine.LoadSource(new OpenDocumentRequest(locked, null))).Code);
+        Assert.Equal(2, engine.LoadSource(new OpenDocumentRequest(third, null)).SourceId);
+
+        var request = new BuildDocumentRequest([new(1, 1, 0), new(2, 0, 0)], KeepSources: true);
+        byte[] built = engine.BuildDocument(request);
+        Assert.NotEmpty(engine.BuildDocument(request)); // siguen ahí para reintentar
+        engine.ReleaseSources();
+        Assert.Throws<EngineException>(() => engine.BuildDocument(request));
+        engine.Open(new OpenDocumentRequest(built, null));
+        Assert.Contains("Reverso 2", engine.ExtractText(new ExtractTextRequest(0)).Text, StringComparison.Ordinal);
+        Assert.Contains("Reverso 3", engine.ExtractText(new ExtractTextRequest(1)).Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void BlankPages_AreNotLookedForInTheDocuments()
     {
