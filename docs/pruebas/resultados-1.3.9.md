@@ -5,7 +5,7 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.9`, creada desde la última compilac
 
 ## Compilación
 
-[La de la beta.5](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51814473412), commit `9d9876d`: **1.068 de 1.068 pruebas** (lógica 436, motor 307 y ventana 325), sin vulnerabilidades conocidas en los paquetes, con su SBOM, el portable y los MSIX de prueba.
+[La de la beta.5](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51819596086), commit `8a09a10`: **1.070 de 1.070 pruebas** (lógica 436, motor 308 y ventana 326), sin vulnerabilidades conocidas en los paquetes, con su SBOM, el portable y los MSIX de prueba.
 
 Antes hubo dos con una falla cada una, y las dos llevaron a corregir el programa: los guiones de la fuente de reemplazo, y un mensaje que quedó en español con la interfaz en inglés. De esta última la causa probable es un límite de tiempo con el equipo muy cargado; no se pudo repetir.
 
