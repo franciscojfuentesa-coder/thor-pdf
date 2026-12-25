@@ -206,16 +206,20 @@ public class CompressTests
     {
         byte[] original = Document(pages: 9, width: 2400, jpegQuality: 95);
         Assert.InRange(original.Length, 15 << 20, 30 << 20);
-        using var engine = Open(original);
-        var found = await CompressPlan.FitAsync(5 << 20, CompressPlan.Steps.Length - 1, request => Task.FromResult(engine.Compress(request)), r => r.Pdf.Length);
-        Assert.True(found.Fits);
-        Assert.InRange(found.Best.Pdf.Length, 1, 5 << 20);
-        using var compressed = Open(found.Best.Pdf);
-        for (int i = 0; i < 9; i++) Assert.Contains($"Informe ficticio {i + 1}", compressed.ExtractText(new ExtractTextRequest(i)).Text, StringComparison.Ordinal);
-        Assert.InRange(Difference(original, found.Best.Pdf, 8), 0, 12);
-
-        var impossible = await CompressPlan.FitAsync(50_000, 2, request => Task.FromResult(engine.Compress(request)), r => r.Pdf.Length);
+        CompressOutcome<CompressResult> found, impossible;
+        using (var engine = Open(original)) // uno a la vez: cerrar un motor apaga PDFium para todo el proceso
+        {
+            found = await CompressPlan.FitAsync(5 << 20, CompressPlan.Steps.Length - 1, request => Task.FromResult(engine.Compress(request)), r => r.Pdf.Length);
+            impossible = await CompressPlan.FitAsync(50_000, 2, request => Task.FromResult(engine.Compress(request)), r => r.Pdf.Length);
+        }
         Assert.False(impossible.Fits);
         Assert.Equal(120, impossible.Used.MaxDpi); // hasta donde se permitió bajar
+        Assert.True(found.Fits);
+        Assert.InRange(found.Best.Pdf.Length, 1, 5 << 20);
+        using (var compressed = Open(found.Best.Pdf))
+        {
+            for (int i = 0; i < 9; i++) Assert.Contains($"Informe ficticio {i + 1}", compressed.ExtractText(new ExtractTextRequest(i)).Text, StringComparison.Ordinal);
+        }
+        Assert.InRange(Difference(original, found.Best.Pdf, 8), 0, 12);
     }
 }

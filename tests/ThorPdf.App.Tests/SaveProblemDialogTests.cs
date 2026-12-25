@@ -282,6 +282,7 @@ public sealed class SaveProblemDialogTests : IDisposable
     /// <summary>La ventana tal como la dibuja Windows, aunque otra la tape.</summary>
     internal static void Picture(Window shown, string name)
     {
+        WpfThread.Pump(); // lo último que cambió tiene que estar dibujado
         nint window = new WindowInteropHelper(shown).Handle;
         if (Environment.GetEnvironmentVariable("GITHUB_WORKSPACE") is not { Length: > 0 } workspace || !GetWindowRect(window, out var c)) return;
         int width = c.Width - c.X, height = c.Height - c.Y; // GetWindowRect entrega las cuatro esquinas, no el tamaño

@@ -257,6 +257,8 @@ public sealed class ImageToolsTests : IDisposable
             // Si miden lo mismo, también coinciden los centros y los bordes derechos: la línea puede marcar cualquiera de los tres.
             var other = page.ImageOverlays[0];
             Assert.Contains(page.Guides, g => g.X1 == g.X2 && new[] { other.Left, other.Left + other.Width / 2, other.Left + other.Width }.Any(x => Math.Abs(g.X1 - x) < 0.01));
+            WpfThread.Pump();
+            Assert.Contains(All<System.Windows.Shapes.Line>(w), l => l.DataContext is SnapGuide && l.IsVisible); // y se ve en la página
             if (zoom == 1.0) SaveProblemDialogTests.Picture(w, "imagenes-guias");
             w.DragImageTo(off, 40, ModifierKeys.Alt);
             Near(start + off, moving.Left, 0.01);

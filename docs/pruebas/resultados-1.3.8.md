@@ -34,6 +34,11 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 | T66 | Valores a mano | 3 | @@ | Con límites y estimación. En las pruebas, la estimación quedó a menos de 15 % del resultado |
 | T67 | Comparar antes y después | 3 | @@ | A la misma escala, moviéndose juntas. Avisa que se pierde detalle, y descartar no escribe nada |
 
+## Otros lectores
+
+Con el motor en Linux y documentos ficticios de tres páginas se generaron cuatro archivos: comprimido, con imágenes giradas 15°, transparentes y recortadas, con una imagen pegada desde otra página, y organizado con una página
+girada y otra repetida. qpdf no encontró errores, pypdf leyó sus páginas y su texto, y MuPDF y Poppler los dibujan como PDFium. **Edge, Adobe, Foxit y SumatraPDF, a mano.**
+
 ## Defectos encontrados
 
 | Qué pasaba | Desde | Estado |
