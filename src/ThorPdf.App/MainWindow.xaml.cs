@@ -139,6 +139,7 @@ public partial class MainWindow : Window
         long readMs = openTimer.ElapsedMilliseconds;
         var doc = new DocumentViewModel(fullPath, fileSize) { DpiScale = DpiScale, Nearness = Nearness };
         doc.Remember(fullPath, stamp);
+        if (!_memoryTestOpen) doc.Place = RecentFiles.PlaceOf(fullPath, stamp);
         _documents.Add(doc);
         GoToTab(doc);
         StatusText.Text = L.F($"Abriendo {doc.Title}…");
@@ -230,7 +231,7 @@ public partial class MainWindow : Window
             _ = doc.LoadAttachmentsAsync();
             client = null; // ahora pertenece al documento
             StatusText.Text = openSummary;
-            await Dispatcher.InvokeAsync(() => FitWidth(doc), DispatcherPriority.Loaded);
+            await Dispatcher.InvokeAsync(() => ShowLastPlace(doc), DispatcherPriority.Loaded);
             UpdateToolbar();
         }
         catch (EngineErrorException ex)
@@ -389,6 +390,7 @@ public partial class MainWindow : Window
             if (answer == MessageBoxResult.Yes && !await SaveAnnotatedAsync(doc)) return false;
         }
         if (_textDoc == doc) EndTextEdit(askToApply: false);
+        RememberPlaces(doc);
         await RemoveDocumentAsync(doc);
         // Sin documentos abiertos no se dibujan páginas: la reserva de búferes vuelve a Windows.
         if (_documents.Count == 0) ThorPdf.Core.Ipc.PayloadPool.Clear();
@@ -426,6 +428,10 @@ public partial class MainWindow : Window
                 ReturnToParagraph(editing);
                 return;
             }
+            // El visor es el mismo para todas las pestañas: antes de que muestre la nueva, se anota por dónde iba la que se deja.
+            StopGlide();
+            if (_lastCurrent is { } left && left != Current && _documents.Contains(left)) left.Place = CapturePlace(left);
+            if (Current is { IsLoaded: true } arrived && arrived != _lastCurrent) Dispatcher.InvokeAsync(() => ShowLastPlace(arrived), DispatcherPriority.DataBind);
             // Cambiar de documento cierra la revisión de campos (no se crea nada).
             if (NoteOpen && Current != _noteDoc) _ = FinishNoteAsync();
             HideNoteTip();
@@ -474,6 +480,7 @@ public partial class MainWindow : Window
                 return;
             }
         }
+        RememberPlaces(_documents);
         // Los Job Objects terminan los motores aunque esto no llegue a completarse.
         foreach (var d in _documents.ToList()) _ = d.DisposeAsync().AsTask();
     }
@@ -514,6 +521,7 @@ public partial class MainWindow : Window
             page.IsRealized = true;
             doc.RequestRender(page);
             doc.RequestLinks(page);
+            doc.ShowHighlights(page);
             if (_textDoc == doc && page.TextBlocks.Count == 0) _ = LoadTextBlocksAsync(doc, page);
             if (_imageDoc == doc && page.ImageOverlays.Count == 0) _ = LoadImagesAsync(doc, page);
         }
@@ -529,6 +537,7 @@ public partial class MainWindow : Window
         if (_pageElements.TryGetValue(page, out var known) && known == element) _pageElements.Remove(page);
         if (_pageElements.ContainsKey(page)) return; // otro elemento la sigue mostrando
         page.IsRealized = false;
+        if (page.Highlights.Count > 0) page.Highlights.Clear(); // se vuelven a dibujar al volver
         // La imagen pasa a una caché limitada; si se vuelve a la página no hay que dibujarla otra vez.
         if (page.Owner is { } doc) doc.ReleaseImage(page);
         else page.Image = null;
@@ -591,6 +600,7 @@ public partial class MainWindow : Window
                 e.Handled = true;
             }
         }
+        if (!e.Handled && Current is { IsLoaded: true } && (_glideScroller ?? GetScroller()) is { } glided && GlideByWheel(glided, e)) e.Handled = true;
     }
 
     private bool _syncingMode;
@@ -642,7 +652,17 @@ public partial class MainWindow : Window
     /// </summary>
     private void FitWhole(DocumentViewModel doc)
     {
-        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
+        if (WholeZoom(doc) is not { } zoom) return;
+        int current = doc.CurrentPage;
+        doc.SetZoom(zoom);
+        doc.AutoFitView = true;
+        UpdateToolbar();
+        GoToPage(current);
+    }
+
+    private double? WholeZoom(DocumentViewModel doc)
+    {
+        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return null;
         IEnumerable<IReadOnlyList<PageViewModel>> rows = doc.IsSpread
             ? doc.Rows.Select(r => (IReadOnlyList<PageViewModel>)r.Pages)
             : doc.Pages.Select(p => (IReadOnlyList<PageViewModel>)[p]);
@@ -654,11 +674,7 @@ public partial class MainWindow : Window
         double bar = SystemParameters.VerticalScrollBarWidth;
         double byWidth = (scroller.ActualWidth - bar - 16 - PageRow.PageMargin * perRow) / width1;
         double byHeight = (scroller.ActualHeight - bar - 24) / height1;
-        int current = doc.CurrentPage;
-        doc.SetZoom(Math.Max(0.05, Math.Min(byWidth, byHeight)));
-        doc.AutoFitView = true;
-        UpdateToolbar();
-        GoToPage(current);
+        return Math.Max(0.05, Math.Min(byWidth, byHeight));
     }
 
     // ---------------------------------------------------------------- Navegación
@@ -667,6 +683,8 @@ public partial class MainWindow : Window
     internal void GoToPage(int pageNumber, double top = 0)
     {
         if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
+        StopGlide();
+        int move = ++_move;
         int index = Math.Clamp(pageNumber, 1, doc.PageCount) - 1;
         doc.CurrentPage = index + 1;
         double inside = top * doc.Pages[index].DisplayHeight - (top > 0 ? scroller.ViewportHeight / 3 : 0);
@@ -688,6 +706,7 @@ public partial class MainWindow : Window
         // Tras el diseño, alinear con precisión con la posición real de la página.
         Dispatcher.InvokeAsync(() =>
         {
+            if (move != _move || doc != Current) return; // entre medio se pidió otro lugar
             FrameworkElement? target = _pageElements.TryGetValue(doc.Pages[index], out var el) ? el : null;
             if (target is not null && TopWithin(target, scroller) is { } y)
             {
@@ -746,8 +765,8 @@ public partial class MainWindow : Window
     private void ViewContinuous_Click(object sender, RoutedEventArgs e) => ViewModeBox.SelectedIndex = (int)ViewMode.Continuous;
     private void ViewSingle_Click(object sender, RoutedEventArgs e) => ViewModeBox.SelectedIndex = (int)ViewMode.SinglePage;
     private void ViewTwo_Click(object sender, RoutedEventArgs e) => ViewModeBox.SelectedIndex = (int)ViewMode.TwoPage;
-    private void FirstPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(1);
-    private void LastPage_Executed(object sender, ExecutedRoutedEventArgs e) => GoToPage(Current?.PageCount ?? 1);
+    private void FirstPage_Executed(object sender, ExecutedRoutedEventArgs e) => JumpTo(1);
+    private void LastPage_Executed(object sender, ExecutedRoutedEventArgs e) => JumpTo(Current?.PageCount ?? 1);
 
     // ---------------------------------------------------------------- Zoom
 
@@ -774,15 +793,22 @@ public partial class MainWindow : Window
 
     private void FitWidth(DocumentViewModel doc)
     {
-        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return;
+        if (doc != Current || WidthZoom(doc) is not { } zoom) return;
+        int current = doc.CurrentPage;
+        SetZoom(_ => zoom);
+        doc.FitsWidth = true;
+        GoToPage(current);
+    }
+
+    private double? WidthZoom(DocumentViewModel doc)
+    {
+        if (!doc.IsLoaded || doc.PageCount == 0 || GetScroller() is not { } scroller || scroller.ViewportWidth <= 0) return null;
         // Fila más ancha a zoom 1: en doble página, la suma de las dos páginas más sus márgenes.
         int perRow = doc.IsSpread ? 2 : 1;
         double widest = doc.IsSpread
             ? doc.Rows.Max(r => r.Pages.Sum(p => p.DisplayWidth)) / doc.Zoom
             : doc.Pages.Max(p => p.DisplayWidth) / doc.Zoom;
-        int current = doc.CurrentPage;
-        SetZoom(_ => (scroller.ViewportWidth - 16 - PageRow.PageMargin * perRow) / widest);
-        GoToPage(current);
+        return (scroller.ViewportWidth - 16 - PageRow.PageMargin * perRow) / widest;
     }
 
     private void SetZoom(Func<DocumentViewModel, double> zoom)
@@ -1083,7 +1109,7 @@ public partial class MainWindow : Window
         switch (link.Kind)
         {
             case LinkKind.Internal:
-                GoToPage(link.TargetPage + 1);
+                JumpTo(link.TargetPage + 1);
                 break;
 
             case LinkKind.Uri:
@@ -2623,7 +2649,7 @@ public partial class MainWindow : Window
 
     private void FormField_Locate(object sender, MouseButtonEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is FormFieldEntry entry) GoToPage(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
+        if ((sender as FrameworkElement)?.DataContext is FormFieldEntry entry) JumpTo(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
     }
 
     /// <summary>
@@ -3398,7 +3424,7 @@ public partial class MainWindow : Window
     private void ThumbList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         // Si ya es la página actual, la selección solo está siguiendo al documento.
-        if (sender is ListBox { SelectedItem: PageViewModel page } && page.Owner == Current && page.Number != Current?.CurrentPage) GoToPage(page.Number);
+        if (sender is ListBox { SelectedItem: PageViewModel page } && page.Owner == Current && page.Number != Current?.CurrentPage) JumpTo(page.Number);
         e.Handled = true;
     }
 
@@ -3406,7 +3432,7 @@ public partial class MainWindow : Window
     {
         if (sender is ListBox { SelectedItem: OutlineEntry entry } list)
         {
-            if (entry.PageIndex >= 0) GoToPage(entry.PageIndex + 1);
+            if (entry.PageIndex >= 0) JumpTo(entry.PageIndex + 1);
             else StatusText.Text = L.F($"La entrada «{entry.Title}» no apunta a una página de este documento.");
             // Permite volver a pulsar la misma entrada.
             list.SelectedItem = null;
@@ -3456,10 +3482,10 @@ public partial class MainWindow : Window
         {
             bool backwards = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
             string query = box.Text.Trim();
-            if (query.Length > 0 && (query != doc.SearchQuery || doc.MatchCase != doc.SearchMatchCase))
+            if (query.Length > 0 && !doc.IsCurrentSearch(query))
             {
                 StatusText.Text = L.F($"Buscando «{query}»…");
-                _ = doc.SearchAsync(query, doc.MatchCase, () => GoToMatch(doc.CurrentMatchLocation()));
+                _ = doc.SearchAsync(query, () => { if (Current == doc) GoToMatch(doc.CurrentMatchLocation()); });
             }
             else
             {
@@ -3474,7 +3500,38 @@ public partial class MainWindow : Window
 
     private void GoToMatch((int Page, double Top)? location)
     {
-        if (location is { } l) GoToPage(l.Page + 1, Math.Max(l.Top, 0.0001));
+        if (location is { } l) JumpTo(l.Page + 1, Math.Max(l.Top, 0.0001), series: Current?.SearchQuery);
+    }
+
+    private void SearchStop_Click(object sender, RoutedEventArgs e) => Current?.StopSearch();
+
+    /// <summary>Muestra la lista de resultados en el panel lateral.</summary>
+    private void SearchList_Click(object sender, RoutedEventArgs e)
+    {
+        SetSidePanel(true);
+        if (FindDescendant<TabItem>(Tabs, "SearchTab") is { } tab) tab.IsSelected = true;
+    }
+
+    private void SearchResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not ListBox { SelectedItem: SearchResult result } list || Current is not { } doc) return;
+        // Elegido por el usuario: se va a su lugar. Si lo movió F3, solo se trae a la vista.
+        if (list.IsKeyboardFocusWithin || (list.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed)) GoToResult(doc, result);
+        else list.ScrollIntoView(result);
+    }
+
+    /// <summary>Cada resultado elegido en la lista queda en el historial: «Atrás» vuelve al anterior.</summary>
+    internal void GoToResult(DocumentViewModel doc, SearchResult result)
+    {
+        if (doc.SelectMatch(result.Index) is { } l) JumpTo(l.Page + 1, Math.Max(l.Top, 0.0001));
+    }
+
+    /// <summary>Clic en el que ya estaba elegido: se vuelve a él aunque se haya seguido leyendo.</summary>
+    private void SearchResults_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: SearchResult result } && Current is { } doc && e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement((ListBox)sender, source) is ListBoxItem { DataContext: SearchResult clicked } && clicked == result) GoToResult(doc, result);
     }
 
     private void SearchClose_Click(object sender, RoutedEventArgs e)
@@ -3548,7 +3605,7 @@ public partial class MainWindow : Window
         Title = doc is null ? "THOR PDF" : $"{doc.Title} — THOR PDF";
         UpdatePageBox();
         UpdateTools();
-        CommandManager.InvalidateRequerySuggested();
+        ShowHistoryButtons();
     }
 
     private void UpdatePageBox()

@@ -632,7 +632,7 @@ public partial class MainWindow
     {
         e.Handled = true;
         if (sender is not ListBox { SelectedItem: CommentEntry entry } list) return;
-        if (list.IsKeyboardFocusWithin || (list.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed)) GoToPage(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
+        if (list.IsKeyboardFocusWithin || (list.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed)) JumpTo(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
         else list.ScrollIntoView(entry);
     }
 
@@ -657,7 +657,7 @@ public partial class MainWindow
     private void StepPending(int direction)
     {
         if (Current is not { IsLoaded: true } doc || doc.StepPending(direction) is not { } next) return;
-        GoToPage(next.Info.PageIndex + 1, next.Info.Bounds.Y);
+        JumpTo(next.Info.PageIndex + 1, next.Info.Bounds.Y);
         doc.SelectComment(next.Info);
         if (NoteOpen && OpensAsNote(next.Info.Subtype)) _ = OpenNoteAsync(doc, next.Info);
         else _ = FinishNoteAsync();
@@ -752,7 +752,7 @@ public partial class MainWindow
     private void OpenFromPanel(CommentEntry entry)
     {
         if (Current is not { IsLoaded: true } doc) return;
-        GoToPage(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
+        JumpTo(entry.Info.PageIndex + 1, entry.Info.Bounds.Y);
         doc.SelectComment(entry.Info);
         if (OpensAsNote(entry.Info.Subtype)) _ = OpenNoteAsync(doc, entry.Info);
         else _ = FinishNoteAsync();

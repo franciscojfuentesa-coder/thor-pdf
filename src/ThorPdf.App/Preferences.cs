@@ -35,6 +35,9 @@ internal static class Preferences
     /// <summary>Aspecto de las páginas en pantalla, aparte del tema de la aplicación.</summary>
     public static ReadingMode Reading { get => Read(d => d.Reading); set => Write(d => d.Reading = value); }
 
+    /// <summary>La rueda, el panel táctil y las flechas deslizan la página en vez de saltar. Apagado mientras no se pida.</summary>
+    public static bool SmoothScrolling { get => Read(d => d.SmoothScrolling); set => Write(d => d.SmoothScrolling = value); }
+
     public static int RecentCount { get => Read(d => d.RecentCount); set => Write(d => d.RecentCount = value); }
 
     /// <summary>El panel lateral quedó desplegado la última vez. No es parte de «Restablecer»: se cambia con F4 o sus botones.</summary>
@@ -78,10 +81,11 @@ internal static class Preferences
         d.Accent = normal.Accent;
         d.Reading = normal.Reading;
         d.RecentCount = normal.RecentCount;
+        d.SmoothScrolling = normal.SmoothScrolling;
     });
 
     public static bool AreDefaults => Read(d => new Data() is var n && d.Language == n.Language && d.Theme == n.Theme && d.Accent == n.Accent &&
-        d.Reading == n.Reading && d.RecentCount == n.RecentCount);
+        d.Reading == n.Reading && d.RecentCount == n.RecentCount && d.SmoothScrolling == n.SmoothScrolling);
 
     /// <summary>Vuelve a leer el archivo (pruebas).</summary>
     internal static void Reset()
@@ -163,6 +167,7 @@ internal static class Preferences
         public string Accent { get; set; } = ThorTheme.Accents[0].Id;
         public ReadingMode Reading { get; set; } = ReadingMode.Original;
         public int RecentCount { get; set; } = 10;
+        public bool SmoothScrolling { get; set; }
         public bool SidePanelOpen { get; set; } = true;
         public int SidePanelWidth { get; set; } = NormalPanelWidth;
         public bool PageBarPinned { get; set; }

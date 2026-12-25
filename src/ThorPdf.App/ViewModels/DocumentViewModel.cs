@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using ThorPdf.App.Engine;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Core.Reading;
 
 namespace ThorPdf.App.ViewModels;
 
@@ -138,7 +139,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     private readonly RenderTurns _renderGate = new();
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly List<(int Page, int Match)> _matches = [];
 
     // Caché de páginas que salieron de pantalla: volver atrás no exige dibujarlas de nuevo.
 
@@ -149,19 +149,14 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private readonly Stopwatch _watched = new();
     private bool _firstPageReported;
     private bool _onScreen;
-    private CancellationTokenSource? _searchCts;
     private RenderClient? _client;
     private double _zoom = 1.0;
     private int _rotation;
     private int _currentPage = 1;
-    private int _currentMatch = -1;
     private string _status = L.T("Abriendo…");
     private string? _error;
     private bool _isLoaded;
     private bool _isSidePanelOpen = Preferences.SidePanelOpen;
-    private bool _isSearchOpen;
-    private bool _matchCase;
-    private string _searchStatus = "";
     private bool _hasOutline;
 
     public DocumentViewModel(string filePath, long fileSize)
@@ -220,6 +215,15 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     /// <summary>La vista se mantiene encajada (página o par completo) al cambiar el área visible.</summary>
     public bool AutoFitView { get; set; }
+
+    /// <summary>El zoom es «Ajustar al ancho»: al volver a abrir se calcula para la ventana de ese momento.</summary>
+    public bool FitsWidth { get; set; }
+
+    /// <summary>Por dónde iba la lectura la última vez que se vio esta pestaña o, recién abierta, la última vez que se leyó el archivo.</summary>
+    internal ReadingPlace? Place { get; set; }
+
+    /// <summary>Atrás y adelante de esta pestaña.</summary>
+    internal NavigationHistory History { get; } = new();
 
     public void SetMode(ViewMode mode)
     {
@@ -294,11 +298,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public bool IsLoaded { get => _isLoaded; private set => Set(ref _isLoaded, value); }
     public bool HasOutline { get => _hasOutline; private set => Set(ref _hasOutline, value); }
     public bool IsSidePanelOpen { get => _isSidePanelOpen; set => Set(ref _isSidePanelOpen, value); }
-    public bool IsSearchOpen { get => _isSearchOpen; set => Set(ref _isSearchOpen, value); }
-    public bool MatchCase { get => _matchCase; set => Set(ref _matchCase, value); }
-    public string SearchStatus { get => _searchStatus; private set => Set(ref _searchStatus, value); }
-    public string? SearchQuery { get; private set; }
-    public bool SearchMatchCase { get; private set; }
 
     public double Zoom
     {
@@ -889,6 +888,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         FormStatus = convert(FormStatus);
         CommentsStatus = convert(CommentsStatus);
         SearchStatus = convert(SearchStatus);
+        RefreshSearchTexts();
         TranslationStatus = convert(TranslationStatus);
         if (Error is { } error) Error = convert(error);
         foreach (var p in Pages) p.RefreshLanguage(_rotation, convert);
@@ -902,6 +902,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     private void ReloadFrom(DocumentInfo info)
     {
         ClearSearch();
+        History.Clear(); // las páginas anotadas ya pueden ser otras
         ClearImageCache();
         _selectionPoints = null;
         ResetFormFields();
@@ -1432,6 +1433,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
 
     public void SetZoom(double zoom)
     {
+        FitsWidth = false; // lo vuelve a poner quien ajusta al ancho
         zoom = Math.Clamp(zoom, MinZoom, MaxZoom);
         if (Math.Abs(zoom - _zoom) < 0.001) return;
         Zoom = zoom;
@@ -1619,13 +1621,11 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         _rotation = ((_rotation + quarterTurns) % 4 + 4) % 4;
         ClearImageCache();
         OnPropertyChanged(nameof(Rotation));
-        int current = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Match : -1;
-        int currentPage = _matches.Count > 0 && _currentMatch >= 0 ? _matches[_currentMatch].Page : -1;
         foreach (var p in Pages)
         {
             p.ApplyZoom(_zoom, _rotation);
             p.Thumb = null;
-            if (p.SearchHits is not null) p.RefreshHighlights(_rotation, p.Index == currentPage ? current : -1);
+            if (p.SearchHits is not null) ShowHighlights(p);
             if (p.SelectionHits is not null) p.RefreshSelection(_rotation);
             if (p.CommentFocus is not null) p.CommentFocus = FocusRect(p.CommentFocus.Bounds);
             if (p.RedactionHits.Count > 0) p.RefreshRedactions(_rotation);
@@ -1923,111 +1923,6 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         scale = Math.Min(scale, Limits.MaxBitmapDimension / Math.Max(w, h));
         scale = Math.Min(scale, Math.Sqrt(Limits.MaxBitmapPixels / (w * h)));
         return (Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
-    }
-
-    // ---------------------------------------------------------------- Búsqueda
-
-    /// <summary>
-    /// Busca página por página sin bloquear la interfaz. <paramref name="firstHit"/> se llama con la primera coincidencia.
-    /// Cancelar una búsqueda no cancela la solicitud en curso al motor (eso desincronizaría el canal): se detiene entre páginas.
-    /// </summary>
-    public async Task SearchAsync(string query, bool matchCase, Action firstHit)
-    {
-        ClearSearch();
-        query = query.Trim();
-        if (query.Length == 0 || _client is null) return;
-        if (query.Length > Limits.MaxSearchQueryChars) query = query[..Limits.MaxSearchQueryChars];
-
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        _searchCts = cts;
-        SearchQuery = query;
-        SearchMatchCase = matchCase;
-
-        _searching++;
-        try
-        {
-            for (int i = 0; i < Pages.Count; i++)
-            {
-                if (cts.IsCancellationRequested) return;
-                SearchStatus = L.F($"Buscando… página {i + 1} de {Pages.Count} · {_matches.Count} coincidencias");
-                if (_client is not { IsFaulted: false } client) return;
-                var hits = await client.SearchPageAsync(new SearchPageRequest(i, query, matchCase, false), _lifetime.Token);
-                if (cts.IsCancellationRequested) return;
-                if (hits.MatchCount == 0) continue;
-
-                var page = Pages[i];
-                page.SearchHits = hits.Rects;
-                for (int m = 0; m < hits.MatchCount; m++) _matches.Add((i, m));
-                page.RefreshHighlights(_rotation, -1);
-                if (_currentMatch < 0)
-                {
-                    SetCurrentMatch(0);
-                    firstHit();
-                }
-            }
-            SearchStatus = _matches.Count == 0 ? L.T("Sin coincidencias") : L.F($"{_currentMatch + 1} de {_matches.Count}");
-        }
-        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
-        {
-        }
-        catch (EngineErrorException ex)
-        {
-            SearchStatus = L.T("Error en la búsqueda: ") + ex.Message;
-        }
-        catch (EngineFaultedException ex)
-        {
-            MarkEngineStopped(ex.Message);
-        }
-        finally
-        {
-            _searching--;
-        }
-    }
-
-    /// <summary>Avanza o retrocede entre coincidencias. Devuelve la página (base 0) y la posición vertical relativa, o null.</summary>
-    public (int Page, double Top)? NavigateMatch(int delta)
-    {
-        if (_matches.Count == 0) return null;
-        SetCurrentMatch(((_currentMatch + delta) % _matches.Count + _matches.Count) % _matches.Count);
-        if (_searchCts is null || _searchCts.IsCancellationRequested || !SearchStatus.StartsWith(L.T("Buscando"), StringComparison.Ordinal))
-        {
-            SearchStatus = L.F($"{_currentMatch + 1} de {_matches.Count}");
-        }
-        return CurrentMatchLocation();
-    }
-
-    public (int Page, double Top)? CurrentMatchLocation()
-    {
-        if (_currentMatch < 0 || _currentMatch >= _matches.Count) return null;
-        var (page, match) = _matches[_currentMatch];
-        return (page, Pages[page].MatchTop(match, _rotation));
-    }
-
-    private void SetCurrentMatch(int index)
-    {
-        if (_currentMatch >= 0 && _currentMatch < _matches.Count)
-        {
-            Pages[_matches[_currentMatch].Page].RefreshHighlights(_rotation, -1);
-        }
-        _currentMatch = index;
-        var (page, match) = _matches[index];
-        Pages[page].RefreshHighlights(_rotation, match);
-    }
-
-    public void ClearSearch()
-    {
-        _searchCts?.Cancel();
-        _searchCts = null;
-        _matches.Clear();
-        _currentMatch = -1;
-        SearchQuery = null;
-        SearchStatus = "";
-        foreach (var p in Pages)
-        {
-            if (p.SearchHits is null) continue;
-            p.SearchHits = null;
-            p.Highlights.Clear();
-        }
     }
 
     public async ValueTask DisposeAsync()

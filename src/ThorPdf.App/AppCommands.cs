@@ -58,6 +58,12 @@ public static class AppCommands
     public static readonly RoutedUICommand GoToPage = new(L.T("Ir a una página"), nameof(GoToPage), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.G, ModifierKeys.Control) });
 
+    public static readonly RoutedUICommand Back = new(L.T("Atrás"), nameof(Back), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.Left, ModifierKeys.Alt) });
+
+    public static readonly RoutedUICommand Forward = new(L.T("Adelante"), nameof(Forward), typeof(AppCommands),
+        new InputGestureCollection { new KeyGesture(Key.Right, ModifierKeys.Alt) });
+
     public static readonly RoutedUICommand Shortcuts = new(L.T("Atajos de teclado"), nameof(Shortcuts), typeof(AppCommands),
         new InputGestureCollection { new KeyGesture(Key.F1, ModifierKeys.Control) });
 

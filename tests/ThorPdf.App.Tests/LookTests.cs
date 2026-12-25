@@ -128,7 +128,7 @@ public sealed class LookTests
         Assert.True(doc.HasUnsavedChanges);
         Save(host, "documento-es-claro");
         var rail = Visuals(host).OfType<TabItem>().Where(t => Ui.GetGlyph(t).Length > 0).ToList();
-        Assert.Equal(6, rail.Count);
+        Assert.Equal(7, rail.Count);
         Assert.All(rail, t => Assert.Equal(Ui.GetGlyph(t), Visuals(t).OfType<TextBlock>().First().Text)); // cada panel, con su ícono
         var before = (doc.CurrentPage, doc.Zoom, doc.HasUnsavedChanges, doc.CanUndoAnnotation, doc.EngineProcessId);
 

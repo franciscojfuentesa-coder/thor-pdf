@@ -28,6 +28,7 @@ internal sealed class PreferencesWindow : Window
     private readonly Dictionary<string, RadioButton> _accents = [];
     private readonly TextBlock _previewName = HintBlock();
     private readonly List<Action<ThorTheme.AccentTone>> _samples = [];
+    private readonly CheckBox _smooth = new() { IsChecked = Preferences.SmoothScrolling, Margin = new Thickness(0, 12, 0, 0) };
     private readonly ComboBox _recentCount = new() { MinWidth = 88, VerticalAlignment = VerticalAlignment.Center };
 
     /// <param name="languageChanged">Pasa la ventana principal al idioma nuevo.</param>
@@ -52,7 +53,7 @@ internal sealed class PreferencesWindow : Window
         _reset.SetBinding(ContentProperty, new TExtension("Restablecer valores predeterminados"));
         _reset.Click += (_, _) =>
         {
-            if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales y a 10 archivos recientes?\n\n" +
+            if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales, al desplazamiento normal y a 10 archivos recientes?\n\n" +
                     "La lista de recientes y sus documentos abiertos no cambian."), L.T("Restablecer preferencias"))) RestoreDefaults();
         };
         var close = new Button { IsCancel = true, IsDefault = true, MinWidth = 96 };
@@ -78,7 +79,7 @@ internal sealed class PreferencesWindow : Window
             Children =
             {
                 top,
-                Card(new TExtension("Lectura del documento"), ReadingChoices(), Hint(new TExtension("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten."))),
+                Card(new TExtension("Lectura del documento"), ReadingChoices(), Hint(new TExtension("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten.")), SmoothPanel()),
                 Card(new TExtension("Color de acento"), AccentChoices(), Preview()),
                 Card(new TExtension("Comentarios"), AuthorPanel()),
                 Card(new TExtension("Archivos recientes"), RecentPanel()),
@@ -111,6 +112,7 @@ internal sealed class PreferencesWindow : Window
         _readings[Preferences.Reading].IsChecked = true;
         _accents[Preferences.Accent].IsChecked = true;
         _recentCount.SelectedItem = Preferences.RecentCount;
+        _smooth.IsChecked = Preferences.SmoothScrolling;
         Changed();
         if (focused) _language.Focus(); // el botón queda desactivado: el teclado sigue en la ventana
     }
@@ -354,6 +356,22 @@ internal sealed class PreferencesWindow : Window
                 },
             },
         };
+    }
+
+    private StackPanel SmoothPanel()
+    {
+        _smooth.SetBinding(ContentProperty, new TExtension("Desplazamiento suave"));
+        AutomationProperties.SetAutomationId(_smooth, "suave");
+        void Keep(object sender, RoutedEventArgs e)
+        {
+            bool on = _smooth.IsChecked == true;
+            if (Preferences.SmoothScrolling == on) return;
+            Preferences.SmoothScrolling = on;
+            Changed();
+        }
+        _smooth.Checked += Keep;
+        _smooth.Unchecked += Keep;
+        return new StackPanel { Children = { _smooth, Hint(new TExtension("La rueda del mouse, el panel táctil y las flechas deslizan la página en vez de saltar. Si Windows tiene apagadas las animaciones, no se usa.")) } };
     }
 
     private StackPanel AuthorPanel()

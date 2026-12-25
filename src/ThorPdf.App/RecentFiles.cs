@@ -2,12 +2,13 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ThorPdf.Core.Reading;
 
 namespace ThorPdf.App;
 
 /// <summary>
 /// Lista de archivos abiertos recientemente. Se guarda solo en este equipo (%LOCALAPPDATA%\ThorPdf\recientes.json):
-/// la ruta y la fecha de apertura de cada PDF, sin miniaturas ni contenido. Se muestran <see cref="Shown"/> (Preferencias) y se
+/// la ruta, la fecha de apertura y por dónde iba la lectura de cada PDF, sin miniaturas ni contenido. Se muestran <see cref="Shown"/> (Preferencias) y se
 /// recuerdan <see cref="Remembered"/>: al quitar uno, sube el siguiente. «Quitar» lo borra del registro; «No recordar»
 /// borra la lista y deja de anotar.
 /// </summary>
@@ -64,12 +65,48 @@ internal static class RecentFiles
         {
             var data = Load();
             if (!data.Enabled) return;
-            data.Items.RemoveAll(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
-            data.Items.Insert(0, new Item { Path = path, Opened = DateTime.Now });
+            var item = Find(data, path) ?? new Item(); // conserva por dónde iba la lectura
+            data.Items.Remove(item);
+            item.Path = path;
+            item.Opened = DateTime.Now;
+            data.Items.Insert(0, item);
             if (data.Items.Count > Remembered) data.Items.RemoveRange(Remembered, data.Items.Count - Remembered);
             Save(data);
         }
         Changed?.Invoke();
+    }
+
+    private static Item? Find(Data data, string path) => data.Items.Find(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Por dónde iba la lectura de ese archivo. Null si no se sabe o si el archivo cambió desde entonces: en otro contenido, la misma
+    /// página puede ser cualquier cosa.
+    /// </summary>
+    public static ReadingPlace? PlaceOf(string path, FileStamp now)
+    {
+        lock (Gate)
+        {
+            var data = Load();
+            return data.Enabled && Find(data, path) is { Place: { } place } item && item.Length == now.Length && item.Written == now.Written ? place : null;
+        }
+    }
+
+    /// <summary>Anota por dónde iba la lectura, solo de los que siguen en la lista: quitar uno, borrarla o no recordar también borra esto.</summary>
+    public static void SavePlaces(IReadOnlyList<(string Path, ReadingPlace Place, FileStamp Stamp)> places)
+    {
+        lock (Gate)
+        {
+            var data = Load();
+            if (!data.Enabled) return;
+            bool changed = false;
+            foreach (var (path, place, stamp) in places)
+            {
+                if (Find(data, path) is not { } item) continue;
+                (item.Place, item.Length, item.Written) = (place, stamp.Length, stamp.Written);
+                changed = true;
+            }
+            if (changed) Save(data);
+        }
     }
 
     public static void Remove(string path)
@@ -168,11 +205,16 @@ internal static class RecentFiles
     {
         public string Path { get; set; } = "";
         public DateTime Opened { get; set; }
+
+        /// <summary>Por dónde iba la lectura, y cómo era el archivo entonces.</summary>
+        public ReadingPlace? Place { get; set; }
+        public long Length { get; set; }
+        public DateTime Written { get; set; }
     }
 }
 
 [JsonSerializable(typeof(RecentFiles.Data))]
-[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 internal sealed partial class RecentJson : JsonSerializerContext;
 
 /// <summary>Un archivo reciente tal como se muestra en la pantalla de inicio.</summary>

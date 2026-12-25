@@ -117,7 +117,7 @@ public partial class MainWindow
     {
         if (GetPagesHost() is not { } host || !ViewerArea.IsAncestorOf(host) || host.ActualWidth <= 0) return;
         double total = ViewerArea.ActualWidth, bar = PagePill.ActualWidth;
-        PageBarFirst.Visibility = PageBarLast.Visibility = total < 820 ? Visibility.Collapsed : Visibility.Visible;
+        PageBarFirst.Visibility = PageBarLast.Visibility = total < (PageBarBack.Visibility == Visibility.Visible ? 890 : 820) ? Visibility.Collapsed : Visibility.Visible;
         _viewerLeft = host.TransformToAncestor(ViewerArea).Transform(default).X;
         double x = Math.Clamp(_viewerLeft + (host.ActualWidth - bar) / 2, 0, Math.Max(0, total - bar));
         PagePill.Margin = new Thickness(Math.Round(x), 0, 0, Preferences.PageBarPinned ? 8 : 18);
@@ -145,7 +145,7 @@ public partial class MainWindow
                 PageBox.SelectAll();
                 return;
             }
-            GoToPage(page);
+            JumpTo(page);
         }
         FocusViewer(); // después, las flechas mueven el documento
         UpdatePageBox();

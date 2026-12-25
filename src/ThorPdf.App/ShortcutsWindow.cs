@@ -16,6 +16,7 @@ internal sealed class ShortcutsWindow : Window
             ("↑ / ↓", L.T("Desplazar")), ("← / →", L.T("Página anterior o siguiente")),
             ("AvPág / Espacio", L.T("Avanzar una pantalla")), ("RePág / Mayús+Espacio", L.T("Retroceder una pantalla")),
             ("Inicio / Fin", L.T("Primera o última página")), ("Ctrl+G", L.T("Ir a una página")),
+            ("Alt+← / Alt+→", L.T("Volver a donde estaba, o ir adelante (también con los botones laterales del mouse)")),
         ]),
         (L.T("Ver"),
         [

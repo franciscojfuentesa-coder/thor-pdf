@@ -36,6 +36,8 @@
         <CommandBinding Command="local:AppCommands.About" Executed="About_Executed" />
         <CommandBinding Command="local:AppCommands.Shortcuts" Executed="Shortcuts_Executed" />
         <CommandBinding Command="local:AppCommands.GoToPage" Executed="GoToPage_Executed" CanExecute="HasDocument_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Back" Executed="Back_Executed" CanExecute="Back_CanExecute" />
+        <CommandBinding Command="local:AppCommands.Forward" Executed="Forward_Executed" CanExecute="Forward_CanExecute" />
         <CommandBinding Command="local:AppCommands.RotateRight" Executed="RotateRight_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.RotateLeft" Executed="RotateLeft_Executed" CanExecute="HasDocument_CanExecute" />
         <CommandBinding Command="local:AppCommands.Properties" Executed="Properties_Executed" CanExecute="HasDocument_CanExecute" />
@@ -1254,6 +1256,28 @@
                                                        Visibility="{Binding HasAttachments, Converter={StaticResource InverseBoolToVisibility}}" />
                                         </Grid>
                                     </TabItem>
+                                    <TabItem x:Name="SearchTab" Style="{StaticResource Thor.RailTab}" local:Ui.Glyph="&#xE721;" ToolTip="{local:T 'Resultados de la búsqueda'}" AutomationProperties.Name="{local:T 'Resultados de la búsqueda'}">
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Top" Content="{local:T 'Buscar en el documento…'}" Margin="4,6,4,2" Command="ApplicationCommands.Find" ToolTip="{local:T 'Buscar (Ctrl+F)'}" />
+                                            <TextBlock DockPanel.Dock="Top" Text="{Binding SearchSummary}" Margin="8,6,8,2" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Thor.SubText}" />
+                                            <Button DockPanel.Dock="Top" Style="{StaticResource Thor.ToolButton}" HorizontalAlignment="Left" Margin="4,0" Content="{local:T 'Detener'}" Click="SearchStop_Click"
+                                                    ToolTip="{local:T 'Detiene la búsqueda y conserva lo encontrado'}" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
+                                            <ListBox x:Name="SearchResults" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult, Mode=OneWay}" Background="Transparent" BorderThickness="0" Padding="2,0"
+                                                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource Thor.CommentItem}"
+                                                     SelectionChanged="SearchResults_SelectionChanged" MouseLeftButtonUp="SearchResults_MouseUp"
+                                                     AutomationProperties.Name="{local:T 'Resultados de la búsqueda'}">
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Background="Transparent">
+                                                            <TextBlock Text="{Binding PageText}" FontSize="11" Foreground="{DynamicResource Thor.SubText}" />
+                                                            <TextBlock TextWrapping="Wrap" FontSize="12.5" MaxHeight="52" TextTrimming="CharacterEllipsis"><Run Text="{Binding Before, Mode=OneWay}" /><Run Text="{Binding Match, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource Thor.AccentText}" /><Run Text="{Binding After, Mode=OneWay}" /></TextBlock>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </DockPanel>
+                                    </TabItem>
                                 </TabControl>
                             </Border>
                             <!-- Borde del panel: arrastrar cambia el ancho; doble clic lo restablece -->
@@ -1272,15 +1296,21 @@
                                 <!-- Barra de búsqueda -->
                                 <Border Grid.Row="0" Padding="10,6" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Thor.Border}" Background="{DynamicResource Thor.Surface}"
                                         Visibility="{Binding IsSearchOpen, Converter={StaticResource BoolToVisibility}}">
-                                    <StackPanel Orientation="Horizontal">
+                                    <WrapPanel>
                                         <TextBox x:Name="SearchBox" Width="280" VerticalContentAlignment="Center" KeyDown="SearchBox_KeyDown"
                                                  MaxLength="256" AutomationProperties.Name="{local:T 'Texto a buscar'}" ToolTip="{local:T 'Enter: buscar o siguiente · Mayús+Enter: anterior · Esc: cerrar'}" />
                                         <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE70E;" Margin="6,0,0,0" Command="local:AppCommands.FindPrevious" ToolTip="{local:T 'Anterior (Mayús+F3)'}" AutomationProperties.Name="{local:T 'Coincidencia anterior'}" />
                                         <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE70D;" Command="local:AppCommands.FindNext" ToolTip="{local:T 'Siguiente (F3)'}" AutomationProperties.Name="{local:T 'Siguiente coincidencia'}" />
                                         <CheckBox Content="{local:T 'Coincidir mayúsculas'}" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding MatchCase}" />
-                                        <TextBlock Text="{Binding SearchStatus}" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="160" />
+                                        <CheckBox Content="{local:T 'Distinguir tildes'}" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding MatchAccents}"
+                                                  ToolTip="{local:T 'Sin marcar, «pagina» también encuentra «página». La ñ siempre es distinta de la n.'}" />
+                                        <Button Style="{StaticResource Thor.ToolButton}" Margin="8,0,0,0" Content="{local:T 'Ver lista'}" Click="SearchList_Click"
+                                                ToolTip="{local:T 'Muestra todos los resultados en el panel lateral'}" />
+                                        <Button Style="{StaticResource Thor.ToolButton}" Margin="4,0,0,0" Content="{local:T 'Detener'}" Click="SearchStop_Click"
+                                                ToolTip="{local:T 'Detiene la búsqueda y conserva lo encontrado'}" Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="{Binding SearchStatus}" Margin="12,0,0,0" VerticalAlignment="Center" MinWidth="110" AutomationProperties.LiveSetting="Polite" />
                                         <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE711;" Margin="8,0,0,0" Click="SearchClose_Click" ToolTip="{local:T 'Cerrar búsqueda (Esc)'}" AutomationProperties.Name="{local:T 'Cerrar búsqueda'}" />
-                                    </StackPanel>
+                                    </WrapPanel>
                                 </Border>
 
                                 <ItemsControl Grid.Row="1" x:Name="PagesHost" ItemsSource="{Binding Rows}"
@@ -1420,6 +1450,10 @@
                     <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.18" Direction="270" />
                 </Border.Effect>
                 <StackPanel Orientation="Horizontal">
+                    <Button x:Name="PageBarBack" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE72B;" Command="local:AppCommands.Back" Visibility="Collapsed"
+                            ToolTip="{local:T 'Atrás: volver a donde estaba (Alt+←)'}" AutomationProperties.Name="{local:T 'Atrás'}" />
+                    <Button x:Name="PageBarForward" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE72A;" Command="local:AppCommands.Forward" Visibility="Collapsed"
+                            ToolTip="{local:T 'Adelante (Alt+→)'}" AutomationProperties.Name="{local:T 'Adelante'}" />
                     <Button x:Name="PageBarFirst" Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE892;" Command="NavigationCommands.FirstPage"
                             ToolTip="{local:T 'Primera página (Inicio)'}" AutomationProperties.Name="{local:T 'Primera página'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE76B;" Command="NavigationCommands.PreviousPage"
