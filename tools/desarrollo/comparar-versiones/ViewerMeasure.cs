@@ -228,6 +228,11 @@ public sealed class ViewerMeasure
             var clock = Stopwatch.StartNew();
             var doc = Open(w, input);
             Add("abrir_y_ver_ms", clock.Elapsed.TotalMilliseconds);
+            Add("f_leer_ms", doc.OpenDetail.Read);
+            Add("f_motor_ms", doc.OpenDetail.Engine);
+            Add("f_interpretar_ms", doc.OpenDetail.Parse);
+            Add("f_abierto_ms", doc.OpenMilliseconds);
+            Add("f_primera_pagina_ms", doc.FirstPageMilliseconds);
             int pid = doc.EngineProcessId!.Value;
             var scroller = Scroller(w);
             Pause(300);
@@ -378,6 +383,10 @@ public sealed class ViewerMeasure
                 // Página, zoom y cambios siguen donde estaban.
                 int lost = docs.Where((d, i) => d.CurrentPage != before[i].CurrentPage || Math.Abs(d.Zoom - before[i].Zoom) > 0.001).Count();
                 Add($"p{count}_posicion_perdida", lost);
+                for (int k = 0; k < docs.Count; k++)
+                {
+                    if (docs[k].CurrentPage != before[k].CurrentPage) File.AppendAllText(Path.Combine(Path.GetTempPath(), "thor-perdidas.txt"), $"{count} pestañas, la {k}: pedida {11 + k}, antes {before[k].CurrentPage}, después {docs[k].CurrentPage}, zoom {docs[k].Zoom}\n");
+                }
                 Add($"p{count}_cambios_perdidos", docs.Take(2).Count(d => !d.HasUnsavedChanges || d.IsHibernated));
             close:
                 foreach (var d in docs)
