@@ -147,7 +147,7 @@ jobs:
           for f in capturas/*.jpg; do [ -f "$f" ] && base64 -w 4000 "$f" | sed "s/^/[VISTA] $(basename "$f") /"; done
           if ! grep -q "\[RESULTADO\] .* 0 fallidas" resultado.txt; then
             adb logcat -d | grep -E "ActivityManager.*thorpdf" | tail -n 60
-            adb logcat -d | grep -iE "thorpdf|mono|dotnet|AndroidRuntime|libc  |DEBUG  |avc: denied" | grep -v "avc:.*untrusted_app" | tail -n 200
+            adb logcat -d | grep -iE "thorpdf|mono|dotnet|AndroidRuntime|libc  |DEBUG  |avc: denied" | grep -vE "avc:.*untrusted_app|monodroid-assembly" | tail -n 400
             echo "::error::Hay pruebas de Android que no pasaron (API ${{ matrix.api }})."; exit 1
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
