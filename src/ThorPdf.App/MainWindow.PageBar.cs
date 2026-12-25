@@ -121,7 +121,13 @@ public partial class MainWindow
         int extra = new[] { PageBarBack, PageBarForward, PageBarComments }.Count(b => b.Visibility == Visibility.Visible);
         PageBarFirst.Visibility = PageBarLast.Visibility = total < 820 + 36 * extra ? Visibility.Collapsed : Visibility.Visible;
         // Lo que piden sus botones y no su ancho actual: al aparecer «Atrás», el margen de antes la recorta y no se notaría que ya no cabe ahí.
-        double bar = ((Panel)PagePill.Child).Children.Cast<UIElement>().Sum(c => c.DesiredSize.Width) + PagePill.Padding.Left + PagePill.Padding.Right + 2;
+        double bar = PagePill.Padding.Left + PagePill.Padding.Right + 2;
+        foreach (UIElement child in ((Panel)PagePill.Child).Children)
+        {
+            if (child.Visibility != Visibility.Visible) continue;
+            if (!child.IsMeasureValid) child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); // recién aparece: todavía no se sabe cuánto mide
+            bar += child.DesiredSize.Width;
+        }
         _viewerLeft = host.TransformToAncestor(ViewerArea).Transform(default).X;
         double x = Math.Clamp(_viewerLeft + (host.ActualWidth - bar) / 2, 0, Math.Max(0, total - bar));
         PagePill.Margin = new Thickness(Math.Round(x), 0, 0, Preferences.PageBarPinned ? 8 : 18);
