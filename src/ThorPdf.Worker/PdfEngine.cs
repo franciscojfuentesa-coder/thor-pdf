@@ -430,15 +430,16 @@ internal sealed partial class PdfEngine : IDisposable
     }
 
     /// <summary>
-    /// Dónde está lo buscado, en caracteres de la página. Con las tildes tal cual lo busca PDFium; sin distinguirlas, THOR, porque PDFium
-    /// no sabe hacerlo.
+    /// Dónde está lo buscado, en caracteres de la página. Lo normal lo busca PDFium. Sin distinguir tildes, o con letras que no son inglesas
+    /// sin distinguir mayúsculas, lo hace THOR: PDFium no sabe lo primero y, en Windows, no ve que «PÁGINA» es «página».
     /// </summary>
     private static unsafe List<(int Start, int Count)> FindIn(IntPtr text, SearchPageRequest request, ref IntPtr find, ref uint[]? chars)
     {
-        if (request.IgnoreAccents && SearchText.Query(request.Query, request.MatchCase, matchAccents: false) is { Length: > 0 } plain)
+        bool own = request.IgnoreAccents || (!request.MatchCase && request.Query.Any(c => c > 127));
+        if (own && SearchText.Query(request.Query, request.MatchCase, !request.IgnoreAccents) is { Length: > 0 } plain)
         {
             chars = CodePoints(text);
-            return SearchText.From(chars, request.MatchCase, matchAccents: false).Find(plain, request.WholeWord, Limits.MaxSearchRectsPerPage);
+            return SearchText.From(chars, request.MatchCase, !request.IgnoreAccents).Find(plain, request.WholeWord, Limits.MaxSearchRectsPerPage);
         }
         var found = new List<(int, int)>();
         uint flags = (request.MatchCase ? FPDF_MATCHCASE : 0) | (request.WholeWord ? FPDF_MATCHWHOLEWORD : 0);

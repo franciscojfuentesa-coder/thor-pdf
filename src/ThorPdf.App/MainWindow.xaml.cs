@@ -433,9 +433,10 @@ public partial class MainWindow : Window
                 ReturnToParagraph(editing);
                 return;
             }
-            // El visor es el mismo para todas las pestañas: antes de que muestre la nueva, se anota por dónde iba la que se deja.
+            // El visor es el mismo para todas las pestañas, y a esta altura WPF ya le puso el documento nuevo: el lugar del que se deja es el
+            // último que se anotó al desplazarlo.
             StopGlide();
-            if (_lastCurrent is { } left && left != Current && _documents.Contains(left)) left.Place = CapturePlace(left);
+            if (_lastCurrent is { } left && left != Current) left.PlaceShown = false;
             if (Current is { IsLoaded: true } arrived && arrived != _lastCurrent) Dispatcher.InvokeAsync(() => ShowLastPlace(arrived), DispatcherPriority.DataBind);
             // Cambiar de documento cierra la revisión de campos (no se crea nada).
             if (NoteOpen && Current != _noteDoc) _ = FinishNoteAsync();
@@ -561,7 +562,12 @@ public partial class MainWindow : Window
             _lastViewerSize = size;
             if (doc.AutoFitView && doc.Mode != ViewMode.Continuous) ScheduleRefit(doc);
         }
-        if (doc.Mode == ViewMode.SinglePage) { UpdatePageBox(); return; }
+        if (doc.Mode == ViewMode.SinglePage)
+        {
+            KeepPlace(doc);
+            UpdatePageBox();
+            return;
+        }
 
         // Página actual = la primera cuyo borde inferior pasa del primer tercio del área visible.
         double threshold = scroller.ViewportHeight / 3;
@@ -577,6 +583,7 @@ public partial class MainWindow : Window
                 }
             }
         }
+        KeepPlace(doc);
         UpdatePageBox();
     }
 
@@ -712,6 +719,8 @@ public partial class MainWindow : Window
         Dispatcher.InvokeAsync(() =>
         {
             if (move != _move || doc != Current) return; // entre medio se pidió otro lugar
+            // Con páginas de varios tamaños, o después de cambiar el zoom, WPF calcula mal lo que no ha armado y se queda corto.
+            if (RowArea(host, scroller, row) is null) ScrollToRow(doc, host, scroller, row, _ => inside - 8);
             FrameworkElement? target = _pageElements.TryGetValue(doc.Pages[index], out var el) ? el : null;
             if (target is not null && TopWithin(target, scroller) is { } y)
             {

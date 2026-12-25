@@ -336,7 +336,7 @@ public sealed class ReadingPlaceTests : IDisposable
         Assert.Equal(120, doc.Results.Count); // «Página» y «pagina» en cada una
         Assert.Equal("1 de 120", doc.SearchStatus);
         Assert.Equal("120 coincidencias en 60 páginas", doc.SearchSummary);
-        Assert.Equal(doc.Results.Select(r => (r.Page, r.Text)).Distinct().Count(), doc.Results.Count);
+        Assert.Equal(doc.Results.Select(r => (r.Page, r.Text, r.Start)).Distinct().Count(), doc.Results.Count);
         Assert.All(doc.Results, (r, i) => Assert.Equal((i, i / 2), (r.Index, r.Page)));
         Assert.Equal(["Página", "pagina"], doc.Results.Take(2).Select(r => r.Match));
 

@@ -29,7 +29,7 @@ internal sealed class ShortcutsWindow : Window
             ("Ctrl+O", L.T("Abrir PDF")), ("Ctrl+S", L.T("Guardar")), ("Ctrl+Mayús+S", L.T("Guardar como")), ("Ctrl+P", L.T("Imprimir")),
             ("Ctrl+D", L.T("Propiedades del documento")), ("Ctrl+T", L.T("Inicio y archivos recientes")), ("Ctrl+Tab / Ctrl+Mayús+Tab", L.T("Pestaña siguiente o anterior")),
             ("Ctrl+W", L.T("Cerrar la pestaña (también con el botón central del mouse)")), ("Ctrl+Mayús+T", L.T("Volver a abrir la última pestaña cerrada")),
-            ("Ctrl+Mayús+RePág / AvPág", L.T("Mover la pestaña (también arrastrándola)")),
+            ("Ctrl+Mayús+RePág / Ctrl+Mayús+AvPág", L.T("Mover la pestaña (también arrastrándola)")),
         ]),
         (L.T("Buscar y copiar"),
         [

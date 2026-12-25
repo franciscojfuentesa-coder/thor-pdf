@@ -222,6 +222,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     /// <summary>Por dónde iba la lectura la última vez que se vio esta pestaña o, recién abierta, la última vez que se leyó el archivo.</summary>
     internal ReadingPlace? Place { get; set; }
 
+    /// <summary>Está a la vista y ya en su lugar: desde aquí, desplazar cambia <see cref="Place"/>.</summary>
+    internal bool PlaceShown { get; set; }
+
     /// <summary>Atrás y adelante de esta pestaña.</summary>
     internal NavigationHistory History { get; } = new();
 

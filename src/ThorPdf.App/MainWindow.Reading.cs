@@ -30,6 +30,7 @@ public partial class MainWindow
     internal ReadingPlace? CapturePlace(DocumentViewModel doc)
     {
         if (!doc.IsLoaded || doc.PageCount == 0) return null;
+        if (!doc.PlaceShown) return doc.Place;
         if (GetPagesHost() is not { } host || host.DataContext != doc || GetScroller() is not { ViewportHeight: > 0 } scroller) return doc.Place;
         int row = Math.Clamp(doc.RowIndexOf(doc.CurrentPage - 1), 0, doc.Rows.Count - 1);
         while (row > 0 && RowArea(host, scroller, row - 1) is { } above && above.Top + above.Height > 0) row--;
@@ -67,13 +68,30 @@ public partial class MainWindow
         host.UpdateLayout();
 
         int row = doc.RowIndexOf(place.Page - 1);
+        ScrollToRow(doc, host, scroller, row, height => place.Top * height);
+        scroller.ScrollToHorizontalOffset(Math.Max(0, place.Left * scroller.ExtentWidth - scroller.ViewportWidth / 2));
+        doc.CurrentPage = FirstInView(doc, host, scroller, row) ?? place.Page;
+        doc.Place = place;
+        UpdateToolbar();
+    }
+
+    /// <summary>Al desplazar: por dónde va la lectura. Recién abierto o al volver a su pestaña no cuenta hasta que se muestre el lugar guardado.</summary>
+    private void KeepPlace(DocumentViewModel doc)
+    {
+        if (doc.PlaceShown) doc.Place = CapturePlace(doc);
+    }
+
+    /// <summary>Lleva una fila al borde superior del visor, aunque todavía no esté armada.</summary>
+    /// <param name="inside">Cuánto de la fila queda arriba del borde, según su alto.</param>
+    private static void ScrollToRow(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int row, Func<double, double> inside)
+    {
         for (int attempt = 0; attempt < 6; attempt++)
         {
             double distance;
             bool built = false;
             if (RowArea(host, scroller, row) is { } area)
             {
-                distance = area.Top + place.Top * area.Height;
+                distance = area.Top + inside(area.Height);
                 built = true;
             }
             else if (BuiltRow(doc, host, scroller, row) is { } near)
@@ -82,7 +100,7 @@ public partial class MainWindow
                 distance = near.Top;
                 for (int i = near.Row; i < row; i++) distance += doc.Rows[i].Height + PageViewModel.Gap;
                 for (int i = near.Row; i > row; i--) distance -= doc.Rows[i - 1].Height + PageViewModel.Gap;
-                distance += place.Top * doc.Rows[row].Height;
+                distance += inside(doc.Rows[row].Height);
             }
             else break;
             if (built && Math.Abs(distance) < 0.5) break;
@@ -91,10 +109,6 @@ public partial class MainWindow
             host.UpdateLayout();
             if (built && scroller.VerticalOffset == before) break; // el final del documento
         }
-        scroller.ScrollToHorizontalOffset(Math.Max(0, place.Left * scroller.ExtentWidth - scroller.ViewportWidth / 2));
-        doc.CurrentPage = FirstInView(doc, host, scroller, row) ?? place.Page;
-        doc.Place = place;
-        UpdateToolbar();
     }
 
     private static (int Row, double Top)? BuiltRow(DocumentViewModel doc, ItemsControl host, ScrollViewer scroller, int around)
@@ -127,6 +141,7 @@ public partial class MainWindow
         if (doc != Current || !doc.IsLoaded) return; // se hará cuando se la mire
         if (doc.Place is { } place && place.IsValid(doc.PageCount)) ShowPlace(doc, place);
         else FitWidth(doc);
+        doc.PlaceShown = true;
     }
 
     /// <summary>Anota en los recientes por dónde iba la lectura, si se recuerdan y el archivo sigue siendo el que se leyó.</summary>
