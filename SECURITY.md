@@ -90,8 +90,10 @@ aparte, con un nombre que no exista.
 
 ## Programas externos (fuera del aislamiento)
 
-- **PDF → Excel, Word y PowerPoint** se hacen sin Office: el motor aislado entrega las palabras con su posición y THOR
-  arma el archivo. Los archivos generados no llevan macros ni metadatos.
+- **PDF → Excel, Word y PowerPoint** se hacen sin Office: el motor aislado entrega las palabras, los dibujos y las
+  imágenes con su posición y THOR arma el archivo. Los archivos generados no llevan macros, fórmulas ni metadatos, y solo
+  conservan vínculos web y de correo (en Excel, ninguno). Desde la 1.3.9 no incluyen el texto tapado, recortado, invisible
+  o de capas apagadas; en las versiones anteriores sí pasaba.
 - **Office → PDF** (y PDF → Word, cuando Word está instalado) usa Microsoft Office o LibreOffice instalados por el
   usuario. Esos programas corren **fuera del aislamiento**, con los permisos del usuario (pueden leer sus archivos y
   usar la red). THOR lo advierte antes de la primera conversión de cada sesión, y los abre sin ventana, en solo

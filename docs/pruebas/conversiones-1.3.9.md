@@ -92,6 +92,18 @@ La planilla sigue en una segunda página. «Solo las tablas» entrega dos hojas,
 - Las páginas sin texto quedan como imagen. Con OCR antes, su texto se puede convertir.
 - El parecido se midió con LibreOffice.
 
+## Office a PDF sin Office ni LibreOffice
+
+Hoy hace falta uno de los dos. Se miró si THOR podría hacerlo solo. Es un análisis, no una prueba:
+
+| Camino | Qué implica |
+|---|---|
+| Incluir LibreOffice en THOR | La licencia lo permite, pero suma cientos de MB a un programa de 257 MB, y otro lector complejo que mantener aislado y al día. No conviene |
+| Un lector propio de Word | Posible para documentos sencillos: `Core` ya escribe ese formato y el motor ya dibuja texto. Repartir líneas y páginas igual que Word es lo difícil, y no quedaría idéntico |
+| Un lector propio de Excel y PowerPoint | Mucho más trabajo y peor resultado, por las fórmulas, los gráficos y los temas |
+
+Si alguna vez interesa: empezar por Word sencillo, con una prueba pequeña y su medición antes de decidir. No está en la hoja de ruta.
+
 ## Repetirlo
 
 `corpus.py`, `corpus_tablas.py` y `corpus_programas.py` hacen los documentos; `evaluar.py`, `evaluar_excel.py` y `evaluar_otros.py` los comparan con lo convertido. Están en `tools/desarrollo/conversiones/`.
