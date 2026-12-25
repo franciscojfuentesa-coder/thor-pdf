@@ -438,7 +438,7 @@ public sealed class ReadingPlaceTests : IDisposable
         Assert.True(old.IsCompletedSuccessfully);
         Assert.Equal(20, doc.Results.Count);
         Assert.All(doc.Results, r => Assert.Equal("aguja", r.Match));
-        _output.WriteLine($"[MEDICION] Buscar en 2.000 páginas: {clock.ElapsedMilliseconds} ms; espera más larga de la ventana: {longest:0} ms");
+        Report($"Buscar en 2.000 páginas: {clock.ElapsedMilliseconds} ms; espera más larga de la ventana: {longest:0} ms");
         Assert.True(longest < 1000, $"La ventana dejó de responder {longest:0} ms.");
 
         // Detener conserva lo encontrado.
@@ -457,7 +457,7 @@ public sealed class ReadingPlaceTests : IDisposable
         Watch(doc.SearchAsync("e", () => { }));
         Assert.Equal(Limits.MaxSearchListed, doc.Results.Count);
         long grown = GC.GetTotalMemory(true) - memory;
-        _output.WriteLine($"[MEDICION] Más de 100.000 coincidencias: {clock.ElapsedMilliseconds} ms; memoria de la ventana: +{grown / 1048576.0:0.0} MB");
+        Report($"Más de 100.000 coincidencias: {clock.ElapsedMilliseconds} ms; memoria de la ventana: +{grown / 1048576.0:0.0} MB");
         Assert.True(grown < 40L << 20);
         Assert.Contains("primeras 5000", doc.SearchSummary, StringComparison.Ordinal);
     });
@@ -520,7 +520,7 @@ public sealed class ReadingPlaceTests : IDisposable
         Assert.Equal(before + 30 * notch, scroller.VerticalOffset, 3.0);
         for (int i = 1; i < offsets.Count; i++) Assert.True(offsets[i] >= offsets[i - 1] - 0.01, $"Retrocedió de {offsets[i - 1]} a {offsets[i]}.");
         frames.Sort();
-        _output.WriteLine($"[MEDICION] Desplazamiento suave: {frames.Count} cuadros; mediana {frames[frames.Count / 2]:0.0} ms, percentil 95 {frames[frames.Count * 95 / 100]:0.0} ms; CPU {busy:0} ms en {clock.ElapsedMilliseconds} ms");
+        Report($"Desplazamiento suave: {frames.Count} cuadros; mediana {frames[frames.Count / 2]:0.0} ms, percentil 95 {frames[frames.Count * 95 / 100]:0.0} ms; CPU {busy:0} ms en {clock.ElapsedMilliseconds} ms");
 
         // Cambiar de sentido, y detenerse en el comienzo.
         Wheel(-1200);
@@ -552,7 +552,7 @@ public sealed class ReadingPlaceTests : IDisposable
             System.Windows.Threading.Dispatcher.CurrentDispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.SystemIdle);
             Thread.Sleep(50);
         }
-        _output.WriteLine($"[MEDICION] En reposo con desplazamiento suave: {(self.TotalProcessorTime - cpu).TotalMilliseconds:0} ms de CPU en 1,5 s");
+        Report($"En reposo con desplazamiento suave: {(self.TotalProcessorTime - cpu).TotalMilliseconds:0} ms de CPU en 1,5 s");
 
         // Windows con las animaciones apagadas: como siempre.
         MainWindow.AnimationsAllowed = () => false;
@@ -561,4 +561,11 @@ public sealed class ReadingPlaceTests : IDisposable
         WpfThread.Pump();
         Assert.Equal((48.0, 24.0, 300.0), (MainWindow.WheelDistance(-120, 3, 800), MainWindow.WheelDistance(-60, 3, 800), MainWindow.WheelDistance(-120, -1, 300)));
     });
+
+    /// <summary>Una medida: en la salida de la prueba y, en la compilación de GitHub, también en el registro.</summary>
+    private void Report(string line)
+    {
+        _output.WriteLine(line);
+        DocumentNoticesTests.Report(line);
+    }
 }

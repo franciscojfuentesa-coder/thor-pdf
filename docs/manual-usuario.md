@@ -13,7 +13,9 @@
 | Quiero… | Dónde |
 |---|---|
 | Abrir un PDF | Inicio › Abrir (Ctrl+O) o arrastrar el archivo a la ventana |
-| Buscar texto | Ctrl+F |
+| Buscar texto | Ctrl+F. Abajo del cuadro, la lista de resultados con su página |
+| Seguir donde iba | Abra el archivo: vuelve al mismo lugar, con su zoom |
+| Volver después de seguir un enlace | Alt+←, el botón lateral del mouse o la flecha de la barra de página |
 | Resaltar, comentar, dibujar, agregar cuadros de texto | Comentar |
 | Cambiar el texto o las imágenes del documento | Editar › Editar texto / Imágenes |
 | Firmar con mi firma manuscrita | Comentar › Firmar |
@@ -39,6 +41,11 @@
 | Ctrl+0 / Ctrl+1 / Ctrl+2 | Ajustar a la página / tamaño real / ajustar al ancho |
 | Ctrl+Tab / Ctrl+Mayús+Tab | Pestaña siguiente o anterior |
 | Ctrl+G | Ir a una página |
+| Alt+← / Alt+→ | Atrás y adelante: vuelve a donde estaba antes de un enlace, el índice, un resultado o un salto de página |
+| F3 / Mayús+F3 | Resultado siguiente o anterior |
+| Ctrl+Mayús+T | Volver a abrir la última pestaña cerrada |
+| Ctrl+Mayús+RePág / AvPág | Mover la pestaña a la izquierda o a la derecha |
+| Ctrl+Y | Rehacer un comentario deshecho |
 | Ctrl+W | Cerrar la pestaña (también con el botón central del mouse) |
 | Ctrl+F1 | Ver todos los atajos |
 | F4 | Contraer o desplegar el panel lateral |
@@ -52,7 +59,12 @@
   botón del alfiler la deja fija debajo del documento. La página, el zoom y el modo de vista se ven siempre en la barra de estado.
 - **Panel lateral:** arrastre su borde derecho para cambiar el ancho; doble clic lo restablece.
 - **Pestañas:** un punto antes del nombre indica cambios sin guardar. Con el botón derecho puede cerrar varias, copiar la ruta o abrir
-  la ubicación del archivo. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
+  la ubicación del archivo. Arrástrelas para cambiarlas de orden (Esc lo cancela). Ctrl+Mayús+T vuelve a abrir la última que cerró, en el mismo lugar, pero no
+  los cambios que decidió no guardar. THOR olvida las cerradas al salir. Si varios nombres empiezan igual y no caben, se ve también la parte que los distingue.
+- **Lugar de lectura:** al volver a abrir un PDF sigue donde lo dejó. Se guarda junto a los recientes: al quitar un archivo de la lista, borrarla o no
+  recordarla, también se borra. Si el archivo cambió, se abre desde el principio.
+- **Buscar:** «pagina» también encuentra «página»; marque «Distinguir tildes» para lo exacto. La ñ nunca se confunde con la n. La lista muestra un fragmento de
+  cada resultado, y se puede detener la búsqueda sin perder lo encontrado.
 - **Recientes:** el buscador de Inicio mira el nombre y la carpeta de los últimos 20 archivos. Lo que escriba no se guarda.
 
 ## Notas y comentarios
@@ -60,6 +72,13 @@
 - **Leer o cambiar un comentario:** haga clic en la nota, o elija el comentario en el panel Comentarios. Ctrl+Enter aplica, Esc cancela. Si
   hace clic en otra parte, lo escrito también se aplica; Ctrl+Z lo deshace. La flecha doble de la tarjeta la amplía.
 - **Mover una nota:** arrástrela.
+- **Cambiar el color de una nota:** en su tarjeta. Conserva autor, respuestas y estado. Los íconos que dibujó otro programa no se cambian.
+- **Ordenar la lista:** por página, por fecha (más recientes o más antiguos primero) o por autor.
+- **Resolver varios juntos:** «Elegir varios comentarios», marque los que quiera y pulse Resolver o Reabrir. THOR dice cuántos cambió y si alguno estaba bloqueado.
+  Un solo Ctrl+Z los deshace todos.
+- **Pendientes por página:** la miniatura muestra cuántas conversaciones quedan sin resolver.
+- **Dejar de ver los comentarios:** «Ocultar comentarios» los saca solo de la pantalla. Siguen en el PDF, al imprimir y al compartirlo: para quitarlos use
+  Proteger › Limpiar datos ocultos.
 - **Responder:** botón Responder, en la tarjeta o en el panel. Las respuestas quedan debajo del comentario y se pueden contraer, cambiar o
   eliminar.
 - **Resolver y reabrir:** en la tarjeta o en el panel. En la página, el comentario conserva su color y lleva una marca verde (solo en
@@ -84,7 +103,9 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Lectura del documento:** original, sepia, oscuro o gris suave (también en Inicio › Lectura). Solo cambia la pantalla: el
   PDF, la impresión y lo que exporte no cambian. En oscuro, las fotografías no se invierten.
 - **Color de acento:** siete tonos, todos con contraste comprobado en claro y en oscuro.
-- **Comentarios:** el nombre que llevarán los nuevos (opcional).
+- **Desplazamiento suave:** la rueda, el panel táctil y las flechas deslizan la página. Viene apagado, y no se usa si Windows tiene apagadas las animaciones.
+- **Comentarios:** el nombre que llevarán los nuevos (opcional) y su tamaño en pantalla: normal, grande o muy grande. El PDF no cambia.
+- **Conversión a Word:** avisar o no antes de convertir en un equipo sin Microsoft Word.
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.

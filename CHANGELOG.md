@@ -2,6 +2,51 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.7-beta.3] — 2026-12-25
+
+Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.7.md](docs/pruebas/resultados-1.3.7.md).
+
+### Añadido
+
+- **Comentarios:** ordenar por página, fecha o autor; elegir varios para resolverlos o reabrirlos juntos, con un solo Ctrl+Z; pendientes por página en las miniaturas. El borrador de una
+  respuesta se conserva al cambiar de filtro.
+- **Ocultar comentarios** en pantalla, sin quitarlos del PDF.
+- **Páginas sin texto en Word:** pasan como imagen en vez de quedar vacías.
+- **Aviso al convertir sin Microsoft Word**, que se puede silenciar y volver a activar en Preferencias. Si Word está pero falla, THOR ofrece su propio conversor.
+
+### Corregido
+
+- **Word y Excel con palabras partidas** («O bj e t i vo s»): pasaba cuando el PDF declara un tamaño de letra y lo escala aparte.
+- **Ícono de las notas en páginas giradas:** algunos lectores no lo dibujaban. Vale para las notas nuevas o a las que se les cambie el color.
+- La barra de página se salía del borde al aparecer «Atrás» y «Adelante», y el texto de algunos botones quedaba corrido.
+
+## [1.3.7-beta.2] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Pestañas:** se arrastran para cambiar su orden, y Ctrl+Mayús+T vuelve a abrir la última cerrada.
+- **Color de las notas** desde su tarjeta, y **rehacer** comentarios (Ctrl+Y).
+- **Tamaño de los comentarios** en pantalla: normal, grande o muy grande.
+
+### Cambiado
+
+- Las fechas de los comentarios siguen la configuración regional de Windows. Al dejar el mouse encima se ve también la del documento, si es de otra zona horaria.
+- Las tarjetas no se salen de la ventana ni dejan sus botones fuera de la vista.
+
+## [1.3.7-beta.1] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **THOR recuerda por dónde iba** en cada PDF: página, altura, zoom y modo de vista. Se guarda con los recientes y se borra con ellos.
+- **Buscar sin tildes:** «pagina» encuentra «página», y la ñ sigue siendo distinta de la n. «Distinguir tildes» busca lo exacto.
+- **Lista de resultados** con un fragmento de cada uno, su página y la cantidad. La búsqueda se puede detener.
+- **Atrás y adelante** (Alt+← y Alt+→, o los botones laterales del mouse) después de un enlace, el índice, un resultado o un salto de página.
+- **Desplazamiento suave**, opcional.
+
 ## [1.3.6] — 2026-12-25
 
 Resumen de la versión. Es la beta.3.1 aprobada por Francisco, con qpdf actualizado; el detalle de cada beta está más abajo. Resultados:
