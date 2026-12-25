@@ -476,6 +476,42 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern unsafe int FPDF_ImportPagesByIndex(IntPtr destDoc, IntPtr srcDoc, int* pageIndices, uint length, int index);
 
+    /// <summary>Lleva esas páginas, en ese orden, al lugar indicado.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe int FPDF_MovePages(IntPtr document, int* pageIndices, uint length, int destination);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_SetMediaBox(IntPtr page, float left, float bottom, float right, float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_SetCropBox(IntPtr page, float left, float bottom, float right, float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_GetTrimBox(IntPtr page, out float left, out float bottom, out float right, out float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_SetTrimBox(IntPtr page, float left, float bottom, float right, float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_GetBleedBox(IntPtr page, out float left, out float bottom, out float right, out float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_SetBleedBox(IntPtr page, float left, float bottom, float right, float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPage_GetArtBox(IntPtr page, out float left, out float bottom, out float right, out float top);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_SetArtBox(IntPtr page, float left, float bottom, float right, float top);
+
+    /// <summary>Envuelve el contenido de la página en una transformación y un recorte (cualquiera de los dos puede faltar).</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern unsafe int FPDFPage_TransFormWithClip(IntPtr page, FS_MATRIX* matrix, FS_RECTF* clipRect);
+
+    /// <summary>Mueve y escala el recuadro de las anotaciones; no los puntos de resaltados, líneas ni trazos.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern void FPDFPage_TransformAnnots(IntPtr page, double a, double b, double c, double d, double e, double f);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFPage_GetRotation(IntPtr page);
 

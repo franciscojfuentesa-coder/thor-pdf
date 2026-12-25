@@ -928,40 +928,19 @@ internal sealed partial class PdfEngine : IDisposable
             RequireAssemblyAllowed(_document);
             PurgeAnnotations();
             OwnObjects();
-            foreach (var pick in request.Pages)
-            {
-                int pages = pick.Source == 0 ? _pageCount
-                    : pick.Source <= _sources.Count ? _sources[pick.Source - 1].PageCount
-                    : throw new EngineException(WorkerErrorCode.InvalidRequest, "Documento de origen no cargado.");
-                if (pick.PageIndex >= pages)
-                {
-                    throw new EngineException(WorkerErrorCode.InvalidRequest, "Página fuera de rango.");
-                }
-            }
+            RequirePicks(request.Pages);
 
             IntPtr dest = FPDF_CreateNewDocument();
             if (dest == IntPtr.Zero) throw new EngineException(WorkerErrorCode.OutOfMemory, "No se pudo crear el documento nuevo.");
             try
             {
-                // Se importan tramos consecutivos del mismo origen en una sola llamada: así los recursos
-                // compartidos (fuentes, imágenes) se copian una vez y el archivo no crece de más.
                 var pages = request.Pages;
-                int start = 0;
-                while (start < pages.Length)
+                ImportPages(dest, pages);
+
+                var scaled = new Dictionary<int, FS_MATRIX>();
+                for (int i = 0; i < pages.Length; i++)
                 {
-                    int end = start;
-                    while (end + 1 < pages.Length && pages[end + 1].Source == pages[start].Source) end++;
-                    int[] indices = new int[end - start + 1];
-                    for (int i = 0; i < indices.Length; i++) indices[i] = pages[start + i].PageIndex;
-                    IntPtr src = pages[start].Source == 0 ? _document : _sources[pages[start].Source - 1].Document;
-                    fixed (int* p = indices)
-                    {
-                        if (FPDF_ImportPagesByIndex(dest, src, p, (uint)indices.Length, start) == 0)
-                        {
-                            throw new EngineException(WorkerErrorCode.PageError, "PDFium no pudo copiar las páginas.");
-                        }
-                    }
-                    start = end + 1;
+                    if (!pages[i].IsBlank && pages[i].Shape is { } shape && (shape.Crops || shape.Resizes) && Reshape(dest, i, shape) is { } matrix) scaled[i] = matrix;
                 }
 
                 for (int i = 0; i < pages.Length; i++)
@@ -976,6 +955,7 @@ internal sealed partial class PdfEngine : IDisposable
                 var (buffer, length) = SaveNative(dest, FPDF_NO_INCREMENTAL, (long)_bufferLength + Math.Max(8L * 1024 * 1024, (long)_bufferLength / 10));
                 FPDF_CloseDocument(dest); // antes de agregar el índice: lo importado ya no hace falta en memoria
                 dest = IntPtr.Zero;
+                if (scaled.Count > 0) (buffer, length) = ScaleAnnotationPoints(buffer, length, scaled);
                 var result = WithOutlineAndInfoNative(buffer, length, pages);
                 ReleaseSources();
                 ExpectCopy(pages.Length);

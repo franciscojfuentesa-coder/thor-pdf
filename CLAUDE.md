@@ -8,6 +8,7 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 |---|---|
 | Qué está hecho, probado y pendiente | [docs/estado-actual.md](docs/estado-actual.md) |
 | Qué sigue, aprobado o propuesto | [docs/hoja-de-ruta.md](docs/hoja-de-ruta.md) |
+| Los 84 puntos y sus criterios de aceptación | [docs/criterios-1.3.6-a-1.4.0.md](docs/criterios-1.3.6-a-1.4.0.md) |
 | Herramientas, permisos y límites de una sesión de Claude | [docs/entorno-desarrollo.md](docs/entorno-desarrollo.md) |
 | Publicar en GitHub y en la Store | [docs/publicacion.md](docs/publicacion.md) |
 | Seguridad, riesgos y contraseñas | [SECURITY.md](SECURITY.md), [docs/riesgos.md](docs/riesgos.md), [docs/contrasenas.md](docs/contrasenas.md) |
@@ -19,7 +20,7 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 ## Reglas que no se negocian
 
 1. **No publicar sin autorización expresa de Francisco.** Un push a `main` con un número de versión nuevo **publica solo** (ver «Compilación»).
-2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique.
+2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique. La 1.3.9 tampoco se empieza sin una autorización nueva.
 3. **Costo cero.** Sin servicios externos ni dependencias nuevas innecesarias. Una dependencia nueva exige licencia compatible (nada de GPL ni AGPL),
    versión y SHA-256 fijados, y registro en `docs/dependencias.md` antes de agregarla.
 4. **La integridad del PDF va primero.** Si una operación no se puede hacer de forma segura, se avisa y no se guarda.

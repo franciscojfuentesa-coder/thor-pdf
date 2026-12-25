@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using ThorPdf.Core.Pages;
 
 namespace ThorPdf.Core.Ipc;
 
@@ -526,8 +527,18 @@ public sealed record CompressResult(int ImagesRecompressed, int PagesReverted, b
 /// <summary>Miniatura de una página de un documento cargado para combinar (Source ≥ 1).</summary>
 public sealed record SourceRenderRequest(int Source, RenderPageRequest Page);
 
-/// <summary>Página que formará parte del documento nuevo: origen, índice y giro adicional en cuartos de vuelta (0–3).</summary>
-public sealed record PagePick(int Source, int PageIndex, int QuarterTurns);
+/// <summary>
+/// Página que formará parte del documento nuevo: origen, índice y giro adicional en cuartos de vuelta (0–3). Con <paramref name="Shape"/> además se recorta o
+/// cambia de tamaño, antes de ese giro. Una página en blanco no tiene origen y su tamaño va en <paramref name="Shape"/>.
+/// </summary>
+public sealed record PagePick(int Source, int PageIndex, int QuarterTurns, PageShape? Shape = null)
+{
+    public const int BlankSource = -1;
+
+    public bool IsBlank => Source == BlankSource;
+
+    public static PagePick Blank(float widthPt, float heightPt) => new(BlankSource, 0, 0, PageShape.Blank(widthPt, heightPt));
+}
 
 /// <summary>Receta de un documento nuevo: las páginas en el orden final.</summary>
 public sealed record BuildDocumentRequest(PagePick[] Pages);
@@ -1935,7 +1946,7 @@ public static class MessageCodec
     public static byte[] Encode(BuildDocumentRequest m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        return Write(4 + m.Pages.Length * 12, w =>
+        return Write(4 + m.Pages.Length * 13, w =>
         {
             w.Write(m.Pages.Length);
             foreach (var p in m.Pages)
@@ -1943,6 +1954,10 @@ public static class MessageCodec
                 w.Write(p.Source);
                 w.Write(p.PageIndex);
                 w.Write(p.QuarterTurns);
+                w.Write(p.Shape is not null);
+                if (p.Shape is not { } s) continue;
+                foreach (float value in (float[])[s.Left, s.Top, s.Right, s.Bottom, s.WidthPt, s.HeightPt]) w.Write(value);
+                w.Write(s.Scale);
             }
         });
     }
@@ -1962,12 +1977,17 @@ public static class MessageCodec
     {
         int count = r.ReadInt32();
         Require(count >= 1 && count <= Limits.MaxPages, "Número de páginas fuera de rango.");
-        Require((long)count * 12 == r.BaseStream.Length - r.BaseStream.Position, "Lista de páginas con tamaño incorrecto.");
+        Require((long)count * 13 <= r.BaseStream.Length - r.BaseStream.Position, "Lista de páginas con tamaño incorrecto.");
         var pages = new PagePick[count];
         for (int i = 0; i < count; i++)
         {
             var p = new PagePick(r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
-            Require(p.Source >= 0 && p.Source <= Limits.MaxSources, "Documento de origen fuera de rango.");
+            if (r.ReadBoolean())
+            {
+                p = p with { Shape = new PageShape(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadBoolean()) };
+                Require(p.Shape.IsValid, "Recorte o tamaño de página fuera de rango.");
+            }
+            Require(p.IsBlank ? p.Shape is { Resizes: true, Crops: false } && p.PageIndex == 0 : p.Source >= 0 && p.Source <= Limits.MaxSources, "Documento de origen fuera de rango.");
             Require(p.PageIndex >= 0 && p.PageIndex < Limits.MaxPages, "Página fuera de rango.");
             Require(p.QuarterTurns >= 0 && p.QuarterTurns <= 3, "Giro fuera de rango.");
             pages[i] = p;
