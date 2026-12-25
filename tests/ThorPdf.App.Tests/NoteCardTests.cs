@@ -180,7 +180,9 @@ public sealed class NoteCardTests : IDisposable
     private static void Click(MainWindow w, DocumentViewModel doc, int index)
     {
         Mouse(w, doc, index, new Vector(1, 1)); // con un temblor de la mano
-        WpfThread.PumpUntil(() => Card(w).IsVisible, "La tarjeta no se abrió.");
+        // Con otra nota abierta y texto sin aplicar, la tarjeta ya está a la vista mientras se guarda ese cambio: se espera a que muestre la pedida.
+        var shown = typeof(MainWindow).GetField("_note", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        WpfThread.PumpUntil(() => Card(w).IsVisible && (shown.GetValue(w) as AnnotationInfo)?.Index == index, "La tarjeta no se abrió.");
     }
 
     private static void Press(MainWindow w, string button)
