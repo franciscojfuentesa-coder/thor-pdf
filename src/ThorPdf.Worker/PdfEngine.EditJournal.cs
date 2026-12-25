@@ -153,7 +153,11 @@ internal sealed partial class PdfEngine
             if (index < 0 || index > count || FPDFPage_InsertObjectAtIndex(page, obj, (UIntPtr)index) == 0) FPDFPage_InsertObject(page, obj);
         }
         step.Removed.Clear(); // ahora son de la página
-        foreach (var (obj, matrix) in step.Matrices) _ = FPDFPageObj_SetMatrix(obj, matrix);
+        foreach (var (obj, matrix) in step.Matrices)
+        {
+            _ = FPDFPageObj_SetMatrix(obj, matrix);
+            FPDFPageObj_Transform(obj, 1, 0, 0, 1, 0, 0); // con las imágenes, PDFium no anota que cambiaron: volvía su recuadro, pero no ellas
+        }
         step.Matrices.Clear();
         if (FPDFPage_GenerateContent(page) == 0) throw new EngineException(WorkerErrorCode.PageError, "No se pudo deshacer el cambio en la página.");
     }

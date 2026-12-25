@@ -47,6 +47,23 @@ public class MoveImageTests
         Assert.Equal(0.4f, Assert.Single(reopened.GetImages(0)).X, 2);
     }
 
+    /// <summary>Deshacer se ve en la página y llega al archivo, no solo al recuadro que muestra la ventana.</summary>
+    [Fact]
+    public void UndoingAMove_ReturnsTheImageItself_NotOnlyItsBox()
+    {
+        using var engine = new PdfEngine();
+        engine.Open(new OpenDocumentRequest(WithImage(), null));
+        byte[] before = engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0));
+        var image = Assert.Single(engine.GetImages(0));
+        engine.MoveImage(new MoveImageRequest(0, 0, image, 0.4f, 0.5f, 0.3f, 0.15f));
+        Assert.NotEqual(before, engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0)));
+        engine.UndoTextEdit();
+        Assert.Equal(before, engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0)));
+        byte[] saved = engine.SaveWithChanges();
+        engine.Open(new OpenDocumentRequest(saved, null));
+        Assert.Equal(before, engine.RenderToPayload(new RenderPageRequest(0, 595, 842, 0)));
+    }
+
     [Fact]
     public void DeleteImage_RemovesIt()
     {
