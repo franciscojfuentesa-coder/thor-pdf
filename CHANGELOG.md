@@ -4,13 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); v
 
 ## [1.3.6] — 2026-12-24
 
-Resumen de la versión. Es la beta.3.1 aprobada por Francisco, sin cambios en el programa; el detalle de cada beta está más abajo. Resultados:
+Resumen de la versión. Es la beta.3.1 aprobada por Francisco, con qpdf actualizado; el detalle de cada beta está más abajo. Resultados:
 [docs/pruebas/resultados-1.3.6.md](docs/pruebas/resultados-1.3.6.md).
 
 - **Privacidad:** «Limpiar datos ocultos» no quitaba algunos adjuntos (como los de una factura electrónica) ni los metadatos de imágenes y páginas, e informaba que no quedaban. **La 1.3.5
   tiene este defecto:** conviene volver a limpiar las copias hechas con ella.
 - **Informe de limpieza y de ocultación:** dice si la verificación fue completa, parcial o fallida, y separa lo quitado, lo conservado y lo que no se revisó.
 - **Guardado seguro:** el archivo se comprueba entero antes de reemplazar al anterior. THOR avisa si otro programa lo cambió, si se eliminó o si falta espacio.
+- **Seguridad:** qpdf 12.4.4, que corrige fallos que un PDF preparado podía provocar.
 - **Navegación:** la página que se mira se dibuja primero; saltar en documentos con imágenes demora cerca de la mitad.
 - **Menos memoria y archivos más livianos al guardar:** ya no se repiten las imágenes que solo se miraron.
 - **Avisos precisos** de lo que se perdería al organizar, dividir, combinar o comprimir.

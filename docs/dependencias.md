@@ -14,7 +14,7 @@ El programa no usa paquetes NuGet: los de la tabla son solo de las pruebas. qpdf
 
 ## qpdf (desde 0.3.0-alpha.16)
 
-- Versión 12.4.3. Origen: versiones oficiales de https://github.com/qpdf/qpdf, paquete `qpdf-<versión>-mingw64.zip`.
+- Versión 12.4.4. Origen: versiones oficiales de https://github.com/qpdf/qpdf, paquete `qpdf-<versión>-mingw64.zip`.
 - Verificación: `native/fetch-qpdf.ps1` compara el SHA-256 con el bloqueo `native/qpdf/qpdf.lock.json` o, la primera
   vez, con el resumen que GitHub publica para el archivo.
 - Uso: solo la API en C (`qpdf_read_memory`, `qpdf_set_r6_encryption_parameters2`, `qpdf_write`) dentro del motor aislado.
