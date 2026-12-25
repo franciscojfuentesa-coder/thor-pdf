@@ -4,7 +4,7 @@ Regla general: Windows va primero. La **versión pública es la 2.0**; antes sol
 
 | Etapa | Qué incluye | Estado |
 |---|---|---|
-| **A1. Leer** | Motor aislado, abrir, desplazar, acercar, ir a una página, contraseña, modos de lectura, tema, tabletas | **En desarrollo**: primera APK |
+| **A1. Leer** | Motor aislado, abrir, desplazar, acercar, ir a una página, contraseña, modos de lectura, tema, tabletas | **Programada y verificada en emulador.** Falta la prueba en equipos reales |
 | A2. Encontrar | Buscar, índice, enlaces, miniaturas, atrás y adelante, recientes y lugar de lectura | Pendiente |
 | A3. Comentar y guardar | Notas, resaltados, dibujo con el S Pen, respuestas y estados. Guardado comprobado: hay que diseñarlo para el selector de Android | Pendiente |
 | A4. Organizar y firmar | Páginas, formularios, firma manuscrita, imágenes a PDF, compresión | Pendiente |

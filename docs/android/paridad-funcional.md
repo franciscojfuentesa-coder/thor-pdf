@@ -81,3 +81,17 @@ No cuenta para el avance: primero, la paridad con la 1.3.6.
 | Fechas según la región | Sí | `Core` |
 | Páginas sin texto como imagen en Word | Sí | `Core` |
 | Botones laterales del mouse | Con DeX | — |
+
+## Lo nuevo de la 1.3.8
+
+Tampoco cuenta. Está en desarrollo en `claude/windows-1.3.8` y pasará a esta rama cuando se cierre.
+
+| Función de Windows | ¿Corresponde? | Qué se puede compartir |
+|---|---|---|
+| Páginas en blanco, duplicar, recortar, tamaño, pares e impares | Sí | Todo el armado: `Core/Pages` y el motor, sin nada de Windows |
+| Dividir por tamaño o índice, intercalar | Sí, cuando se pueda guardar | El plan está en `Core/Pages/SplitPlan` |
+| Copiar páginas entre documentos | Cuando haya varios documentos abiertos | El motor |
+| Girar, recortar, hacer transparente y copiar imágenes | Sí | El motor, sin los códecs de Windows |
+| Alinear con guías y medir en milímetros | Sí, con los dedos | El cálculo, en `Core` |
+| Imprimir sin comentarios | Cuando se imprima | El motor |
+| Compresión con tamaño objetivo | Sí | El motor |
