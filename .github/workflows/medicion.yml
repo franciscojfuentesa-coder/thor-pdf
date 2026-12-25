@@ -1,0 +1,29 @@
+name: Medición 1.3.7 frente a 1.3.6
+# Solo en esta rama, que no se fusiona: compara dos versiones en la misma máquina, alternando rondas.
+on:
+  push:
+    branches: ['claude/medicion-1.3.7']
+permissions:
+  contents: read
+jobs:
+  medir:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        documento: [imagenes-100, navegar-texto-2000, navegar-mixto-1000, pestanas]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { path: nueva, persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { path: vieja, ref: c6ece066ce86bebc2a49f472971622333fbec10e, persist-credentials: false }
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with: { global-json-file: nueva/global.json }
+      - shell: pwsh
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($v in 'nueva', 'vieja') { foreach ($m in 'pdfium', 'qpdf', 'tesseract') { & "./$v/native/fetch-$m.ps1" } }
+          ./nueva/tools/desarrollo/comparar-versiones/comparar.ps1 -Variants ([ordered]@{ '1.3.6' = 'vieja'; '1.3.7' = 'nueva' }) -Work D:\medir -Document '${{ matrix.documento }}' -Out resultados.csv -Rounds 9
+          python nueva/tools/desarrollo/comparar-versiones/resumen.py resultados.csv
