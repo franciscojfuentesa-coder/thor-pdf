@@ -275,6 +275,17 @@ public sealed class ReadingPlaceTests : IDisposable
         Assert.Equal(25, doc.CurrentPage);
         Assert.True(back.IsVisible);
         LookTests.Save(w, "historial-botones");
+        // La barra crece con los dos botones y sigue entera, también en una ventana angosta.
+        foreach (double width in new[] { w.Width, 860 })
+        {
+            w.Width = width;
+            WpfThread.Pump();
+            var (pill, area) = (Named<Border>(w, "PagePill"), Named<Grid>(w, "ViewerArea"));
+            double from = pill.TransformToAncestor(area).Transform(default).X, needed = ((Panel)pill.Child).Children.Cast<UIElement>().Sum(c => c.DesiredSize.Width);
+            Assert.True(from >= 0 && pill.ActualWidth >= needed && from + pill.ActualWidth <= area.ActualWidth + 1, $"{width}: {from} + {pill.ActualWidth} de {area.ActualWidth}, pide {needed}");
+        }
+        w.Width = 1200;
+        WpfThread.Pump();
         doc.SetZoom(3);
         WpfThread.Pump();
 

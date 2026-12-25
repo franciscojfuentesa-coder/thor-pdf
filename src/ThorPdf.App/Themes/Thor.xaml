@@ -606,12 +606,16 @@
                     <Border x:Name="Bd" Background="{DynamicResource Thor.Accent}" CornerRadius="8" Padding="{TemplateBinding Padding}"
                             BorderThickness="2" BorderBrush="Transparent">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock FontFamily="{StaticResource Thor.IconFont}" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"
+                            <TextBlock x:Name="Icon" FontFamily="{StaticResource Thor.IconFont}" FontSize="16" VerticalAlignment="Center" Margin="0,0,8,0"
                                        Text="{Binding (local:Ui.Glyph), RelativeSource={RelativeSource TemplatedParent}}" />
                             <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
                         </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <!-- Sin ícono no se le guarda lugar: el texto quedaba corrido. -->
+                        <Trigger SourceName="Icon" Property="Text" Value="">
+                            <Setter TargetName="Icon" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Opacity" Value="0.9" />
                         </Trigger>
