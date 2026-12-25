@@ -551,6 +551,7 @@ public partial class MainWindow : Window
 
     private void Pages_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
+        Anota($"cambio {e.VerticalChange:0} alto {e.ExtentHeightChange:0}");
         if (Current is not { IsLoaded: true } doc || GetScroller() is not { } scroller) return;
         HideNoteTip();
         PlaceNoteCard();

@@ -298,6 +298,58 @@ public sealed class ReadingPlaceTests : IDisposable
         Read(other, 4, expected: 1);
     }
 
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    [InlineData(false, 1)]
+    public void Repetir_Salto(bool antes, int carga) => Session(w =>
+    {
+        var stop = new CancellationTokenSource();
+        var burners = Enumerable.Range(0, carga * Environment.ProcessorCount * 2).Select(_ => new Thread(() => { while (!stop.IsCancellationRequested) Thread.SpinWait(500); }) { IsBackground = true }).ToList();
+        burners.ForEach(b => b.Start());
+        int bad = 0, late = 0;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            MainWindow.Antes = antes;
+            var doc = Open(w, File_("Enlaces.pdf", 40, linkTo: 25));
+            for (int i = 0; i < 60; i++)
+            {
+                doc.SetZoom(1.25);
+                ScrollTo(w, doc, 1, 0.1);
+                w.JumpTo(25);
+                WpfThread.Pump();
+                doc.SetZoom(3);
+                WpfThread.Pump();
+                for (int k = 0; k < 5; k++) w.HandleNavigationKey(Key.Down, ModifierKeys.None, null);
+                WpfThread.Pump();
+                w.Travel(false); WpfThread.Pump();
+                w.Travel(true); WpfThread.Pump();
+                w.Travel(false); WpfThread.Pump();
+                MainWindow.Rastro = [];
+                w.JumpTo(40);
+                WpfThread.Pump();
+                w.Anota("final");
+                int at = doc.CurrentPage;
+                var trace = MainWindow.Rastro;
+                Thread.Sleep(30);
+                WpfThread.Pump();
+                w.Anota("despues");
+                MainWindow.Rastro = null;
+                if (at != 40) bad++;
+                if (doc.CurrentPage != 40) late++;
+                if (at != 40 && bad <= 2 || i == 0) DocumentNoticesTests.Report($"SALTO antes={antes} carga={carga} vuelta {i}: {at} | " + string.Join(" | ", trace));
+            }
+        }
+        finally
+        {
+            MainWindow.Antes = false;
+            stop.Cancel();
+            DocumentNoticesTests.Report($"SALTO RESUMEN antes={antes} carga={carga}: mal {bad} de 60, y siguen mal {late}; {clock.ElapsedMilliseconds} ms");
+        }
+    });
+
     [Fact]
     public void History_GoesBackAndForward_InEachTab() => Session(w =>
     {
