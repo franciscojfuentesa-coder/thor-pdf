@@ -218,7 +218,21 @@ public partial class MainWindow
         }
         if (doc.Place is { } place && place.IsValid(doc.PageCount)) ShowPlace(doc, place);
         else FitWidth(doc);
+        if (GetPagesHost() is { } host) IsNewPanel(host);
         doc.PlaceShown = true;
+    }
+
+    /// <summary>El panel que muestra las páginas. Sin retenerlo: uno ya descartado guardaría las filas de un documento cerrado.</summary>
+    private readonly WeakReference<Panel?> _pagesPanel = new(null);
+
+    /// <summary>
+    /// Al cambiar entre claro y oscuro, WPF descarta el panel de las páginas y arma otro, que empieza en la primera. Dice si es otro que la última vez.
+    /// </summary>
+    private bool IsNewPanel(ItemsControl host)
+    {
+        if (FindDescendant<VirtualizingStackPanel>(host) is not { } panel || (_pagesPanel.TryGetTarget(out var known) && known == panel)) return false;
+        _pagesPanel.SetTarget(panel);
+        return true;
     }
 
     /// <summary>Anota en los recientes por dónde iba la lectura, si se recuerdan y el archivo sigue siendo el que se leyó.</summary>
