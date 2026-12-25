@@ -2,6 +2,43 @@
 
 Lo que se ejecutó de verdad, con su resultado. Lo que no está aquí no se probó.
 
+## 0.1.0-experimental.2 (2026-12-25)
+
+[Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51808422827), commit `c6e02f8`, con el motor y la lógica común de la 1.3.9-beta.5: **todo aprobado**.
+
+| Qué | Resultado |
+|---|---|
+| APK para teléfonos y tabletas (ARM64) | 10,21 MB (la anterior, 9,05 MB). Permisos: ninguno. Alineado a 16 KB. SHA-256 `ae6d4b195a23f06155bace3c6eec8626fc4a382ad8b69a183f460ea61c5854a0` |
+| Pruebas unitarias | 42 de 42 |
+| Emuladores con Android 16, 15 y 10 (API 36, 35 y 29) | 26 de 26 en cada uno |
+| Aislamiento del motor | Comprobado en los tres |
+
+Lo nuevo que se recorrió: lista de resultados sin tildes, índice, miniaturas, enlaces, atrás y adelante, elegir y copiar texto, modo oscuro de lectura, varios documentos, recientes con su lugar
+(y borrarlos), abrir desde otra aplicación, volver con lo abierto cuando Android rehace la ventana y el panel al lado de la lectura en una tableta.
+
+| Medición (emulador x64, no un teléfono) | Android 16 | Android 15 | Android 10 |
+|---|---|---|---|
+| Abrir 2.000 páginas | 1.381 ms | 886 ms | 1.001 ms |
+| Primera página y siguiente, nítidas | 2.568 ms | 1.964 ms | 1.745 ms |
+| Ir a la página 1.500 | 852 ms | 483 ms | 365 ms |
+| Buscar en 500 páginas (2.500 coincidencias) | 6.226 ms | 2.311 ms | 4.053 ms |
+| Volver a dibujar tras una caída del motor | 1.475 ms | 681 ms | 1.104 ms |
+| Memoria tras 100 saltos: ventana y motor | 174 → 177 MB y 36 → 39 MB | 186 → 177 MB y 36 → 39 MB | No se pudo medir |
+| 8 documentos abiertos: ventana y motor | 89 y 33 MB | 100 y 33 MB | No se pudo medir |
+
+Con el mismo código de lectura, estos tiempos variaron más del doble entre compilaciones. No demuestran que esta versión sea más rápida ni más lenta que la primera.
+
+### Defectos que encontraron estas pruebas, ya corregidos
+
+- Al girar, la página actual podía pasar a la anterior.
+- Al cambiar de documento mientras el otro se dibujaba, el nuevo podía quedar en blanco hasta mover la página.
+- Si Android rehacía la ventana mientras THOR reabría los documentos, se perdían los que faltaban.
+
+En las compilaciones previas también fallaron pruebas por la forma de probar: seguían mirando la ventana anterior y, una vez en Android 16, el segundo doble toque no alejó la página. Desde entonces la prueba
+mide el tiempo entre toques y solo repite si llegaron demasiado separados. La causa de esa única falla no quedó demostrada: conviene probar el doble toque en un equipo real.
+
+**No se probó:** ningún teléfono ni tableta real, archivos de cientos de MB, 4 GB de memoria con otras aplicaciones abiertas, DeX, S Pen, TalkBack ni el selector de archivos.
+
 ## 0.1.0-experimental.1 (2026-12-25)
 
 [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51747941909), commit `a8a81f2`, con el cierre de la 1.3.7: **todo aprobado**.
@@ -38,7 +75,7 @@ grandes) y lanzaba una excepción. Quedó corregido, y una prueba exige que el m
 ## Para Francisco
 
 Instalar el APK del artefacto `thor-pdf-android-apk`. Va firmado con una clave de prueba: Android avisará que viene de fuera de Google Play. Una versión siguiente puede pedir desinstalar esta antes, porque
-la clave cambia en cada compilación. No guarda nada, así que no se pierde nada.
+la clave cambia en cada compilación. Al desinstalar se pierde solo la lista de recientes; sus PDF no se tocan.
 
 | # | Dónde | Qué hacer | Qué debería ver |
 |---|---|---|---|
@@ -46,7 +83,10 @@ la clave cambia en cada compilación. No guarda nada, así que no se pierde nada
 | 2 | Los dos | Abrir un PDF desde el botón y otro desde «Mis archivos» | La primera página nítida |
 | 3 | Los dos | Recorrer un documento largo, acercar con dos dedos y con doble toque | Movimiento fluido. La página se ve borrosa un instante y luego nítida |
 | 4 | Los dos | Girar el equipo a mitad del documento | Sigue en la misma página |
-| 5 | Los dos | Pasar a otra aplicación, volver | El documento sigue ahí. Si Android cerró THOR, hay que abrirlo otra vez: es una limitación conocida |
+| 5 | Los dos | Abrir dos documentos, pasar a otra aplicación y volver | Los dos siguen ahí, cada uno en su página. Si alguno pide abrirse otra vez, anotar cómo se abrió |
 | 6 | Tab A11 | Abrir el PDF más pesado que use | Que no se cierre. Anotar cuánto tarda |
 | 7 | Los dos | Menú, prueba de aislamiento | Todo bloqueado |
 | 8 | S23 Ultra | Usarlo con TalkBack y, si puede, en DeX | Dice el nombre de los botones. Responde al teclado y al mouse |
+| 9 | Los dos | Buscar una palabra con tilde escribiéndola sin tilde y tocar un resultado | La lista muestra cada frase y lleva a su página |
+| 10 | Los dos | Mantener el dedo sobre una palabra, mover las marcas y copiar | El texto elegido se pega bien en otra aplicación |
+| 11 | Tab A11 | Abrir el índice o las miniaturas con la tableta horizontal | El panel queda al lado de la página, sin taparla |
