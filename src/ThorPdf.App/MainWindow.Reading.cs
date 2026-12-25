@@ -222,10 +222,18 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Antes de cambiar entre claro y oscuro: WPF vuelve a aplicar todos los estilos y la vista queda al comienzo. Se anota el lugar y se repone después,
-    /// antes de que se dibuje.
+    /// Un pincel del tema de Windows, solo para enterarse de que cambió, lo haya pedido THOR o Windows. Avisa apenas cambia el tema, antes de que la
+    /// ventana se vuelva a colocar.
     /// </summary>
-    internal void KeepPlaceThroughTheme()
+    private static readonly DependencyProperty ThemeMarkProperty = DependencyProperty.Register("ThemeMark", typeof(object), typeof(MainWindow),
+        new PropertyMetadata(null, (d, _) => ((MainWindow)d).KeepPlaceThroughTheme()));
+
+    private void WatchTheme() => SetResourceReference(ThemeMarkProperty, "TextFillColorPrimaryBrush");
+
+    /// <summary>
+    /// Al cambiar entre claro y oscuro, WPF vuelve a aplicar todos los estilos y la vista queda al comienzo. Se anota el lugar y se repone enseguida.
+    /// </summary>
+    private void KeepPlaceThroughTheme()
     {
         if (Current is not { IsLoaded: true, PlaceShown: true } doc) return;
         doc.Place = CapturePlace(doc);
