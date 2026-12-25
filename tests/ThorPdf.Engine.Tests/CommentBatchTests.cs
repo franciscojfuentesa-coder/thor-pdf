@@ -155,6 +155,50 @@ public class CommentBatchTests
         Assert.Single(e.ListAnnotations().Items);
     }
 
+    /// <summary>
+    /// El dibujo de una nota parte del origen: hecho en coordenadas de la página, MuPDF (y SumatraPDF, que lo usa) no lo mostraba en las
+    /// páginas giradas. En pantalla el ícono queda donde se puso, también después de moverlo.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void TheIcon_IsDrawnFromTheOrigin_OnRotatedPages(int rotate)
+    {
+        byte[] saved;
+        using (var e = Open(Blank(1, rotate: rotate)))
+        {
+            Note(e, 0, "Girada", 0.25f);
+            var note = List(e)[0];
+            e.MoveAnnotation(new MoveAnnotationRequest(0, 0, 1, 0.6f, 0.3f, 0.6f + note.Bounds.Width, 0.3f + note.Bounds.Height));
+            saved = e.SaveWithChanges();
+        }
+        if (Environment.GetEnvironmentVariable("THOR_MUESTRAS") is { Length: > 0 } folder) File.WriteAllBytes(Path.Combine(folder, $"nota-girada-{rotate}.pdf"), saved);
+        string text = Encoding.Latin1.GetString(saved);
+        Assert.Matches(@"/BBox\s*\[\s*0 0 20 20\s*\]", text);
+        using var again = Open(saved);
+        var info = List(again)[0];
+        Assert.Equal(0xFFD400, info.Rgb);
+        var (w, h) = rotate % 180 == 0 ? (595, 842) : (842, 595);
+        byte[] image = again.RenderToPayload(new RenderPageRequest(0, w, h, 0));
+        const int start = MessageCodec.PageBitmapHeaderSize;
+        int left = w, top = h, right = 0, bottom = 0;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int at = start + (y * w + x) * 4;
+                if (image[at] > 60 || image[at + 2] < 200) continue; // amarillo: poco azul, mucho rojo
+                (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
+            }
+        }
+        Assert.True(right > left, "El ícono no se ve.");
+        Assert.InRange(right - left, 12, 21);
+        Assert.InRange(left, w * 0.6 - 24, w * 0.6 + 24);
+        Assert.InRange(top, h * 0.3 - 24, h * 0.3 + 24);
+    }
+
     [Fact]
     public void AThousandComments_AreResolvedQuickly()
     {

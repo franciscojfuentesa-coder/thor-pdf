@@ -215,20 +215,26 @@ internal sealed partial class PdfEngine
     [GeneratedRegex(@"(?<![\w.])(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+(?:rg|RG)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex DrawingColors();
 
-    /// <summary>El ícono de una nota, con la misma forma que el de PDFium y del color dado.</summary>
+    /// <summary>
+    /// El ícono de una nota, con la misma forma que el de PDFium y del color dado. El dibujo parte del origen y no del lugar de la nota en
+    /// la página: así también lo muestran MuPDF y los lectores que lo usan (SumatraPDF) cuando la página está girada.
+    /// </summary>
     private static void DrawNote(IntPtr annot, int rgb)
     {
         if (FPDFAnnot_GetRect(annot, out var rect) == 0) return;
-        double left = Math.Min(rect.Left, rect.Right), top = Math.Max(rect.Top, rect.Bottom);
-        double size = Math.Min(Math.Abs(rect.Right - rect.Left), Math.Abs(rect.Top - rect.Bottom));
-        if (!double.IsFinite(left) || !double.IsFinite(top) || !(size > 1)) return;
+        float width = Math.Abs(rect.Right - rect.Left), top = Math.Abs(rect.Top - rect.Bottom);
+        double size = Math.Min(width, top);
+        if (!float.IsFinite(width) || !float.IsFinite(top) || !(size > 1)) return;
         double scale = Math.Min(1, size / NoteSize);
         static string N(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-        string P(double x, double y) => N(left + x * scale) + " " + N(top - y * scale);
+        string P(double x, double y) => N(x * scale) + " " + N(top - y * scale);
+        var origin = new FS_RECTF { Left = 0, Bottom = 0, Right = width, Top = top };
+        FPDFAnnot_SetRect(annot, ref origin); // PDFium toma de aquí el marco del dibujo
         FPDFAnnot_SetAP(annot, FPDF_ANNOT_APPEARANCEMODE_NORMAL,
             $"{N(((rgb >> 16) & 0xFF) / 255.0)} {N(((rgb >> 8) & 0xFF) / 255.0)} {N((rgb & 0xFF) / 255.0)} rg\n0 0 0 RG\n1 w\n" +
             $"{P(0.5, 0.5)} m {P(19.5, 0.5)} l {P(19.5, 15.5)} l {P(8.5, 15.5)} l {P(6.5, 19.5)} l {P(4.5, 15.5)} l {P(0.5, 15.5)} l h B\n" +
             $"{P(2.5, 4.25)} m {P(17.5, 4.25)} l {P(2.5, 8)} m {P(17.5, 8)} l {P(2.5, 11.75)} m {P(17.5, 11.75)} l S\n");
+        FPDFAnnot_SetRect(annot, ref rect);
     }
 
     private static int LinkedIndex(IntPtr page, IntPtr annot, string key)
