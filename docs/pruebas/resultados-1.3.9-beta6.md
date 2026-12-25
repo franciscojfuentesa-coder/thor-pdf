@@ -98,11 +98,12 @@ La beta.6 medida es el commit `9d6ff7b`; después solo cambiaron pruebas y el no
 | 10 pestañas: abiertas, en reposo y cerradas | 410, 232 y 122 MB | 404, 223 y 122 MB | 411, 231 y 117 MB | 411, 225 y 119 MB |
 | Volver a una pestaña dormida, entre 10 | 177 ms | 191 ms | 190 ms | 190 ms |
 | En reposo tras 12 ciclos de abrir, editar, guardar y cerrar | 75 MB | 72 MB | 72 MB | 74 MB |
+| Arranque sin PDF, en caliente | 754 ms | 792 ms | 792 ms | 790 ms |
+| Arranque con PDF hasta ver la página, en caliente | 1.120 ms | 1.159 ms | 1.155 ms | 1.167 ms |
+| Arranque sin PDF, en frío (varía mucho) | 6.418 ms | 7.303 ms | 7.689 ms | 5.242 ms |
 | Lugares o cambios perdidos | 0 | 0 | 0 | 0 |
 
-Arranque: medición en curso.
-
-**En resumen:** la beta.6 rinde igual que la beta.5. Frente a la 1.3.6, abrir sigue tomando entre 38 y 53 ms más, como ya se había informado.
+**En resumen:** la beta.6 rinde igual que la beta.5. Frente a la 1.3.6, abrir sigue tomando entre 38 y 53 ms más, y arrancar en caliente, entre 36 y 47: ya venía de la 1.3.8. En frío las rondas van de 5 a 13 segundos y no permiten afirmar una diferencia.
 
 **Memoria del motor.** Con 1.000 páginas con imágenes, el motor queda en unos 65 MB en la beta.5 y la beta.6, y en unos 33 en las anteriores. En todas las versiones hay dos niveles, 33 a 41 y 65 MB, y ninguna pasa de 67. Con texto, la 1.3.6 y la 1.3.8 también
 llegan a 65 en más de la mitad de las rondas. Parece un bloque fijo de 32 MB que .NET reserva y que ahora pide más seguido; no crece con el documento y se devuelve al cerrarlo. No se confirmó la causa ni se cambió nada: forzar su
@@ -112,7 +113,7 @@ devolución solo bajaría la cifra.
 
 ## Android
 
-Lo compartido (compresión, lectura de páginas y permisos de impresión) se llevó a la rama experimental. Compilación en curso.
+Lo compartido (compresión, lectura de páginas y permisos de impresión) se llevó a la rama experimental. [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51847057168): 42 de 42 pruebas de lógica y 26 de 26 en Android 29, 35 y 36 (niveles de API), sin permisos. No se agregaron funciones: siguen 20 de 52.
 
 ## Pruebas manuales pendientes
 
