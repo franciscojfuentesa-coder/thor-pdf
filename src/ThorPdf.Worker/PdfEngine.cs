@@ -898,7 +898,10 @@ internal sealed partial class PdfEngine : IDisposable
         }
         catch
         {
-            ReleaseSources();
+            // Solo este: los que ya estaban siguen en uso. Si se quitaran, el siguiente tomaría su número y el documento nuevo llevaría páginas de otro archivo.
+            _sources.RemoveAt(_sources.Count - 1);
+            FPDF_CloseDocument(document);
+            Marshal.FreeHGlobal(buffer);
             throw;
         }
         return new SourceInfo(_sources.Count, count, PageSizes(document, count),
