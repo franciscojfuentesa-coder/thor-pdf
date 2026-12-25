@@ -458,6 +458,10 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFImageObj_GetBitmap(IntPtr imageObject);
 
+    /// <summary>La imagen como se dibuja (con su transparencia), del tamaño que indique su matriz.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFImageObj_GetRenderedBitmap(IntPtr document, IntPtr page, IntPtr imageObject);
+
     [DllImport(Lib, ExactSpelling = true)]
     public static extern unsafe int FPDFImageObj_LoadJpegFileInline(IntPtr* pages, int count, IntPtr imageObject, FPDF_FILEACCESS* fileAccess);
 

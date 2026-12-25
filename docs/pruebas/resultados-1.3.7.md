@@ -38,14 +38,15 @@ SHA-256 de la descarga `thor-pdf-portable`, según GitHub: `8f1b48b35c9b802ea3d4
 | T33 | Acciones en el panel | 3 | Verificado | Responder, resolver y reabrir sin mover la lectura. El borrador sobrevive al cambio de filtro |
 | T35 | Otros lectores e ícono en páginas giradas | 3 | Verificado en parte | Ver abajo. **Edge, Adobe, Foxit, PDF-XChange y SumatraPDF, a mano** |
 
-## Integridad: tres defectos que venían de antes
+## Integridad: cuatro defectos que venían de antes
 
-Aparecieron al preparar la 1.3.8 y están también en la 1.3.6 publicada. Los tres quedaron corregidos aquí, con prueba.
+Aparecieron al preparar la 1.3.8 y están también en la 1.3.6 publicada. Los cuatro quedaron corregidos aquí, con prueba.
 
 | Qué pasaba | Cuándo |
 |---|---|
 | Al organizar, el PDF nuevo podía llevar páginas de otro archivo | Después de intentar insertar uno restringido |
 | Deshacer el movimiento de una imagen no la devolvía: así se guardaba | Editar › Imágenes, mover y Ctrl+Z |
+| Al comprimir, una imagen con transparencia suave podía quedar opaca | Si traía su propia máscara |
 | Una imagen transparente quedaba opaca | Al eliminar otra con la misma transparencia y mover la primera |
 
 ## Conversión
@@ -115,6 +116,7 @@ otra para comprobar que la ventana responde.
 - El color se cambia solo en notas que dibujó THOR o sin dibujo propio.
 - En Word sin Office, las páginas con texto siguen sin imágenes, colores ni fuentes.
 - Una página de solo imagen queda como imagen en Word: para editar su texto hay que aplicar OCR antes.
+- Una imagen que sale en parte de la página puede achicarse o correrse de más al moverla. Se ve en el momento y Ctrl+Z lo deshace. Viene de antes; está corregido en la 1.3.8.
 
 ## Pruebas manuales de Francisco
 
