@@ -114,6 +114,7 @@ public sealed partial class PageReader
             _page.Covered += unseen.Count;
         }
         ReadRotated();
+        ReadStacked();
         ReadLinks();
         ReadDrawnBullets();
         var tables = ReadRuledTables();
@@ -160,6 +161,45 @@ public sealed partial class PageReader
             _page.Rotated.Add(new RotatedText { Box = Box.Of(part.Select(w => w.Box)), Angle = turned[i].Source.Angle, Runs = Runs(part, []) });
             i = j;
         }
+    }
+
+    /// <summary>
+    /// Una palabra escrita hacia abajo, letra por letra, en un margen o junto a un cuadro. Renglón por renglón, cada letra parecía un párrafo y se metía entre los del texto.
+    /// Una columna de letras sueltas de una tabla no es eso: cada una tiene algo más en su renglón.
+    /// </summary>
+    private void ReadStacked()
+    {
+        const int Fewest = 4;
+        var letters = _words.Where(w => !w.Used && w.Source.Angle == 0 && w.Source.Text.Length == 1 && char.IsLetter(w.Source.Text[0])).OrderBy(w => w.Baseline).ToList();
+        if (letters.Count is < Fewest or > 2000) return;
+        var taken = new HashSet<Word>();
+        foreach (var first in letters)
+        {
+            if (taken.Contains(first)) continue;
+            var stack = new List<Word> { first };
+            float pitch = 0;
+            foreach (var next in letters)
+            {
+                var last = stack[^1];
+                float gap = next.Baseline - last.Baseline;
+                if (gap <= 0.6f * first.Size || taken.Contains(next) || Math.Abs(next.Box.CenterX - first.Box.CenterX) > 0.4f * first.Size || Math.Abs(next.Size - first.Size) > 0.5f) continue;
+                if (gap > 2 * first.Size || (pitch > 0 && Math.Abs(gap - pitch) > 0.15f * pitch)) break;
+                if (pitch == 0) pitch = gap;
+                stack.Add(next);
+            }
+            if (stack.Count < Fewest || IsSequence(stack) || stack.Exists(Accompanied) || stack.TrueForAll(InALine)) continue;
+            foreach (var w in stack) w.Used = taken.Add(w);
+            var runs = Runs(stack, []);
+            string word = string.Concat(stack.Select(w => w.Source.Text));
+            _page.Rotated.Add(new RotatedText { Box = Box.Of(stack.Select(w => w.Box)), Angle = 0, Stacked = pitch, Runs = [runs[0] with { Text = word }] });
+        }
+
+        // A, B, C, D… son las alternativas de una pregunta o las filas de un cuadro.
+        static bool IsSequence(List<Word> stack) => Enumerable.Range(1, stack.Count - 1).All(i => char.ToUpperInvariant(stack[i].Source.Text[0]) == char.ToUpperInvariant(stack[i - 1].Source.Text[0]) + 1);
+
+        bool Accompanied(Word w) => _words.Exists(o => o != w && !o.Used && o.Source.Angle == 0 && Math.Abs(o.Baseline - w.Baseline) < 0.6f * w.Size && o.Box.X0 - w.Box.X1 < 1.2f * w.Size && w.Box.X0 - o.Box.X1 < 1.2f * w.Size);
+
+        bool InALine(Word w) => _words.Exists(o => o != w && o.Source.Angle == 0 && !letters.Contains(o) && Math.Abs(o.Baseline - w.Baseline) < 1.5f);
     }
 
     /// <summary>Muchos programas (los navegadores, entre ellos) dibujan la viñeta en vez de escribirla.</summary>

@@ -562,6 +562,17 @@ internal sealed partial class WordWriter
     private string Turned(RotatedText t)
     {
         float size = t.Runs.Max(r => r.Size);
+        if (t.Stacked > 0)
+        {
+            var column = new StringBuilder();
+            foreach (char letter in t.Runs[0].Text)
+            {
+                var one = new Item { Line = t.Stacked, Rule = "exact", Align = "center" };
+                Runs(one.Runs, [t.Runs[0] with { Text = letter.ToString() }], size, _normal, links: false, fields: false);
+                Append(column, one);
+            }
+            return TextBox(new Box(t.Box.X0 - 3, t.Box.Y0 - 2, t.Box.X1 + 3, t.Box.Y0 + t.Stacked * (t.Runs[0].Text.Length + 0.5f)), column.ToString());
+        }
         var p = new Item { Line = 1.1f * size, Rule = "exact" };
         Runs(p.Runs, t.Runs, size, _normal, links: false, fields: false);
         var xml = new StringBuilder();

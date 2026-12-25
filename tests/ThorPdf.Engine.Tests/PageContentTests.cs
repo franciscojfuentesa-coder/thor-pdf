@@ -205,6 +205,12 @@ public class PageContentTests
     [InlineData("ocultado")]
     [InlineData("limpiado")]
     [InlineData("datos del documento")]
+    [InlineData("tapado con negro")]
+    [InlineData("tapado con blanco")]
+    [InlineData("tapado con una foto")]
+    [InlineData("en blanco sobre blanco")]
+    [InlineData("en una capa apagada")]
+    [InlineData("fuera de la hoja")]
     public async Task NoConversion_RecoversWhatWasRemoved(string how)
     {
         byte[] pdf = Removed(how);
@@ -217,12 +223,13 @@ public class PageContentTests
             ("PowerPoint", (await SlideConversion.ConvertAsync(source)).Pptx),
         };
         foreach (var mode in Enum.GetValues<WordMode>()) made.Add(("Word " + mode, (await WordConversion.ConvertAsync(source, mode)).Docx));
-        made.Add(("Excel", (await SheetConversion.ConvertAsync(source, SheetMode.Pages, NumberRegion.Chile)).Xlsx));
+        foreach (var mode in new[] { SheetMode.Pages, SheetMode.Picture }) made.Add(("Excel " + mode, (await SheetConversion.ConvertAsync(source, mode, NumberRegion.Chile)).Xlsx));
 
         foreach (var (name, file) in made)
         {
             string all = name == "Texto" ? Encoding.UTF8.GetString(file) : Everything(file);
-            Assert.True(all.Contains("visible", StringComparison.Ordinal), $"{name}: falta el texto que sí se ve.");
+            // «Conservar la hoja» es una imagen de lo que se ve: no lleva texto.
+            Assert.True(name == "Excel Picture" || all.Contains("visible", StringComparison.Ordinal), $"{name}: falta el texto que sí se ve.");
             Assert.False(all.Contains("7731", StringComparison.Ordinal), $"{name}: volvió algo {how}.");
         }
     }
@@ -242,11 +249,22 @@ public class PageContentTests
     /// <summary>Dos páginas: «7731» está en un párrafo de la primera, en el autor, en una nota y en un adjunto. Se quita como lo haría una persona.</summary>
     private static byte[] Removed(string how)
     {
-        static byte[] Sheet(int contents, string annots = "") => MiniPdf.Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {contents} 0 R /Resources << /Font << /F1 7 0 R >> >> {annots} >>");
-        string secret = how == "datos del documento" ? "" : Text(72, 600, "Dato reservado 7731");
+        static byte[] Sheet(int contents, string annots = "") => MiniPdf.Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {contents} 0 R /Resources << /Font << /F1 7 0 R >> /Properties << /OC1 12 0 R >> >> {annots} >>");
+        string line = Text(72, 600, "Dato reservado 7731");
+        string secret = how switch
+        {
+            "datos del documento" => "",
+            "tapado con negro" => line + "0 g 60 590 300 30 re f 0 g\n",
+            "tapado con blanco" => line + "1 g 60 590 300 30 re f 0 g\n",
+            "tapado con una foto" => line + "q 300 0 0 30 60 590 cm BI /W 2 /H 1 /CS /G /BPC 8 /F /AHx ID 40C0> EI Q\n",
+            "en blanco sobre blanco" => "1 g\n" + line + "0 g\n",
+            "en una capa apagada" => "/OC /OC1 BDC\n" + line + "EMC\n",
+            "fuera de la hoja" => Text(-400, 600, "Dato reservado 7731"),
+            _ => line,
+        };
         byte[] pdf = MiniPdf.Build(
         [
-            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(clave7731.txt) 9 0 R] >> >> >>"),
+            MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(clave7731.txt) 9 0 R] >> >> /OCProperties << /OCGs [12 0 R] /D << /OFF [12 0 R] /Order [12 0 R] >> >> >>"),
             MiniPdf.Obj("<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>"),
             Sheet(4, "/Annots [8 0 R]"),
             MiniPdf.Stream("", Text(72, 760, "Primera hoja visible") + secret),
@@ -257,6 +275,7 @@ public class PageContentTests
             MiniPdf.Obj("<< /Type /Filespec /F (clave7731.txt) /EF << /F 10 0 R >> >>"),
             MiniPdf.Stream("/Type /EmbeddedFile", "7731"),
             MiniPdf.Obj("<< /Title (Título 7731) /Author (Autor 7731) >>"),
+            MiniPdf.Obj("<< /Type /OCG /Name (Oculta) >>"),
         ], " /Info 11 0 R");
         using var engine = new PdfEngine();
         engine.Open(new OpenDocumentRequest(pdf, null));

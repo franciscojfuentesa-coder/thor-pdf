@@ -171,6 +171,9 @@ public sealed class RotatedText : PageBlock
 {
     public required List<TextRun> Runs { get; init; }
     public required int Angle { get; init; }
+
+    /// <summary>Las letras van derechas, una debajo de otra: la distancia entre ellas. Cero, escrito de corrido.</summary>
+    public float Stacked { get; init; }
 }
 
 public enum PageKind

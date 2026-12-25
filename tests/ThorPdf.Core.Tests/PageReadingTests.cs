@@ -58,6 +58,39 @@ public partial class PageReadingTests
         Assert.EndsWith("sí señor.", Texts(page.Blocks)[1], StringComparison.Ordinal);
     }
 
+    private static Sheet Stack(Sheet sheet, string letters, float x = 30, float y = 105, float pitch = 15)
+    {
+        for (int i = 0; i < letters.Length; i++) sheet.Line(x, y + i * pitch, letters[i].ToString(), size: 12);
+        return sheet;
+    }
+
+    /// <summary>Una palabra escrita hacia abajo en el margen no se mete entre los párrafos, y sigue siendo una palabra.</summary>
+    [Fact]
+    public void StackedLetters_AreOneWord_ApartFromTheParagraphs()
+    {
+        var body = new Sheet();
+        for (int i = 0; i < 9; i++) body.Line(90, 100 + i * 13, "Este párrafo tiene varias palabras y llega hasta casi el margen derecho de la hoja sí");
+        var page = Read(Stack(body, "APILADO"));
+        Assert.Single(page.Blocks);
+        Assert.DoesNotContain("A P", Texts(page.Blocks)[0], StringComparison.Ordinal);
+        var side = Assert.Single(page.Rotated);
+        Assert.Equal(("APILADO", 15f, 0), (side.Runs.Single().Text, side.Stacked, side.Angle));
+    }
+
+    /// <summary>Alternativas, columnas de una tabla y pocas letras no son una palabra apilada.</summary>
+    [Fact]
+    public void LooseLetters_AreNotAWord()
+    {
+        Assert.Empty(Read(Stack(new Sheet(), "ABCDE")).Rotated);
+        Assert.Empty(Read(Stack(new Sheet(), "SOL")).Rotated);
+        var table = Stack(new Sheet(), "SNSSN");
+        for (int i = 0; i < 5; i++) table.Line(200, 105 + i * 15, "Fila ficticia de una tabla");
+        Assert.Empty(Read(table).Rotated);
+        var answers = Stack(new Sheet(), "SNSSN");
+        for (int i = 0; i < 5; i++) answers.Line(45, 105 + i * 15, "respuesta");
+        Assert.Empty(Read(answers).Rotated);
+    }
+
     [Fact]
     public void Lists_KeepTheirMark_AndTheirContinuation()
     {
