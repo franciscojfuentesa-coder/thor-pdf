@@ -71,6 +71,7 @@ if (-not $SkipTests) {
         # Mediciones de memoria y tiempos que dejan las pruebas: se muestran en el registro aunque alguna prueba falle.
         Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones') -Filter *.txt -ErrorAction SilentlyContinue |
             ForEach-Object { Get-Content $_.FullName -Encoding UTF8 | ForEach-Object { Write-Host "[MEDICION] $_" } }
+    }
 }
 
 Step 'Publicando versión portable'
