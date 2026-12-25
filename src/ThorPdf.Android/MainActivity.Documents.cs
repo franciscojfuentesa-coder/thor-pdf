@@ -28,6 +28,12 @@ public sealed partial class MainActivity
         public Place Place { get; set; } = Place.Start;
         public ReadingMode Mode { get; set; }
         public NavigationHistory History { get; } = new();
+
+        /// <summary>
+        /// Enlaces seguidos de los que se puede volver con el gesto de atrás. Los demás saltos se deshacen desde el menú: si el gesto los recorriera todos, para salir habría que
+        /// volver al comienzo, y ese sería el lugar recordado.
+        /// </summary>
+        public int Followed { get; set; }
     }
 
     private readonly List<Session> _sessions = []; // el último mirado, al final
@@ -251,11 +257,25 @@ public sealed partial class MainActivity
     private void Jump(Action move, object? group = null)
     {
         if (_session is not { } s || _pages.Place is not { } from) return;
+        s.Followed = 0;
         move();
         if (_pages.Place is { } to) s.History.Jump(ToReading(from), ToReading(to), group);
     }
 
     internal void JumpTo(int page) => Jump(() => _pages.GoToPage(page));
+
+    private void FollowTo(int page)
+    {
+        int followed = _session?.Followed ?? 0;
+        JumpTo(page);
+        if (_session is { } s) s.Followed = followed + 1;
+    }
+
+    private void BackFromLink(Session s)
+    {
+        s.Followed--;
+        GoBack();
+    }
 
     internal void GoBack()
     {

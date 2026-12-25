@@ -393,7 +393,7 @@ public sealed partial class MainActivity : Activity
         else if (_pages.Selected is not null) _pages.Unselect();
         else if (_searchShown) ShowSearch(false);
         else if (_panelShown) ShowPanel(false);
-        else if (_session is { History.CanGoBack: true }) GoBack();
+        else if (_session is { Followed: > 0, History.CanGoBack: true } s) BackFromLink(s);
         else if (_pdf is not null) Close();
         else if (_opening) CloseWith("");
         else base.OnBackPressed();

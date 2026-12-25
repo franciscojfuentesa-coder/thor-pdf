@@ -222,10 +222,8 @@ public sealed partial class Pruebas
         OnWindow(_window.GoForward);
         OnWindow(_window.GoForward);
         Check(OnWindow(() => Strip.CurrentPage) == 9, "Adelante: a la 10");
-        for (int i = 0; i < 2; i++) Back();
-        Check(OnWindow(() => _window.Pdf) is not null && OnWindow(() => Strip.CurrentPage) == 0, "El gesto de atrás recorre lo visitado");
         Back();
-        Check(OnWindow(() => _window.Pdf) is null && !OnWindow(() => _window.IsFinishing), "Y al terminar cierra el documento, no THOR");
+        Check(OnWindow(() => _window.Pdf) is null && !OnWindow(() => _window.IsFinishing), "El gesto de atrás cierra el documento, no THOR, sin recorrer los saltos");
     }
 
     private void Several()
@@ -294,6 +292,7 @@ public sealed partial class Pruebas
             OnWindow(() => _window.ShowPanel(true, MainActivity.PanelTab.Outline));
             Until(() => _window.Pages.Left > 0 && _window.Pages.Left >= _window.PanelView.Right - 1, "El panel tapa la lectura", 10);
             Until(() => _window.Outline.Length == 3, "Índice");
+            Until(() => _window.PanelView.Top >= _window.BarBottom, $"La barra tapa las pestañas del panel: {OnWindow(() => _window.PanelView.Top)} y {OnWindow(() => _window.BarBottom)}", 10);
             Sharp();
             Shot("tableta");
             OnWindow(() => _window.PanelList.PerformItemClick(null, 1, 1));

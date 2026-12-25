@@ -287,7 +287,7 @@ public sealed partial class MainActivity
         const float Near = 0.006f; // el dedo es menos preciso que el mouse
         var link = links.Links.FirstOrDefault(l => x >= l.Rect.X - Near && x <= l.Rect.X + l.Rect.Width + Near && y >= l.Rect.Y - Near && y <= l.Rect.Y + l.Rect.Height + Near);
         if (link is null) return false;
-        if (link.Kind == LinkKind.Internal) JumpTo(link.TargetPage);
+        if (link.Kind == LinkKind.Internal) FollowTo(link.TargetPage);
         else AskLink(link);
         return true;
     }

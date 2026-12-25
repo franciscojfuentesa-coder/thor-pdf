@@ -39,6 +39,7 @@ public sealed partial class MainActivity
     internal int ThumbCount => _thumbs.Count;
     internal long ThumbBytes => _thumbs.Values.Sum(t => (long)t.ByteCount);
     internal View PanelView => _panel;
+    internal int BarBottom => _bar.Bottom;
     internal ListView PanelList => _list;
 
     /// <summary>Hay ancho para leer y ver el panel a la vez.</summary>
@@ -88,6 +89,13 @@ public sealed partial class MainActivity
             if (!Wide) ShowPanel(false);
         };
         _panel.AddView(_grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
+        foreach (var bar in new[] { _bar, _searchBar })
+        {
+            bar.LayoutChange += (_, e) =>
+            {
+                if (e.Bottom - e.Top != e.OldBottom - e.OldTop) _root.Post(PlacePanel);
+            };
+        }
         _root.AddView(_panel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent, GravityFlags.Left));
     }
 
@@ -120,11 +128,12 @@ public sealed partial class MainActivity
         var place = (FrameLayout.LayoutParams)_panel.LayoutParameters!;
         int width = Dp(340) + _insets.Left;
         place.Width = wide ? width : ViewGroup.LayoutParams.MatchParent;
-        place.TopMargin = wide ? _insets.Top + Dp(56) : 0;
+        place.TopMargin = wide ? Math.Max(_bar.Height, _searchBar.Height) is > 0 and int bar ? bar : _insets.Top + Dp(56) : 0; // lo que mide de verdad: cambia con el tamaño de la letra
         _panel.SetPadding(_insets.Left, wide ? 0 : _insets.Top, wide ? 0 : _insets.Right, _insets.Bottom);
         _panel.LayoutParameters = place;
         var pages = (FrameLayout.LayoutParams)_pages.LayoutParameters!;
         int left = wide && _panelShown ? width : 0;
+        _pill.TranslationX = left / 2f; // sobre la lectura, no sobre el borde del panel
         if (pages.LeftMargin == left) return;
         pages.LeftMargin = left;
         _pages.LayoutParameters = pages;
