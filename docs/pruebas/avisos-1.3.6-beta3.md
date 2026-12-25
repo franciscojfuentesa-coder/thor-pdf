@@ -52,7 +52,7 @@ Francisco observó que el informe podía afirmar que la copia estaba libre de da
 
 En los casos «No», el informe de la 1.3.5 afirma que no quedan. Es el mismo resultado que en la beta.2, salvo el clip, que allí no se probó.
 
-Un archivo real de 1.000.054 objetos, con un dato oculto pasado el tope: el dato queda y el informe dice «parcial». Con 300.000 objetos: completa, sin restos. En 42 PDF ficticios, ninguna verificación parcial por error.
+Un PDF ficticio de 1.000.055 objetos, con un dato oculto pasado el tope: el dato queda y el informe dice «parcial». Con 300.000 objetos: completa, sin restos. En 42 PDF ficticios, ninguna verificación parcial por error.
 
 ## Exportar sin Office (T46)
 
