@@ -125,6 +125,9 @@ public enum MessageType : byte
     ImageContent = 153,
     /// <summary>Pone en la página una imagen copiada. Respuesta: Placed.</summary>
     PasteImage = 154,
+    /// <summary>Cuánto pesaría el documento comprimido así, sin comprimirlo (la carga es la de CompressDocument). Respuesta: CompressEstimate.</summary>
+    EstimateCompression = 155,
+    CompressEstimate = 156,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

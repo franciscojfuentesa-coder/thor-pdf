@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Deactivated += (_, _) => ReleaseArrow();
         Tabs.ItemsSource = _documents;
         DocTabStrip.ItemsSource = _documents; // pestañas en la barra de título, misma selección que Tabs
         DocTabStrip.AddHandler(MouseLeftButtonDownEvent, new MouseButtonEventHandler(DocTabStrip_MouseLeftButtonDown), handledEventsToo: true);
@@ -1021,9 +1022,9 @@ public partial class MainWindow : Window
     /// </summary>
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _cancelSplit is { IsCancellationRequested: false } split)
+        if (e.Key == Key.Escape && _cancelWork is { IsCancellationRequested: false } work)
         {
-            split.Cancel();
+            work.Cancel();
             e.Handled = true;
             return;
         }
@@ -2167,62 +2168,8 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string FormatSize(long bytes) =>
+    internal static string FormatSize(long bytes) =>
         bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024):N1} MB" : $"{Math.Max(1, bytes / 1024):N0} KB";
-
-    private async void Compress_Click(object sender, RoutedEventArgs e)
-    {
-        if (OrganizableDocument() is not { } doc || !await ReadyToSaveAsync(doc) || doc.Client is not { } client) return;
-        if (!await AcceptPlainResultAsync(doc, this, AllPages(doc)) || CompressDialog.Ask(this, doc.Title) is not { } level) return;
-
-        _organizing = true;
-        try
-        {
-            StatusText.Text = L.T("Comprimiendo en el motor aislado… (puede tardar con documentos grandes)");
-            Mouse.OverrideCursor = Cursors.Wait;
-            var result = await client.CompressAsync(level, CancellationToken.None);
-            Mouse.OverrideCursor = null;
-
-            long before = doc.FileSize, after = result.Pdf.Length;
-            string sizes = $"{FormatSize(before)} → {FormatSize(after)}";
-            string notes = result.PagesReverted > 0
-                ? L.F($"\n{result.PagesReverted} páginas se dejaron como estaban porque su aspecto cambiaba.")
-                : "";
-            if (after >= before * 0.97)
-            {
-                StatusText.Text = L.F($"No se logró reducir el tamaño ({sizes}).");
-                MessageBox.Show(this,
-                    L.F($"Este documento no se puede reducir de forma útil ({sizes}). Suele pasar cuando casi todo es texto " +
-                    $"o sus imágenes ya están comprimidas.{notes}\n\nNo se guardó nada."),
-                    L.T("Comprimir PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-
-            int percent = (int)Math.Round(100.0 * (before - after) / before);
-            var answer = MessageBox.Show(this,
-                L.F($"Tamaño: {sizes} (−{percent} %).\n{result.ImagesRecompressed} imágenes recomprimidas.{notes}\n\n¿Desea guardar el resultado?"),
-                L.T("Comprimir PDF"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.Yes);
-            if (answer != MessageBoxResult.Yes) return;
-            if (AskTarget(doc, L.T(" - comprimido"), L.T("Guardar el PDF comprimido como")) is not { } target) return;
-            await WriteAtomicAsync(target, result.Pdf, client, doc);
-            StatusText.Text = L.F($"PDF comprimido guardado: {target} ({sizes}).");
-            OfferToOpen(target);
-        }
-        catch (EngineErrorException ex) when (ex.Code == WorkerErrorCode.AssemblyNotAllowed)
-        {
-            ShowAssemblyRestricted(this, doc.Title);
-        }
-        catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
-        {
-            StatusText.Text = L.T("No se pudo comprimir.");
-            ErrorDialog.Show(this, L.T("No se pudo comprimir el documento."), ex);
-        }
-        finally
-        {
-            Mouse.OverrideCursor = null;
-            _organizing = false;
-        }
-    }
 
     // ---------------------------------------------------------------- Comentar (fase 3)
 

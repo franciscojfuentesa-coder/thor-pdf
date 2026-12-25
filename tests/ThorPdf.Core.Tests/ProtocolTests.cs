@@ -575,6 +575,25 @@ public class InteractionMessagesTests
     }
 
     [Fact]
+    public void Compression_RoundTrips_AndRejectsInvalidInput()
+    {
+        foreach (var request in new[] { new CompressRequest(50, 20), new CompressRequest(600, 95, Again: true) }) Assert.Equal(request, MessageCodec.DecodeCompress(MessageCodec.Encode(request)));
+        foreach (var bad in new[] { new CompressRequest(49, 60), new CompressRequest(601, 60), new CompressRequest(100, 19), new CompressRequest(100, 96), new CompressRequest(int.MinValue, 60) })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompress(MessageCodec.Encode(bad)));
+        }
+        var result = MessageCodec.DecodeCompressResult(MessageCodec.Encode(new CompressResult(3, 1, [1, 2, 3], 7)));
+        Assert.Equal((3, 1, 7), (result.ImagesRecompressed, result.PagesReverted, result.Page));
+        Assert.Equal([1, 2, 3], result.Pdf);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressResult(MessageCodec.Encode(new CompressResult(3, 1, [1], -2))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressResult(new byte[MessageCodec.CompressHeaderSize]));
+        var estimate = new CompressEstimate(123_456_789, 4);
+        Assert.Equal(estimate, MessageCodec.DecodeCompressEstimate(MessageCodec.Encode(estimate)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressEstimate(MessageCodec.Encode(new CompressEstimate(-1, 0))));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressEstimate([1, 2, 3]));
+    }
+
+    [Fact]
     public void ImageChanges_RoundTrip_AndRejectInvalidInput()
     {
         var image = new PageImageInfo(2, 0.1f, 0.2f, 0.3f, 0.4f);

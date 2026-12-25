@@ -1273,6 +1273,7 @@ internal sealed partial class PdfEngine : IDisposable
         _openedWithPassword = false;
         _changedPages.Clear();
         _expected = null;
+        _recentCopies.Clear();
         ForgetNotes();
     }
 

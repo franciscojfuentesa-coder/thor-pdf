@@ -20,6 +20,15 @@ internal sealed partial class PdfEngine
     /// <summary>Diferencia media máxima (0–255) aceptada en cualquier zona de 32×32 píxeles de la vista previa.</summary>
     private const double MaxTileDifference = 28;
 
+    /// <summary>
+    /// Lo mismo, pero sin valor absoluto: comprimir deja puntos más claros y más oscuros que se compensan. Si toda una zona se aclara o se oscurece, se
+    /// perdió otra cosa, como una transparencia o un perfil de color.
+    /// </summary>
+    private const double MaxTileShift = 6;
+
+    /// <summary>Imágenes que se comprimen de verdad para estimar.</summary>
+    private const int MaxSamples = 4;
+
     public unsafe CompressResult Compress(CompressRequest request)
     {
         RequireDocument();
@@ -68,7 +77,7 @@ internal sealed partial class PdfEngine
                         if (obj == IntPtr.Zero || FPDFPageObj_GetType(obj) != FPDF_PAGEOBJ_IMAGE) continue;
                         string? key = ImageKey(obj);
                         if (key is null || uses.GetValueOrDefault(key) > 1) continue;
-                        if (TryRecompress(page, obj, request)) changedHere++;
+                        if (TryRecompress(dest, page, obj, request)) changedHere++;
                     }
                     if (changedHere > 0 && FPDFPage_GenerateContent(page) != 0)
                     {
@@ -83,10 +92,16 @@ internal sealed partial class PdfEngine
             }
 
             // Verificación visual de las páginas modificadas.
-            int reverted = 0;
+            int reverted = 0, most = -1;
+            double mostChange = -1;
             foreach (int i in modified)
             {
-                if (LooksDifferent(_document, dest, i))
+                double change = VisibleChange(_document, dest, i);
+                if (change <= 1)
+                {
+                    if (change > mostChange) (most, mostChange) = (i, change);
+                }
+                else
                 {
                     FPDFPage_Delete(dest, i);
                     int index = i;
@@ -113,7 +128,7 @@ internal sealed partial class PdfEngine
                 }
                 var picks = all.Select(i => new PagePick(0, i, 0)).ToArray();
                 byte[] pdf = WithOutlineAndInfo(Save(clean), picks);
-                return new CompressResult(images, reverted, pdf);
+                return new CompressResult(images, reverted, pdf, most);
             }
             finally
             {
@@ -170,37 +185,140 @@ internal sealed partial class PdfEngine
         return ReadAscii((buf, len) => FPDFImageObj_GetImageFilter(obj, count - 1, buf, len));
     }
 
-    private static unsafe bool TryRecompress(IntPtr page, IntPtr obj, CompressRequest request)
+    /// <summary>Cuánto se ahorraría, sin cambiar nada: se comprimen de verdad unas pocas imágenes y las demás se calculan según ellas.</summary>
+    public CompressEstimate EstimateCompression(CompressRequest request)
     {
-        if (FPDFImageObj_GetImageMetadata(obj, page, out var meta) == 0) return false;
-        if (meta.BitsPerPixel < 8 || meta.Width < 64 || meta.Height < 64) return false; // blanco y negro o diminuta
+        RequireDocument();
+        var found = new List<(int Page, int Index, string Key, uint Bytes, double Pixels)>();
+        for (int i = 0; i < _pageCount; i++)
+        {
+            int index = 0;
+            foreach (var image in ForEachImage(_document, i, (page, obj) => (Index: index++, Key: ImageKey(obj), Scale: Scale(page, obj, request, out uint bytes, out var meta), Bytes: bytes, Meta: meta)))
+            {
+                if (image.Key is not null) found.Add((i, image.Index, image.Key, image.Bytes, image.Scale is { } s ? s * s * image.Meta.Width * image.Meta.Height : 0));
+            }
+        }
+        // Las mismas que se comprimirían: una por página y sin las que se repiten.
+        var candidates = found.GroupBy(f => f.Key).Where(g => g.Select(f => f.Page).Distinct().Count() == 1).SelectMany(g => g).Where(f => f.Pixels > 0).OrderByDescending(f => f.Bytes).ToList();
+        if (candidates.Count == 0) return new CompressEstimate(0, 0);
+
+        // La mitad de las muestras, las más pesadas, que son las que deciden; la otra mitad, repartidas.
+        var samples = candidates.Take(MaxSamples / 2).Concat(Enumerable.Range(1, MaxSamples / 2).Select(k => candidates[(candidates.Count - 1) * k / (MaxSamples / 2)])).Distinct().ToList();
+        double perPixel = 0, pixels = 0, saved = 0;
+        int tried = 0, worked = 0;
+        foreach (var sample in samples)
+        {
+            int at = 0;
+            foreach (var (mine, jpeg) in ForEachImage(_document, sample.Page, (page, obj) => at++ == sample.Index ? (true, Shrink(_document, page, obj, request)) : (false, null)))
+            {
+                if (!mine) continue;
+                tried++;
+                if (jpeg is null) continue;
+                worked++;
+                (perPixel, pixels) = (perPixel + jpeg.Length, pixels + sample.Pixels);
+                saved += sample.Bytes - jpeg.Length;
+            }
+        }
+        if (worked == 0) return new CompressEstimate(0, 0);
+        double rate = perPixel / pixels, share = (double)worked / tried;
+        double images = worked;
+        foreach (var other in candidates.Except(samples))
+        {
+            double after = other.Pixels * rate;
+            if (after > other.Bytes * 0.9) continue; // no compensaría
+            images += share;
+            saved += (other.Bytes - after) * share;
+        }
+        return new CompressEstimate((long)Math.Clamp(saved, 0, _bufferLength), (int)Math.Round(images));
+    }
+
+    /// <summary>Cuánto se achicaría cada lado de la imagen, o null si no conviene o no se puede tocar.</summary>
+    private static double? Scale(IntPtr page, IntPtr obj, CompressRequest request, out uint rawLength, out FPDF_IMAGEOBJ_METADATA meta)
+    {
+        rawLength = 0;
+        if (FPDFImageObj_GetImageMetadata(obj, page, out meta) == 0) return null;
+        if (meta.BitsPerPixel < 8 || meta.Width < 64 || meta.Height < 64) return null; // blanco y negro o diminuta
         float dpi = Math.Max(meta.HorizontalDpi, meta.VerticalDpi);
-        if (!float.IsFinite(dpi) || dpi <= 0) return false;
+        if (!float.IsFinite(dpi) || dpi <= 0) return null;
 
         string filter = LastFilter(obj);
-        if (filter is "JBIG2Decode" or "CCITTFaxDecode") return false;
+        if (filter is "JBIG2Decode" or "CCITTFaxDecode") return null;
         double scale = Math.Min(1.0, request.MaxDpi / dpi);
         bool alreadyLossy = filter is "DCTDecode" or "JPXDecode";
-        if (alreadyLossy && scale > 0.9) return false; // ya es JPEG con resolución razonable
+        if (alreadyLossy && scale > 0.9 && !request.Again) return null; // ya es JPEG con resolución razonable
 
-        uint rawLength = FPDFImageObj_GetImageDataRaw(obj, IntPtr.Zero, 0);
-        if (rawLength < MinImageBytes) return false;
+        rawLength = FPDFImageObj_GetImageDataRaw(obj, IntPtr.Zero, 0);
+        return rawLength < MinImageBytes ? null : scale;
+    }
+
+    /// <summary>
+    /// La imagen lleva su propia máscara de transparencia. PDFium no lo dice, y al reemplazar los datos la máscara se pierde. Se dibuja sola y se mira
+    /// si queda algún punto transparente lejos del borde. Inclinada no se puede saber así: queda la comparación de la página.
+    /// </summary>
+    private static unsafe bool HasMask(IntPtr document, IntPtr page, IntPtr obj)
+    {
+        if (FPDFPageObj_GetMatrix(obj, out var m) == 0) return true;
+        if (Math.Min(Math.Abs(m.A) + Math.Abs(m.D), Math.Abs(m.B) + Math.Abs(m.C)) > 0.01) return false;
+        if (FPDFPageObj_HasTransparency(obj) != 0) return false; // la transparencia general es del objeto, no de los datos: se conserva
+        IntPtr bitmap = FPDFImageObj_GetRenderedBitmap(document, page, obj);
+        if (bitmap == IntPtr.Zero) return false;
+        try
+        {
+            if (FPDFBitmap_GetFormat(bitmap) != FPDFBitmap_BGRA) return false;
+            const int Edge = 2;
+            int width = FPDFBitmap_GetWidth(bitmap), height = FPDFBitmap_GetHeight(bitmap), stride = FPDFBitmap_GetStride(bitmap);
+            byte* pixels = (byte*)FPDFBitmap_GetBuffer(bitmap);
+            for (int y = Edge; y < height - Edge; y++)
+            {
+                for (int x = Edge; x < width - Edge; x++)
+                {
+                    if (pixels[(long)y * stride + x * 4 + 3] < 250) return true;
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            FPDFBitmap_Destroy(bitmap);
+        }
+    }
+
+    private static unsafe bool TryRecompress(IntPtr document, IntPtr page, IntPtr obj, CompressRequest request)
+    {
+        if (Shrink(document, page, obj, request) is not { } jpeg) return false;
+        s_jpeg = jpeg;
+        try
+        {
+            var access = new FPDF_FILEACCESS { FileLength = (uint)jpeg.Length, GetBlock = &ReadJpegBlock, Param = null };
+            IntPtr p = page;
+            return FPDFImageObj_LoadJpegFileInline(&p, 1, obj, &access) != 0;
+        }
+        finally
+        {
+            s_jpeg = null;
+        }
+    }
+
+    /// <summary>La imagen como JPEG más pequeño, o null si no se puede o no compensa. No cambia nada.</summary>
+    private static unsafe byte[]? Shrink(IntPtr document, IntPtr page, IntPtr obj, CompressRequest request)
+    {
+        if (Scale(page, obj, request, out uint rawLength, out _) is not { } scale || HasMask(document, page, obj)) return null;
 
         IntPtr bitmap = FPDFImageObj_GetBitmap(obj);
-        if (bitmap == IntPtr.Zero) return false;
+        if (bitmap == IntPtr.Zero) return null;
         byte[] pixels;
         int width, height, channels;
         try
         {
             int format = FPDFBitmap_GetFormat(bitmap);
-            if (format == FPDFBitmap_BGRA) return false; // con transparencia
+            if (format == FPDFBitmap_BGRA) return null; // con transparencia
             width = FPDFBitmap_GetWidth(bitmap);
             height = FPDFBitmap_GetHeight(bitmap);
             int stride = FPDFBitmap_GetStride(bitmap);
             byte* src = (byte*)FPDFBitmap_GetBuffer(bitmap);
-            if (width < 1 || height < 1 || src == null || (long)width * height > Limits.MaxBitmapPixels) return false;
+            if (width < 1 || height < 1 || src == null || (long)width * height > Limits.MaxBitmapPixels) return null;
             int bytesPerPixel = format switch { FPDFBitmap_Gray => 1, FPDFBitmap_BGR => 3, FPDFBitmap_BGRx => 4, _ => 0 };
-            if (bytesPerPixel == 0 || stride < width * bytesPerPixel) return false;
+            if (bytesPerPixel == 0 || stride < width * bytesPerPixel) return null;
 
             channels = bytesPerPixel == 1 ? 1 : 3;
             pixels = new byte[width * height * channels];
@@ -239,19 +357,7 @@ internal sealed partial class PdfEngine
         }
 
         byte[] jpeg = JpegEncoder.Encode(pixels, width, height, channels, request.Quality);
-        if (jpeg.Length > rawLength * 0.9) return false; // no compensa
-
-        s_jpeg = jpeg;
-        try
-        {
-            var access = new FPDF_FILEACCESS { FileLength = (uint)jpeg.Length, GetBlock = &ReadJpegBlock, Param = null };
-            IntPtr p = page;
-            return FPDFImageObj_LoadJpegFileInline(&p, 1, obj, &access) != 0;
-        }
-        finally
-        {
-            s_jpeg = null;
-        }
+        return jpeg.Length > rawLength * 0.9 ? null : jpeg; // si no, no compensa
     }
 
     private static byte[]? s_jpeg;
@@ -265,10 +371,10 @@ internal sealed partial class PdfEngine
         return 1;
     }
 
-    /// <summary>Compara la página original y la nueva en una vista previa pequeña, por zonas de 32×32.</summary>
-    private static bool LooksDifferent(IntPtr original, IntPtr result, int pageIndex)
+    /// <summary>Compara la página original y la nueva en una vista previa pequeña, por zonas de 32×32. Más de 1 es demasiado.</summary>
+    private static double VisibleChange(IntPtr original, IntPtr result, int pageIndex)
     {
-        if (FPDF_GetPageSizeByIndex(original, pageIndex, out double w, out double h) == 0 || w <= 0 || h <= 0) return true;
+        if (FPDF_GetPageSizeByIndex(original, pageIndex, out double w, out double h) == 0 || w <= 0 || h <= 0) return double.MaxValue;
         double s = 400 / Math.Max(w, h);
         int pw = Math.Max(8, (int)(w * s)), ph = Math.Max(8, (int)(h * s));
         var request = new RenderPageRequest(pageIndex, pw, ph, 0);
@@ -276,11 +382,12 @@ internal sealed partial class PdfEngine
         byte[] b = Render(result, request);
         int offset = MessageCodec.PageBitmapHeaderSize;
         const int Tile = 32;
+        double most = 0;
         for (int ty = 0; ty < ph; ty += Tile)
         {
             for (int tx = 0; tx < pw; tx += Tile)
             {
-                long sum = 0;
+                long sum = 0, red = 0, green = 0, blue = 0;
                 int n = 0;
                 for (int y = ty; y < Math.Min(ph, ty + Tile); y++)
                 {
@@ -288,13 +395,17 @@ internal sealed partial class PdfEngine
                     for (int x = tx; x < Math.Min(pw, tx + Tile); x++)
                     {
                         int i = row + x * 4;
-                        sum += Math.Abs(a[i] - b[i]) + Math.Abs(a[i + 1] - b[i + 1]) + Math.Abs(a[i + 2] - b[i + 2]);
-                        n += 3;
+                        int db = a[i] - b[i], dg = a[i + 1] - b[i + 1], dr = a[i + 2] - b[i + 2];
+                        sum += Math.Abs(db) + Math.Abs(dg) + Math.Abs(dr);
+                        (blue, green, red) = (blue + db, green + dg, red + dr);
+                        n++;
                     }
                 }
-                if (n > 0 && (double)sum / n > MaxTileDifference) return true;
+                if (n == 0) continue;
+                double shift = (double)Math.Max(Math.Abs(red), Math.Max(Math.Abs(green), Math.Abs(blue))) / n;
+                most = Math.Max(most, Math.Max((double)sum / n / 3 / MaxTileDifference, shift / MaxTileShift));
             }
         }
-        return false;
+        return most;
     }
 }

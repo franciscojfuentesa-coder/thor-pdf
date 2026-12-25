@@ -243,4 +243,32 @@ public class VerifyTests
         Assert.Null(Check(engine, second));
         Assert.NotNull(Check(engine, first));
     }
+
+    /// <summary>Al dividir por tamaño o buscar un peso, se guarda el mejor intento, que puede no ser el último.</summary>
+    [Fact]
+    public void AnEarlierCopy_IsAccepted_ButADamagedOneIsNot()
+    {
+        using var engine = Open(Pdf());
+        byte[] Build(params int[] pages)
+        {
+            byte[] pdf = engine.BuildDocument(new BuildDocumentRequest([.. pages.Select(p => new PagePick(0, p, 0))]));
+            engine.Seal(SHA256.HashData(pdf));
+            return pdf;
+        }
+        byte[] first = Build(0, 1), second = Build(0, 1, 2), last = Build(2);
+        Assert.Null(Check(engine, first));
+        Assert.Null(Check(engine, second));
+        Assert.Null(Check(engine, last));
+
+        byte[] damaged = [.. first];
+        damaged[first.Length / 2] ^= 1;
+        Assert.NotNull(Check(engine, damaged));
+
+        // Al guardar el documento abierto no vale ninguna copia anterior.
+        Edit(engine);
+        byte[] saved = engine.SaveWithChanges();
+        engine.Seal(SHA256.HashData(saved));
+        Assert.NotNull(Check(engine, first));
+        Assert.Null(Check(engine, saved));
+    }
 }

@@ -106,6 +106,9 @@ public static class Limits
     /// <summary>Imagen que reemplaza a otra en una página (Editar → Imágenes → Reemplazar).</summary>
     public const int MaxImageBytes = 100 * 1024 * 1024;
 
+    /// <summary>Al comprimir: resolución de las imágenes, en ppp, y calidad JPEG.</summary>
+    public const int MinCompressDpi = 50, MaxCompressDpi = 600, MinCompressQuality = 20, MaxCompressQuality = 95;
+
     /// <summary>Campos propuestos o creados de una vez en una página (identificar formularios).</summary>
     public const int MaxProposedFields = 2_000;
 

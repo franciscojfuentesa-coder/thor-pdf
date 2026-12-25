@@ -440,9 +440,17 @@ public sealed class RenderClient : IAsyncDisposable
     public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct)
     {
         var (type, payload) = await RequestAsync(MessageType.CompressDocument, MessageCodec.Encode(request),
-            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes + 8).ConfigureAwait(false);
+            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes + MessageCodec.CompressHeaderSize).ConfigureAwait(false);
         Expect(type, MessageType.CompressedDocument);
         return MessageCodec.DecodeCompressResult(payload);
+    }
+
+    /// <summary>Cuánto se ahorraría comprimiendo así. Es una estimación: el motor solo prueba con unas pocas imágenes.</summary>
+    public async Task<CompressEstimate> EstimateCompressionAsync(CompressRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.EstimateCompression, MessageCodec.Encode(request), Limits.BuildTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.CompressEstimate);
+        return MessageCodec.DecodeCompressEstimate(payload);
     }
 
     public async Task<PageBitmap> RenderSourcePageAsync(SourceRenderRequest request, CancellationToken ct)

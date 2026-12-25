@@ -17,7 +17,7 @@ namespace ThorPdf.App.Tests;
 /// intercalar. Cada resultado se vuelve a abrir y se mira página por página, y el original se compara byte a byte.
 /// </summary>
 [Collection("Preferencias")]
-public sealed class OrganizerTests : IDisposable
+public sealed partial class OrganizerTests : IDisposable
 {
     private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
     private readonly string _dir = Path.Combine(Path.GetTempPath(), $"thor-organizar-{Guid.NewGuid():N}");

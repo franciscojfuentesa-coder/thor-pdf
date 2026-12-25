@@ -128,6 +128,18 @@ Editar › Imágenes. Haga clic en una para elegirla; sus herramientas están en
 
 Ctrl+Z deshace cada cambio.
 
+## Comprimir
+
+Convertir › Comprimir PDF, o la flecha de Guardar › Guardar una copia más liviana. Solo cambian las fotos: el texto y los dibujos quedan igual, y el original no se toca.
+
+- **Tres niveles:** alta calidad (200 ppp), equilibrada (150) y máxima reducción (100).
+- **Personalizada:** escriba la resolución (50 a 600 ppp) y la calidad (20 a 95). Debajo aparece una **estimación**; el tamaño real se sabe al comprimir.
+- **Que pese menos de…:** escriba los MB. THOR prueba hasta tres calidades y se queda con la mejor que cabe. Si no cabe, dice cuánto pesa exactamente lo más pequeño que logró: nunca
+  convierte páginas en fotos para cumplir. Esc cancela al terminar el intento en curso.
+- **Antes y después:** se abre la página donde más se nota el cambio. Acérquela para mirar las letras pequeñas dentro de las fotos. «Descartar» no guarda nada.
+
+Las fotos que se repiten en varias páginas y las que tienen transparencia se dejan como están.
+
 ## Imprimir
 
 Si el documento tiene comentarios, THOR pregunta si los imprime y muestra cómo queda la hoja. No depende de «Ocultar comentarios», que es solo para la pantalla.

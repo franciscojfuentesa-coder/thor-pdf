@@ -91,6 +91,12 @@ internal static class WpfThread
         Pump();
     }
 
+    public static T Wait<T>(Task<T> task)
+    {
+        Wait((Task)task);
+        return task.Result;
+    }
+
     public static void Wait(Task task)
     {
         PumpUntil(() => task.IsCompleted, "Una operación no terminó.");

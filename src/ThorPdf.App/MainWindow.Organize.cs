@@ -39,7 +39,7 @@ public partial class MainWindow
     /// <summary>Lo pegado en la ventana de organizar abierta: pegar otra vez lo mismo no lo carga de nuevo.</summary>
     private readonly Dictionary<CopiedPages, SourceInfo> _pasted = new(ReferenceEqualityComparer.Instance);
 
-    private CancellationTokenSource? _cancelSplit;
+    private CancellationTokenSource? _cancelWork;
 
     private static OutlineItem[] OutlineOf(DocumentViewModel doc) => [.. doc.Outline.Select(o => new OutlineItem(o.Level, o.Title, o.PageIndex))];
 
@@ -226,7 +226,7 @@ public partial class MainWindow
         _organizing = true;
         Mouse.OverrideCursor = Cursors.Wait;
         var written = new List<(string Name, long Bytes, SplitPart Part, bool TooBig)>();
-        using var cancel = _cancelSplit = new CancellationTokenSource();
+        using var cancel = _cancelWork = new CancellationTokenSource();
         Task<byte[]> Build(SplitPart part)
         {
             cancel.Token.ThrowIfCancellationRequested();
@@ -272,7 +272,7 @@ public partial class MainWindow
         finally
         {
             Mouse.OverrideCursor = null;
-            _cancelSplit = null;
+            _cancelWork = null;
             _organizing = false;
         }
     }

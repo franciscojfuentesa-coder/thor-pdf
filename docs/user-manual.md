@@ -127,6 +127,18 @@ Edit › Images. Click an image to select it; its tools are in the second row.
 
 Ctrl+Z undoes each change.
 
+## Compressing
+
+Convert › Compress PDF, or the arrow next to Save › Save a lighter copy. Only the photos change: text and drawings stay the same, and the original isn't touched.
+
+- **Three levels:** high quality (200 dpi), balanced (150) and maximum reduction (100).
+- **Custom:** type the resolution (50 to 600 dpi) and the quality (20 to 95). An **estimate** appears below; the real size is known after compressing.
+- **Smaller than…:** type the MB. THOR tries up to three qualities and keeps the best one that fits. If none fits, it tells you the exact size of the smallest result: it never turns pages into photos
+  to get there. Esc cancels when the current attempt ends.
+- **Before and after:** it opens the page where the change is most noticeable. Zoom in to check small lettering inside photos. “Discard” saves nothing.
+
+Photos repeated on several pages and those with transparency are left as they are.
+
 ## Printing
 
 If the document has comments, THOR asks whether to print them and shows how the sheet will look. It doesn't depend on “Hide comments”, which is for the screen only.

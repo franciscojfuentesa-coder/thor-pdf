@@ -130,6 +130,9 @@ internal static class EngineLoop
                         await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                         break;
                     }
+                    case MessageType.EstimateCompression:
+                        await FrameIO.WriteAsync(output, MessageType.CompressEstimate, MessageCodec.Encode(engine.EstimateCompression(MessageCodec.DecodeCompress(payload))), ct);
+                        break;
                     case MessageType.AddMarkup:
                         engine.AddMarkup(MessageCodec.DecodeAddMarkup(payload));
                         await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);

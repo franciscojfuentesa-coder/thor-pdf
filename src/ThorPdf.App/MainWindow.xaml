@@ -492,6 +492,8 @@
                                           ToolTip="{local:T 'PDF, Word, Excel, PowerPoint, texto o imágenes, en un solo paso (Ctrl+Mayús+S)'}" />
                                 <MenuItem Header="{local:T 'Guardar una co_pia…'}" Click="SaveCopy_Click"
                                           ToolTip="{local:T 'Guarda el documento como un archivo nuevo. Si la vista está girada, el giro se aplica a la copia.'}" />
+                                <MenuItem Header="{local:T 'Guardar una copia más _liviana…'}" Click="Compress_Click"
+                                          ToolTip="{local:T 'Comprime las fotos de la copia. Guardar nunca las comprime por su cuenta.'}" />
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>

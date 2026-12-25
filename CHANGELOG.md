@@ -2,6 +2,22 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.8-beta.3] — 2026-12-25
+
+Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
+
+### Añadido
+
+- **Comprimir hasta un tamaño:** por ejemplo, que pese menos de 5 MB. Prueba hasta tres calidades y mide cada archivo. Si no cabe, dice cuánto pesa exactamente lo que logró.
+- **Compresión personalizada:** resolución y calidad a mano, con una estimación del tamaño.
+- **Comparar antes de guardar** una página comprimida con la original, a la misma escala.
+- **Guardar una copia más liviana**, en la flecha de Guardar. Guardar nunca comprime por su cuenta.
+
+### Corregido
+
+- **Comprimir quitaba transparencias suaves:** una imagen con su propia máscara podía quedar opaca sin aviso. Venía de versiones anteriores.
+- **Dividir por tamaño** se detenía con un error si el mejor intento no era el último (beta.1).
+
 ## [1.3.8-beta.2] — 2026-12-25
 
 Versión de prueba, sin publicar.

@@ -536,10 +536,15 @@ public sealed record AttachmentList(AttachmentInfo[] Items);
 public sealed record SourceInfo(int SourceId, int PageCount, PageSize[] Pages, bool IsEncrypted = false, bool IsSigned = false, bool HasForm = false);
 
 /// <summary>Compresión: resolución máxima de las imágenes (ppp) y calidad JPEG (20–95).</summary>
-public sealed record CompressRequest(int MaxDpi, int Quality);
+/// <param name="Again">Volver a comprimir también las que ya son JPEG con una resolución razonable. Pierden otra vez, así que solo si se pide.</param>
+public sealed record CompressRequest(int MaxDpi, int Quality, bool Again = false);
 
 /// <summary>Resultado de comprimir: imágenes recomprimidas, páginas devueltas a su original por diferir demasiado, y el PDF.</summary>
-public sealed record CompressResult(int ImagesRecompressed, int PagesReverted, byte[] Pdf);
+/// <param name="Page">La página donde más se nota el cambio, para compararla; −1 si no cambió ninguna.</param>
+public sealed record CompressResult(int ImagesRecompressed, int PagesReverted, byte[] Pdf, int Page = -1);
+
+/// <summary>Estimación: bytes que se ahorrarían e imágenes que cambiarían. Sale de comprimir unas pocas.</summary>
+public sealed record CompressEstimate(long Saved, int Images);
 
 /// <summary>Miniatura de una página de un documento cargado para combinar (Source ≥ 1).</summary>
 public sealed record SourceRenderRequest(int Source, RenderPageRequest Page);
@@ -1985,35 +1990,54 @@ public static class MessageCodec
     {
         w.Write(m.MaxDpi);
         w.Write(m.Quality);
+        w.Write(m.Again);
     });
 
     public static CompressRequest DecodeCompress(byte[] payload) => Read(payload, r =>
     {
-        var m = new CompressRequest(r.ReadInt32(), r.ReadInt32());
-        Require(m.MaxDpi is >= 50 and <= 600, "Resolución fuera de rango.");
-        Require(m.Quality is >= 20 and <= 95, "Calidad fuera de rango.");
+        var m = new CompressRequest(r.ReadInt32(), r.ReadInt32(), r.ReadBoolean());
+        Require(m.MaxDpi is >= Limits.MinCompressDpi and <= Limits.MaxCompressDpi, "Resolución fuera de rango.");
+        Require(m.Quality is >= Limits.MinCompressQuality and <= Limits.MaxCompressQuality, "Calidad fuera de rango.");
+        return m;
+    });
+
+    public static byte[] Encode(CompressEstimate m) => Write(w =>
+    {
+        w.Write(m.Saved);
+        w.Write(m.Images);
+    });
+
+    public static CompressEstimate DecodeCompressEstimate(byte[] payload) => Read(payload, r =>
+    {
+        var m = new CompressEstimate(r.ReadInt64(), r.ReadInt32());
+        Require(m.Saved is >= 0 and <= Limits.MaxDocumentBytes && m.Images >= 0, "Estimación inválida.");
         return m;
     });
 
     public static byte[] Encode(CompressResult m)
     {
         ArgumentNullException.ThrowIfNull(m);
-        var payload = new byte[8 + m.Pdf.Length];
+        var payload = new byte[CompressHeaderSize + m.Pdf.Length];
         BinaryPrimitives.WriteInt32LittleEndian(payload, m.ImagesRecompressed);
         BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(4), m.PagesReverted);
-        m.Pdf.CopyTo(payload, 8);
+        BinaryPrimitives.WriteInt32LittleEndian(payload.AsSpan(8), m.Page);
+        m.Pdf.CopyTo(payload, CompressHeaderSize);
         return payload;
     }
 
     public static CompressResult DecodeCompressResult(byte[] payload)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        Require(payload.Length > 8 && payload.Length - 8 <= Limits.MaxDocumentBytes, "Resultado de compresión con tamaño inválido.");
+        Require(payload.Length > CompressHeaderSize && payload.Length - CompressHeaderSize <= Limits.MaxDocumentBytes, "Resultado de compresión con tamaño inválido.");
         int images = BinaryPrimitives.ReadInt32LittleEndian(payload);
         int reverted = BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(4));
-        Require(images >= 0 && reverted >= 0 && reverted <= Limits.MaxPages, "Estadísticas de compresión inválidas.");
-        return new CompressResult(images, reverted, payload[8..]);
+        int page = BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(8));
+        Require(images >= 0 && reverted >= 0 && reverted <= Limits.MaxPages && page is >= -1 and < Limits.MaxPages, "Estadísticas de compresión inválidas.");
+        return new CompressResult(images, reverted, payload[CompressHeaderSize..], page);
     }
+
+    /// <summary>Lo que va antes del PDF en un <see cref="CompressResult"/>.</summary>
+    public const int CompressHeaderSize = 12;
 
     public static SourceRenderRequest DecodeSourceRender(byte[] payload)
     {

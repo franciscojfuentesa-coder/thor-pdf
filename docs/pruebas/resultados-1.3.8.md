@@ -28,6 +28,26 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 | T21 | Alineación y guías | 2 | @@ | Bordes y centros, con otras imágenes, párrafos y la página. Tira igual con cualquier ampliación y se puede apagar |
 | T22 | Copiar imágenes entre PDF | 2 | @@ | La copia no depende del origen, que no cambia. Un JPEG común va sin perder calidad. Los permisos se respetan |
 | T32 | Imprimir con o sin comentarios | 2 | @@ | Aparte de lo que se oculta en pantalla. La vista previa la dibuja lo mismo que imprime |
+| T23 | Optimizar al guardar | 3 | @@ | «Guardar una copia más liviana». Un guardado normal deja las fotos byte por byte como estaban |
+| T64 | Tres perfiles | 3 | @@ | Cada uno pesa menos que el anterior. El texto sigue siendo texto, y los dibujos, dibujos |
+| T65 | Tamaño máximo | 3 | @@ | Una prueba baja un documento de más de 15 MB a menos de 5 MB. A lo más tres intentos. Si no cabe, dice los bytes exactos |
+| T66 | Valores a mano | 3 | @@ | Con límites y estimación. En las pruebas, la estimación quedó a menos de 15 % del resultado |
+| T67 | Comparar antes y después | 3 | @@ | A la misma escala, moviéndose juntas. Avisa que se pierde detalle, y descartar no escribe nada |
+
+## Defectos encontrados
+
+| Qué pasaba | Desde | Estado |
+|---|---|---|
+| Comprimir podía dejar opaca, sin aviso, una imagen con transparencia suave | Antes de la 1.3.6 | Corregido aquí. **La 1.3.6 y la 1.3.7 todavía lo tienen** |
+| Mover una imagen que sale en parte de la página la achicaba o la corría de más | Antes de la 1.3.6 | Corregido aquí. **La 1.3.6 y la 1.3.7 todavía lo tienen** |
+| Dividir por tamaño se detenía con un error | beta.1 | Corregido en la beta.3 |
+
+## Límites
+
+- Una foto que se repite en varias páginas no se comprime: quedaría una copia por página.
+- Una foto con transparencia tampoco: el formato JPEG no la admite.
+- Recortar una imagen solo cambia lo que se ve. Para borrar información está Proteger › Marcar zonas.
+- De un PDF con contraseña no se copian imágenes, porque Editar › Imágenes no se abre en él.
 
 ## Pruebas manuales pendientes
 
@@ -46,3 +66,6 @@ Con documentos ficticios. Conviene hacerlas después de las de la 1.3.7.
 | 9 | Windows 11 | Arrastre una imagen cerca del borde de otra, con y sin «Alinear al mover» | Aparece una línea y la imagen se acomoda. Apagado, no |
 | 10 | Windows 11 | Copie una imagen de un documento a otro | Queda del mismo tamaño y en el mismo lugar |
 | 11 | Con impresora | Imprima un documento con comentarios, una vez con ellos y otra sin ellos («Microsoft Print to PDF» sirve) | Lo impreso es igual a la vista previa |
+| 12 | Windows 11 | Comprima un PDF suyo de unos 18 MB con «Que pese menos de…» 5 MB. Compare al 200 % y guárdelo | El archivo pesa menos de 5 MB y el texto se puede seleccionar. Si no cabe, dice cuánto pesa |
+| 13 | Edge y Adobe | Abra ese archivo | Se ve igual que en THOR |
+| 14 | Windows 11 | Comprima otra vez y pulse Descartar | No aparece ningún archivo nuevo |
