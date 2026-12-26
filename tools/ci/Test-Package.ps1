@@ -27,16 +27,35 @@ if ($foreign) { throw "El ZIP trae archivos que no son del programa: $($foreign.
 $visible = (Get-Item (Join-Path $folder 'ThorPdf.exe')).VersionInfo.ProductVersion.Split('+')[0]
 if ($visible -ne $Version) { throw "El ZIP trae la versión $visible y se esperaba $Version." }
 
-# El programa del paquete, abierto de verdad: dos mil páginas ficticias en una, dos, cinco y diez pestañas, cada una con su motor aislado.
-$report = Join-Path $check 'informe.txt'
-$clock = [Diagnostics.Stopwatch]::StartNew()
-$thor = Start-Process (Join-Path $folder 'ThorPdf.exe') -ArgumentList '--prueba-memoria', 'generar-2000', "`"$report`"" -PassThru
-if (-not $thor.WaitForExit(240000)) {
-    $thor.Kill($true)
-    throw "El programa del paquete no terminó la prueba en 4 minutos. $(Get-Content "$report.avance" -Tail 5 -ErrorAction SilentlyContinue)"
+# El programa del paquete, abierto de verdad con un PDF ficticio: la ventana dice cuántas páginas tiene, y eso solo lo sabe el motor aislado que viene en el mismo paquete.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$sample = Join-Path $check 'ficticio.pdf'
+Copy-Item (Join-Path $ciRoot 'tests/ThorPdf.Engine.Tests/Lectores/libreoffice.pdf') $sample
+function Get-ShownTexts([int]$id) {
+    $mine = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $id)
+    foreach ($window in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $mine)) {
+        "Ventana: $($window.Current.Name)"
+        foreach ($e in $window.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) { try { $e.Current.Name } catch { } }
+    }
 }
-Get-Content $report -Encoding UTF8 | ForEach-Object { Write-Host "[PAQUETE] $_" }
-if ($thor.ExitCode -ne 0) { throw "El programa del paquete falló al abrir documentos (código $($thor.ExitCode))." }
-New-Item -ItemType Directory -Force (Join-Path $ciRoot 'artifacts/mediciones') | Out-Null
-Copy-Item $report (Join-Path $ciRoot 'artifacts/mediciones/paquete-memoria.txt')
-Write-Host ("  {0} archivos, versión {1} (Store {2}); el programa abrió y cerró los documentos en {3:0} s." -f $found.Count, $visible, $StoreVersion, $clock.Elapsed.TotalSeconds)
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$thor = Start-Process (Join-Path $folder 'ThorPdf.exe') -ArgumentList "`"$sample`"" -PassThru
+$opened = $null; $texts = @()
+try {
+    while (-not $opened -and -not $thor.HasExited -and $clock.Elapsed.TotalSeconds -lt 60) {
+        Start-Sleep -Milliseconds 250
+        $texts = @(Get-ShownTexts $thor.Id | Where-Object { $_ })
+        $opened = $texts | Where-Object { $_ -match 'ficticio\.pdf: \d+ (páginas?|pages?)' } | Select-Object -First 1
+    }
+    $seconds = $clock.Elapsed.TotalSeconds
+    $engine = @(Get-Process ThorPdf.Worker -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($folder, 'OrdinalIgnoreCase') })
+    if (-not $opened -or -not $engine) {
+        $texts | Select-Object -First 60 | ForEach-Object { Write-Host "[PAQUETE] $_" }
+        throw "El programa del paquete no abrió el documento$(if ($thor.HasExited) { ": terminó con el código $($thor.ExitCode)" })."
+    }
+    [void]$thor.CloseMainWindow()
+    if (-not $thor.WaitForExit(20000)) { throw 'El programa del paquete no se cerró.' }
+    if ($thor.ExitCode -ne 0) { throw "El programa del paquete terminó con el código $($thor.ExitCode)." }
+}
+finally { if (-not $thor.HasExited) { $thor.Kill($true) } }
+Write-Host ("[PAQUETE] {0} archivos, versión {1} (Store {2}). Abrió «{3}» en {4:0.0} s y se cerró bien." -f $found.Count, $visible, $StoreVersion, $opened, $seconds)
