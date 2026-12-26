@@ -79,6 +79,9 @@ public abstract class ConversionWindow : IDisposable
         }
     }, minutes: 4);
 
+    /// <summary>Lo mismo que <see cref="All"/>, para quien no es una de estas pruebas.</summary>
+    internal static IEnumerable<T> Every<T>(DependencyObject root) where T : DependencyObject => All<T>(root);
+
     protected static IEnumerable<T> All<T>(DependencyObject root) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)

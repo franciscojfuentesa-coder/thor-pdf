@@ -84,7 +84,8 @@
                     BorderBrush="#33000000" BorderThickness="1"
                     AutomationProperties.Name="{Binding AccessibleName}"
                     Loaded="Page_Loaded" Unloaded="Page_Unloaded" Cursor="IBeam"
-                    MouseLeftButtonDown="Page_MouseDown" MouseMove="Page_MouseMove" MouseLeftButtonUp="Page_MouseUp">
+                    MouseLeftButtonDown="Page_MouseDown" MouseMove="Page_MouseMove" MouseLeftButtonUp="Page_MouseUp"
+                    LostMouseCapture="Page_LostMouseCapture" SizeChanged="Page_SizeChanged">
                 <Grid>
                     <Image Source="{Binding Image}" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
                     <!-- Resaltados de búsqueda y selección en un lienzo de 1000 x 1000 estirado sobre la página -->
@@ -235,19 +236,19 @@
                                 <Grid Width="{Binding Width}" Height="{Binding Height}">
                                     <Rectangle x:Name="Frame" Stroke="#2457D6" StrokeThickness="1.5" StrokeDashArray="4 2" Fill="#102457D6"
                                                Cursor="SizeAll" Tag="move" ToolTip="{local:T 'Imagen · arrastre para mover · esquinas: tamaño (Mayús: libre) · flechas: ajuste fino'}"
-                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
                                     <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-5" Fill="White"
                                                Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNWSE" Tag="nw" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
-                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
                                     <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="-5" Fill="White"
                                                Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNESW" Tag="ne" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
-                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
                                     <Rectangle Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-5" Fill="White"
                                                Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNESW" Tag="sw" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
-                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
                                     <Rectangle Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="-5" Fill="White"
                                                Stroke="#2457D6" StrokeThickness="1.5" Cursor="SizeNWSE" Tag="se" Visibility="{Binding IsSelected, Converter={StaticResource BoolToVisibility}}"
-                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" />
+                                               MouseLeftButtonDown="ImageOverlay_MouseDown" MouseMove="ImageOverlay_MouseMove" MouseLeftButtonUp="ImageOverlay_MouseUp" LostMouseCapture="ImageOverlay_LostMouseCapture" />
                                 </Grid>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsSelected}" Value="True">
@@ -279,7 +280,8 @@
                                     <!-- Asa para mover el párrafo: aparece al pasar el mouse (zona invisible pegada al borde) -->
                                     <Border x:Name="GripArea" Width="20" Height="24" Margin="-20,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                             Background="#01FFFFFF" Cursor="SizeAll" ToolTip="{local:T 'Arrastre para mover el párrafo: se alinea solo con los demás (Alt: libre)'}"
-                                            MouseLeftButtonDown="TextGrip_MouseDown" MouseMove="TextGrip_MouseMove" MouseLeftButtonUp="TextGrip_MouseUp">
+                                            MouseLeftButtonDown="TextGrip_MouseDown" MouseMove="TextGrip_MouseMove" MouseLeftButtonUp="TextGrip_MouseUp"
+                                            LostMouseCapture="TextGrip_LostMouseCapture">
                                         <Border x:Name="Grip" Width="16" Height="22" HorizontalAlignment="Left" CornerRadius="3" Background="#2457D6" Visibility="Hidden">
                                             <TextBlock FontFamily="{StaticResource Thor.IconFont}" Text="&#xE7C2;" Foreground="White" FontSize="11"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />

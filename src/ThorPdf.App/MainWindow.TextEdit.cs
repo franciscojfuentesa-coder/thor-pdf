@@ -336,6 +336,7 @@ public partial class MainWindow
             _ = LeaveTextEditAsync();
             return;
         }
+        CancelTextDrag();
         if (_editingBlock is not null) CancelTextEdit();
         if (_textDoc is { } d)
         {

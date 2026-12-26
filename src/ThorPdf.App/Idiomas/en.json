@@ -2097,6 +2097,8 @@
  "No se pudo pegar la imagen.": "The image couldn't be pasted.",
  "Imagen pegada": "Image pasted",
  "La imagen quedó donde estaba.": "The image stayed where it was.",
+ "El comentario quedó donde estaba.": "The comment stayed where it was.",
+ "El párrafo quedó donde estaba.": "The paragraph stayed where it was.",
  "Imágenes: arrastre una imagen para moverla; las esquinas cambian su tamaño y las flechas la mueven de a poco. Esc para terminar.": "Images: drag an image to move it; the corners resize it and the arrow keys nudge it. Press Esc to finish.",
  "Eliminando la imagen…": "Deleting the image…",
  "Imagen · arrastre para mover · esquinas: tamaño (Mayús: libre) · flechas: ajuste fino": "Image · drag to move · corners: size (Shift: free) · arrows: fine adjustment",
