@@ -11,7 +11,7 @@ Cada una empieza solo si la anterior terminó bien.
 | Fase | Qué hace | `build.ps1 -Fase` |
 |---|---|---|
 | 1. Inicial | Número de versión y de la Store, motores con su SHA-256, paquetes, vulnerabilidades de NuGet y compilación | `Compilar` |
-| 2. Prioritarias | Las pruebas elegidas, por grupos. Se detiene en el primer grupo que falle | `Prioritarias` |
+| 2. Prioritarias | Las pruebas elegidas, por grupos. Se detiene en la primera que falle | `Prioritarias` |
 | 3. Regresión | **La suite completa, siempre entera** | `Regresion` |
 | 4. Seguridad y paquetes | SBOM, Grype, ZIP, MSIX y comprobación de lo que se entrega | `Publicar`, análisis y `Empaquetar` |
 
