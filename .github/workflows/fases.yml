@@ -94,6 +94,22 @@ jobs:
           MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
         run: ./build.ps1 -Fase Empaquetar *>&1 | Tee-Object -FilePath empaquetar.log
 
+      - name: Por qué no empieza la prueba de memoria
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+          $exe = (Get-ChildItem artifacts -Recurse -Filter ThorPdf.exe | Select-Object -First 1).FullName
+          $r = Join-Path $env:RUNNER_TEMP 'm.txt'
+          $p = Start-Process $exe -ArgumentList '--prueba-memoria', 'generar-2000', "`"$r`"" -PassThru
+          foreach ($t in 15, 30) {
+            Start-Sleep 15
+            "[MEM] $t s: terminó $($p.HasExited); motores $(@(Get-Process ThorPdf.Worker -EA SilentlyContinue).Count); avance $(Test-Path "$r.avance")"
+            $c = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
+            foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $c)) { "[MEM] ventana $($w.Current.Name)"; $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Last 12 | ForEach-Object { "[MEM]   $_" } }
+          }
+          Get-Content "$r.avance" -EA SilentlyContinue | ForEach-Object { "[MEM] $_" }
+          if (-not $p.HasExited) { $p.Kill($true) }
       - name: Archivos de bloqueo de NuGet modificados por la restauración (para fijarlos en el repositorio)
         if: always()
         shell: pwsh
