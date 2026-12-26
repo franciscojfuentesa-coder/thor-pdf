@@ -161,7 +161,9 @@ public sealed class TabsAndCardsTests : IDisposable
         }
 
         // Arrastrar «Dos» al principio, con el mouse de verdad.
-        var pressed = new System.Diagnostics.Stopwatch();
+        long? pressed = null;
+        string heard = "no llegó ninguno";
+        Named<ListBox>(w, "DocTabStrip").AddHandler(UIElement.MouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) => heard = $"clic número {e.ClickCount} sobre {e.OriginalSource}"), handledEventsToo: true);
         void Drag(DocumentViewModel doc, double by)
         {
             var tab = Tab(w, doc);
@@ -169,11 +171,14 @@ public sealed class TabsAndCardsTests : IDisposable
             double start = tab.TranslatePoint(new Point(tab.ActualWidth / 3, 0), strip).X;
             MoveCursor(strip, start);
             // Dos clics seguidos en el mismo lugar son un doble clic, que no arrastra: se deja pasar el plazo que tenga puesto Windows.
-            while (pressed.IsRunning && pressed.ElapsedMilliseconds <= GetDoubleClickTime()) Thread.Sleep(10);
-            pressed.Restart();
+            // Con el mismo reloj con que Windows anota la hora de cada clic, que avanza de a unos 16 ms: con uno más fino, a veces faltaba un instante.
+            while (Environment.TickCount64 - pressed <= GetDoubleClickTime()) Thread.Sleep(10);
+            heard = "no llegó ninguno";
             mouse_event(LeftDown, 0, 0, 0, 0);
+            pressed = Environment.TickCount64;
             // Windows entrega el clic cuando puede. Si el cursor se mueve antes, el arrastre empieza donde ya está, y no hay ninguno: a veces, con el equipo ocupado, fallaba por eso.
-            WpfThread.PumpUntil(() => Mouse.Captured == tab, "La pestaña no recibió el clic.");
+            try { WpfThread.PumpUntil(() => Mouse.Captured == tab); }
+            catch (TimeoutException) { throw new TimeoutException($"La pestaña no recibió el clic: {heard}. Debajo del mouse: {Mouse.DirectlyOver}. Lo tiene: {Mouse.Captured}."); }
             foreach (double part in new[] { 0.1, 0.5, 1 }) MoveCursor(strip, start + by * part);
             if (Math.Abs(by) > 10) WpfThread.PumpUntil(() => mark.IsVisible, "No se vio dónde quedaría.");
         }
