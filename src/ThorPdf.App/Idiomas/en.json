@@ -2010,6 +2010,8 @@
  "In_vertir la selección": "In_vert the selection",
  "No hay nada que rehacer.": "There is nothing to redo.",
  "Deshaciendo…": "Undoing…",
+ "Microsoft {0} podría estar esperando una respuesta suya.": "Microsoft {0} may be waiting for your answer.",
+ "Microsoft {0} no tiene ninguna ventana abierta. Puede esperar un poco más o cancelar.": "Microsoft {0} has no open window. You can wait a little longer or cancel.",
  "Rehaciendo…": "Redoing…",
  "Elija primero las páginas que quiere duplicar.": "First select the pages you want to duplicate.",
  "Elija primero las páginas que quiere recortar o cambiar de tamaño.": "First select the pages you want to crop or resize.",

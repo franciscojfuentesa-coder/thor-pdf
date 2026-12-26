@@ -12,6 +12,9 @@ public enum OfficeState
     /// <summary>Tiene una pregunta en pantalla: nada avanza hasta que la persona la conteste.</summary>
     NeedsAnswer,
 
+    /// <summary>Casi no trabaja y no se reconoció ninguna pregunta: puede haber una que no se supo ver.</summary>
+    MayNeedAnswer,
+
     /// <summary>Hace rato que no usa el procesador ni pregunta nada.</summary>
     Idle,
 }
@@ -76,14 +79,17 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
         if (!Known)
         {
             _question = Asking(WindowsOf(name ?? OfficeConverter.ProcessName(app)));
-            if (_question == IntPtr.Zero) return OfficeState.Working;
+            if (_question == IntPtr.Zero) return IsSlow(OnAll()) ? OfficeState.MayNeedAnswer : OfficeState.Working;
+            _slowAt = Stopwatch.GetTimestamp();
             if (bringForward) KeepForward(_question);
             return OfficeState.NeedsAnswer;
         }
         var used = Cpu(process) + (Reflow is { } reflow ? Cpu(reflow) : TimeSpan.Zero);
+        bool slow = IsSlow(used);
         if (used > _used + TimeSpan.FromMilliseconds(30) || _used == TimeSpan.MinValue) (_used, _usedAt) = (used, Stopwatch.GetTimestamp());
 
-        _question = Asking(Windows());
+        // El conversor de Word también puede preguntar.
+        _question = Asking([.. Windows(), .. Reflow is { } converter ? Windows(converter) : []]);
         // Si el que abrió THOR está quieto y no muestra nada, la pregunta puede haber quedado en otro del mismo programa.
         if (_question == IntPtr.Zero && (_elsewhere || Quiet > LooksElsewhere))
         {
@@ -92,11 +98,35 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
         }
         if (_question != IntPtr.Zero)
         {
-            _usedAt = Stopwatch.GetTimestamp(); // esperar a la persona no es estar detenido
+            _usedAt = _slowAt = Stopwatch.GetTimestamp(); // esperar a la persona no es estar detenido
             if (bringForward) KeepForward(_question);
             return OfficeState.NeedsAnswer;
         }
-        return Quiet > QuietFor ? OfficeState.Idle : OfficeState.Working;
+        return Quiet > QuietFor ? OfficeState.Idle : slow ? OfficeState.MayNeedAnswer : OfficeState.Working;
+    }
+
+    /// <summary>Casi sin trabajar durante este tiempo, puede que haya una ventana que no se reconoció: se ofrece mostrarla.</summary>
+    internal static readonly TimeSpan MayAskAfter = TimeSpan.FromSeconds(8);
+    private TimeSpan _slowUsed = TimeSpan.Zero;
+    private long _slowAt = Stopwatch.GetTimestamp();
+
+    /// <summary>Un programa que espera a la persona casi no usa el procesador, pero algo usa: se mira cuánto, y no si es cero.</summary>
+    private bool IsSlow(TimeSpan used)
+    {
+        var elapsed = Stopwatch.GetElapsedTime(_slowAt);
+        if (used < _slowUsed || used - _slowUsed > elapsed * 0.03 + TimeSpan.FromMilliseconds(100)) (_slowUsed, _slowAt, elapsed) = (used, Stopwatch.GetTimestamp(), TimeSpan.Zero);
+        return elapsed > MayAskAfter;
+    }
+
+    /// <summary>Lo que han usado todos los de ese nombre, cuando no se sabe cuál es.</summary>
+    private TimeSpan OnAll()
+    {
+        var sum = Reflow is { } reflow ? Cpu(reflow) : TimeSpan.Zero;
+        foreach (var p in Process.GetProcessesByName(name ?? OfficeConverter.ProcessName(app)))
+        {
+            using (p) sum += Cpu(p.Id);
+        }
+        return sum;
     }
 
     private static readonly TimeSpan LooksElsewhere = TimeSpan.FromSeconds(3);
@@ -112,7 +142,7 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
         foreach (var (window, type) in windows)
         {
             // Sin saber cuál es el programa que abrió THOR, solo valen los diálogos: lo demás puede ser de la persona.
-            if (!IsDocument(type) || IsMain(type) || !IsReadable(window) || (!IsModal(window) && !(Known && OwnerOf(window) == process))) continue;
+            if (!IsDocument(type) || IsMain(type) || !IsReadable(window) || (!IsModal(window) && !(Known && OwnerOf(window) is var owner && (owner == process || owner == Reflow)))) continue;
             _since.TryAdd(window, now);
             if (found == IntPtr.Zero && Stopwatch.GetElapsedTime(_since[window]) >= StaysFor) found = window;
         }
@@ -130,17 +160,23 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
     public bool Show()
     {
         if (!IsWindow(_question) || !IsWindowVisible(_question)) Look(bringForward: false);
-        if (_question == IntPtr.Zero) return false;
-        _raised.Add(_question);
-        if (IsIconic(_question)) ShowWindow(_question, SW_RESTORE);
-        if (MonitorFromWindow(_question, 0) == IntPtr.Zero && GetWindowRect(GetForegroundWindow(), out var here) && GetWindowRect(_question, out var r))
+        var shown = _question != IntPtr.Zero ? _question : Any();
+        if (shown == IntPtr.Zero) return false;
+        _raised.Add(shown);
+        if (IsIconic(shown)) ShowWindow(shown, SW_RESTORE);
+        if (MonitorFromWindow(shown, 0) == IntPtr.Zero && GetWindowRect(GetForegroundWindow(), out var here) && GetWindowRect(shown, out var r))
         {
-            SetWindowPos(_question, IntPtr.Zero, (here.Left + here.Right - r.Right + r.Left) / 2, (here.Top + here.Bottom - r.Bottom + r.Top) / 2, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
+            SetWindowPos(shown, IntPtr.Zero, (here.Left + here.Right - r.Right + r.Left) / 2, (here.Top + here.Bottom - r.Bottom + r.Top) / 2, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
         }
-        Raise(_question);
-        if (!SetForegroundWindow(_question)) FlashWindow(_question, true);
+        Raise(shown);
+        if (!SetForegroundWindow(shown)) FlashWindow(shown, true);
         return true;
     }
+
+    /// <summary>Cualquier ventana nueva del programa que se pueda leer; la principal, solo si no hay otra. Mostrarla no la cambia ni permite cerrarla después.</summary>
+    private IntPtr Any() => WindowsOf(name ?? OfficeConverter.ProcessName(app)).Concat(Known ? Windows() : []).Concat(Reflow is { } converter ? Windows(converter) : [])
+        .Where(w => before?.Contains(w.Handle) != true && (IsDocument(w.Class) || IsQuestion(w.Class)) && IsReadable(w.Handle))
+        .OrderBy(w => IsMain(w.Class)).Select(w => w.Handle).FirstOrDefault();
 
     /// <summary>
     /// La primera vez, con el teclado. Después, solo si la ventana de THOR volvió a quedar encima: Office a veces la reubica al terminar de dibujarla, o se hizo clic en THOR.
@@ -194,7 +230,7 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
     /// </summary>
     public void DismissQuestions()
     {
-        if (_question != IntPtr.Zero && OwnerOf(_question) != process && TitleOf(_question) == $"Microsoft {app}") PostMessage(_question, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        if (_question != IntPtr.Zero && OwnerOf(_question) is var owner && owner != process && (owner == Reflow || TitleOf(_question) == $"Microsoft {app}")) PostMessage(_question, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         if (!Known) return;
         foreach (var window in Windows().Where(w => IsQuestion(w.Class) || (IsDocument(w.Class) && !IsMain(w.Class) && IsModal(w.Handle)))) PostMessage(window.Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
