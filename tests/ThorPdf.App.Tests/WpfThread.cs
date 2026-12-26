@@ -22,11 +22,36 @@ internal static class WpfThread
         });
         if (operation.Wait(TimeSpan.FromMinutes(minutes)) != DispatcherOperationStatus.Completed)
         {
+            string activity = Activity();
             // Casi siempre es una ventana que espera una respuesta: se dice cuál, y se cierra para que no estorbe a las pruebas que siguen.
             string open = Ui.Value.Invoke(() => string.Join("\n---\n", Application.Current.Windows.OfType<Window>().Where(w => w.IsVisible).ToList().Select(Describe)));
-            throw new TimeoutException($"La ventana no terminó. Abiertas:\n{open}");
+            throw new TimeoutException($"La ventana no terminó. Abiertas:\n{open}\n{activity}");
         }
         if (failure is not null) throw new InvalidOperationException(failure.ToString());
+    }
+
+    /// <summary>
+    /// Qué hace el hilo de la ventana durante dos segundos: si espera a alguien, si hay una ventana modal (aunque no se vea) o si algo se repite sin parar y no deja terminar a
+    /// <see cref="Pump"/>, que espera a que no quede nada pendiente.
+    /// </summary>
+    private static string Activity()
+    {
+        var ran = new Dictionary<string, int>();
+        var name = typeof(DispatcherOperation).GetProperty("Name", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        DispatcherHookEventHandler count = (_, e) =>
+        {
+            string what = $"{e.Operation.Priority} {name?.GetValue(e.Operation)}";
+            ran[what] = ran.GetValueOrDefault(what) + 1;
+        };
+        string state = Ui.Value.Invoke(() =>
+        {
+            Ui.Value.Hooks.OperationStarted += count;
+            var windows = Application.Current.Windows.OfType<Window>().Select(w => $"{w.GetType().Name}{(w.IsVisible ? "" : " (no se ve)")}{(w.IsLoaded ? "" : " (sin cargar)")}");
+            return $"Ventana modal: {(System.Windows.Interop.ComponentDispatcher.IsThreadModal ? "sí" : "no")}. Todas: {string.Join(", ", windows)}.";
+        });
+        Thread.Sleep(2000);
+        Ui.Value.Invoke(() => Ui.Value.Hooks.OperationStarted -= count);
+        return $"{state} En dos segundos: {(ran.Count == 0 ? "nada" : string.Join("; ", ran.OrderByDescending(r => r.Value).Take(10).Select(r => $"{r.Value} × {r.Key}")))}.";
     }
 
     private static string Describe(Window window)
