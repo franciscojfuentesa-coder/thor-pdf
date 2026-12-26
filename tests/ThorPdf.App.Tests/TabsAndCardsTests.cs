@@ -113,6 +113,9 @@ public sealed class TabsAndCardsTests : IDisposable
     [DllImport("user32.dll")]
     private static extern void mouse_event(uint flags, int dx, int dy, uint data, nuint extra);
 
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
     private const uint LeftDown = 2, LeftUp = 4;
 
     private static ListBoxItem Tab(MainWindow w, DocumentViewModel doc) => (ListBoxItem)Named<ListBox>(w, "DocTabStrip").ItemContainerGenerator.ContainerFromItem(doc);
@@ -158,12 +161,16 @@ public sealed class TabsAndCardsTests : IDisposable
         }
 
         // Arrastrar «Dos» al principio, con el mouse de verdad.
+        var pressed = new System.Diagnostics.Stopwatch();
         void Drag(DocumentViewModel doc, double by)
         {
             var tab = Tab(w, doc);
             var strip = Named<ListBox>(w, "DocTabStrip");
             double start = tab.TranslatePoint(new Point(tab.ActualWidth / 3, 0), strip).X;
             MoveCursor(strip, start);
+            // Dos clics seguidos en el mismo lugar son un doble clic, que no arrastra: se deja pasar el plazo que tenga puesto Windows.
+            while (pressed.IsRunning && pressed.ElapsedMilliseconds <= GetDoubleClickTime()) Thread.Sleep(10);
+            pressed.Restart();
             mouse_event(LeftDown, 0, 0, 0, 0);
             // Windows entrega el clic cuando puede. Si el cursor se mueve antes, el arrastre empieza donde ya está, y no hay ninguno: a veces, con el equipo ocupado, fallaba por eso.
             WpfThread.PumpUntil(() => Mouse.Captured == tab, "La pestaña no recibió el clic.");

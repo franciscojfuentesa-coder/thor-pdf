@@ -1,6 +1,6 @@
 # Estado actual
 
-Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
+Actualizado el 2026-12-26. Actualizar al cerrar cada versión.
 
 | | |
 |---|---|
@@ -8,11 +8,11 @@ Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
 | Rama y commit | `main`, etiqueta `v1.3.6`: fusión del pull request [#17](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/17) |
 | Compilación | La de `main` que creó la etiqueta. La revisada antes por Francisco: [51715028753](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51715028753), 543 de 543 pruebas |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
-| Microsoft Store | Pública: **1.3.6** (confirmado por Francisco el 2026-12-26). Hay un [canal privado](distribucion-privada.md) para betas; el primer paquete es la 1.3.9-beta.7, con número interno `1.3.7.0`, [listo para enviar](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000). Lo envía Francisco |
+| Microsoft Store | Pública: **1.3.6** (confirmado por Francisco el 2026-12-26). Hay un [canal privado](distribucion-privada.md) para betas: Francisco instaló y probó desde ahí la 1.3.9-beta.7 (`1.3.7.0`). La 1.3.9-beta.8 (`1.3.8.0`) se está compilando. Lo envía Francisco |
 | Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas |
 | **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [667 de 667 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51768588852). |
 | **También en revisión** | **1.3.8-beta.3**, con sus tres betas, en el pull request [#20](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/20), rama `claude/windows-1.3.8`. Incluye la 1.3.7. Sin fusionar ni publicar. [813 de 813 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51770611764) |
-| **Y también en revisión** | **1.3.9-beta.7** en el pull request [#21](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/21), rama `claude/windows-1.3.9`. Incluye la 1.3.7 y la 1.3.8. Sin fusionar ni publicar. [1.108 de 1.108 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51883232859). La 1.4 no está empezada |
+| **Y también en revisión** | **1.3.9-beta.8** en el pull request [#21](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/21), rama `claude/windows-1.3.9`. Incluye la 1.3.7 y la 1.3.8. Sin fusionar ni publicar. [Compilación en curso](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51965839003). La 1.4 no está empezada |
 | Android | Experimental, sin publicar: pull request [#19](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/19), rama `claude/android-experimental`. Versión `0.1.0-experimental.2`, con el código de la 1.3.9: se fusiona después de Windows |
 
 La 1.3.5 se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
@@ -27,6 +27,7 @@ comentarios, y comprimir hasta un tamaño comparando antes y después. Resultado
 **La 1.3.9** programa sus 14 puntos: editar cuadros de texto, avisar de fuentes que faltan, rehacer, conversiones a Word, Excel, PowerPoint, texto e imágenes rehechas, OCR por páginas con resultado previo, y traducción por párrafos.
 Resultados y límites: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md) y [conversiones-1.3.9.md](pruebas/conversiones-1.3.9.md). La **beta.6** corrige lo observado a mano en la 1.3.8: compresión, ventanas de Office,
 avance de los trabajos, impresión por páginas y campos de números: [resultados-1.3.9-beta6.md](pruebas/resultados-1.3.9-beta6.md). La **beta.7**, tres fallas vistas al probarla: [resultados-1.3.9-beta7.md](pruebas/resultados-1.3.9-beta7.md).
+La **beta.8**, las que siguieron fallando: la ventana de Word y deshacer un cuadro guardado: [resultados-1.3.9-beta8.md](pruebas/resultados-1.3.9-beta8.md).
 
 ## Los 67 puntos, de la 1.3.6 a la 1.3.9
 
@@ -37,7 +38,7 @@ avance de los trabajos, impresión por páginas y campos de números: [resultado
 | 1.3.6 | 16 | [Detalle](pruebas/resultados-1.3.6.md) | — | Publicada con su aprobación |
 | 1.3.7 | 17 | 15 | 2: T26 y T35, con Narrador, escalas y otros lectores | Probada en la 1.3.8-beta.3 |
 | 1.3.8 | 20 | 19 | 1: T32, con una impresora | 53 pruebas en la beta.3: 45 bien, 7 con observaciones, 1 fallida |
-| 1.3.9 | 14 | 11 | 3: T47, T48 y T53, con Office de verdad | Ninguno todavía |
+| 1.3.9 | 14 | 11 | 3: T47, T48 y T53, con Office de verdad | Las pruebas de la beta.7, salvo 3: [detalle](pruebas/resultados-1.3.9-beta7.md#resultado-de-las-pruebas-manuales) |
 
 **La 1.3.6** reúne tres betas. Resultados, estado de los 16 puntos y validaciones pendientes: [resultados-1.3.6.md](pruebas/resultados-1.3.6.md).
 
@@ -121,11 +122,12 @@ Defectos encontrados al preparar la 1.3.9, y desde cuándo: [resultados](pruebas
 
 ## Validaciones pendientes
 
-- [ ] La 1.3.9-beta.7: [6 pruebas](pruebas/resultados-1.3.9-beta7.md#pruebas-manuales) de lo corregido, y las [16 restantes de la beta.6](pruebas/resultados-1.3.9-beta6.md#pruebas-manuales-pendientes).
+- [ ] La 1.3.9-beta.8: [10 pruebas](pruebas/resultados-1.3.9-beta8.md#pruebas-manuales) de lo corregido.
+- [x] La 1.3.9-beta.7, en Windows 11 con Office 2021: [todo aprobado, salvo tres pruebas](pruebas/resultados-1.3.9-beta7.md#resultado-de-las-pruebas-manuales) que se corrigen en la beta.8. Francisco, 2026-12-26.
 - [x] La 1.3.7 y la 1.3.8, juntas en la 1.3.8-beta.3: 53 de 53 ejecutadas, 45 bien, 7 con observaciones y 1 fallida. [Qué pasó con cada una](pruebas/resultados-1.3.9-beta6.md#incidencias).
-- [ ] Saber qué detuvo a veces la prueba `TheMode_IsAsked_AndRemembered` ([detalle](pruebas/resultados-1.3.9-beta7.md)).
-- [ ] La 1.3.9-beta.7 por el [canal privado](distribucion-privada.md) arranca con el Control inteligente de aplicaciones activo, y conserva las preferencias de la 1.3.6.
-- [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
+- [ ] Saber qué falló dos veces en la prueba `TheMode_IsAsked_AndRemembered`: no se ha podido repetir ([detalle](pruebas/resultados-1.3.9-beta8.md#3-la-prueba-intermitente)).
+- [x] La 1.3.9-beta.7 por el [canal privado](distribucion-privada.md) funciona en el equipo donde el portable no arrancaba, con la autoprueba 6 de 6. Al actualizar se conservan las preferencias y el historial. Francisco, 2026-12-26.
+- [ ] Al actualizar, la firma manuscrita guardada sigue: no se mencionó en esa prueba.
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
 - [x] Un PDF real de más de 400 MB (426 MB, 200 páginas): beta.1 en Windows Sandbox, 2026-12-24.
 - [x] Guardar y reabrir después de recuperar el motor: Francisco, beta.2, 2026-12-24.

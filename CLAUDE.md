@@ -157,6 +157,7 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - Asignar una lista nueva en cada cambio deja miles de elementos vivos en las vistas de WPF. Usar una sola colección y avisar `Reset` (`CommentList`).
 - `Measure` con las mismas medidas devuelve un tamaño viejo si solo cambió un hijo. Recolocar en `SizeChanged`.
 - Durante un apagado, WPF ignora «Cancelar»: se atiende `WM_QUERYENDSESSION`.
+- Lo que se pide con una tecla mientras el motor está ocupado se puede pedir dos veces. Deshacer y rehacer van por `InTurnAsync`, y un cambio nuevo del documento debe abrir `Changing()`: si no, Ctrl+Z puede pasar de largo.
 - El visor es uno solo para todas las pestañas, y al volver de Inicio se arma de nuevo: anotar el lugar **antes** de cambiar y restaurarlo cuando esté listo (`ShowLastPlace`).
 - La página actual se busca por la posición de las filas (`PageInView`), no por las páginas que avisaron `Loaded`: ese aviso llega después de moverse la vista.
 - Cambiar entre claro y oscuro devuelve la vista al comienzo, con el mismo visor y el mismo panel. Se detecta con un pincel del tema (`WatchTheme`) y se repone el lugar.
@@ -164,6 +165,9 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - `VirtualizingStackPanel` deja un momento las filas que ya no se ven colocadas a continuación de las visibles: su posición no sirve (`ShownRow`).
 - Un elemento con `Margin.Left` queda recortado si crece y no cabe: medir lo que piden sus hijos (`PlacePageBar`).
 - Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
+
+**Office**
+- No basta con conocer los tipos de ventana de Office para saber si pregunta algo: `OfficeWatch` cuenta cualquiera que quede esperando, y siempre hay un botón para mostrarla. En GitHub no hay Office: lo que dependa de él lo valida Francisco.
 
 **Archivos**
 - Si se generan varios intentos y se guarda uno que no es el último, la comprobación debe conocerlo: el motor recuerda las últimas copias (`_recentCopies`).
@@ -182,7 +186,8 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 **Pruebas**
 - Un clic simulado con `RaiseEvent` no cierra los botones `IsCancel`: llamar a `OnClick` (`ConversionWindow.Click`).
 - Un diálogo que nadie cierra cuelga la prueba y arruina las siguientes. `WpfThread` dice cuál era y lo cierra.
-- Mover el cursor real (`SetCursorPos`), no eventos simulados.
+- Mover el cursor real (`SetCursorPos`), no eventos simulados, y esperar a que el clic llegue antes de moverlo otra vez. Para el foco entre programas y las teclas, `RealInput`.
+- Probar también con una página que tarde en dibujarse: con una liviana no se ven los problemas de orden.
 - La memoria privada del proceso de pruebas depende de lo que corrió antes: medir después de una recolección agresiva.
 - Validar los PDF guardados con **otros** programas, no solo con THOR y PDFium.
 - Conservar una mejora de rendimiento solo si la medición lo demuestra. Varias ideas razonables se descartaron así (`docs/pruebas/`).
