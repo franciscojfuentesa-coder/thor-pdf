@@ -70,6 +70,8 @@ Pendiente: se completa con las mediciones de la compilación final.
 
 El motor aislado, las conversiones, el OCR, la impresión, la compresión y Android. La observación de Francisco sobre el aviso de error de Word quedó [registrada](resultados-1.3.9-beta8.md#resultado-de-las-pruebas-manuales) sin atribuirle causa.
 
+**Encontrado de paso, sin corregir:** `ThorPdf.exe --prueba-memoria`, una opción de línea de comandos que ninguna pantalla ofrece, abre THOR pero no empieza la prueba. «Medir rendimiento», en Herramientas, es otra ruta. No afecta a quien usa el programa; queda anotado para otra versión.
+
 ## Pruebas manuales
 
 **Antes de empezar:** en **Acerca de** debe decir `1.3.9-beta.9`. Use documentos ficticios o suyos, sin subirlos.
