@@ -101,6 +101,7 @@
 - **Poner uno:** Comentar › Texto, y clic en la página.
 - **Cambiarlo:** doble clic sobre el cuadro, también en un PDF que guardó antes. Se abre con el texto, el tamaño y el color que tiene. El autor y la fecha de creación no cambian.
 - **Agrandarlo o achicarlo:** elíjalo y arrastre una esquina. El texto se acomoda al ancho; las letras no se estiran.
+- **Arrepentirse mientras arrastra:** Esc deja todo como estaba. Vale para cuadros, notas, dibujos, párrafos e imágenes.
 - **Símbolos:** si la letra del cuadro no los tiene (Ω, ≤, →), THOR avisa mientras escribe y los dibuja con otra fuente de Windows.
 - **Hechos en otro programa:** se pueden cambiar, pero THOR los dibuja a su manera y lo avisa. Si tienen una línea de llamada o respuestas que se perderían, no los cambia.
 

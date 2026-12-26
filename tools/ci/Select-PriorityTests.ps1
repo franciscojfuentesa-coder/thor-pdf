@@ -38,10 +38,10 @@ $green = if ($history -and (Known $history.completa)) { $history.completa } else
 if (-not $versions) { Write-Host '  Sin historial de git: no se sabe qué es nuevo ni qué cambió.' }
 
 $groups = [ordered]@{ fallaron = @(); nuevas = @(); corregidas = @(); intermitentes = @(); relacionadas = @() }
-$why = @{}
+$why = @{}; $always = @{} # lo que va aunque no quepa: lo que falló y lo anotado a mano
 foreach ($name in $all.Keys) {
     $o = "$($past[$name].ultimas)"
-    if ($o -match '[0m]$') { $groups.fallaron += $name; $why[$name] = 'falló la última vez' }
+    if ($o -match '[0m]$') { $groups.fallaron += $name; $why[$name] = 'falló la última vez'; $always[$name] = $true }
     # «m»: en una misma ejecución pasó una vez y falló otra. Dos fallos separados por aciertos también son una intermitente.
     if ($o -match 'm' -or $o -match '0+1+0') { $groups.intermitentes += $name; if (-not $why[$name]) { $why[$name] = "resultados: $o" } }
     elseif ($o.Length -gt 0 -and $o.Substring([math]::Max(0, $o.Length - 10)) -match '0') { $groups.corregidas += $name; if (-not $why[$name]) { $why[$name] = "falló hace poco: $o" } }
@@ -66,7 +66,7 @@ foreach ($note in Read-JsonFile (Join-Path $ciRoot 'tests/prioridad.json') | For
     if (-not $match) { throw "tests/prioridad.json nombra una prueba que no existe: $($note.prueba)" }
     $group = if ($note.tipo -eq 'intermitente') { 'intermitentes' } else { 'corregidas' }
     $groups[$group] = @($match) + $groups[$group]
-    foreach ($m in $match) { $why[$m] = $note.motivo }
+    foreach ($m in $match) { $why[$m] = $note.motivo; $always[$m] = $true }
 }
 
 # --- Relacionadas: las clases de prueba que nombran lo que cambió. Un nombre que está en todas partes no dice nada; uno raro, mucho.
@@ -90,7 +90,7 @@ if ($green) {
     foreach ($class in $score.Keys | Sort-Object { -$score[$_] }, { $_ }) { $groups.relacionadas += $classTests[$class] }
 }
 
-# --- Sin repetir y dentro del tiempo previsto. Lo que falló la última vez va siempre.
+# --- Sin repetir y dentro del tiempo previsto. Lo que falló la última vez y lo anotado a mano van siempre.
 $taken = @{}; $used = 0.0; $late = 0; $plan = @()
 foreach ($group in $groups.Keys) {
     $tests = @()
@@ -99,7 +99,7 @@ foreach ($group in $groups.Keys) {
         if ($taken[$name]) { continue }
         $taken[$name] = $true
         $cost = if ($past[$name].segundos) { [double]$past[$name].segundos } else { $UnknownSeconds }
-        if ($group -ne 'fallaron' -and $used + $cost -gt $limit) { $late++; continue }
+        if (-not $always[$name] -and $used + $cost -gt $limit) { $late++; continue }
         $used += $cost
         $tests += [pscustomobject]@{ prueba = $name; proyecto = $all[$name].Proyecto; motivo = $why[$name]; segundos = [math]::Round($cost, 2) }
     }

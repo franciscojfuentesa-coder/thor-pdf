@@ -100,6 +100,7 @@
 - **Add one:** Comment › Text, then click on the page.
 - **Change it:** double-click the box, also in a PDF you saved earlier. It opens with the text, size and color it has. The author and creation date do not change.
 - **Resize it:** select it and drag a corner. The text wraps to the new width; the letters are not stretched.
+- **Change your mind while dragging:** Esc leaves everything as it was. It works for boxes, notes, drawings, paragraphs and images.
 - **Symbols:** if the box font does not have them (Ω, ≤, →), THOR tells you while you type and draws them with another Windows font.
 - **Made in another program:** they can be changed, but THOR draws them its own way and says so. If they have a callout line or replies that would be lost, it does not change them.
 

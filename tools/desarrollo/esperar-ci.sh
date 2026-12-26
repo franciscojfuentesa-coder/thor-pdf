@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Espera la compilación del último commit ya subido y resume el resultado. Uso: tools/desarrollo/esperar-ci.sh [registro]
-# Solo lee (API REST). La compilación tarda unos 10-12 minutos y no siempre empieza: requiere un pull request, main o una etiqueta v*.
+# Solo lee (API REST). La compilación no siempre empieza: requiere un pull request, main o una etiqueta v*.
 set -u
 log=${1:-/tmp/ci.log}; repo=repos/franciscojfuentesa-coder/thor-pdf
 sha=$(git rev-parse HEAD); id=
@@ -14,6 +14,7 @@ job=$(gh api "$repo/actions/runs/$id/jobs" -q '.jobs[]|select(.name=="build").id
 gh api "$repo/actions/jobs/$job/logs" > "$log"
 grep -a -E "error [A-Z]+[0-9]+|\[FAIL\]|Passed!|Failed!|Test Run Aborted|test run was aborted" "$log" | sed 's/^.\{29\}//' | sort -u | cut -c1-400 | head -40
 grep -a -n "Error Message" -A9 "$log" | sed 's/^[0-9]*.\{29\}//' | cut -c1-230 | head -50
+grep -a -E "\[(RESUMEN|FALLO|STORE|PAQUETE)\]" "$log" | cut -c30-330
 grep -a "\[MEDICION\]" "$log" | cut -c30-260
 # Imágenes de la interfaz, si build.ps1 lleva el bloque temporal de vistas-en-el-registro.ps1.
 python3 -I - "$log" <<'P'

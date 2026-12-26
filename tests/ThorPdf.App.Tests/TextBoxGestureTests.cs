@@ -244,8 +244,8 @@ public sealed class TextBoxGestureTests : ConversionWindow
         Assert.Empty(page.Boxes());
         LivePage.AssertSame(states[0], states[^1], "Al eliminarlo"); // sin el cuadro, la página se ve como al abrirla
 
-        // Hacia atrás y hacia adelante, dos veces, mirando cada estado.
-        for (int round = 0; round < 2; round++)
+        // Hacia atrás y hacia adelante, mirando cada estado. Dos veces con la página liviana; con la pesada, una, y otra más abajo sin esperar.
+        for (int round = 0; round < (shapes == 0 ? 2 : 1); round++)
         {
             for (int i = states.Count - 2; i >= 0; i--)
             {

@@ -34,12 +34,12 @@ function Run([string]$exe, [string[]]$argList) {
     if ($LASTEXITCODE -ne 0) { throw "Falló: $exe $($argList -join ' ') (código $LASTEXITCODE)" }
 }
 
-# Hace una fase, si es la pedida, y anota cuánto duró aunque falle.
-function Phase([string]$name, [scriptblock]$work) {
-    if ($Fase -notin 'Todo', $name) { return }
-    $start = [datetime]::UtcNow; $ok = $false
-    try { . $work; $ok = $true }
-    finally { Save-Phase $name $start $ok }
+# Hace una fase, si es la pedida, y anota cuánto duró aunque falle. El trabajo ve las variables de aquí antes que las del guion: por eso llevan nombres que nadie más usa.
+function Phase([string]$phaseName, [scriptblock]$phaseWork) {
+    if ($Fase -notin 'Todo', $phaseName) { return }
+    $phaseStart = [datetime]::UtcNow; $phaseOk = $false
+    try { & $phaseWork; $phaseOk = $true }
+    finally { Save-Phase $phaseName $phaseStart $phaseOk }
 }
 
 # Ejecuta pruebas ya compiladas, sin volver a pasar por MSBuild. Devuelve si todas pasaron.

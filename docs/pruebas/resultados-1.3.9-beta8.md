@@ -96,6 +96,18 @@ Apareció al repetir el conjunto, y con sus primeros arreglos hizo fallar una co
 
 El conjunto completo de la ventana, con el traductor, pasó 4 de 4 veces: la compilación y [tres repeticiones](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977424982). Una cuarta no llegó a ejecutar pruebas: falló una descarga al preparar la máquina.
 
+## Resultado de las pruebas manuales
+
+Francisco, 2026-12-26, en Windows 11 con Office 2021. Solo lo que informó:
+
+| Qué | Resultado |
+|---|---|
+| Exportar a Word con Microsoft Word y con el motor de THOR | Aprobada |
+| **Mover un cuadro de texto y Ctrl+Z** | **Con falla:** el texto se quita, como corresponde, pero pueden quedar rectángulos azules en la página. Esc no los quita, se corren con el zoom y desaparecen al reabrir. Se corrige en la [beta.9](resultados-1.3.9-beta9.md) |
+
+**Observación, sin causa conocida:** Word avisó que antes se había producido un error grave al abrir un PDF. Después las conversiones terminaron. Ese aviso es de Word y se refiere a un intento anterior; no dice cuál fue el error. No se atribuye a la memoria ni a THOR, y no se cambió la
+conversión. Si vuelve a aparecer, sirve anotar qué documento era, si Word estaba abierto de antes y si la conversión anterior se canceló.
+
 ## Pruebas manuales
 
 **Antes de empezar:** en **Acerca de** debe decir `1.3.9-beta.8`. Use documentos ficticios o suyos, sin subirlos.
