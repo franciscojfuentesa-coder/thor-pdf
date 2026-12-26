@@ -44,7 +44,7 @@ No espera las pruebas manuales de la 1.3.7, que sigue disponible para él. Las t
 
 ## En curso: 1.3.9, texto, conversiones, OCR y consolidación
 
-Autorizada por Francisco el 2026-12-25, con cinco betas, y ampliada con tres más. Las ocho están programadas. **Sin fusionar ni publicar hasta que él lo indique.** Resultados: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md).
+Autorizada por Francisco el 2026-12-25, con cinco betas, y ampliada con cuatro más. Las nueve están programadas. **Sin fusionar ni publicar hasta que él lo indique.** Resultados: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md).
 
 | Beta | Puntos |
 |---|---|
@@ -56,6 +56,7 @@ Autorizada por Francisco el 2026-12-25, con cinco betas, y ampliada con tres má
 | 6, observaciones | Lo que salió de las 53 pruebas manuales de la 1.3.8, avance de los trabajos e impresión por páginas: [resultados](pruebas/resultados-1.3.9-beta6.md) |
 | 7, correcciones | Tres fallas vistas en la beta.6, y el paquete para el canal privado: [resultados](pruebas/resultados-1.3.9-beta7.md) |
 | 8, correcciones | Las dos que siguieron fallando en la beta.7: la ventana de Word y deshacer un cuadro guardado: [resultados](pruebas/resultados-1.3.9-beta8.md) |
+| 9, correcciones | Rectángulos que quedaban en la página al mover un cuadro, y compilación por fases: [resultados](pruebas/resultados-1.3.9-beta9.md) |
 
 ### Conversiones: objetivo de la 1.3.9
 

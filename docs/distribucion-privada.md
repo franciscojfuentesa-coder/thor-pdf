@@ -11,8 +11,8 @@ Para probar una beta en un equipo real sin desactivar el Control inteligente de 
 
 ## Los dos números
 
-- **Visible:** `1.3.9-beta.8`. Está en `Directory.Build.props` y es la que se lee en «Acerca de». Dice qué versión es.
-- **Interno:** `1.3.8.0`. Es el del paquete, y el que muestran Partner Center y Configuración de Windows. Solo ordena: la Store entrega el mayor.
+- **Visible:** `1.3.9-beta.9`. Está en `Directory.Build.props` y es la que se lee en «Acerca de». Dice qué versión es.
+- **Interno:** `1.3.9.0`. Es el del paquete, y el que muestran Partner Center y Configuración de Windows. Solo ordena: la Store entrega el mayor.
 
 No pueden ser iguales: la Store solo acepta números, y [el cuarto debe ser 0](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements).
 
@@ -23,13 +23,13 @@ figura como pública.
 |---|---|---|
 | 1.3.6.0 | 1.3.6 | Pública |
 | 1.3.7.0 | 1.3.9-beta.7 | Privada. Instalada y probada por Francisco |
-| **1.3.8.0** | **1.3.9-beta.8** | Privada |
-| 1.3.9.0 en adelante | Las betas y candidatas que sigan, una por número | Privada |
-| El siguiente al último usado | 1.3.9 definitiva | Pública y privada |
+| 1.3.8.0 | 1.3.9-beta.8 | Privada |
+| **1.3.9.0** | **1.3.9-beta.9** | Privada |
+| 1.3.10.0, reservado | 1.3.9 definitiva. Si antes hay otra beta, lo toma ella y la definitiva usa el siguiente | Pública y privada |
 
-El de la 1.3.9-beta.7 está en [esta compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000), con su SHA-256 en [resultados](pruebas/resultados-1.3.9-beta7.md). El de la 1.3.9-beta.8, en [esta otra](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977426977), con el suyo en [sus resultados](pruebas/resultados-1.3.9-beta8.md). Los MSIX de compilaciones anteriores no sirven: llevan `1.3.9.0`.
+El de la 1.3.9-beta.7 está en [esta compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000), con su SHA-256 en [resultados](pruebas/resultados-1.3.9-beta7.md). El de la 1.3.9-beta.8, en [esta otra](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977426977), con el suyo en [sus resultados](pruebas/resultados-1.3.9-beta8.md). **No use un MSIX de la beta.6 o anterior:** también llevan `1.3.9.0`, que ahora es de la beta.9. Ninguno se envió a Microsoft, así que el número está libre.
 
-Si no hay más betas, la definitiva sale como `1.3.9.0` y ambos números coinciden. Si hay cuatro más, sale como `1.3.13.0` y se sigue viendo 1.3.9. Quedan más de 65.000 números antes de la 1.4.0.
+La definitiva saldrá como `1.3.10.0` y se seguirá viendo 1.3.9. Si hay más betas, sale con un número mayor. Quedan más de 65.000 números antes de la 1.4.0.
 
 La 1.4.0 definitiva puede ser `1.4.0.0`. Sus betas siguen la cuenta de la 1.3, porque deben quedar por debajo.
 

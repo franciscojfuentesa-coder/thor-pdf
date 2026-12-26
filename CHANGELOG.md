@@ -2,6 +2,23 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.9] — 2026-12-26
+
+Versión de prueba, sin publicar. Corrige lo que Francisco encontró al probar la beta.8 y cambia el orden de las pruebas automáticas.
+
+### Corregido
+
+- **Rectángulos azules que quedaban en la página** después de mover un cuadro de texto, una nota, un dibujo o un sello. No estaban en el PDF. Ahora ninguno puede quedar: ni al soltar, ni al cancelar, ni al deshacer, acercar, girar, cambiar de herramienta, página o
+  pestaña, o cerrar.
+- **Esc cancela lo que se está arrastrando** y deja todo como estaba, también los párrafos. Antes el párrafo seguía pegado al ratón.
+- Si Windows quita el ratón a mitad de un arrastre, el cambio no se aplica a medias.
+
+### Cambiado
+
+- **Compilación en cuatro fases:** primero las pruebas con más probabilidad de fallar, y después la suite completa, siempre entera. Los paquetes solo se pueden descargar si todo terminó bien. [Detalle](docs/integracion-continua.md).
+- La autoprueba de aislamiento se hace también con el motor que va dentro del paquete.
+- El paquete para la Store lleva el número interno `1.3.9.0`.
+
 ## [1.3.9-beta.8] — 2026-12-26
 
 Versión de prueba, sin publicar. Corrige las dos fallas que Francisco encontró en la beta.7, instalada por el canal privado de la Store.

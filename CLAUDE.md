@@ -15,6 +15,7 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 | Seguridad, riesgos y contraseñas | [SECURITY.md](SECURITY.md), [docs/riesgos.md](docs/riesgos.md), [docs/contrasenas.md](docs/contrasenas.md) |
 | Dependencias y cómo actualizarlas | [docs/dependencias.md](docs/dependencias.md) |
 | Android: arquitectura, paridad y pendientes | [docs/android/](docs/android/) |
+| Fases de la compilación y orden de las pruebas | [docs/integracion-continua.md](docs/integracion-continua.md) |
 | Decisiones de arquitectura | [docs/adr/](docs/adr/) |
 | Mediciones y registros | [docs/pruebas/](docs/pruebas/) |
 
@@ -154,6 +155,7 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
   ahí: la compilación se detiene al comienzo.
 
 **WPF**
+- Tomar o soltar el ratón (`CaptureMouse`, `ReleaseMouseCapture`) entrega **en el acto** un `MouseMove` con la posición real, antes de volver. Al terminar un arrastre: primero olvidar sus campos, después quitar la figura y al final soltar el ratón (`MainWindow.Gestures`). Si no, el arrastre empieza de nuevo y su figura queda sin dueño.
 - Asignar una lista nueva en cada cambio deja miles de elementos vivos en las vistas de WPF. Usar una sola colección y avisar `Reset` (`CommentList`).
 - `Measure` con las mismas medidas devuelve un tamaño viejo si solo cambió un hijo. Recolocar en `SizeChanged`.
 - Durante un apagado, WPF ignora «Cancelar»: se atiende `WM_QUERYENDSESSION`.
@@ -227,4 +229,13 @@ Windows**: en la práctica, en GitHub. Antes de subir, usar las revisiones local
 | Pull request que toca Android, el motor o `Core` | `android.yml`: APK de prueba, permisos y emulador. Aparte: no detiene a Windows |
 | Lunes | `vigilancia.yml`: vulnerabilidades y versiones nuevas de los motores |
 
-Dura entre 10 y 12 minutos. Las pruebas escriben mediciones en el registro (`[MEDICION]`).
+**Fases, estándar permanente también para la 1.4 y las siguientes** ([detalle](docs/integracion-continua.md)). Cada una empieza solo si la anterior terminó bien:
+
+1. **Inicial:** versiones, motores, dependencias y compilación.
+2. **Prioritarias:** las que fallaron la última vez, las nuevas, las de errores recientes, las que a veces fallan y las relacionadas con lo que cambió. Se eligen solas; se detiene en el primer grupo que falle.
+3. **Regresión:** la suite completa, siempre entera. Pasar la fase 2 no la reemplaza.
+4. **Seguridad y paquetes:** SBOM, vulnerabilidades, ZIP, MSIX y su comprobación.
+
+No se repite una prueba para que pase, ni se entregan paquetes si algo falló. El artefacto `diagnostico` y el resumen con los tiempos quedan siempre. `build.ps1 -Fase <nombre>` ejecuta una sola.
+
+Dura entre 15 y 20 minutos. Las pruebas escriben mediciones en el registro (`[MEDICION]`).
