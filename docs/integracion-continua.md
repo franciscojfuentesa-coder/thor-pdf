@@ -72,7 +72,7 @@ En el resumen de la página de GitHub, falle o no: tiempo de cada fase y total, 
 | `build.ps1` | El trabajo de cada fase |
 | `tools/ci/Select-PriorityTests.ps1` | Elige las prioritarias |
 | `tools/ci/Write-Report.ps1` | Resumen, anotaciones e historial |
-| `tools/ci/Test-Package.ps1` | Comprueba el ZIP y ejecuta el programa que lleva adentro |
+| `tools/ci/Test-Package.ps1` | Comprueba el ZIP: huella, contenido y versión. Abre un PDF ficticio con el programa que lleva adentro |
 | `tests/prioridad.json` | Lo anotado a mano |
 
 Mediciones de antes y después: [resultados de la beta.9](pruebas/resultados-1.3.9-beta9.md#tiempos-de-compilación).
