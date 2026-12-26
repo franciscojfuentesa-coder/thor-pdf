@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [deshacer]
+        parte: [office, deshacer-1, deshacer-2, antes, word]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
@@ -30,14 +30,21 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($m in 'pdfium', 'qpdf', 'tesseract') { & "./native/fetch-$m.ps1" }
+          if ('${{ matrix.parte }}' -eq 'antes') { # sin el arreglo, la prueba nueva tiene que fallar
+            $f = 'src/ThorPdf.App/MainWindow.xaml.cs'; $s = [IO.File]::ReadAllText($f)
+            $n = $s.Replace(' || doc.IsChanging || _historyWaiting > 0', '').Replace('InTurnAsync(doc, undo: true)', 'UndoLastAsync(doc)').Replace('InTurnAsync(again, undo: false)', 'RedoLastAsync(again)').Replace('InTurnAsync(doc, undo: false)', 'RedoLastAsync(doc)')
+            if ($n -eq $s) { throw 'No se quitó el arreglo' }
+            [IO.File]::WriteAllText($f, $n)
+          }
           dotnet build tests/ThorPdf.App.Tests -c Release -v quiet -clp:ErrorsOnly
           if ($LASTEXITCODE -ne 0) { throw 'No compiló' }
           $ErrorActionPreference = 'Continue'
           function Probar($filtro) { dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter $filtro 2>&1 | Select-String -Pattern '\[FAIL\]|Error Message|Passed!|Failed!|   ' | ForEach-Object { "[P] $($_.Line)" } }
           switch -Wildcard ('${{ matrix.parte }}') {
-            'ventanas' { Probar 'FullyQualifiedName~LabTests.Foreground' }
-            'deshacer' { Probar 'FullyQualifiedName~LabTests.Undo' }
-            'word-*'   { 1..12 | ForEach-Object { "[P] vuelta $_"; Probar 'FullyQualifiedName~WordConversionTests|FullyQualifiedName~WorkTests' } }
+            'office'     { 1..5 | ForEach-Object { "[P] vuelta $_"; Probar 'FullyQualifiedName~WorkTests' } }
+            'deshacer-*' { 1..3 | ForEach-Object { "[P] vuelta $_"; Probar 'FullyQualifiedName~UndoSequenceTests|FullyQualifiedName~EditingTests|FullyQualifiedName~TabsAndCardsTests' } }
+            'antes'      { Probar 'FullyQualifiedName~UndoSequenceTests' }
+            'word'       { 1..8 | ForEach-Object { "[P] vuelta $_"; Probar 'FullyQualifiedName~WordConversionTests|FullyQualifiedName~CommentPanelTests|FullyQualifiedName~ImageToolsTests' } }
             'completa-*' { Probar 'FullyQualifiedName!~LabTests&FullyQualifiedName!~TranslationTests' }
           }
           if (Test-Path lab/lab.txt) { Get-Content lab/lab.txt -Encoding UTF8 | ForEach-Object { "[LAB] $_" } }
