@@ -7,6 +7,17 @@ Fecha: 2026-12-26. Rama `claude/windows-1.3.9`, a partir de la beta.6. **Sin fus
 [La de la beta.7](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51883232859): **1.108 de 1.108 pruebas** (lógica 439, motor 321, ventana 348), cinco más que en la beta.6. Sin vulnerabilidades conocidas en los paquetes NuGet ni en los 28 componentes que revisa Grype.
 El portable pesa 137.872.654 bytes; SHA-256 `244d5f86467d8f20a0953d14d17878d7160a01d07c7f516eac0094361be1b693`.
 
+**El paquete para el canal privado** sale de [otra compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000), también con 1.108 de 1.108 y sin vulnerabilidades conocidas. El programa y los motores son los mismos; cambian el empaquetado y tres archivos de pruebas.
+
+| | |
+|---|---|
+| Archivo | `THOR-PDF-1.3.9-beta.7-store-1.3.7.0.msix`, 138.972.105 bytes |
+| Interna y visible | `1.3.7.0` y `1.3.9-beta.7` |
+| SHA-256 | `81647ca120c921131933f076946369cf9560bd4607e802498fcb8a923dd1085e` |
+
+**Observación abierta:** antes de esa compilación, `TheMode_IsAsked_AndRemembered` (la pregunta de modalidad al exportar a Word) se quedó detenida en dos de cuatro, con el mismo programa. La prueba no terminaba de cerrar porque un temporizador suyo
+seguía vivo. Ya no puede pasar eso, pero **no se supo qué falló antes**: pasó en la siguiente sin mostrar un error. Si vuelve, el registro dirá cuál es.
+
 ## Lo observado
 
 | Qué se observó | Causa | Cómo quedó | Comprobado |

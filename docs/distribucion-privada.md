@@ -26,6 +26,8 @@ figura como pública.
 | 1.3.8.0 en adelante | Las betas y candidatas que sigan, una por número | Privada |
 | El siguiente al último usado | 1.3.9 definitiva | Pública y privada |
 
+El de la 1.3.9-beta.7 está en [esta compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000), con su SHA-256 en [resultados](pruebas/resultados-1.3.9-beta7.md). Los MSIX de compilaciones anteriores no sirven: llevan `1.3.9.0`.
+
 Si hay una beta más, la definitiva sale como `1.3.9.0` y ambos números coinciden. Si hay cinco, sale como `1.3.13.0` y se sigue viendo 1.3.9. Quedan más de 65.000 números antes de la 1.4.0.
 
 La 1.4.0 definitiva puede ser `1.4.0.0`. Sus betas siguen la cuenta de la 1.3, porque deben quedar por debajo.
