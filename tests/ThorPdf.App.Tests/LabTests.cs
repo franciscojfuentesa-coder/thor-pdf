@@ -144,97 +144,105 @@ public sealed class LabTests : ConversionWindow
 
     // -------------------------------------------------- Objetivo 2
 
-    [Theory]
-    [InlineData("pagina", false)]
-    [InlineData("pagina", true)]
-    [InlineData("gris", false)]
-    [InlineData("ninguno", false)]
-    public void Undo_WithRealInput(string empty, bool panel)
+    /// <summary>Una página que el motor tarda en dibujar, como las de muchas imágenes o dibujos.</summary>
+    private static byte[] Heavy(int shapes)
     {
-        string tag = $"[deshacer {empty}{(panel ? " con panel" : "")}]";
+        var ops = new StringBuilder("BT /F1 12 Tf 60 700 Td (Pagina ficticia) Tj ET\n");
+        var r = new Random(7);
+        for (int i = 0; i < shapes; i++) ops.Append(System.Globalization.CultureInfo.InvariantCulture, $"0.{r.Next(80, 99)} g {r.Next(50, 500)} {r.Next(50, 300)} m {r.Next(50, 550)} {r.Next(50, 300)} {r.Next(50, 550)} {r.Next(50, 300)} {r.Next(50, 550)} {r.Next(50, 300)} c f\n");
+        return MiniPdf.Build([MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"), MiniPdf.Obj("<< /Type /Pages /Count 1 /Kids [3 0 R] >>"),
+            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>"), MiniPdf.Stream("", ops.ToString())]);
+    }
+
+    [Theory]
+    [InlineData("liviana", "lento", 0)]
+    [InlineData("pesada", "lento", 60000)]
+    [InlineData("pesada", "rapido", 60000)]
+    [InlineData("pesada", "doble", 60000)]
+    [InlineData("liviana", "sostenido", 0)]
+    [InlineData("pesada", "sostenido", 60000)]
+    public void Undo_WholeSequence(string kind, string pace, int shapes)
+    {
+        string tag = $"[{kind} {pace}]";
         string path = Path.Combine(_dir, "Ficticio.pdf"), target = Path.Combine(_dir, "Con cuadro.pdf");
         MainWindow w = null!;
         DocumentViewModel doc = null!;
         ObservableCollection<DocumentViewModel> open = null!;
         T Ui<T>(Func<T> f) => Application.Current.Dispatcher.Invoke(f);
-        MainWindow New()
-        {
-            var made = new MainWindow { AskBeforeExit = _ => MessageBoxResult.Yes, WindowState = WindowState.Maximized };
-            open = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(made)!;
-            made.Show();
-            return made;
-        }
+        const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
         WpfThread.Run(() =>
         {
             Localization.Install();
             ThorTheme.Refresh(Application.Current);
-            File.WriteAllBytes(path, Document(2));
-            w = New();
+            File.WriteAllBytes(path, shapes == 0 ? Document(2) : Heavy(shapes));
+            w = new MainWindow { AskBeforeExit = _ => MessageBoxResult.Yes, WindowState = WindowState.Maximized };
+            open = (ObservableCollection<DocumentViewModel>)typeof(MainWindow).GetField("_documents", Any)!.GetValue(w)!;
+            w.Show();
             WpfThread.Wait(w.OpenFileAsync(path));
             doc = open[0];
-            WpfThread.Wait(doc.AddFreeTextAsync(doc.Pages[0], 0.2, 0.25, "Texto guardado", 14, 0x1F4FD8));
-            File.WriteAllBytes(target, WpfThread.Wait(doc.SaveWithChangesAsync()));
-            WpfThread.Wait(doc.DisposeAsync().AsTask());
-            open.Clear();
-            w.Close();
-            w = New();
-            WpfThread.Wait(w.OpenFileAsync(target));
-            doc = open[0];
-            WpfThread.Pump();
             w.Activate();
         });
-        string State()
+        // Quieto: sin dibujos pendientes.
+        void Quiet() { for (int i = 0; i < 150; i++) { Thread.Sleep(100); if (Ui(() => doc.Pages.All(p => !p.IsRendering && !p.IsThumbRendering) && doc.Pages[0].Image is not null)) { Thread.Sleep(250); if (Ui(() => doc.Pages.All(p => !p.IsRendering && !p.IsThumbRendering))) return; } } Log($"{tag} no se quedó quieto"); }
+        string State() => Ui(() => $"activa={w.IsActive}; foco={Keyboard.FocusedElement?.GetType().Name} {(Keyboard.FocusedElement as FrameworkElement)?.Name}; dibujando={doc.Pages[0].IsRendering}; deshacer={doc.CanUndo} rehacer={doc.CanRedo}; estado=«{((TextBlock)w.FindName("StatusText")).Text}»");
+        string Boxes()
         {
             string s = "";
-            WpfThread.Run(() =>
-            {
-                var box = WpfThread.Wait(doc.Client!.ListPageAnnotationsAsync(0, CancellationToken.None)).Items.Where(i => i.Subtype == 3).ToList();
-                s = $"activa={w.IsActive}; foco={Keyboard.FocusedElement?.GetType().Name} {(Keyboard.FocusedElement as FrameworkElement)?.Name}; deshacer={doc.CanUndo} rehacer={doc.CanRedo}; estado=«{((TextBlock)w.FindName("StatusText")).Text}»; cuadros={box.Count}: {string.Join(" / ", box.Select(b => $"«{b.Contents}» {b.Bounds} {b.FontSize} {b.Rgb:X6}"))}";
-            });
+            WpfThread.Run(() => s = string.Join(" / ", WpfThread.Wait(doc.Client!.ListPageAnnotationsAsync(0, CancellationToken.None)).Items.Where(i => i.Subtype == 3).Select(b => $"«{b.Contents}» {b.Bounds.X:0.000} {b.Bounds.Y:0.000} {b.Bounds.Width:0.000} {b.Bounds.Height:0.000}")));
             return s;
         }
-        void Shot(string name) => WpfThread.Run(() => LookTests.Save((FrameworkElement)w.Content, $"lab-{empty}-{panel}-{name}"));
+        // Lo que se ve de verdad: la imagen puesta en la página.
+        string Shown() => Ui(() => { var im = (System.Windows.Media.Imaging.BitmapSource)doc.Pages[0].Image!; var px = new byte[im.PixelWidth * im.PixelHeight * 4]; new System.Windows.Media.Imaging.FormatConvertedBitmap(im, PixelFormats.Bgra32, null, 0).CopyPixels(px, im.PixelWidth * 4, 0); return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(px))[..8]; });
+        FrameworkElement Page() => ((Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", Any)!.GetValue(w)!)[doc.Pages[0]];
+        Point At(double u, double v) => Ui(() => Page().PointToScreen(new Point(u * Page().ActualWidth, v * Page().ActualHeight)));
+        FreeTextDialog? Dialog() { for (int i = 0; i < 80; i++) { Thread.Sleep(50); if (Ui(() => w.OwnedWindows.OfType<FreeTextDialog>().FirstOrDefault(d => d.IsLoaded)) is { } d) { Thread.Sleep(300); return d; } } return null; }
+        void Press(FreeTextDialog d, string content) => ClickAt(Ui(() => { var b = All<Button>(d).Single(b => Equals(b.Content, content)); return b.PointToScreen(new Point(b.ActualWidth / 2, b.ActualHeight / 2)); }));
         try
         {
-            Thread.Sleep(1500);
-            Point at = default, blank = default;
+            Quiet();
+            WpfThread.Run(() => { var clock = Stopwatch.StartNew(); WpfThread.Wait(doc.Client!.RenderAsync(new RenderPageRequest(0, 900, 1200, 0), CancellationToken.None)); Log($"{tag} dibujar la página: {clock.ElapsedMilliseconds} ms"); });
+            // 2. Crear el cuadro con la herramienta
+            Ui(() => { var m = typeof(MainWindow).GetMethod("SetTool", Any)!; m.Invoke(w, [Enum.Parse(m.GetParameters()[0].ParameterType, "FreeText")]); return 0; });
+            ClickAt(At(0.2, 0.25));
+            if (Dialog() is not { } add) { Log($"{tag} no se abrió el cuadro nuevo; {State()}"); return; }
+            Write("Texto guardado"); Press(add, "Añadir texto"); Thread.Sleep(500); Quiet();
+            Log($"{tag} creado: {Boxes()}; herramienta={Ui(() => typeof(MainWindow).GetField("_tool", Any)!.GetValue(w))}; {State()}");
+            // 3. Guardar y volver a abrir
             WpfThread.Run(() =>
             {
-                if (panel) { doc.IsSidePanelOpen = true; typeof(MainWindow).GetField("_commentsTab", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(w, true); typeof(MainWindow).GetMethod("ShowCommentsPanel", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, null); WpfThread.Pump(); }
-                var page = doc.Pages[0];
-                WpfThread.PumpUntil(() => doc.PageAnnotations(page) is not null);
-                var element = ((Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!)[page];
-                var b = doc.PageAnnotations(page)!.Single(i => i.Subtype == 3).Bounds;
-                at = element.PointToScreen(new Point((b.X + b.Width / 2) * element.ActualWidth, (b.Y + b.Height / 2) * element.ActualHeight));
-                blank = empty == "gris" ? element.PointToScreen(new Point(-40, 200)) : element.PointToScreen(new Point(0.7 * element.ActualWidth, 0.34 * element.ActualHeight));
+                WpfThread.Wait((Task)typeof(MainWindow).GetMethod("SaveToAsync", Any)!.Invoke(w, [doc, target, 0, false])!);
+                WpfThread.Wait(doc.DisposeAsync().AsTask()); open.Remove(doc);
+                WpfThread.Wait(w.OpenFileAsync(target)); doc = open[0]; WpfThread.Pump();
             });
-            Log($"{tag} al abrir: {State()}");
-            Shot("1-abierto");
-            ClickAt(new Point(at.X, at.Y), 2);
-            FreeTextDialog? dialog = null;
-            for (int i = 0; i < 60 && dialog is null; i++) { Thread.Sleep(100); dialog = Ui(() => w.OwnedWindows.OfType<FreeTextDialog>().FirstOrDefault(d => d.IsLoaded)); }
-            if (dialog is null) { Log($"{tag} NO se abrió el diálogo. {State()}"); Shot("sin-dialogo"); return; }
-            Thread.Sleep(400);
-            Log($"{tag} diálogo: activa={Who(GetForegroundWindow())}");
-            Write(" y cambiado");
-            Thread.Sleep(300);
-            var ok = Ui(() => { var b = All<Button>(dialog).Single(b => Equals(b.Content, "Guardar cambios")); return b.PointToScreen(new Point(b.ActualWidth / 2, b.ActualHeight / 2)); });
-            Log($"{tag} escrito: «{Ui(() => All<TextBox>(dialog).First().Text)}»");
-            ClickAt(ok);
-            Thread.Sleep(1200);
-            Log($"{tag} guardado: {State()}");
-            Shot("2-cambiado");
-            if (empty != "ninguno") { ClickAt(blank); Thread.Sleep(600); Log($"{tag} clic vacío: {State()}"); }
-            for (int round = 1; round <= 2; round++)
-            {
-                Combo(0x11, 0x5A); Thread.Sleep(1000); Log($"{tag} Ctrl+Z {round}: {State()}"); Shot($"3-z{round}");
-                Combo(0x11, 0x59); Thread.Sleep(1000); Log($"{tag} Ctrl+Y {round}: {State()}"); Shot($"4-y{round}");
-            }
+            Quiet();
+            string first = Shown();
+            Log($"{tag} reabierto: {Boxes()}; {State()}");
+            Ui(() => doc.PageAnnotations(doc.Pages[0])); Thread.Sleep(600);
+            // 4 a 6
+            ClickAt(At(0.22, 0.262), 2);
+            if (Dialog() is not { } edit) { Log($"{tag} no se abrió «Editar»; {State()}"); return; }
+            Write(" y cambiado"); Thread.Sleep(200);
+            Press(edit, "Guardar cambios");
+            if (pace == "lento") { Thread.Sleep(800); Quiet(); } else Thread.Sleep(120);
+            string edited = Shown();
+            Log($"{tag} guardar cambios: {State()}");
+            // 7 y 8
+            ClickAt(At(0.75, 0.2));
+            Thread.Sleep(pace == "lento" ? 600 : 80);
+            void Keys(ushort vk) { if (pace == "sostenido") { Key_(0x11, false); for (int i = 0; i < 6; i++) { Key_(vk, false); Thread.Sleep(35); } Key_(vk, true); Key_(0x11, true); } else { Combo(0x11, vk); if (pace == "doble") { Thread.Sleep(150); Combo(0x11, vk); } } }
+            Keys(0x5A);
+            Log($"{tag} recién Ctrl+Z: {State()}");
+            Thread.Sleep(300); Quiet();
+            Log($"{tag} Ctrl+Z → {Boxes()}; se ve como al abrir={Shown() == first}; {State()}");
+            Keys(0x59);
+            Thread.Sleep(300); Quiet();
+            Log($"{tag} Ctrl+Y → {Boxes()}; se ve como cambiado={(pace == "lento" ? Shown() == edited : Shown() != first)}; {State()}");
         }
         finally
         {
             WpfThread.Run(() =>
             {
+                foreach (var d in w.OwnedWindows.OfType<FreeTextDialog>().ToList()) d.Close();
                 foreach (var d in open.ToList()) WpfThread.Wait(d.DisposeAsync().AsTask());
                 open.Clear();
                 w.Close();

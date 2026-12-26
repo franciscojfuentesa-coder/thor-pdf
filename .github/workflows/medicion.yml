@@ -6,8 +6,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: laboratorio
-  cancel-in-progress: true
+  group: laboratorio-${{ github.sha }}
+  cancel-in-progress: false
 env:
   CI: 'true'
   DOTNET_NOLOGO: '1'
@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [ventanas, deshacer, word-1, word-2, completa-1, completa-2, completa-3]
+        parte: [deshacer]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
