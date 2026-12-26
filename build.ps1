@@ -3,6 +3,14 @@
 .SYNOPSIS
   Compila, prueba y empaqueta THOR PDF (versión portable win-x64).
 
+.DESCRIPTION
+  Sin -Fase hace todo, en orden. GitHub llama a cada fase por separado, para detenerse en la primera que falle y medir cada una (docs/integracion-continua.md):
+    Compilar      versiones, motores, paquetes, vulnerabilidades de NuGet y compilación
+    Prioritarias  primero las pruebas con más probabilidad de fallar; al primer grupo con un fallo, se detiene
+    Regresion     la suite completa, siempre entera
+    Publicar      carpeta portable y SBOM
+    Empaquetar    ZIP, SHA-256 y MSIX, y comprobación de lo que se va a entregar
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\build.ps1
   powershell -ExecutionPolicy Bypass -File .\build.ps1 -SkipTests
@@ -10,6 +18,7 @@
 [CmdletBinding()]
 param(
     [switch]$SkipTests,
+    [ValidateSet('Todo', 'Compilar', 'Prioritarias', 'Regresion', 'Publicar', 'Empaquetar')] [string]$Fase = 'Todo',
     [string]$Configuration = 'Release'
 )
 
@@ -17,10 +26,32 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
+. (Join-Path $root 'tools/ci/Comun.ps1')
+
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 function Run([string]$exe, [string[]]$argList) {
     & $exe @argList
     if ($LASTEXITCODE -ne 0) { throw "Falló: $exe $($argList -join ' ') (código $LASTEXITCODE)" }
+}
+
+# Hace una fase, si es la pedida, y anota cuánto duró aunque falle.
+function Phase([string]$name, [scriptblock]$work) {
+    if ($Fase -notin 'Todo', $name) { return }
+    $start = [datetime]::UtcNow; $ok = $false
+    try { . $work; $ok = $true }
+    finally { Save-Phase $name $start $ok }
+}
+
+# Ejecuta pruebas ya compiladas, sin volver a pasar por MSBuild. Devuelve si todas pasaron.
+function Test-Assemblies([string]$folder, [System.Collections.IDictionary]$filters) {
+    $passed = $true
+    foreach ($project in $filters.Keys) {
+        $dll = Join-Path $root "tests/$project/bin/$Configuration/$($testProjects[$project])/$project.dll"
+        $expression = ($filters[$project] | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
+        & dotnet test $dll --filter $expression --logger "trx;LogFilePrefix=$project" --logger 'console;verbosity=normal' --results-directory (Join-Path $root "artifacts/test-results/$folder") | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { $passed = $false }
+    }
+    return $passed
 }
 
 # Antes que nada: enterarse al final de que falta un número costaría una compilación entera.
@@ -30,6 +61,10 @@ $version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-
 $storeVersion = & (Join-Path $root 'tools\Get-StoreVersion.ps1') -Version $version
 Write-Host "  $version va a la Store como $storeVersion"
 
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+
+Phase 'Compilar' {
 Step 'Comprobando el SDK de .NET 10'
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
 $sdks = if ($dotnet) { & dotnet --list-sdks } else { @() }
@@ -38,8 +73,6 @@ if (-not ($sdks | Where-Object { $_ -match '^10\.' })) {
     Write-Host '  winget install Microsoft.DotNet.SDK.10' -ForegroundColor Yellow
     exit 1
 }
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-$env:DOTNET_NOLOGO = '1'
 
 Step 'Obteniendo y verificando PDFium'
 & (Join-Path $root 'native\fetch-pdfium.ps1')
@@ -67,10 +100,23 @@ if ($vuln -match 'has the following vulnerable packages') { throw 'Hay paquetes 
 
 Step 'Compilando'
 Run dotnet @('build', 'ThorPdf.slnx', '-c', $Configuration, '--no-restore')
+}
 
-if (-not $SkipTests) {
+if (-not $SkipTests) { Phase 'Prioritarias' {
+    Step 'Eligiendo las pruebas prioritarias'
+    & (Join-Path $root 'tools/ci/Select-PriorityTests.ps1')
+    foreach ($group in (Read-JsonFile (Join-Path $ciDir 'prioritarias.json')).grupos) {
+        if (-not $group.pruebas) { continue }
+        Step "Pruebas prioritarias: $($group.grupo) ($(@($group.pruebas).Count))"
+        $filters = [ordered]@{}
+        foreach ($p in $testProjects.Keys) { $names = @($group.pruebas | Where-Object { $_.proyecto -eq $p } | ForEach-Object { $_.prueba }); if ($names) { $filters[$p] = $names } }
+        if (-not (Test-Assemblies "prioritarias-$($group.grupo)" $filters)) { throw "Falló una prueba prioritaria ($($group.grupo)). No se sigue con la suite completa ni con los paquetes." }
+    }
+} }
+
+if (-not $SkipTests) { Phase 'Regresion' {
     Step 'Ejecutando pruebas'
-    $results = Join-Path $root 'artifacts\test-results'
+    $results = Join-Path $root 'artifacts\test-results\completa'
     try {
         Run dotnet @('test', 'ThorPdf.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $results)
     }
@@ -79,11 +125,14 @@ if (-not $SkipTests) {
         Get-ChildItem (Join-Path $PSScriptRoot 'artifacts/mediciones') -Filter *.txt -ErrorAction SilentlyContinue |
             ForEach-Object { Get-Content $_.FullName -Encoding UTF8 | ForEach-Object { Write-Host "[MEDICION] $_" } }
     }
-}
+} }
 
-Step 'Publicando versión portable'
 $name = "THOR-PDF-$version-win-x64-portable"
 $out = Join-Path $root "artifacts\$name"
+$sbom = Join-Path $root "artifacts\$name-sbom.cdx.json"
+
+Phase 'Publicar' {
+Step 'Publicando versión portable'
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 foreach ($proj in @('src\ThorPdf.App\ThorPdf.App.csproj', 'src\ThorPdf.Worker\ThorPdf.Worker.csproj')) {
@@ -130,9 +179,10 @@ $sizeTranslator = FolderMb $translator
 Write-Host ("  Total {0} MB · OCR {1} MB · traductor {2} MB · programa, .NET, PDFium y qpdf {3} MB" -f $sizeTotal, $sizeOcr, $sizeTranslator, [math]::Round($sizeTotal - $sizeOcr - $sizeTranslator, 1))
 
 Step 'Generando la SBOM (inventario de componentes, CycloneDX)'
-$sbom = Join-Path $root "artifacts\$name-sbom.cdx.json"
 & (Join-Path $root 'tools\New-Sbom.ps1') -PublishDir $out -Version $version -Output $sbom
+}
 
+Phase 'Empaquetar' {
 Step 'Empaquetando y calculando hashes'
 $zip = Join-Path $root "artifacts\$name.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -160,7 +210,20 @@ if (($IsWindows -or $env:OS -eq 'Windows_NT') -and $PSVersionTable.PSVersion.Maj
         Set-Content (Join-Path $msixDir 'SHA256SUMS-msix.txt') -Encoding ASCII
 }
 
+if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+    Step 'Comprobando los paquetes que se van a entregar'
+    & (Join-Path $root 'tools/ci/Test-Package.ps1') -Version $version -StoreVersion $storeVersion -Zip $zip -PublishDir $out
+    if (-not $SkipTests) {
+        # La autoprueba de aislamiento de siempre, ahora con el motor que va dentro del paquete.
+        $env:THORPDF_PAQUETE = Join-Path $root 'artifacts/comprobacion' | Join-Path -ChildPath $name
+        try { if (-not (Test-Assemblies 'paquete' ([ordered]@{ 'ThorPdf.App.Tests' = @('ThorPdf.App.Tests.IsolationTests.TheEngine_CannotReachFilesNetworkProcessesOrTheRegistry') }))) { throw 'El motor del paquete no pasó la autoprueba de aislamiento.' } }
+        finally { Remove-Item Env:THORPDF_PAQUETE }
+    }
+    Remove-Item (Join-Path $root 'artifacts/comprobacion') -Recurse -Force
+}
+
 Write-Host "`nListo:" -ForegroundColor Green
 Write-Host "  Ejecutable: $out\ThorPdf.exe"
 Write-Host "  Paquete:    $zip"
 Write-Host "  SHA-256:    $hash"
+}

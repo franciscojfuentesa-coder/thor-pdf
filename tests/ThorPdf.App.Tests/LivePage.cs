@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -37,8 +36,33 @@ internal sealed class LivePage : IDisposable
     /// <summary>Un cuadro de texto como está en el PDF.</summary>
     public sealed record Box(string Text, double X, double Y, double W, double H, float FontSize, int Rgb);
 
-    /// <summary>Los cuadros del PDF y la huella de la página como se ve, con todo lo que tenga encima.</summary>
-    public sealed record State(string Boxes, string Seen);
+    /// <summary>Los cuadros del PDF y los puntos de la página como se ve, con todo lo que tenga encima.</summary>
+    public sealed record State(string Boxes, byte[] Seen, int Width);
+
+    /// <summary>
+    /// Deshacer un cambio de tamaño puede dejar el borde suavizado de alguna letra uno o dos niveles distinto, de 255: es redondeo, y no se ve. El rectángulo de arrastre tiñe la
+    /// página en más de treinta.
+    /// </summary>
+    private const int Rounding = 8;
+
+    /// <summary>Dónde y cuánto se diferencian dos estados de la página; null si se ven iguales.</summary>
+    public static string? Difference(State a, State b)
+    {
+        if (a.Boxes != b.Boxes) return $"Cuadros: «{a.Boxes}» y «{b.Boxes}»";
+        if (a.Width != b.Width || a.Seen.Length != b.Seen.Length) return $"Tamaño: {a.Width} y {b.Width}";
+        int count = 0, most = 0, left = int.MaxValue, top = int.MaxValue, right = 0, bottom = 0;
+        for (int i = 0; i < a.Seen.Length; i++)
+        {
+            int apart = Math.Abs(a.Seen[i] - b.Seen[i]);
+            if (apart <= Rounding) continue;
+            int x = i / 4 % a.Width, y = i / 4 / a.Width;
+            (count, most) = (count + 1, Math.Max(most, apart));
+            (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
+        }
+        return count == 0 ? null : $"{count} valores distintos, hasta {most} de 255, entre ({left}, {top}) y ({right}, {bottom})";
+    }
+
+    public static void AssertSame(State expected, State actual, string when) => Assert.True(Difference(expected, actual) is null, $"{when}, la página no quedó igual. {Difference(expected, actual)}");
 
     public LivePage(string dir, byte[] pdf)
     {
@@ -136,7 +160,7 @@ internal sealed class LivePage : IDisposable
         RealInput.PutCursor(At(0.97, 0.97)); // lejos, para que el cursor no resalte nada
         Settle();
         string boxes = string.Join('\n', Boxes().Select(b => b.ToString()));
-        return new State(boxes, Ui(() =>
+        return Ui(() =>
         {
             var element = Shown()!;
             var picture = new RenderTargetBitmap((int)element.ActualWidth, (int)element.ActualHeight, 96, 96, PixelFormats.Pbgra32);
@@ -145,8 +169,8 @@ internal sealed class LivePage : IDisposable
             picture.Render(brush);
             byte[] pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];
             picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
-            return Convert.ToHexString(SHA256.HashData(pixels));
-        }));
+            return new State(boxes, pixels, picture.PixelWidth);
+        });
     }
 
     // ------------------------------------------------------------ Lo provisional
@@ -251,16 +275,17 @@ internal sealed class LivePage : IDisposable
 
     public void Undo()
     {
+        int before = Ui(() => Doc.Client!.ChangeCount);
         RealInput.WithControl(RealInput.Z);
-        WaitFor(() => Doc.CanRedo, "Ctrl+Z no dejó nada que rehacer.");
+        WaitFor(() => Doc.Client!.ChangeCount != before && Doc.CanRedo && !Doc.IsChanging, "Ctrl+Z no dejó nada que rehacer.");
         Settle();
     }
 
     public void Redo()
     {
+        int before = Ui(() => Doc.Client!.ChangeCount);
         RealInput.WithControl(RealInput.Y);
-        Thread.Sleep(80);
-        WaitFor(() => Doc.CanUndo && !Doc.IsChanging, "Ctrl+Y no hizo nada.");
+        WaitFor(() => Doc.Client!.ChangeCount != before && Doc.CanUndo && !Doc.IsChanging, "Ctrl+Y no hizo nada.");
         Settle();
     }
 

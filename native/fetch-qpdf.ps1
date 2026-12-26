@@ -17,6 +17,7 @@ param([string]$Tag)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root 'Descargar.ps1')
 $lockPath = Join-Path $root 'qpdf\qpdf.lock.json'
 $targetDir = Join-Path $root 'qpdf\win-x64'
 $marker = Join-Path $targetDir '.version'
@@ -33,6 +34,11 @@ if ($lock -and (Test-Path $marker) -and ((Get-Content $marker -Raw).Trim() -eq "
     exit 0
 }
 
+# Con la versión, el archivo y el hash fijados no hace falta preguntar nada a la API de GitHub.
+if ($lock -and $lock.asset -and $Tag -eq $lock.tag) {
+    $asset = [pscustomobject]@{ name = $lock.asset; browser_download_url = "https://github.com/$repo/releases/download/$([uri]::EscapeDataString($Tag))/$($lock.asset)"; digest = $null }
+}
+else {
 $headers = @{ 'User-Agent' = 'thor-pdf-build' }
 if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
 $releaseUrl = if ($Tag) { "https://api.github.com/repos/$repo/releases/tags/$([uri]::EscapeDataString($Tag))" } else { "https://api.github.com/repos/$repo/releases/latest" }
@@ -41,18 +47,14 @@ $Tag = $release.tag_name
 $asset = $release.assets | Where-Object { $_.name -match '^qpdf-[0-9][0-9.]*-mingw64\.zip$' } | Select-Object -First 1
 if (-not $asset) { throw "La versión $Tag de qpdf no tiene el paquete mingw64 para Windows." }
 if ($lock -and $lock.asset -and $lock.asset -ne $asset.name) { throw "El paquete de qpdf no coincide con el bloqueo ($($asset.name) ≠ $($lock.asset))." }
+}
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("thorpdf-qpdf-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     $archive = Join-Path $tmp $asset.name
-    Write-Host "Descargando $($asset.browser_download_url)"
-    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $archive -UseBasicParsing
-    $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-
-    if ($lock) {
-        if ($hash -ne $lock.archiveSha256) { throw "Hash de qpdf distinto del fijado: $hash ≠ $($lock.archiveSha256)" }
-    }
+    $hash = Get-Download $asset.browser_download_url $archive $(if ($lock) { $lock.archiveSha256 })
+    if ($lock) { Write-Host 'Hash del archivo verificado.' }
     elseif ($asset.digest) {
         if ($asset.digest -ne "sha256:$hash") { throw "Hash de qpdf distinto del publicado por GitHub: $hash ≠ $($asset.digest)" }
         Write-Host "::notice::qpdf $Tag ($($asset.name)) sha256 $hash — fijar en native/qpdf/qpdf.lock.json"
