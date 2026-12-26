@@ -26,10 +26,18 @@ public partial class MainWindow
 
     private void StartMemoryCare()
     {
-        AfterLargeWork += () => Dispatcher.InvokeAsync(RecoverAfterLargeWorkAsync, DispatcherPriority.ApplicationIdle);
+        Action recover = () => Dispatcher.InvokeAsync(RecoverAfterLargeWorkAsync, DispatcherPriority.ApplicationIdle);
+        AfterLargeWork += recover;
         _memoryTimer.Tick += async (_, _) => await RestIdleTabsAsync();
         _collectTimer.Tick += (_, _) => CollectNow();
         _memoryTimer.Start();
+        // Un temporizador en marcha y un aviso compartido conservan viva la ventana cerrada, que seguía revisando la memoria y recogiéndola después de cada trabajo grande.
+        Closed += (_, _) =>
+        {
+            AfterLargeWork -= recover;
+            _memoryTimer.Stop();
+            _collectTimer.Stop();
+        };
     }
 
     /// <summary>Sin dibujar páginas durante este tiempo, la reserva de búferes de página se suelta.</summary>

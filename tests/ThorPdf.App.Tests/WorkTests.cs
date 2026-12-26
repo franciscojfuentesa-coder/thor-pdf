@@ -391,6 +391,28 @@ public sealed class WorkTests : ConversionWindow
         }
     }
 
+    /// <summary>
+    /// Una ventana cerrada no sigue trabajando. Seguían su revisión de la memoria y su recolección después de cada trabajo grande, y también la lista de recientes: en las pruebas se juntaban cientos,
+    /// y la que viniera después de una conversión larga tardaba casi cuatro minutos en abrir su documento.
+    /// </summary>
+    [Fact]
+    public void AClosedWindow_StopsWorking() => With(Document(1), (_, _) =>
+    {
+        var closed = new MainWindow { ShowActivated = false };
+        const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+        bool Runs(string timer) => ((DispatcherTimer)typeof(MainWindow).GetField(timer, Hidden)!.GetValue(closed)!).IsEnabled;
+        bool Listens(Type type, string notice) => ((Delegate?)type.GetField(notice, Hidden)!.GetValue(null))?.GetInvocationList().Any(d => HeldBy(d.Target)) == true;
+        // Según lo que use, el aviso apunta a la ventana o a lo que el compilador arma para guardarla.
+        bool HeldBy(object? target) => target == closed || target?.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance).Any(f => f.GetValue(target) == closed) == true;
+        closed.Show();
+        WpfThread.Pump();
+        Assert.True(Runs("_memoryTimer") && Listens(typeof(MainWindow), "AfterLargeWork") && Listens(typeof(RecentFiles), "Changed"));
+        typeof(MainWindow).GetMethod("ScheduleCollect", Hidden)!.Invoke(closed, [false]);
+        Assert.True(Runs("_collectTimer"));
+        closed.Close();
+        Assert.False(Runs("_memoryTimer") || Runs("_collectTimer") || Listens(typeof(MainWindow), "AfterLargeWork") || Listens(typeof(RecentFiles), "Changed"));
+    });
+
     /// <summary>Lo último, si no se reconoce la pregunta: un programa detenido con una ventana que no parece un diálogo se puede mostrar igual con el botón, y no se cierra.</summary>
     [Fact]
     public void AStalledProgram_OffersItsWindow_EvenIfItIsNotAQuestion()
