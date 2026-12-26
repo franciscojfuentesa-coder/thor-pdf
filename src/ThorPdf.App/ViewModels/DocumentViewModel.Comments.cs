@@ -376,6 +376,7 @@ public sealed partial class DocumentViewModel
     public async Task<int> SetChosenAsync(bool resolved)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         CommentRef[] items = [.. Comments.Where(c => c.Chosen && c.IsResolved != resolved).Select(c => new CommentRef(c.Info.PageIndex, c.Info.Index, c.Info.Subtype, c.Info.Check))];
         if (items.Length == 0) return 0;
         string state = resolved ? "Completed" : "None";
@@ -509,6 +510,7 @@ public sealed partial class DocumentViewModel
     public async Task EditCommentAsync(AnnotationInfo info, string text)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         await client.EditAnnotationAsync(new EditAnnotationRequest(info.PageIndex, info.Index, info.Subtype, info.Check, text, Now), _lifetime.Token);
         AnnotationAdded(Pages[info.PageIndex]);
     }
@@ -517,6 +519,7 @@ public sealed partial class DocumentViewModel
     public async Task RecolorAsync(AnnotationInfo info, uint rgb)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         await client.RecolorAnnotationAsync(new RecolorAnnotationRequest(info.PageIndex, info.Index, info.Subtype, info.Check, rgb, Now), _lifetime.Token);
         AnnotationAdded(Pages[info.PageIndex]);
     }
@@ -525,6 +528,7 @@ public sealed partial class DocumentViewModel
     public async Task DeleteCommentAsync(AnnotationInfo info)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         await client.DeleteAnnotationAsync(new DeleteAnnotationRequest(info.PageIndex, info.Index, info.Subtype, info.Check), _lifetime.Token);
         if (_selectedKey == (info.PageIndex, info.Index)) SelectComment(null);
         AnnotationAdded(Pages[info.PageIndex]);
@@ -534,6 +538,7 @@ public sealed partial class DocumentViewModel
     public async Task ReplyAsync(AnnotationInfo info, string text)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         await client.AddReplyAsync(new AddReplyRequest(info.PageIndex, info.Index, info.Subtype, info.Check, text, "", NewMark()), _lifetime.Token);
         AnnotationAdded(Pages[info.PageIndex]);
     }
@@ -546,6 +551,7 @@ public sealed partial class DocumentViewModel
     public async Task SetStateAsync(AnnotationInfo info, string state)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         var mark = NewMark();
         await client.AddReplyAsync(new AddReplyRequest(info.PageIndex, info.Index, info.Subtype, info.Check, StateText(state, mark), state, mark), _lifetime.Token);
         AnnotationAdded(Pages[info.PageIndex]);

@@ -126,7 +126,7 @@ public static class OfficeConverter
     };
 
     /// <summary>Convierte un documento de Office a PDF. El resultado se escribe primero en un temporal junto al destino.</summary>
-    public static Task ToPdfAsync(string source, string target, Action<OfficeState>? tell = null, CancellationToken ct = default)
+    internal static Task ToPdfAsync(string source, string target, Action<OfficeState, OfficeWatch>? tell = null, CancellationToken ct = default)
     {
         var app = AppFor(source) ?? throw new NotSupportedException(L.T("Tipo de archivo no admitido."));
         return RunAsync(app, office =>
@@ -137,7 +137,7 @@ public static class OfficeConverter
     }
 
     /// <summary>Convierte un PDF a Word (.docx) con la conversión de PDF de Word («Reflow»).</summary>
-    public static Task PdfToWordAsync(string source, string target, Action<OfficeState>? tell = null, CancellationToken ct = default) =>
+    internal static Task PdfToWordAsync(string source, string target, Action<OfficeState, OfficeWatch>? tell = null, CancellationToken ct = default) =>
         RunAsync(OfficeApp.Word, office => SavePdfAsDocx(office, Path.GetFullPath(source), Path.GetFullPath(target), ct), tell, ct);
 
     // ------------------------------------------------------------ LibreOffice (alternativa gratuita)
@@ -248,14 +248,14 @@ public static class OfficeConverter
         }
     }
 
-    private static async Task RunAsync(OfficeApp app, Action<dynamic> work, Action<OfficeState>? tell, CancellationToken ct)
+    private static async Task RunAsync(OfficeApp app, Action<dynamic> work, Action<OfficeState, OfficeWatch>? tell, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var type = Type.GetTypeFromProgID(ProgId(app)) ?? throw new OfficeNotInstalledException(app.ToString());
         var done = new TaskCompletionSource();
         var before = Running(ProcessName(app));
         var reflowBefore = Running(OfficeWatch.ReflowProcess);
-        var asked = OfficeWatch.Questions(ProcessName(app)); // las que ya estaban en pantalla son de la persona
+        var asked = OfficeWatch.OnScreen(ProcessName(app)); // las ventanas que ya estaban son de la persona
         int ours = 0;
         // Office se automatiza desde un hilo STA propio, para no bloquear la ventana de THOR.
         var thread = new Thread(() =>
@@ -335,7 +335,7 @@ public static class OfficeConverter
             {
                 if (app == OfficeApp.Word) watch.Reflow ??= Started(reflowBefore, Running(OfficeWatch.ReflowProcess));
                 var now = watch.Look();
-                if (now != state) tell?.Invoke(now);
+                if (now != state) tell?.Invoke(now, watch);
                 state = now;
             }
             if (state != OfficeState.NeedsAnswer) worked += System.Diagnostics.Stopwatch.GetElapsedTime(seen);
@@ -354,7 +354,9 @@ public static class OfficeConverter
         }
         else
         {
-            await FinishedAsync(2);
+            // Sin saber cuál es, no se cierra ningún programa: a lo más se contesta «Cancelar» al aviso que se estaba mostrando.
+            if (state == OfficeState.NeedsAnswer) watch?.DismissQuestions();
+            await FinishedAsync(state == OfficeState.NeedsAnswer ? 5 : 2);
         }
         if (done.Task.IsCompletedSuccessfully && !ct.IsCancellationRequested) return; // terminó justo entonces
         ct.ThrowIfCancellationRequested();

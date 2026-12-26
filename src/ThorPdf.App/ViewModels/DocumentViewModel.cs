@@ -149,6 +149,9 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     // Las páginas principales tienen prioridad sobre las miniaturas.
     private int _pendingMainRenders;
 
+    /// <summary>El motor está dibujando páginas: lo que se le pida ahora espera a que termine la que tiene.</summary>
+    internal bool IsDrawing => Volatile.Read(ref _pendingMainRenders) > 0;
+
     private readonly Stopwatch _sinceLoad = new();
     private readonly Stopwatch _watched = new();
     private bool _firstPageReported;
@@ -460,6 +463,35 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public bool CanUndoTextEdit => _edits.Last is { Kind: EditKind.Page };
 
     public bool CanUndo => _edits.Last is not null;
+
+    // Cambios pedidos que el motor todavía no termina. Atiende de a un pedido, y dibujar una página pesada le toma segundos.
+    private int _changing;
+    private TaskCompletionSource? _changed;
+
+    /// <summary>Se pidió un cambio que todavía no está en la lista: Ctrl+Z tiene que esperarlo, y no pasar de largo.</summary>
+    public bool IsChanging => _changing > 0;
+
+    /// <summary>Termina cuando no queda ninguno por la mitad.</summary>
+    internal async Task ChangesDoneAsync()
+    {
+        while (_changing > 0) await (_changed ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+    }
+
+    private ChangeInProgress Changing()
+    {
+        _changing++;
+        return new ChangeInProgress(this);
+    }
+
+    private sealed class ChangeInProgress(DocumentViewModel doc) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (--doc._changing > 0) return;
+            doc._changed?.TrySetResult();
+            doc._changed = null;
+        }
+    }
 
     private void HistoryChanged()
     {
@@ -1333,6 +1365,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task MoveAnnotationAsync(PageViewModel page, AnnotationInfo info, double u1, double v1, double u2, double v2)
     {
         if (_client is not { } client) return;
+        using var change = Changing();
         var (ax, ay) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
         var (bx, by) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
         await client.MoveAnnotationAsync(new MoveAnnotationRequest(page.Index, info.Index, info.Subtype,
@@ -1343,6 +1376,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task AddInkAsync(PageViewModel page, IReadOnlyList<(double U, double V)> points, uint rgb, float width)
     {
         if (_client is not { } client || points.Count < 2) return;
+        using var change = Changing();
         var stroke = points.Take(Limits.MaxInkPoints).Select(p =>
         {
             var (x, y) = PageViewModel.Unrotate(Math.Clamp(p.U, 0, 1), Math.Clamp(p.V, 0, 1), _rotation);
@@ -1355,6 +1389,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task AddShapeAsync(PageViewModel page, ShapeKind kind, double u1, double v1, double u2, double v2, uint rgb, float width)
     {
         if (_client is not { } client) return;
+        using var change = Changing();
         var (x1, y1) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
         var (x2, y2) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
         await client.AddShapeAsync(new AddShapeRequest(page.Index, kind, rgb, width, (float)x1, (float)y1, (float)x2, (float)y2, NewMark()), _lifetime.Token);
@@ -1365,6 +1400,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         IReadOnlyList<List<System.Windows.Point>> strokes, uint rgb, float width)
     {
         if (_client is not { } client) return;
+        using var change = Changing();
         var (ax, ay) = PageViewModel.Unrotate(Math.Clamp(u1, 0, 1), Math.Clamp(v1, 0, 1), _rotation);
         var (bx, by) = PageViewModel.Unrotate(Math.Clamp(u2, 0, 1), Math.Clamp(v2, 0, 1), _rotation);
         var request = new AddSignatureRequest(page.Index, rgb, width,
@@ -1377,6 +1413,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task AddStampAsync(PageViewModel page, StampKind kind, double u, double v, uint rgb)
     {
         if (_client is not { } client) return;
+        using var change = Changing();
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
         await client.AddStampAsync(new AddStampRequest(page.Index, kind, rgb, (float)x, (float)y, L.IsTranslated, NewMark()), _lifetime.Token);
         AnnotationAdded(page);
@@ -1388,6 +1425,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task AddMarkupAsync(MarkupKind kind, uint rgb)
     {
         if (_client is not { } client || _selectionPoints is not { } sel) return;
+        using var change = Changing();
         await client.AddMarkupAsync(new AddMarkupRequest(sel.Page.Index, kind, rgb,
             (float)sel.X1, (float)sel.Y1, (float)sel.X2, (float)sel.Y2, NewMark()), _lifetime.Token);
         ClearSelection();
@@ -1398,6 +1436,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task AddNoteAsync(PageViewModel page, double u, double v, string text, uint rgb)
     {
         if (_client is not { } client) return;
+        using var change = Changing();
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 1), Math.Clamp(v, 0, 1), _rotation);
         await client.AddNoteAsync(new AddNoteRequest(page.Index, (float)x, (float)y, rgb, text, Preferences.NoteAuthor, Guid.NewGuid().ToString(), Now), _lifetime.Token);
         AnnotationAdded(page);
@@ -1407,6 +1446,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task EditFreeTextAsync(PageViewModel page, AnnotationInfo box, string text, float fontSize, uint rgb)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         await client.EditFreeTextAsync(new EditFreeTextRequest(page.Index, box.Index, box.Check, text, fontSize, rgb, Now) { FallbackFont = await BoxFontAsync(text) }, _lifetime.Token);
         AnnotationAdded(page);
     }
@@ -1419,6 +1459,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task AddFreeTextAsync(PageViewModel page, double u, double v, string text, float fontSize, uint rgb)
     {
         if (_client is not { } client) return;
+        using var change = Changing();
         var (x, y) = PageViewModel.Unrotate(Math.Clamp(u, 0, 0.98), Math.Clamp(v, 0, 0.98), _rotation);
         // Con la vista girada el ancho se mide sobre la página sin girar: se usa el mismo 40 % por simplicidad.
         double width = _rotation % 4 == 0 ? Math.Clamp(0.98 - x, 0.05, 0.4) : 0.4;
@@ -1582,6 +1623,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     internal async Task<TextEditResult> ReplaceTextAsync(PageViewModel page, TextBlockInfo block, string newText, bool pushBelow, FontPlan? plan, bool onlyMissing = false)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         plan ??= await PlanFontAsync(page, block, newText);
         var font = onlyMissing ? plan.Only : plan.Whole;
         var result = await client.ReplaceTextBlockAsync(
@@ -1594,6 +1636,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<PlaceResult> MoveTextAsync(PageViewModel page, TextBlockInfo block, float x, float y, bool pushBelow)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         var result = await client.MoveTextBlockAsync(new MoveTextRequest(page.Index, block.Id, block.Text, x, y, pushBelow), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1606,6 +1649,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     internal async Task<PlaceResult> AddTextAsync(PageViewModel page, float x, float y, float w, string text, TextBlockInfo? style, bool pushBelow, FontPlan? plan, bool onlyMissing = false)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         plan ??= await PlanFontAsync(page, style, text);
         var font = onlyMissing ? plan.Only : plan.Whole;
         var result = await client.AddTextAsync(new AddTextRequest(page.Index, x, y, w, text, style?.FontSize is > 4 and < 200 ? style.FontSize : 11,
@@ -1617,6 +1661,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<PlaceResult> AddImageAsync(PageViewModel page, float x, float y, float maxW, byte[] data, bool pushBelow)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         var result = await client.AddImageAsync(new AddImageRequest(page.Index, x, y, maxW, data, pushBelow), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1634,6 +1679,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<PlaceResult> MoveImageAsync(PageViewModel page, PageImageInfo image, float x, float y, float w, float h, bool pushBelow)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         var result = await client.MoveImageAsync(new MoveImageRequest(page.Index, image.Id, image, x, y, w, h, pushBelow), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1644,6 +1690,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
         (float Left, float Top, float Right, float Bottom) crop = default)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         var result = await client.AdjustImageAsync(new AdjustImageRequest(page.Index, image, turn, opacity, crop.Left, crop.Top, crop.Right, crop.Bottom), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1659,6 +1706,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<PlaceResult> PasteImageAsync(PageViewModel page, float x, float y, ImageContent image)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         var result = await client.PasteImageAsync(new PasteImageRequest(page.Index, x, y, image), _lifetime.Token);
         AfterPageEdit(page, result.UndoDepth);
         return result;
@@ -1667,6 +1715,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<bool> DeleteImageAsync(PageViewModel page, PageImageInfo image)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         int depth = await client.DeleteImageAsync(page.Index, image, _lifetime.Token);
         AfterPageEdit(page, depth);
         return depth > 0;
@@ -1675,6 +1724,7 @@ public sealed partial class DocumentViewModel : ObservableObject, IAsyncDisposab
     public async Task<bool> ReplaceImageAsync(PageViewModel page, PageImageInfo image, byte[] data)
     {
         if (_client is not { } client) throw new InvalidOperationException(L.T("Documento cerrado."));
+        using var change = Changing();
         int depth = await client.ReplaceImageAsync(new ReplaceImageRequest(page.Index, image.Id, image, data), _lifetime.Token);
         AfterPageEdit(page, depth);
         return depth > 0;
