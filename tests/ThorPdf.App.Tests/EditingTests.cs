@@ -294,14 +294,24 @@ public sealed class EditingTests : IDisposable
         AnnotationInfo Box() => WpfThread.Wait(doc.Client!.ListPageAnnotationsAsync(0, CancellationToken.None)).Items.Single();
         var before = Box();
         WpfThread.PumpUntil(() => doc.PageAnnotations(page) is not null);
-        var element = ((Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!)[page];
         var pageBox = (TextBox)w.FindName("PageBox");
         pageBox.Focus();
         Assert.Same(pageBox, FocusManager.GetFocusedElement(w));
 
-        var at = element.PointToScreen(new Point((before.Bounds.X + before.Bounds.Width / 2) * element.ActualWidth, (before.Bounds.Y + before.Bounds.Height / 2) * element.ActualHeight));
-        Assert.True(SetCursorPos((int)at.X, (int)at.Y));
-        WpfThread.Pump();
+        // La página puede acomodarse, o armarse de nuevo, un momento después de abrir: se apunta hasta que esté quieta y el ratón, sobre el cuadro.
+        FrameworkElement element = null!;
+        Point Middle() => element.PointToScreen(new Point((before.Bounds.X + before.Bounds.Width / 2) * element.ActualWidth, (before.Bounds.Y + before.Bounds.Height / 2) * element.ActualHeight));
+        WpfThread.PumpUntil(() =>
+        {
+            var shown = (Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!;
+            if (!shown.TryGetValue(page, out element!) || PresentationSource.FromVisual(element) is null) return false;
+            var aim = Middle();
+            Assert.True(SetCursorPos((int)aim.X, (int)aim.Y));
+            WpfThread.Pump();
+            return PresentationSource.FromVisual(element) is not null && Middle() == aim &&
+                Call<AnnotationInfo?>(w, "MovableAt", doc, page, element, Mouse.GetPosition(element), false) is not null;
+        }, "El ratón no llegó al cuadro.");
+        var at = Middle();
         void Mouse_(RoutedEvent what, int clicks)
         {
             var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = what };
@@ -311,6 +321,8 @@ public sealed class EditingTests : IDisposable
         Mouse_(UIElement.MouseLeftButtonDownEvent, 1);
         Mouse_(UIElement.MouseLeftButtonUpEvent, 1);
         Assert.NotSame(pageBox, FocusManager.GetFocusedElement(w));
+        w.UpdateLayout();
+        Assert.Equal(at, Middle()); // llevar el teclado al documento no mueve la página: el segundo clic cae en el mismo lugar
 
         Answer<FreeTextDialog>(w, dialog =>
         {
