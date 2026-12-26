@@ -225,8 +225,8 @@ pistas, quedan como texto, tal como están escritos. Nunca se crean fórmulas ni
 Convertir › Desde Office usa el Microsoft Office de su equipo o, si no está, LibreOffice. THOR no los descarga ni instala. Se puede cancelar: el documento original no cambia y el PDF
 anterior, si lo había, queda como estaba.
 
-Si Office necesita que usted responda algo, su ventana pasa adelante y el avance de THOR dice que lo está esperando. Al convertir un PDF a Word, Word pregunta siempre si puede hacerlo: pulse Aceptar. En ese mismo mensaje puede
-marcar «No volver a mostrar».
+Si Office necesita que usted responda algo, su ventana pasa adelante. Abajo a la izquierda THOR lo dice y ofrece «Mostrar ventana de Word» (o de Excel, o de PowerPoint): úselo si no la ve o si quedó detrás. Al lado sigue
+«Cancelar», que cierra esa pregunta sin tocar sus otros documentos. Al convertir un PDF a Word, Word pregunta siempre si puede hacerlo: pulse Aceptar. En ese mismo mensaje puede marcar «No volver a mostrar».
 
 Un archivo con contraseña no se convierte: ábralo con su programa, quítele la contraseña, guárdelo y vuelva a convertirlo.
 

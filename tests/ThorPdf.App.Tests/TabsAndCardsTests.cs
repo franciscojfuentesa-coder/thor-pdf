@@ -165,15 +165,21 @@ public sealed class TabsAndCardsTests : IDisposable
             double start = tab.TranslatePoint(new Point(tab.ActualWidth / 3, 0), strip).X;
             MoveCursor(strip, start);
             mouse_event(LeftDown, 0, 0, 0, 0);
-            WpfThread.Pump();
+            // Windows entrega el clic cuando puede. Si el cursor se mueve antes, el arrastre empieza donde ya está, y no hay ninguno: a veces, con el equipo ocupado, fallaba por eso.
+            WpfThread.PumpUntil(() => Mouse.Captured == tab, "La pestaña no recibió el clic.");
             foreach (double part in new[] { 0.1, 0.5, 1 }) MoveCursor(strip, start + by * part);
+            if (Math.Abs(by) > 10) WpfThread.PumpUntil(() => mark.IsVisible, "No se vio dónde quedaría.");
+        }
+        void Drop()
+        {
+            mouse_event(LeftUp, 0, 0, 0, 0);
+            WpfThread.PumpUntil(() => Mouse.LeftButton == MouseButtonState.Released && Mouse.Captured is null, "La pestaña no se soltó.");
         }
         Drag(two, -Tab(w, two).ActualWidth);
         bool marked = mark.IsVisible;
         double shifted = Tab(w, two).RenderTransform.Value.OffsetX;
         LookTests.Save(w, "pestana-arrastrada");
-        mouse_event(LeftUp, 0, 0, 0, 0);
-        WpfThread.Pump();
+        Drop();
         Assert.True(marked, "No se vio dónde quedaría.");
         Assert.True(shifted < -30, $"La pestaña no siguió al mouse ({shifted}).");
         Assert.Equal(["Dos", "Uno", "Tres"], Titles(w));
@@ -186,15 +192,13 @@ public sealed class TabsAndCardsTests : IDisposable
         w.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         WpfThread.Pump();
         Assert.False(mark.IsVisible);
-        mouse_event(LeftUp, 0, 0, 0, 0);
-        WpfThread.Pump();
+        Drop();
         Assert.Equal(["Dos", "Uno", "Tres"], Titles(w));
         Same();
 
         // Un clic con la mano temblorosa solo elige.
         Drag(two, 2);
-        mouse_event(LeftUp, 0, 0, 0, 0);
-        WpfThread.Pump();
+        Drop();
         Assert.Equal(["Dos", "Uno", "Tres"], Titles(w));
         Same();
     });

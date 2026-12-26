@@ -1,4 +1,5 @@
 [
   { "interna": "1.3.6.0", "visible": "1.3.6", "canal": "pública" },
-  { "interna": "1.3.7.0", "visible": "1.3.9-beta.7", "canal": "privada" }
+  { "interna": "1.3.7.0", "visible": "1.3.9-beta.7", "canal": "privada" },
+  { "interna": "1.3.8.0", "visible": "1.3.9-beta.8", "canal": "privada" }
 ]
