@@ -15,21 +15,26 @@ env:
 jobs:
   lab:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
-        parte: [pestanas-1, pestanas-2]
+        parte: [todo-1, todo-2, todo-3, todo-4, todo-5, trad-1, trad-2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with: { global-json-file: global.json }
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: native/bergamot/win-x64
+          key: bergamot-${{ hashFiles('native/bergamot/*.cpp', 'native/bergamot/*.txt', 'native/bergamot/*.json', 'native/build-bergamot.ps1') }}
       - shell: pwsh
         env: { GITHUB_TOKEN: '${{ github.token }}' }
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($m in 'pdfium', 'qpdf', 'tesseract') { & "./native/fetch-$m.ps1" }
+          & ./native/build-bergamot.ps1
           if ('${{ matrix.parte }}' -eq 'antes') { # sin el arreglo, la prueba nueva tiene que fallar
             $f = 'src/ThorPdf.App/MainWindow.xaml.cs'; $s = [IO.File]::ReadAllText($f)
             $n = $s.Replace(' || doc.IsChanging || _historyWaiting > 0', '').Replace('InTurnAsync(doc, undo: true)', 'UndoLastAsync(doc)').Replace('InTurnAsync(again, undo: false)', 'RedoLastAsync(again)').Replace('InTurnAsync(doc, undo: false)', 'RedoLastAsync(doc)')
@@ -40,9 +45,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'No compiló' }
           $ErrorActionPreference = 'Continue'
           function Probar($filtro) { dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter $filtro 2>&1 | Select-String -Pattern '\[FAIL\]|Error Message|Passed!|Failed!|   ' | ForEach-Object { "[P] $($_.Line)" } }
+          function Nombrar($filtro) { dotnet test tests/ThorPdf.App.Tests -c Release --no-build --filter $filtro --logger 'console;verbosity=normal' 2>&1 | Select-String -Pattern '^  (Passed|Failed) |Total tests|Error Message|La ventana|Ventana modal|errores|Dónde|segundos|   at ThorPdf|Exception' | ForEach-Object { "[P] $($_.Line)" } }
           switch -Wildcard ('${{ matrix.parte }}') {
             'pestanas-*' { 1..5 | ForEach-Object { "[P] vuelta $_"; Probar 'FullyQualifiedName~TabsAndCardsTests|FullyQualifiedName~UndoSequence|FullyQualifiedName~TheMode_IsAsked' } }
             'deshacer-*' { 1..3 | ForEach-Object { "[P] vuelta $_"; Probar 'FullyQualifiedName~UndoSequenceTests|FullyQualifiedName~EditingTests|FullyQualifiedName~TabsAndCardsTests' } }
+            'todo-*'     { Nombrar 'FullyQualifiedName!~LabTests' }
+            'trad-*'     { 1..5 | ForEach-Object { "[P] vuelta $_"; Nombrar 'FullyQualifiedName~TranslationTests|FullyQualifiedName~WordConversionTests|FullyQualifiedName~CommentPanelTests|FullyQualifiedName~ImageToolsTests' } }
             'antes'      { Probar 'FullyQualifiedName~UndoSequenceTests' }
             'word'       { 1..8 | ForEach-Object { "[P] vuelta $_"; Probar 'FullyQualifiedName~WordConversionTests|FullyQualifiedName~CommentPanelTests|FullyQualifiedName~ImageToolsTests' } }
             'completa-*' { Probar 'FullyQualifiedName!~LabTests&FullyQualifiedName!~TranslationTests' }
