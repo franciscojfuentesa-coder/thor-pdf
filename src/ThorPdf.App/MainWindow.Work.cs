@@ -112,7 +112,15 @@ public partial class MainWindow
     internal static void TellOffice(WorkReport show, OfficeState state, string status, OfficeApp app, Func<bool> open)
     {
         if (state == OfficeState.NeedsAnswer) show.NeedsAnswer(L.F($"Microsoft {app} requiere una acción suya para continuar."), L.F($"Mostrar ventana de {app}"), () => open());
-        else show.Say(state == OfficeState.Idle ? L.T("Office no da señales de avanzar. Puede esperar un poco más o cancelar.") : status);
+        else if (state is OfficeState.MayNeedAnswer or OfficeState.Idle)
+        {
+            show.NeedsAnswer(state == OfficeState.Idle ? L.T("Office no da señales de avanzar. Puede esperar un poco más o cancelar.") : L.F($"Microsoft {app} podría estar esperando una respuesta suya."),
+                L.F($"Mostrar ventana de {app}"), () =>
+                {
+                    if (!open()) show.Say(L.F($"Microsoft {app} no tiene ninguna ventana abierta. Puede esperar un poco más o cancelar."));
+                });
+        }
+        else show.Say(status);
     }
 
     /// <summary>Terminó bien: lo dice la barra de estado, con una marca que se va sola.</summary>

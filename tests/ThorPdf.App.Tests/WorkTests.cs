@@ -62,7 +62,16 @@ public sealed class WorkTests : ConversionWindow
         Assert.False(bar.IsWaiting || bar.OpenButton.IsVisible); // contestada, el botón se va
         Assert.True(bar.Bar.IsVisible);
         MainWindow.TellOffice(show, OfficeState.NeedsAnswer, "", OfficeApp.Excel, () => true);
+        WpfThread.Pump();
         Assert.Equal("Mostrar ventana de Excel", bar.OpenButton.Content);
+        // Si no se reconoció la pregunta, se ofrece igual; y si no hay nada que mostrar, se dice.
+        MainWindow.TellOffice(show, OfficeState.MayNeedAnswer, "", OfficeApp.PowerPoint, () => false);
+        WpfThread.Pump();
+        Assert.Equal("Convertir: Microsoft PowerPoint podría estar esperando una respuesta suya.", bar.Text);
+        Press(bar.OpenButton);
+        WpfThread.Pump();
+        Assert.Equal("Convertir: Microsoft PowerPoint no tiene ninguna ventana abierta. Puede esperar un poco más o cancelar.", bar.Text);
+        Assert.False(bar.OpenButton.IsVisible);
 
         show.Finish("guardando…");
         WpfThread.Pump();
@@ -378,6 +387,37 @@ public sealed class WorkTests : ConversionWindow
         finally
         {
             WpfThread.Run(() => thor?.Close());
+            if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
+        }
+    }
+
+    /// <summary>Lo último, si no se reconoce la pregunta: un programa detenido con una ventana que no parece un diálogo se puede mostrar igual con el botón, y no se cierra.</summary>
+    [Fact]
+    public void AStalledProgram_OffersItsWindow_EvenIfItIsNotAQuestion()
+    {
+        const string Script = "Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.Form; $f.Text='Ficticio'; [void]$f.ShowDialog()";
+        using var other = Process.Start(new ProcessStartInfo("powershell", $"-NoProfile -Command \"{Script}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        try
+        {
+            // Sin saber cuál abrió THOR, una ventana que no es un diálogo puede ser un documento de la persona.
+            var watch = new OfficeWatch(OfficeWatch.Unknown, OfficeApp.Word, new HashSet<IntPtr>(), "powershell");
+            var clock = Stopwatch.StartNew();
+            while (OfficeWatch.OnScreen("powershell").Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(40)) Thread.Sleep(50);
+            var window = OfficeWatch.OnScreen("powershell").Single();
+            var state = watch.Look();
+            while ((state = watch.Look()) == OfficeState.Working)
+            {
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(70), "No se notó que está detenido.");
+                Thread.Sleep(200);
+            }
+            Assert.Equal(OfficeState.MayNeedAnswer, state);
+            Assert.True(watch.Show());
+            Assert.False(OfficeWatch.IsCovered(window));
+            watch.DismissQuestions();
+            Assert.False(other.WaitForExit(1500), "Se cerró una ventana que puede ser de la persona.");
+        }
+        finally
+        {
             if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
         }
     }
