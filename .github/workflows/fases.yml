@@ -1,4 +1,4 @@
-name: Laboratorio de las fases de la beta.9
+name: Laboratorio del empaquetado de la beta.9
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variante: [normal, falla]
+        variante: [paquete]
     env:
       CI: 'true'
       CMAKE_POLICY_VERSION_MINIMUM: '3.5'
@@ -78,50 +78,12 @@ jobs:
               Select-Object -Last 25 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             throw
           }
-      - name: 'Fase 2: pruebas prioritarias (se detiene en el primer grupo que falle)'
-        shell: pwsh
-        run: ./build.ps1 -Fase Prioritarias *>&1 | Tee-Object -FilePath prioritarias.log
-      - name: 'Fase 3: regresión completa'
-        shell: pwsh
-        run: ./build.ps1 -Fase Regresion *>&1 | Tee-Object -FilePath regresion.log
       - name: 'Fase 4: carpeta portable y SBOM'
         shell: pwsh
         run: ./build.ps1 -Fase Publicar *>&1 | Tee-Object -FilePath publicar.log
 
       # Vulnerabilidades conocidas en los componentes de la SBOM (Grype, base NVD y avisos de GitHub). Falla solo si hay una vulnerabilidad crítica con corrección disponible; el
       # informe completo queda en el resumen. Antes era un trabajo aparte, y el portable ya se podía descargar cuando empezaba.
-      - name: Ubicar la SBOM
-        id: sbom
-        shell: pwsh
-        run: |
-          "THOR_GRYPE=$([datetime]::UtcNow.ToString('o'))" >> $env:GITHUB_ENV
-          "path=$((Get-ChildItem artifacts -Filter *-sbom.cdx.json).FullName)" >> $env:GITHUB_OUTPUT
-      - name: 'Fase 4: vulnerabilidades (informe completo)'
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
-        with:
-          sbom: ${{ steps.sbom.outputs.path }}
-          fail-build: false
-          output-format: table
-          output-file: grype.txt
-      - name: 'Fase 4: vulnerabilidades (bloquea si hay críticas con corrección)'
-        id: grype
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
-        with:
-          sbom: ${{ steps.sbom.outputs.path }}
-          fail-build: true
-          severity-cutoff: critical
-          only-fixed: true
-          output-format: table
-      - name: Resumen de vulnerabilidades
-        if: always() && steps.sbom.outcome == 'success'
-        shell: pwsh
-        run: |
-          . ./tools/ci/Comun.ps1
-          Save-Phase 'Vulnerabilidades' ([datetime]::Parse($env:THOR_GRYPE).ToUniversalTime()) ('${{ steps.grype.outcome }}' -eq 'success')
-          $report = if ((Test-Path grype.txt) -and (Get-Item grype.txt).Length) { Get-Content grype.txt -Raw } else { 'Sin vulnerabilidades conocidas.' }
-          Write-Host "[GRYPE] $report"
-          "### Vulnerabilidades conocidas (Grype sobre la SBOM)`n```````n$report`n```````n" >> $env:GITHUB_STEP_SUMMARY
-
       - name: 'Fase 4: ZIP, MSIX y comprobación de los paquetes'
         shell: pwsh
         env:
