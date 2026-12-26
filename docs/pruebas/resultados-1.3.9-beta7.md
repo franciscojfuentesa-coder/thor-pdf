@@ -29,6 +29,30 @@ seguía vivo. Ya no puede pasar eso, pero **no se supo qué falló antes**: pas�
 
 Los `.doc` y `.xls` antiguos con contraseña se reconocen por la respuesta de Word o Excel, así que hay que tener ese programa. Con LibreOffice, y con los `.odt`, `.ods` y `.odp`, sigue el mensaje general, que menciona la contraseña como causa posible.
 
+## Resultado de las pruebas manuales
+
+Francisco, 2026-12-26, en su equipo con Windows 11 y Office 2021, con el paquete instalado desde el canal privado de la Store.
+
+| Qué | Resultado |
+|---|---|
+| Aviso de Word con contraseña (1) | Aprobada |
+| **Ventana de Word delante de THOR (2)** | **Fallida:** sigue detrás |
+| **Al volver a THOR, la ventana pasa adelante (3)** | **Fallida:** no pasa. Cancelar desde THOR sí funciona |
+| Ctrl+Z y Ctrl+Y al editar un cuadro guardado (4) | Aprobada |
+| **Ctrl+Z y Ctrl+Y después de «Guardar cambios» (5)** | **Fallida** |
+| JPEG con calidad (6) | Aprobada |
+| Paquete de la Store en el equipo real, y autoprueba de aislamiento 6 de 6 | Aprobada |
+| Preferencias e historial al actualizar | Aprobada |
+| Campos de números | Aprobada |
+| Compresión y aviso de tamaño no alcanzado | Aprobada |
+| Impresión por páginas y con comentarios | Aprobada |
+| OCR de algunas páginas y cancelar | Aprobada |
+| No copiar, al exportar a Excel | Aprobada |
+| PDF desde imágenes, con giro y márgenes | Aprobada |
+| Traducción con columnas y cifras | Aprobada |
+
+Las tres fallidas se corrigen en la [beta.8](resultados-1.3.9-beta8.md).
+
 ## Pruebas manuales
 
 **En el equipo de Francisco, el portable no arranca** (2026-12-26): el Control inteligente de aplicaciones bloquea `ThorPdf.Worker.dll` porque no tiene firma (evento 3077, `0x800711C7`, directiva `VerifiedAndReputableDesktop`). En Windows Sandbox funciona. No es una falla

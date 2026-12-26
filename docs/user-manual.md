@@ -224,8 +224,8 @@ other clues, stay as text, exactly as written. Formulas and links are never crea
 Convert › From Office uses the Microsoft Office on your computer or, if it is missing, LibreOffice. THOR does not download or install them. You can cancel: the original document does not
 change and the previous PDF, if any, stays as it was.
 
-If Office needs an answer from you, its window comes to the front and THOR's progress says it is waiting. When converting a PDF to Word, Word always asks whether it may do so: press OK. You can tick
-“Don't show this message again” there.
+If Office needs an answer from you, its window comes to the front. At the bottom left THOR says so and offers “Show the Word window” (or Excel, or PowerPoint): use it if you cannot see it or if it ended up behind. “Cancel” stays
+next to it and closes that question without touching your other documents. When converting a PDF to Word, Word always asks whether it may do so: press OK. You can tick “Don't show this message again” there.
 
 A file with a password is not converted: open it with its own program, remove the password, save it and convert it again.
 

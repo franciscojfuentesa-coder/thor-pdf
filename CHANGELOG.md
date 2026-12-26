@@ -2,6 +2,24 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.8] — 2026-12-26
+
+Versión de prueba, sin publicar. Corrige las dos fallas que Francisco encontró en la beta.7, instalada por el canal privado de la Store.
+
+### Añadido
+
+- **«Mostrar ventana de Word»** (o de Excel, o de PowerPoint), junto al avance, cuando ese programa espera una respuesta. La muestra aunque esté detrás, minimizada o fuera de la pantalla.
+
+### Corregido
+
+- **La ventana de Word detrás de THOR:** solo se buscaban los tipos de ventana conocidos de Office. Ahora cuenta cualquiera que quede esperando, y también si la muestra otro proceso del mismo programa.
+- **Ctrl+Z y Ctrl+Y después de «Guardar cambios»:** en una página que tarda en dibujarse, pulsar Ctrl+Z otra vez antes de ver el resultado borraba lo que Ctrl+Y debía devolver. Ahora se atienden de a uno, en orden, y THOR
+  avisa que los recibió. Vale para todo lo que se deshace.
+
+### Cambiado
+
+- El paquete para la Store lleva el número interno `1.3.8.0`.
+
 ## [1.3.9-beta.7] — 2026-12-26
 
 Versión de prueba, sin publicar. Corrige lo que Francisco observó al probar la beta.6.

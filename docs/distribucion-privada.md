@@ -11,8 +11,8 @@ Para probar una beta en un equipo real sin desactivar el Control inteligente de 
 
 ## Los dos números
 
-- **Visible:** `1.3.9-beta.7`. Está en `Directory.Build.props` y es la que se lee en «Acerca de». Dice qué versión es.
-- **Interno:** `1.3.7.0`. Es el del paquete, y el que muestran Partner Center y Configuración de Windows. Solo ordena: la Store entrega el mayor.
+- **Visible:** `1.3.9-beta.8`. Está en `Directory.Build.props` y es la que se lee en «Acerca de». Dice qué versión es.
+- **Interno:** `1.3.8.0`. Es el del paquete, y el que muestran Partner Center y Configuración de Windows. Solo ordena: la Store entrega el mayor.
 
 No pueden ser iguales: la Store solo acepta números, y [el cuarto debe ser 0](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements).
 
@@ -22,13 +22,14 @@ figura como pública.
 | Interno | Visible | Canal |
 |---|---|---|
 | 1.3.6.0 | 1.3.6 | Pública |
-| **1.3.7.0** | **1.3.9-beta.7** | Privada |
-| 1.3.8.0 en adelante | Las betas y candidatas que sigan, una por número | Privada |
+| 1.3.7.0 | 1.3.9-beta.7 | Privada. Instalada y probada por Francisco |
+| **1.3.8.0** | **1.3.9-beta.8** | Privada |
+| 1.3.9.0 en adelante | Las betas y candidatas que sigan, una por número | Privada |
 | El siguiente al último usado | 1.3.9 definitiva | Pública y privada |
 
 El de la 1.3.9-beta.7 está en [esta compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000), con su SHA-256 en [resultados](pruebas/resultados-1.3.9-beta7.md). Los MSIX de compilaciones anteriores no sirven: llevan `1.3.9.0`.
 
-Si hay una beta más, la definitiva sale como `1.3.9.0` y ambos números coinciden. Si hay cinco, sale como `1.3.13.0` y se sigue viendo 1.3.9. Quedan más de 65.000 números antes de la 1.4.0.
+Si no hay más betas, la definitiva sale como `1.3.9.0` y ambos números coinciden. Si hay cuatro más, sale como `1.3.13.0` y se sigue viendo 1.3.9. Quedan más de 65.000 números antes de la 1.4.0.
 
 La 1.4.0 definitiva puede ser `1.4.0.0`. Sus betas siguen la cuenta de la 1.3, porque deben quedar por debajo.
 
@@ -38,7 +39,7 @@ La 1.4.0 definitiva puede ser `1.4.0.0`. Sus betas siguen la cuenta de la 1.3, p
 |---|---|
 | `1.3.9.0` para la beta, como se armaba antes | Gasta el número de la definitiva: quien probó la beta no podría actualizarse |
 | `1.3.9.7` | La Store no acepta un cuarto número distinto de 0 |
-| Reservar solo `1.3.7.0` y `1.3.8.0`, y `1.3.9.0` para la definitiva | Alcanza para dos betas. La 1.3.9 ya lleva siete |
+| Reservar solo `1.3.7.0` y `1.3.8.0`, y `1.3.9.0` para la definitiva | Alcanza para dos betas. La 1.3.9 ya lleva ocho |
 | `1.3.907.0`, con la beta dentro del número | Sirve, pero obliga a que todas las públicas lleven números largos, y no aporta más que la lista |
 
 ## Preparar una beta
@@ -60,7 +61,7 @@ Si Microsoft rechaza un paquete, o hay que reenviarlo cambiado, se agrega otra l
 ## Recibirla y probarla
 
 - La cuenta de Microsoft con que se abre la Store en ese equipo debe estar en el grupo.
-- Reemplaza a la THOR de la Store, porque es la misma aplicación. Las preferencias y los recientes deberían seguir. No se pueden tener las dos.
+- Reemplaza a la THOR de la Store, porque es la misma aplicación. Las preferencias y los recientes siguen. No se pueden tener las dos.
 - Store › Biblioteca › Buscar actualizaciones. Luego, «Acerca de» debe decir la versión visible.
 - **Volver a la pública:** salir del grupo y desinstalar. Eso borra las preferencias, los recientes y la firma guardada en esa instalación.
 
@@ -69,7 +70,9 @@ Si Microsoft rechaza un paquete, o hay que reenviarlo cambiado, se agrega otra l
 Según Microsoft, [quien está en el grupo recibe siempre lo del canal privado](https://learn.microsoft.com/en-us/windows/apps/publish/package-flights), aunque la pública sea más nueva. Hay que enviar también la definitiva al canal privado, con el mismo paquete, o
 sacar a las personas del grupo. Si no, se quedan en la última beta.
 
-## Lo que no está comprobado
+## Lo comprobado en un equipo real
 
-- Que el Control inteligente de aplicaciones acepte este paquete. Es lo esperable, porque la 1.3.x pública llega igual, pero no se encontró una página de Microsoft que lo diga expresamente. Es lo primero que hay que mirar al instalarlo.
-- La actualización desde la 1.3.6 de la Store en un equipo real, con sus preferencias.
+Francisco, con la 1.3.9-beta.7 en Windows 11, 2026-12-26:
+
+- El paquete arranca, y la autoprueba de aislamiento da 6 de 6. El portable, sin firma, no arrancaba en ese equipo por el Control inteligente de aplicaciones.
+- Al actualizar se conservan las preferencias y el historial.
