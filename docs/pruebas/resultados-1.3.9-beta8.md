@@ -4,7 +4,29 @@ Fecha: 2026-12-26. Rama `claude/windows-1.3.9`, a partir de la beta.7. **Sin fus
 
 ## Compilación
 
-[En curso](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51965839003). Los resultados y los SHA-256 se anotan al terminar.
+[Compilación de GitHub](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977426977), commit `49f3e51`: **1.124 de 1.124 pruebas** (439 de lógica, 324 del motor y 361 de la ventana). Sin vulnerabilidades conocidas en los paquetes de NuGet ni en los 28 componentes de la lista (Grype, base del 2026-12-26).
+
+| Paquete de la Store | |
+|---|---|
+| Archivo | `THOR-PDF-1.3.9-beta.8-store-1.3.8.0.msix`, 138.978.432 bytes |
+| Interna y visible | `1.3.8.0` y `1.3.9-beta.8` |
+| Identidad, editor y capacidad | Los mismos de la beta.7. Solo `runFullTrust`. Sin firma: lo firma Microsoft |
+| SHA-256 | `1c02cda1bd08f252c213fca8e1eb287c2e691204f2a68a41d4953cc6452f7ec7` |
+
+El motor aislado, su lanzador y los motores nativos no cambiaron desde la beta.7. La autoprueba de aislamiento, que solo se hacía a mano, es ahora una prueba automática: [6 de 6 en Windows](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51979699363). Se agregó después de armar el paquete, y el programa es el mismo.
+
+**Rendimiento, frente a la beta.7.** Las máquinas de GitHub varían de una compilación a otra: sirve para ver un retroceso, no para afirmar una mejora. No se ve ninguno.
+
+| Medida | Beta.7 | Beta.8 |
+|---|---|---|
+| Abrir 2.000 páginas | 38 ms | 33 ms |
+| Dibujar una página: mediana y percentil 95 | 2,5 y 5,0 ms | 1,6 y 2,7 ms |
+| Abrir una pestaña de fondo | 167 ms | 166 ms |
+| Convertir 60 páginas con fotos a Word | 5,9 s | 4,6 s |
+| Guardar una copia de 133 MB | 2,4 s | 2,0 s |
+| Abrir el panel con 10.000 notas | 300 ms | 187 ms |
+| Buscar en 2.000 páginas | 25,5 s | 23,0 s |
+| Procesador en reposo, en 1,5 s | 0 ms | 0 ms |
 
 ## 1. La ventana de Word detrás de THOR
 
@@ -49,17 +71,30 @@ Compara posición, tamaño, estilo, cantidad de cuadros y los píxeles de la pá
 
 **Sin cambios:** al guardar el archivo con Ctrl+S el historial se vacía, como antes. «Guardar cambios», dentro del cuadro, no lo vacía.
 
-## 3. La prueba intermitente
+## 3. Las pruebas intermitentes
 
-`TheMode_IsAsked_AndRemembered` (la pregunta de modalidad al exportar a Word) se detuvo cuatro minutos en dos compilaciones de la beta.7.
+### `TheMode_IsAsked_AndRemembered`: causa encontrada
 
-- **Por qué se detenía:** al fallar algo, un temporizador de la propia prueba seguía repitiéndose cada 5 ms y no la dejaba cerrar. Está corregido desde la beta.7: ahora fallaría de inmediato y mostrando el error.
-- **Qué falló antes de eso: no se sabe.** No se pudo repetir en 32 vueltas de su grupo, en seis del conjunto de la ventana (sin las pruebas de traducción) ni en [una compilación completa](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51965839003). No se tocó la prueba ni se alargó ninguna espera.
-- **Descartado:** que quede una ventana de diálogo abierta, o un temporizador de otra prueba.
+**No era azar.** En el conjunto completo tardaba siempre entre 3 min 29 s y 4 min 13 s, con un límite de 4 minutos: unas veces pasaba y otras no.
 
-Al repetir el conjunto apareció **otra intermitente**, `Dragging_ReordersTheTabs_WithoutReloadingAnything`, una vez de tres. Movía el cursor antes de que Windows entregara el clic, y entonces el arrastre empezaba donde ya terminaba. Ahora espera el clic, y no un
-tiempo. Al exigirlo quedó a la vista otro defecto suyo, que hizo fallar la primera compilación de la beta.8: dos arrastres seguidos en el mismo lugar eran un doble clic, que no arrastra. Ahora deja pasar el plazo que Windows tiene
-puesto. Con los dos arreglos, 10 de 10 vueltas. Son defectos de la prueba, no del programa.
+**Causa, en THOR.** Al cerrar una ventana principal no se detenían su revisión de la memoria ni sus avisos de «terminó un trabajo grande» y de «cambiaron los recientes», y eso la conservaba viva. El programa abre una sola y termina con ella, así que no se notaba. Las pruebas abren cientos: después de
+una conversión larga, cada ventana ya cerrada recogía la memoria, una tras otra, y la prueba siguiente esperaba por todas. Por eso nunca falló sola ni con su grupo.
+
+**Solución.** La ventana cerrada detiene sus temporizadores y deja de oír esos avisos. Prueba nueva: `AClosedWindow_StopsWorking`. No se tocó la prueba que fallaba ni su límite.
+
+**Resultado.** Ahora tarda entre 5 y 7 segundos. El conjunto de la ventana bajó de unos 23 minutos a 12.
+
+### `Dragging_ReordersTheTabs_WithoutReloadingAnything`: tres defectos de la prueba
+
+Apareció al repetir el conjunto, y con sus primeros arreglos hizo fallar una compilación. No es una falla de THOR.
+
+1. Movía el cursor antes de que Windows entregara el clic, y el arrastre empezaba donde ya terminaba. Ahora espera el clic.
+2. Dos arrastres seguidos en el mismo lugar eran un doble clic, que no arrastra. Ahora deja pasar el plazo que Windows tiene puesto.
+3. Ese plazo se medía con un reloj más fino que el de Windows, y a veces faltaban unos milisegundos: fallaba en 3 de 5. Ahora se usa el mismo. Es la explicación más probable: no se midió el instante exacto.
+
+### Repeticiones con todo corregido
+
+El conjunto completo de la ventana, con el traductor, pasó 4 de 4 veces: la compilación y [tres repeticiones](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977424982). Una cuarta no llegó a ejecutar pruebas: falló una descarga al preparar la máquina.
 
 ## Pruebas manuales
 

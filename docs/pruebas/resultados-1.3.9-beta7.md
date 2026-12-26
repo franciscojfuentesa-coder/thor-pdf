@@ -16,7 +16,7 @@ El portable pesa 137.872.654 bytes; SHA-256 `244d5f86467d8f20a0953d14d17878d7160
 | SHA-256 | `81647ca120c921131933f076946369cf9560bd4607e802498fcb8a923dd1085e` |
 
 **Observación abierta:** antes de esa compilación, `TheMode_IsAsked_AndRemembered` (la pregunta de modalidad al exportar a Word) se quedó detenida en dos de cuatro, con el mismo programa. La prueba no terminaba de cerrar porque un temporizador suyo
-seguía vivo. Ya no puede pasar eso, pero **no se supo qué falló antes**: pasó en la siguiente sin mostrar un error. Si vuelve, el registro dirá cuál es.
+seguía vivo. Ya no puede pasar eso, pero **no se supo qué falló antes**: pasó en la siguiente sin mostrar un error. La causa se encontró en la [beta.8](resultados-1.3.9-beta8.md#3-las-pruebas-intermitentes).
 
 ## Lo observado
 

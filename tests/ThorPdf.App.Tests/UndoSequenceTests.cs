@@ -27,7 +27,7 @@ public sealed class UndoSequenceTests : ConversionWindow
     private const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
 
     /// <summary>Una página con tantos trazos que el motor tarda en dibujarla, como las de muchas imágenes.</summary>
-    private static byte[] Page(int shapes)
+    internal static byte[] Page(int shapes, int pages = 1)
     {
         var ops = new StringBuilder("BT /F1 12 Tf 60 700 Td (Pagina ficticia) Tj ET\n");
         var r = new Random(7);
@@ -35,9 +35,10 @@ public sealed class UndoSequenceTests : ConversionWindow
         {
             ops.Append(CultureInfo.InvariantCulture, $"0.{r.Next(80, 99)} g {r.Next(50, 500)} {r.Next(50, 300)} m {r.Next(50, 550)} {r.Next(50, 300)} {r.Next(50, 550)} {r.Next(50, 300)} {r.Next(50, 550)} {r.Next(50, 300)} c f\n");
         }
-        return MiniPdf.Build([MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"), MiniPdf.Obj("<< /Type /Pages /Count 1 /Kids [3 0 R] >>"),
-            MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>"),
-            MiniPdf.Stream("", ops.ToString())]);
+        var numbers = Enumerable.Range(4, pages).ToList();
+        return MiniPdf.Build([MiniPdf.Obj("<< /Type /Catalog /Pages 2 0 R >>"), MiniPdf.Obj($"<< /Type /Pages /Count {pages} /Kids [{string.Join(' ', numbers.Select(n => $"{n} 0 R"))}] >>"),
+            MiniPdf.Stream("", ops.ToString()),
+            .. numbers.Select(_ => MiniPdf.Obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 3 0 R /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>"))]);
     }
 
     [Theory]

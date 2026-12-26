@@ -412,6 +412,7 @@ public partial class MainWindow : Window
     /// <summary>Quita la pestaña y cierra su motor y su archivo, sin preguntar.</summary>
     private async Task RemoveDocumentAsync(DocumentViewModel doc)
     {
+        CancelGestures();
         _documents.Remove(doc);
         foreach (var element in _elementPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _elementPage.Remove(element);
         foreach (var element in _thumbPage.Where(kv => kv.Value.Owner == doc).Select(kv => kv.Key).ToList()) _thumbPage.Remove(element);
@@ -439,6 +440,7 @@ public partial class MainWindow : Window
                 ReturnToParagraph(editing);
                 return;
             }
+            CancelGestures();
             StopGlide();
             if (_lastCurrent is { } left && left != Current) LeavePlace(left);
             if (Current is { IsLoaded: true } arrived && arrived != _lastCurrent) Dispatcher.InvokeAsync(() => ShowLastPlace(arrived), DispatcherPriority.DataBind);
@@ -546,6 +548,8 @@ public partial class MainWindow : Window
 
     private void Page_Unloaded(object sender, RoutedEventArgs e)
     {
+        if (sender == _moveBorder) CancelMove();
+        if (sender == _drawBorder) CancelDrawing();
         if (sender is FrameworkElement element && _elementPage.Remove(element, out var page)) ReleasePage(element, page);
     }
 
@@ -600,7 +604,7 @@ public partial class MainWindow : Window
         _move++; // se mueve la persona: el salto anterior ya no corrige nada
         if (Keyboard.Modifiers == ModifierKeys.Control && Current is { IsLoaded: true } doc)
         {
-            doc.SetZoom(doc.NextZoomStep(e.Delta > 0));
+            ApplyZoom(doc, doc.NextZoomStep(e.Delta > 0));
             doc.AutoFitView = false; // zoom elegido a mano: ya no se reencaja solo
             UpdateToolbar();
             e.Handled = true;
@@ -675,7 +679,7 @@ public partial class MainWindow : Window
     {
         if (WholeZoom(doc) is not { } zoom) return;
         int current = doc.CurrentPage;
-        doc.SetZoom(zoom);
+        ApplyZoom(doc, zoom);
         doc.AutoFitView = true;
         UpdateToolbar();
         GoToPage(current);
@@ -704,6 +708,7 @@ public partial class MainWindow : Window
     internal void GoToPage(int pageNumber, double top = 0)
     {
         if (Current is not { IsLoaded: true } doc || GetPagesHost() is not { } host || GetScroller() is not { } scroller) return;
+        CancelGestures();
         StopGlide();
         int move = ++_move;
         int index = Math.Clamp(pageNumber, 1, doc.PageCount) - 1;
@@ -837,7 +842,7 @@ public partial class MainWindow : Window
     private void SetZoom(Func<DocumentViewModel, double> zoom)
     {
         if (Current is not { IsLoaded: true } doc) return;
-        doc.SetZoom(zoom(doc));
+        ApplyZoom(doc, zoom(doc));
         doc.AutoFitView = false; // zoom manual o «ajustar al ancho»: no se reencaja solo
         UpdateToolbar();
     }
@@ -939,14 +944,15 @@ public partial class MainWindow : Window
 
     private void Page_MouseMove(object sender, MouseEventArgs e)
     {
+        // Sin el botón apretado no se arrastra: es el aviso que da WPF al tomar o soltar el ratón.
         if (_drawBorder is not null && sender == _drawBorder)
         {
-            ToolMouseMove(e.GetPosition(_drawBorder));
+            if (e.LeftButton == MouseButtonState.Pressed) ToolMouseMove(e.GetPosition(_drawBorder));
             return;
         }
         if (_moveBorder is not null && sender == _moveBorder)
         {
-            MoveDrag(e.GetPosition(_moveBorder));
+            if (e.LeftButton == MouseButtonState.Pressed) MoveDrag(e.GetPosition(_moveBorder));
             return;
         }
         if (_tool == AnnotTool.None && _dragBorder is null && sender is Border { DataContext: PageViewModel { Owner: { } hoverDoc } hoverPage } hoverBorder)
@@ -985,14 +991,12 @@ public partial class MainWindow : Window
         }
         if (_dragBorder is null || sender != _dragBorder) return;
         var p = e.GetPosition(_dragBorder);
-        bool moved = Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) >= 4;
-        _dragBorder.ReleaseMouseCapture();
-        if (moved)
+        if (Math.Abs(p.X - _dragStart.X) + Math.Abs(p.Y - _dragStart.Y) >= 4)
         {
             UpdateSelectionFromDrag(p);
             StatusText.Text = L.T("Texto seleccionado: Ctrl+C para copiar, Esc para quitar la selección.");
         }
-        _dragBorder = null;
+        CancelTextSelection(); // lo ya seleccionado se queda
         e.Handled = true;
     }
 
@@ -1034,7 +1038,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape && CancelTabDrag())
+        if (e.Key == Key.Escape && (CancelTabDrag() || CancelDragWithEsc()))
         {
             e.Handled = true;
             return;
@@ -2273,6 +2277,7 @@ public partial class MainWindow : Window
     private void SetTool(AnnotTool tool)
     {
         if (tool is not (AnnotTool.None or AnnotTool.Note or AnnotTool.Signature or AnnotTool.FreeText or AnnotTool.Redact or AnnotTool.FormField) && ColorForDrawing() is null) return;
+        CancelGestures();
         _tool = tool;
         if (tool is not (AnnotTool.None or AnnotTool.Redact or AnnotTool.FormField)) ShowComments(); // lo que se agregue se tiene que ver
         if (GetPagesHost() is { } host)
@@ -2328,6 +2333,7 @@ public partial class MainWindow : Window
         }
         uint? color = _tool switch { AnnotTool.Signature => _signature?.Rgb, AnnotTool.Redact => 0xE0322D, AnnotTool.FormField => 0x2457D6, _ => ColorForDrawing() };
         if (color is not { } rgb || border.Child is not Panel panel) return;
+        CancelGestures();
         _drawBorder = border;
         _drawPage = page;
         _drawDoc = doc;
@@ -2344,10 +2350,7 @@ public partial class MainWindow : Window
             AnnotTool.Ellipse => new System.Windows.Shapes.Ellipse { Stroke = brush, StrokeThickness = thickness },
             _ => new System.Windows.Shapes.Polyline { Stroke = brush, StrokeThickness = thickness, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round },
         };
-        _drawPreview.IsHitTestVisible = false;
-        _drawPreview.HorizontalAlignment = HorizontalAlignment.Left;
-        _drawPreview.VerticalAlignment = VerticalAlignment.Top;
-        panel.Children.Add(_drawPreview);
+        ShowPreview(panel, _drawPreview);
         UpdatePreview();
         border.CaptureMouse();
     }
@@ -2480,6 +2483,7 @@ public partial class MainWindow : Window
                 : L.T("El autor de este PDF no permite modificar comentarios.");
             return;
         }
+        CancelGestures();
         double w = border.ActualWidth, h = border.ActualHeight;
         _moveOriginal = new Rect(info.Bounds.X * w, info.Bounds.Y * h, info.Bounds.Width * w, info.Bounds.Height * h);
         _moveBorder = border;
@@ -2499,17 +2503,15 @@ public partial class MainWindow : Window
     {
         if (_moveBorder?.Child is not Panel panel) return;
         _moveDragging = true;
+        RemovePreview(_movePreview);
         _movePreview = new System.Windows.Shapes.Rectangle
         {
             Stroke = SystemColors.HighlightBrush,
             StrokeThickness = 1.5,
             StrokeDashArray = [4, 3],
             Fill = new SolidColorBrush(Color.FromArgb(0x22, 0x00, 0x78, 0xD4)),
-            IsHitTestVisible = false,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
         };
-        panel.Children.Add(_movePreview);
+        ShowPreview(panel, _movePreview);
         SetPreviewRect(_moveOriginal);
         StatusText.Text = _moveResize ? L.T("Arrastre para cambiar el tamaño.") : L.T("Arrastre para mover. Suelte para dejarlo ahí.");
     }
@@ -2560,14 +2562,7 @@ public partial class MainWindow : Window
         if (_moveBorder is not { } border || _moveDoc is not { } doc || _movePage is not { } page || _moveInfo is not { } info) return;
         var target = MoveTarget(at);
         bool changed = _moveDragging;
-        _moveDragging = false;
-        if (_movePreview is { Parent: Panel panel }) panel.Children.Remove(_movePreview);
-        border.ReleaseMouseCapture();
-        _movePreview = null;
-        _moveBorder = null;
-        _moveDoc = null;
-        _movePage = null;
-        _moveInfo = null;
+        CancelMove(); // todo lo que hace falta para aplicarlo ya está anotado aquí
         if (!changed && info.Subtype == 1)
         {
             _ = OpenNoteAsync(doc, info);
@@ -2605,17 +2600,6 @@ public partial class MainWindow : Window
         float stroke = (float)Math.Clamp((x2 - x1) * ptPerPx / 110, 0.6, 6);
         _ = RunAnnotationAsync(() => doc.AddSignatureAsync(page, x1 / bw, y1 / bh, x2 / bw, y2 / bh, choice.Signature.Strokes, choice.Rgb, stroke),
             L.T("Firma añadida."));
-    }
-
-    private void CancelDrawing()
-    {
-        if (_drawPreview is { Parent: Panel panel }) panel.Children.Remove(_drawPreview);
-        _drawBorder?.ReleaseMouseCapture();
-        _drawPreview = null;
-        _drawBorder = null;
-        _drawPage = null;
-        _drawDoc = null;
-        _drawPoints.Clear();
     }
 
     private async Task RunAnnotationAsync(Func<Task> action, string done)
@@ -3176,6 +3160,7 @@ public partial class MainWindow : Window
     /// </summary>
     private Task InTurnAsync(DocumentViewModel doc, bool undo)
     {
+        CancelGestures(); // lo que se arrastra puede ser justo lo que se deshace
         var before = _history;
         return _history = RunAsync();
 
@@ -3453,6 +3438,7 @@ public partial class MainWindow : Window
     {
         if (Current is not { IsLoaded: true } doc) return;
         int page = doc.CurrentPage;
+        CancelGestures();
         doc.Rotate(quarterTurns);
         StatusText.Text = doc.Rotation == 0 ? L.T("Vista sin girar.") : L.F($"Vista girada {doc.Rotation * 90}° (el documento no se modifica).");
         GoToPage(page);

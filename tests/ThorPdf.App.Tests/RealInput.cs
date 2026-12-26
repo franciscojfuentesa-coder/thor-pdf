@@ -9,7 +9,7 @@ namespace ThorPdf.App.Tests;
 /// </summary>
 internal static class RealInput
 {
-    public const ushort Control = 0x11, Y = 0x59, Z = 0x5A;
+    public const ushort Control = 0x11, Escape = 0x1B, Y = 0x59, Z = 0x5A;
 
     public static void Click(Point at, int times = 1)
     {
@@ -22,6 +22,44 @@ internal static class RealInput
             Send(new Input { Type = 0, Data = new Data { Mouse = new MouseData { Flags = 4 } } });
             Thread.Sleep(40);
         }
+    }
+
+    /// <summary>Lleva el cursor de a poco, como una mano: Windows junta los movimientos que llegan seguidos.</summary>
+    public static void Move(Point from, Point to, int steps = 8)
+    {
+        for (int i = 1; i <= steps; i++)
+        {
+            SetCursorPos((int)(from.X + (to.X - from.X) * i / steps), (int)(from.Y + (to.Y - from.Y) * i / steps));
+            Thread.Sleep(15);
+        }
+    }
+
+    /// <summary>Aprieta el botón izquierdo en un punto y no lo suelta.</summary>
+    public static void Hold(Point at)
+    {
+        SetCursorPos((int)at.X, (int)at.Y);
+        Thread.Sleep(80);
+        Send(new Input { Type = 0, Data = new Data { Mouse = new MouseData { Flags = 2 } } });
+        Thread.Sleep(40);
+    }
+
+    public static void Release() => Send(new Input { Type = 0, Data = new Data { Mouse = new MouseData { Flags = 4 } } });
+
+    public static void PutCursor(Point at) => SetCursorPos((int)at.X, (int)at.Y);
+
+    /// <summary>Un paso de la rueda, con Ctrl si se pide: así cambia el zoom.</summary>
+    public static void Wheel(bool up, bool control)
+    {
+        if (control) Key(Control, 0, 0);
+        Send(new Input { Type = 0, Data = new Data { Mouse = new MouseData { Flags = 0x800, Wheel = unchecked((uint)(up ? 120 : -120)) } } });
+        Thread.Sleep(60);
+        if (control) Key(Control, 0, 2);
+    }
+
+    public static void Press(ushort key)
+    {
+        Key(key, 0, 0);
+        Key(key, 0, 2);
     }
 
     /// <param name="repeat">Cuántas veces la repite Windows por mantenerla apretada.</param>

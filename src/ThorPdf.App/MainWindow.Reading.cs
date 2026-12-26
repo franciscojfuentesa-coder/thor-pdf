@@ -79,7 +79,7 @@ public partial class MainWindow
         doc.ShowSinglePage(place.Page - 1);
         host.UpdateLayout();
         double? fitted = place.Fit switch { ZoomFit.Width => WidthZoom(doc), ZoomFit.Whole => WholeZoom(doc), _ => null };
-        doc.SetZoom(fitted ?? place.Zoom);
+        ApplyZoom(doc, fitted ?? place.Zoom);
         doc.AutoFitView = place.Fit == ZoomFit.Whole;
         doc.FitsWidth = place.Fit == ZoomFit.Width;
         host.UpdateLayout();

@@ -188,6 +188,8 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - Un diálogo que nadie cierra cuelga la prueba y arruina las siguientes. `WpfThread` dice cuál era y lo cierra.
 - Mover el cursor real (`SetCursorPos`), no eventos simulados, y esperar a que el clic llegue antes de moverlo otra vez. Para el foco entre programas y las teclas, `RealInput`.
 - Probar también con una página que tarde en dibujarse: con una liviana no se ven los problemas de orden.
+- Una ventana cerrada sigue viva y trabajando si dejó un `DispatcherTimer` en marcha o quedó suscrita a un evento estático: detenerlo y soltarlo en `Closed`. Las pruebas abren cientos de `MainWindow`, y se volvían cada vez más lentas.
+- Una prueba «intermitente» puede ser una que siempre tarda casi lo mismo que su límite: mirar cuánto demora cuando pasa (`--logger "console;verbosity=normal"`).
 - La memoria privada del proceso de pruebas depende de lo que corrió antes: medir después de una recolección agresiva.
 - Validar los PDF guardados con **otros** programas, no solo con THOR y PDFium.
 - Conservar una mejora de rendimiento solo si la medición lo demuestra. Varias ideas razonables se descartaron así (`docs/pruebas/`).

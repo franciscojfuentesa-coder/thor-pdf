@@ -15,6 +15,7 @@ Versión de prueba, sin publicar. Corrige las dos fallas que Francisco encontró
 - **La ventana de Word detrás de THOR:** solo se buscaban los tipos de ventana conocidos de Office. Ahora cuenta cualquiera que quede esperando, y también si la muestra otro proceso del mismo programa.
 - **Ctrl+Z y Ctrl+Y después de «Guardar cambios»:** en una página que tarda en dibujarse, pulsar Ctrl+Z otra vez antes de ver el resultado borraba lo que Ctrl+Y debía devolver. Ahora se atienden de a uno, en orden, y THOR
   avisa que los recibió. Vale para todo lo que se deshace.
+- Una ventana principal cerrada deja de revisar la memoria y de atender avisos. No se notaba al usar THOR; frenaba sus pruebas automáticas.
 
 ### Cambiado
 
