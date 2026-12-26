@@ -87,6 +87,43 @@ public class FreeTextTests
         Assert.Equal(0, Different(Picture(e, rotate), edited));
     }
 
+    /// <summary>
+    /// La secuencia de la prueba manual: un cuadro ya guardado se cambia, se deshace y se rehace. Se compara lo que se ve en la página, y no solo lo que dice el comentario; al
+    /// final se guarda y se vuelve a abrir.
+    /// </summary>
+    [Theory]
+    [InlineData("Texto guardado y cambiado", 14f, 0x1F4FD8u)]
+    [InlineData("Corto", 14f, 0x1F4FD8u)]
+    [InlineData("Dos\nlíneas y otro estilo", 20f, 0xD42020u)]
+    public void ASavedBox_IsUndoneAndRedone_AsItIsSeen(string text, float size, uint rgb)
+    {
+        using var e = Open(Page());
+        Add(e, "Texto guardado");
+        byte[] saved = e.SaveWithChanges();
+        Load(e, saved);
+        byte[] seen = Picture(e);
+        var before = Box(e);
+        var request = new EditFreeTextRequest(0, before.Index, before.Check, text, size, rgb, Later);
+        e.EditFreeText(request);
+        byte[] changed = Picture(e);
+        var after = Box(e);
+        Assert.True(Different(seen, changed) > 50);
+        for (int round = 0; round < 3; round++)
+        {
+            e.UndoAnnotation();
+            Assert.Equal(0, Different(seen, Picture(e), 0));
+            Assert.Equal(before, Box(e));
+            e.EditFreeText(request); // rehacer es repetir el mismo pedido
+            Assert.Equal(0, Different(changed, Picture(e), 0));
+            Assert.Equal(after, Box(e));
+            Assert.Single(e.ListPageAnnotations(0).Items);
+        }
+        e.UndoAnnotation();
+        Load(e, e.SaveWithChanges());
+        Assert.Equal(0, Different(seen, Picture(e)));
+        Assert.Equal((before.Contents, before.Bounds, before.FontSize, before.Rgb), (Box(e).Contents, Box(e).Bounds, Box(e).FontSize, Box(e).Rgb));
+    }
+
     [Fact]
     public void SavedClosedAndReopened_CanBeEditedAgain_AndTheOldTextIsGone()
     {

@@ -98,8 +98,9 @@ public sealed class WorkIndicator : ContentControl
 
     /// <summary>Hace el trabajo mostrando su avance. Los errores, y la cancelación, llegan a quien lo pidió.</summary>
     /// <param name="canCancel">Falso si a medias no se puede dejar.</param>
+    /// <param name="inMemory">Lo hecho todavía no está en ningún archivo: cancelar vale hasta el último momento, aunque ya haya terminado.</param>
     /// <param name="after">Cuánto esperar antes de mostrarse: algo que casi siempre es instantáneo no debe parpadear.</param>
-    internal async Task<T> RunAsync<T>(string title, string first, Func<WorkReport, CancellationToken, Task<T>> work, bool canCancel = true, TimeSpan after = default)
+    internal async Task<T> RunAsync<T>(string title, string first, Func<WorkReport, CancellationToken, Task<T>> work, bool canCancel = true, TimeSpan after = default, bool inMemory = false)
     {
         if (IsRunning) throw new InvalidOperationException("Ya hay un trabajo en curso.");
         IsRunning = true;
@@ -118,7 +119,9 @@ public sealed class WorkIndicator : ContentControl
         else _ = AppearAsync(run, after);
         try
         {
-            return await work(new WorkReport(this, run), stop.Token);
+            var done = await work(new WorkReport(this, run), stop.Token);
+            if (inMemory) stop.Token.ThrowIfCancellationRequested();
+            return done;
         }
         finally
         {

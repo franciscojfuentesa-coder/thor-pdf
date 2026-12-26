@@ -152,11 +152,11 @@ Convertir › Comprimir PDF, o la flecha de Guardar › Guardar una copia más l
 
 - **Tres niveles:** alta calidad (200 ppp), equilibrada (150) y máxima reducción (100).
 - **Personalizada:** escriba la resolución (50 a 600 ppp) y la calidad (20 a 95). Debajo aparece una **estimación**; el tamaño real se sabe al comprimir.
-- **Que pese menos de…:** escriba los MB. THOR prueba hasta tres calidades y se queda con la mejor que cabe. Si no cabe, dice cuánto pesa exactamente lo más pequeño que logró: nunca
-  convierte páginas en fotos para cumplir. Esc cancela al terminar el intento en curso.
+- **Que pese menos de…:** escriba los MB. THOR prueba varias calidades y se queda con la mejor que cabe. Si no cabe, muestra lo pedido, lo original y lo más pequeño que logró, y usted elige: guardarlo de
+  todas formas, ajustar la configuración o cancelar. Nunca convierte páginas en fotos para cumplir. Esc cancela.
 - **Antes y después:** se abre la página donde más se nota el cambio. Acérquela para mirar las letras pequeñas dentro de las fotos. «Descartar» no guarda nada.
 
-Las fotos que se repiten en varias páginas y las que tienen transparencia se dejan como están.
+Una foto que cambiaría demasiado se deja como estaba. Si el documento ya estaba bien comprimido, puede que no se logre bajar más.
 
 ## Reconocer texto (OCR)
 
@@ -225,9 +225,25 @@ pistas, quedan como texto, tal como están escritos. Nunca se crean fórmulas ni
 Convertir › Desde Office usa el Microsoft Office de su equipo o, si no está, LibreOffice. THOR no los descarga ni instala. Se puede cancelar: el documento original no cambia y el PDF
 anterior, si lo había, queda como estaba.
 
+Si Office necesita que usted responda algo, su ventana pasa adelante y el avance de THOR dice que lo está esperando. Al convertir un PDF a Word, Word pregunta siempre si puede hacerlo: pulse Aceptar. En ese mismo mensaje puede
+marcar «No volver a mostrar».
+
+Un archivo con contraseña no se convierte: ábralo con su programa, quítele la contraseña, guárdelo y vuelva a convertirlo.
+
+## Ver el avance
+
+Lo que toma un rato aparece abajo a la izquierda: qué se está haciendo, la página, el porcentaje, el tiempo y «Cancelar». Si la barra se mueve sin porcentaje es porque el otro programa no dice cuánto lleva. Al terminar lo confirma y
+se va solo.
+
 ## Imprimir
 
-Si el documento tiene comentarios, THOR pregunta si los imprime y muestra cómo queda la hoja. No depende de «Ocultar comentarios», que es solo para la pantalla.
+Ctrl+P abre la elección de páginas, con una vista previa de lo que saldrá. Después Windows pregunta la impresora, las copias y las caras.
+
+- **Páginas:** todas, la actual, las que escriba (`8,11` · `1-5` · `1-5,8,11`) o solo las que tienen comentarios. De esas, puede dejar solo las pares o las impares.
+- **Comentarios:** con ellos o sin ellos. No depende de «Ocultar comentarios», que es solo para la pantalla.
+- **Resumen:** agrega al final hojas con el texto de los comentarios, sus respuestas y su estado.
+
+Si el autor de un PDF protegido no permite imprimir, THOR no lo imprime. Con la contraseña de permisos se puede.
 
 ## Preferencias (Ctrl+,)
 

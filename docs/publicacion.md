@@ -4,14 +4,15 @@ Francisco autoriza cada publicación. Costo: $0.
 
 | Canal | Paquete | Firma |
 |---|---|---|
-| Microsoft Store ([9PCGN08WX336](https://apps.microsoft.com/detail/9PCGN08WX336)) | `THOR-PDF-<versión>-store.msix` | Microsoft, al certificar |
+| Microsoft Store ([9PCGN08WX336](https://apps.microsoft.com/detail/9PCGN08WX336)) | `THOR-PDF-<versión>-store-<interno>.msix` | Microsoft, al certificar |
+| Store, canal privado para betas | El mismo tipo de paquete: [distribucion-privada.md](distribucion-privada.md) | Microsoft, al certificar |
 | GitHub Releases | ZIP portable, `SHA256SUMS.txt`, SBOM, licencias y atestación de procedencia | Sin Authenticode ([política](politica-de-firma.md)) |
 
 ## 1. Preparar
 
 En la rama de la versión, con el CI en verde y la beta o candidata validada por Francisco:
 
-1. `Directory.Build.props`: número final, sin sufijo. Debe subir alguno de los tres primeros números respecto de lo publicado en la Store.
+1. `Directory.Build.props`: número final, sin sufijo. En `packaging/msix/versiones-store.json`, una línea con el siguiente número interno libre y `"canal": "pública"`: puede no coincidir con el visible ([por qué](distribucion-privada.md#los-dos-números)).
 2. `CHANGELOG.md`: sección con el resumen.
 3. `docs/store/ficha-tienda.md`: novedades en español e inglés.
 4. `README.md`, `docs/hoja-de-ruta.md`, `docs/estado-actual.md` y manuales al día. Sin bloques temporales en `build.ps1`.
@@ -25,15 +26,16 @@ El último commit de la fusión no debe llevar `[skip ci]`.
 
 ## 3. Microsoft Store (lo hace Francisco)
 
-1. En la compilación de `main`, «Artifacts» › `thor-pdf-msix`. Descomprimir.
+1. En la compilación de `main`, «Artifacts» › `thor-pdf-store`. Descomprimir: hay un solo `.msix`.
 2. Partner Center › THOR PDF › nueva actualización. Si hay otra en certificación, esperar.
-3. Paquetes: subir el que termina en `-store.msix`, no los de «prueba». Debe mostrar `<versión>.0`.
+3. Paquetes: subirlo. Debe mostrar el número interno de su nombre.
 4. Fichas en español e inglés: novedades desde `docs/store/ficha-tienda.md`.
 5. Enviar. Suele tardar de unas horas a 3 días hábiles, y se publica sola al aprobarse.
+6. Enviar el mismo paquete al canal privado: quien está en el grupo de prueba no recibe la pública.
 
 ## Probar el paquete antes de enviarlo (opcional, en Windows Sandbox)
 
-`thor-pdf-msix` trae dos copias firmadas con un certificado de prueba. **Nunca instalarlas en un equipo real.** En PowerShell como administrador:
+`thor-pdf-msix-prueba` trae dos copias firmadas con un certificado de prueba. **Nunca instalarlas en un equipo real.** En PowerShell como administrador:
 
 ```powershell
 Import-Certificate -FilePath .\THOR-PDF-certificado-de-prueba.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople

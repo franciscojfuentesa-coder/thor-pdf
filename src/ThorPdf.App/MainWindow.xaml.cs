@@ -1536,6 +1536,11 @@ public partial class MainWindow : Window
             MessageBox.Show(this, L.T("Ese tipo de archivo no se puede convertir."), L.T("Convertir a PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        if (OfficeConverter.NeedsPassword(source))
+        {
+            ShowOfficePassword(new OfficePasswordException());
+            return;
+        }
         // Microsoft Office es opcional: sin él se usa LibreOffice (gratuito) si está instalado.
         string? libreOffice = OfficeConverter.FindLibreOffice();
         var engine = OfficeConverter.Choose(OfficeConverter.IsInstalled(app), libreOffice is not null);
@@ -1653,6 +1658,10 @@ public partial class MainWindow : Window
                 "Si ya está marcada, revise en Configuración → Bluetooth y dispositivos → Impresoras y escáneres que aparezca en la lista."),
                 L.T("Convertir a PDF"), MessageBoxButton.OK, MessageBoxImage.Information);
         }
+        catch (OfficePasswordException ex)
+        {
+            ShowOfficePassword(ex); // tampoco se ofrece LibreOffice: le pasaría lo mismo
+        }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException
             or TimeoutException or OfficeNotInstalledException or NotSupportedException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException
             or System.ComponentModel.Win32Exception)
@@ -1667,6 +1676,14 @@ public partial class MainWindow : Window
         }
         if (failed && MessageBox.Show(this, offer, title, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes) await instead!();
         return false;
+    }
+
+    /// <summary>No es una falla de THOR ni de Office: se dice qué pasa y qué hacer, y el detalle técnico queda solo para copiarlo.</summary>
+    private void ShowOfficePassword(OfficePasswordException ex)
+    {
+        StatusText.Text = L.T("No se convirtió: el archivo tiene contraseña.");
+        ErrorDialog.Tell(this, L.T("Convertir a PDF"), L.T("No se pudo convertir: el archivo tiene contraseña"),
+            L.T("Ábralo con su programa, quítele la contraseña y guárdelo. Después vuelva a convertirlo.\n\nEl archivo original no se modificó."), ex);
     }
 
     private void ImagesToPdf_Click(object sender, RoutedEventArgs e) =>
@@ -2454,6 +2471,7 @@ public partial class MainWindow : Window
     private void MoveStart(DocumentViewModel doc, PageViewModel page, Border border, AnnotationInfo info, Point at, bool resize)
     {
         if (border.Child is not Panel) return;
+        FocusTheDocument(); // que Ctrl+Z sea del documento, y no de la casilla donde se escribió antes
         // Una nota siempre se puede abrir para leerla, aunque no se pueda mover.
         _moveAllowed = doc.CanAnnotate && !info.IsLocked && doc.Rotation % 4 == 0;
         if (!_moveAllowed && info.Subtype != 1)
@@ -3091,6 +3109,7 @@ public partial class MainWindow : Window
             return;
         }
         if (FreeTextDialog.Edit(this, info) is not { } choice) return;
+        FocusTheDocument();
         if (choice.Text == info.Contents.TrimEnd() && choice.FontSize == info.FontSize && choice.Rgb == (uint)info.Rgb)
         {
             StatusText.Text = L.T("Sin cambios en el cuadro de texto.");

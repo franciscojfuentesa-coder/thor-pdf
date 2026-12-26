@@ -14,9 +14,14 @@ lógica, 196 del motor y 253 de la ventana). La 1.3.6 tenía 543.
 
 SHA-256 de `THOR-PDF-1.3.7-beta.3-win-x64-portable.zip`: `6d86e77b8716f57ab3d0a02e82b3c75bb7fa9309be3ff34ad6b9089676cb6aa8`. Sin firma, como toda versión de prueba.
 
+## Resultados manuales de Francisco
+
+Las 53 pruebas manuales de la 1.3.7 y la 1.3.8 se hicieron juntas sobre la compilación acumulativa **1.3.8-beta.3**: 45 aprobadas, 7 con observaciones y 1 fallida. Las observaciones y dónde se resolvió cada una:
+[resultados-1.3.9-beta6.md](resultados-1.3.9-beta6.md#incidencias). La 1.3.7 no se probó por separado.
+
 ## Los 17 puntos
 
-«Verificado» quiere decir que una prueba automática lo comprueba en Windows, con la ventana y el motor de verdad. **Ninguno está validado a mano todavía.**
+«Verificado» quiere decir que una prueba automática lo comprueba en Windows, con la ventana y el motor de verdad. La validación manual está más arriba.
 
 | ID | Mejora | Beta | Estado | Cómo quedó |
 |---|---|---|---|---|
@@ -132,6 +137,8 @@ otra para comprobar que la ventana responde.
 - Una imagen que sale en parte de la página puede achicarse o correrse de más al moverla. Se ve en el momento y Ctrl+Z lo deshace. Viene de antes; está corregido en la 1.3.8.
 
 ## Pruebas manuales de Francisco
+
+Hechas. Se conserva la lista como referencia.
 
 De la más a la menos importante. Con documentos de prueba o copias.
 

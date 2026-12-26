@@ -158,6 +158,8 @@ public sealed class FreeTextDialog : Window
     {
         Title = L.T("Editar cuadro de texto");
         _text.Text = box.Contents;
+        _text.IsUndoEnabled = false; // que Ctrl+Z llegue hasta lo que tenía el cuadro, y no lo deje vacío
+        _text.IsUndoEnabled = true;
         _text.CaretIndex = _text.Text.Length;
         float size = Math.Clamp(box.FontSize > 0 ? box.FontSize : 12, Limits.MinFreeTextSize, Limits.MaxFreeTextSize);
         if (!_sizes.Contains(size))

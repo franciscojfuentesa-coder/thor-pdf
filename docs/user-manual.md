@@ -151,11 +151,11 @@ Convert › Compress PDF, or the arrow next to Save › Save a lighter copy. Onl
 
 - **Three levels:** high quality (200 dpi), balanced (150) and maximum reduction (100).
 - **Custom:** type the resolution (50 to 600 dpi) and the quality (20 to 95). An **estimate** appears below; the real size is known after compressing.
-- **Smaller than…:** type the MB. THOR tries up to three qualities and keeps the best one that fits. If none fits, it tells you the exact size of the smallest result: it never turns pages into photos
-  to get there. Esc cancels when the current attempt ends.
+- **Smaller than…:** type the MB. THOR tries several qualities and keeps the best one that fits. If none fits, it shows the size you asked for, the original one and the smallest it reached, and you choose: save it
+  anyway, adjust the settings or cancel. It never turns pages into photos to get there. Esc cancels.
 - **Before and after:** it opens the page where the change is most noticeable. Zoom in to check small lettering inside photos. “Discard” saves nothing.
 
-Photos repeated on several pages and those with transparency are left as they are.
+A photo that would change too much is left as it was. If the document was already well compressed, it may not get any smaller.
 
 ## Recognizing text (OCR)
 
@@ -224,9 +224,25 @@ other clues, stay as text, exactly as written. Formulas and links are never crea
 Convert › From Office uses the Microsoft Office on your computer or, if it is missing, LibreOffice. THOR does not download or install them. You can cancel: the original document does not
 change and the previous PDF, if any, stays as it was.
 
+If Office needs an answer from you, its window comes to the front and THOR's progress says it is waiting. When converting a PDF to Word, Word always asks whether it may do so: press OK. You can tick
+“Don't show this message again” there.
+
+A file with a password is not converted: open it with its own program, remove the password, save it and convert it again.
+
+## Following the progress
+
+Anything that takes a while appears at the bottom left: what is being done, the page, the percentage, the time and “Cancel”. If the bar moves without a percentage, the other program does not say how far it has got. When it ends, it
+confirms it and goes away.
+
 ## Printing
 
-If the document has comments, THOR asks whether to print them and shows how the sheet will look. It doesn't depend on “Hide comments”, which is for the screen only.
+Ctrl+P opens the choice of pages, with a preview of what will come out. Windows then asks for the printer, copies and sides.
+
+- **Pages:** all, the current one, the ones you type (`8,11` · `1-5` · `1-5,8,11`) or only those with comments. Of those, you can keep just the even or the odd ones.
+- **Comments:** with or without them. It doesn't depend on “Hide comments”, which is for the screen only.
+- **Summary:** adds sheets at the end with the text of the comments, their replies and their state.
+
+If the author of a protected PDF doesn't allow printing, THOR won't print it. With the permissions password you can.
 
 ## Preferences (Ctrl+,)
 

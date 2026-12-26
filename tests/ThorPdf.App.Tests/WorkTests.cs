@@ -1,9 +1,12 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ThorPdf.App.Printing;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
@@ -59,6 +62,23 @@ public sealed class WorkTests : ConversionWindow
         show.Say("atrasado", 1, 2);
         WpfThread.Pump();
         Assert.False(bar.IsVisible);
+    });
+
+    /// <summary>«Cancelar» justo cuando el resultado ya está listo: si todavía no está en un archivo, se respeta; si ya se escribió, decir que se canceló sería falso.</summary>
+    [Fact]
+    public void CancellingAtTheLastMoment_IsHonoured_UnlessItIsAlreadyWritten() => With(Document(1), (w, _) =>
+    {
+        foreach (bool inMemory in new[] { true, false })
+        {
+            var running = w.WorkAsync("Convertir", "preparando…", (_, _) =>
+            {
+                w.WorkBar.Cancel();
+                return Task.FromResult(7);
+            }, inMemory: inMemory);
+            if (inMemory) Assert.ThrowsAny<OperationCanceledException>(() => WpfThread.Wait(running));
+            else Assert.Equal(7, WpfThread.Wait(running));
+            Assert.False(w.WorkBar.IsVisible || w.WorkBar.IsRunning);
+        }
     });
 
     /// <summary>Mientras se trabaja se puede leer, pero no cambiar el documento; al terminar, todo vuelve, también si falla o se cancela.</summary>
@@ -136,6 +156,129 @@ public sealed class WorkTests : ConversionWindow
         }
     }
 
+    /// <summary>Un archivo como los que deja Office al poner una contraseña: un contenedor antiguo con una parte llamada «EncryptedPackage».</summary>
+    private static byte[] Locked(int nameAt, string name = "EncryptedPackage")
+    {
+        var file = new byte[nameAt + 400];
+        ((byte[])[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]).CopyTo(file, 0);
+        System.Text.Encoding.Unicode.GetBytes(name).CopyTo(file, nameAt);
+        return file;
+    }
+
+    [Fact]
+    public void AnOfficeFileWithPassword_IsKnownBeforeOpeningOffice()
+    {
+        string dir = Directory.CreateTempSubdirectory("thor-clave-").FullName;
+        try
+        {
+            string File_(string name, byte[] content)
+            {
+                string path = Path.Combine(dir, name);
+                File.WriteAllBytes(path, content);
+                return path;
+            }
+            foreach (string name in new[] { "a.docx", "a.DOCX", "a.docm", "a.xlsx", "a.xlsm", "a.pptx", "a.pptm" }) Assert.True(OfficeConverter.NeedsPassword(File_(name, Locked(1024))), name);
+            Assert.True(OfficeConverter.NeedsPassword(File_("b.docx", Locked(256 * 1024 - 11)))); // el nombre, partido entre dos lecturas
+            Assert.True(OfficeConverter.NeedsPassword(File_("c.docx", Locked(900_001))));
+            Assert.False(OfficeConverter.NeedsPassword(File_("d.docx", Locked(1024, "WordDocument")))); // uno antiguo con la extensión cambiada
+            Assert.False(OfficeConverter.NeedsPassword(File_("e.docx", [0x50, 0x4B, 3, 4, .. Locked(1024)])));
+            Assert.False(OfficeConverter.NeedsPassword(File_("f.docx", [])));
+            Assert.False(OfficeConverter.NeedsPassword(File_("g.doc", Locked(1024)))); // de los antiguos lo dice Word
+            Assert.False(OfficeConverter.NeedsPassword(Path.Combine(dir, "no existe.docx")));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+        static System.Runtime.InteropServices.COMException Com(string message, uint code) => new(message, unchecked((int)code));
+        Assert.True(OfficeConverter.IsWrongPassword(Com("Sin texto conocido", 0x800A1520))); // el de Word, en cualquier idioma
+        Assert.True(OfficeConverter.IsWrongPassword(Com("La contraseña que ha facilitado no es correcta.", 0x800A03EC)));
+        Assert.True(OfficeConverter.IsWrongPassword(Com("The password you supplied is not correct.", 0x800A03EC)));
+        Assert.False(OfficeConverter.IsWrongPassword(Com("El archivo está dañado.", 0x800A03EC)));
+        Assert.False(OfficeConverter.IsWrongPassword(new IOException("password")));
+    }
+
+    /// <summary>Dice qué pasa y qué hacer, sin mostrar un error técnico, y no toca el archivo ni crea otro.</summary>
+    [Fact]
+    public void AnOfficeFileWithPassword_IsExplainedWithoutTechnicalDetails() => With(Document(1), (w, _) =>
+    {
+        string dir = Directory.CreateTempSubdirectory("thor-clave-").FullName, path = Path.Combine(dir, "Ficticio.docx");
+        try
+        {
+            File.WriteAllBytes(path, Locked(1024));
+            byte[] before = File.ReadAllBytes(path);
+            bool seen = false;
+            w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                var notice = w.OwnedWindows.Cast<Window>().Single(o => o.Title == "Convertir a PDF");
+                try
+                {
+                    string text = string.Join('\n', All<TextBlock>(notice).Select(t => t.Text));
+                    Assert.Contains("el archivo tiene contraseña", text, StringComparison.Ordinal);
+                    Assert.Contains("El archivo original no se modificó.", text, StringComparison.Ordinal);
+                    Assert.DoesNotContain("Exception", text, StringComparison.Ordinal);
+                    Assert.Empty(All<TextBox>(notice));
+                    Assert.Contains(All<Button>(notice), b => Equals(b.Content, "Copiar detalle"));
+                    LookTests.Save(notice, "139-office-con-contrasena");
+                    seen = true;
+                }
+                finally
+                {
+                    notice.Close();
+                }
+            });
+            WpfThread.Wait((Task)typeof(MainWindow).GetMethod("OfficeToPdfAsync", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, [path])!);
+            Assert.True(seen);
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Single(Directory.GetFiles(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    });
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    /// <summary>La pregunta de otro programa no queda debajo de THOR, aunque THOR vuelva a ponerse encima, y tampoco si no se sabe qué proceso la abrió.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AQuestionOfOffice_StaysAboveThor(bool known) => WpfThread.Run(() =>
+    {
+        using var other = Process.Start(new ProcessStartInfo("powershell", "-NoProfile -Command \"(New-Object -ComObject WScript.Shell).Popup('Pregunta ficticia', 60, 'Ficticio')\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        var thor = new Window { Width = 500, Height = 400, ShowActivated = false };
+        try
+        {
+            thor.Show();
+            var handle = new System.Windows.Interop.WindowInteropHelper(thor).Handle;
+            WpfThread.PumpUntil(() => OfficeWatch.Questions("powershell").Count > 0);
+            var question = OfficeWatch.Questions("powershell").Single();
+            void Cover()
+            {
+                foreach (int level in new[] { -1, -2 }) SetWindowPos(handle, level, 0, 0, 0, 0, 0x13);
+                Assert.True(OfficeWatch.IsCovered(question));
+            }
+            var watch = known ? new OfficeWatch(other.Id, OfficeApp.Word) : new OfficeWatch(OfficeWatch.Unknown, OfficeApp.Word, new HashSet<IntPtr>(), "powershell");
+            for (int i = 0; i < 3; i++) // la primera vez pasa adelante; las otras, porque THOR la volvió a tapar
+            {
+                Cover();
+                Assert.Equal(OfficeState.NeedsAnswer, watch.Look(bringForward: false));
+                Assert.True(OfficeWatch.IsCovered(question));
+                Assert.Equal(OfficeState.NeedsAnswer, watch.Look());
+                Assert.False(OfficeWatch.IsCovered(question), $"Vuelta {i + 1}");
+            }
+            // Una que ya estaba antes de empezar es de la persona.
+            Assert.Equal(OfficeState.Working, new OfficeWatch(OfficeWatch.Unknown, OfficeApp.Word, new HashSet<IntPtr> { question }, "powershell").Look());
+        }
+        finally
+        {
+            thor.Close();
+            if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
+        }
+    });
+
     // ---------------------------------------------------------------- Imprimir
 
     private static (PrintWindow Window, List<CommentThread> Threads) Print(MainWindow w, DocumentViewModel doc)
@@ -163,7 +306,7 @@ public sealed class WorkTests : ConversionWindow
             Assert.Equal(expected, window.Choice!.Pages.Select(p => p + 1));
             Assert.Equal("", window.Problem);
         }
-        foreach (string bad in new[] { "13", "0", "a", "3-", "8,,11x" })
+        foreach (string bad in new[] { "13", "0", "a", "3-x", "8,,11x" })
         {
             window.Choose(bad);
             Assert.Null(window.Choice);
@@ -270,14 +413,14 @@ public sealed class WorkTests : ConversionWindow
             {
                 ("recortar", () => new PageShapeDialog([new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }])), ("en blanco", () => new BlankPageDialog(new OrganizerItem(0, 0, "", 612, 792, 0) { Position = 1 }, true)),
                 ("comprimir", () => new CompressDialog("Contrato.pdf", 18_400_000, null!)), ("dividir", () => new OrganizeDialog("Contrato", 48, 3, OrganizeOperation.Split, [])),
-                ("imágenes", () => new ExportImagesDialog([(595, 842)], 0)), ("fotos", () => new ImagesToPdfWindow([], _ => { })), ("lote", () => new BatchWindow([])),
+                ("imágenes", () => new ExportImagesDialog([(595, 842)], 0)), ("fotos", () => new ImagesToPdfWindow([Dot()], _ => { })), ("lote", () => new BatchWindow([])),
             })
             {
                 var window = create();
                 window.Show();
                 WpfThread.Pump();
                 Check(window, name);
-                if (name is "recortar" or "comprimir" && language == AppLanguage.Spanish) LookTests.Save(window, "139-campos-" + name);
+                if ((name is "recortar" or "comprimir") && language == AppLanguage.Spanish) Photograph(window, "139-campos-" + name);
                 window.Close();
             }
             Assert.True(looked >= 5 * 14, $"Se miraron {looked} campos.");
@@ -285,30 +428,67 @@ public sealed class WorkTests : ConversionWindow
 
             void Check(Window window, string where)
             {
-                foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })
+                foreach (var box in All<TextBox>(window).Where(b => b.Width is > 0 and < 130).ToList())
                 {
-                    VisualTreeHelper.SetRootDpi(window, new DpiScale(scale, scale));
-                    foreach (var box in All<TextBox>(window).Where(b => b.Width is > 0 and < 130).ToList())
+                    string name = $"{where} ({System.Windows.Automation.AutomationProperties.GetName(box)}";
+                    if (box.IsVisible && box.ActualWidth < box.Width - 0.5) bad.Add($"{name}): pide {box.Width:0} y le dan {box.ActualWidth:0}");
+                    string longest = box.MaxLength switch { 3 => "100", 4 => "1000", 5 => "88,88", 6 => "88888", 7 => "1999,88", _ => box.Width < 70 ? "100" : "1888,8" };
+                    foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2 })
                     {
                         looked++;
-                        for (DependencyObject? at = box; at is not null and not Window; at = VisualTreeHelper.GetParent(at)) (at as UIElement)?.SetCurrentValue(UIElement.VisibilityProperty, Visibility.Visible);
-                        string before = box.Text, longest = box.MaxLength switch { 3 => "100", 4 => "1000", 5 => "88,88", 6 => "88888", 7 => "1999,88", _ => box.Width < 70 ? "100" : "1888,8" };
-                        window.UpdateLayout();
-                        if (box.Template.FindName("DeleteButton", box) is not Button clear)
+                        // Un campo igual, solo: cambiar la escala de la ventana entera la mueve y la agranda mientras se la mide.
+                        var copy = new TextBox
                         {
-                            bad.Add($"{where}: la plantilla del campo cambió y ya no se sabe dónde está la «×»");
+                            Style = box.Style, Width = box.Width, MinWidth = box.MinWidth, Padding = box.Padding, BorderThickness = box.BorderThickness, FontSize = box.FontSize, FontFamily = box.FontFamily,
+                            TextWrapping = box.TextWrapping, TextAlignment = box.TextAlignment, HorizontalContentAlignment = box.HorizontalContentAlignment, Text = longest,
+                        };
+                        var root = new Border { Child = copy };
+                        VisualTreeHelper.SetRootDpi(root, new DpiScale(scale, scale));
+                        Lay();
+                        if (copy.Template?.FindName("DeleteButton", copy) is not Button clear)
+                        {
+                            bad.Add($"{name}): la plantilla del campo cambió y ya no se sabe dónde está la «×»");
                             continue;
                         }
-                        if (box.TextWrapping == TextWrapping.NoWrap) (clear.Visibility, clear.Margin) = (Visibility.Visible, new Thickness(0, 4, 4, 4));
+                        if (copy.TextWrapping == TextWrapping.NoWrap) ShowClear(clear);
                         else Assert.NotEqual(Visibility.Visible, clear.Visibility); // en las barras no hay lugar, y al entrar se elige todo lo escrito
-                        box.Text = longest;
-                        window.UpdateLayout();
-                        if (box.ExtentWidth > box.ViewportWidth + 0.5) bad.Add($"{where} ({System.Windows.Automation.AutomationProperties.GetName(box)}, {scale:0%}): «{longest}» pide {box.ExtentWidth:0} y hay {box.ViewportWidth:0}");
-                        box.Text = before;
+                        Lay();
+                        if (copy.ExtentWidth > copy.ViewportWidth + 0.5) bad.Add($"{name}, {scale:0%}): «{longest}» pide {copy.ExtentWidth:0} y hay {copy.ViewportWidth:0}");
+
+                        void Lay()
+                        {
+                            root.Measure(new Size(400, 100));
+                            root.Arrange(new Rect(root.DesiredSize));
+                            root.UpdateLayout();
+                        }
                     }
                 }
-                VisualTreeHelper.SetRootDpi(window, new DpiScale(1, 1));
             }
+        }
+
+        // Sin ninguna imagen, esa ventana abre sola el selector de archivos de Windows, que nadie cerraría.
+        string Dot()
+        {
+            string path = Path.Combine(_dir, "punto.png");
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(new WriteableBitmap(8, 8, 96, 96, PixelFormats.Bgr24, null)));
+            using var file = File.Create(path);
+            encoder.Save(file);
+            return path;
+        }
+
+        static void ShowClear(Button clear) => (clear.Visibility, clear.Margin) = (Visibility.Visible, new Thickness(0, 4, 4, 4));
+
+        // Como se ve al escribir: con el número y la «×» en todos a la vez.
+        static void Photograph(Window window, string file)
+        {
+            foreach (var box in All<TextBox>(window).Where(b => b.IsVisible && b.Width is > 0 and < 130).ToList())
+            {
+                box.Text = box.MaxLength is 5 or 7 ? "20,5" : "100";
+                if (box.Template.FindName("DeleteButton", box) is Button clear) ShowClear(clear);
+            }
+            window.UpdateLayout();
+            LookTests.Save(window, file);
         }
     });
 }

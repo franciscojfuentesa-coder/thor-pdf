@@ -15,6 +15,23 @@ internal static class WpfThread
     public static void Run(Action action, double minutes = 3)
     {
         Exception? failure = null;
+        // Un error puede quedar tapado si lo que se hace después para cerrar no termina: se anotan los últimos (solo su texto, para no retener ventanas).
+        var errors = new Queue<string>();
+        void Note(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
+        {
+            if (Thread.CurrentThread != Ui.Value.Thread) return;
+            errors.Enqueue($"{e.Exception.GetType().Name}: {e.Exception.Message}");
+            if (errors.Count > 6) errors.Dequeue();
+        }
+        AppDomain.CurrentDomain.FirstChanceException += Note;
+        try { Run(action, minutes, ref failure, errors); }
+        finally { AppDomain.CurrentDomain.FirstChanceException -= Note; }
+        if (failure is not null) throw new InvalidOperationException(failure.ToString());
+    }
+
+    private static void Run(Action action, double minutes, ref Exception? failed, Queue<string> errors)
+    {
+        Exception? failure = null;
         var operation = Ui.Value.BeginInvoke(() =>
         {
             try { action(); }
@@ -22,11 +39,38 @@ internal static class WpfThread
         });
         if (operation.Wait(TimeSpan.FromMinutes(minutes)) != DispatcherOperationStatus.Completed)
         {
+            string activity = Activity(errors);
             // Casi siempre es una ventana que espera una respuesta: se dice cuál, y se cierra para que no estorbe a las pruebas que siguen.
             string open = Ui.Value.Invoke(() => string.Join("\n---\n", Application.Current.Windows.OfType<Window>().Where(w => w.IsVisible).ToList().Select(Describe)));
-            throw new TimeoutException($"La ventana no terminó. Abiertas:\n{open}");
+            throw new TimeoutException($"La ventana no terminó. Abiertas:\n{open}\n{activity}");
         }
-        if (failure is not null) throw new InvalidOperationException(failure.ToString());
+        failed = failure;
+    }
+
+    /// <summary>
+    /// Qué hace el hilo de la ventana durante dos segundos: si espera a alguien, si hay una ventana modal (aunque no se vea) o si algo se repite sin parar y no deja terminar a
+    /// <see cref="Pump"/>, que espera a que no quede nada pendiente.
+    /// </summary>
+    private static string Activity(Queue<string> errors)
+    {
+        var ran = new Dictionary<string, int>();
+        var name = typeof(DispatcherOperation).GetProperty("Name", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        DispatcherHookEventHandler count = (_, e) =>
+        {
+            string what = $"{e.Operation.Priority} {name?.GetValue(e.Operation)}";
+            ran[what] = ran.GetValueOrDefault(what) + 1;
+        };
+        string state = Ui.Value.Invoke(() =>
+        {
+            Ui.Value.Hooks.OperationStarted += count;
+            var windows = Application.Current.Windows.OfType<Window>().Select(w => $"{w.GetType().Name}{(w.IsVisible ? "" : " (no se ve)")}{(w.IsLoaded ? "" : " (sin cargar)")}").GroupBy(w => w).Select(g => $"{g.Count()} × {g.Key}");
+            // Esto se atiende dentro de lo que esté esperando: debajo de esta llamada queda dónde se detuvo.
+            var stack = Environment.StackTrace.Split('\n').Where(l => l.Contains("ThorPdf", StringComparison.Ordinal) || l.Contains("MessageBox", StringComparison.Ordinal) || l.Contains("ShowDialog", StringComparison.Ordinal));
+            return $"Ventana modal: {(System.Windows.Interop.ComponentDispatcher.IsThreadModal ? "sí" : "no")}. Todas: {string.Join(", ", windows)}.\nÚltimos errores: {string.Join(" | ", errors)}\nDónde está:\n{string.Join('\n', stack)}\n";
+        });
+        Thread.Sleep(2000);
+        Ui.Value.Invoke(() => Ui.Value.Hooks.OperationStarted -= count);
+        return $"{state} En dos segundos: {(ran.Count == 0 ? "nada" : string.Join("; ", ran.OrderByDescending(r => r.Value).Take(10).Select(r => $"{r.Value} × {r.Key}")))}.";
     }
 
     private static string Describe(Window window)

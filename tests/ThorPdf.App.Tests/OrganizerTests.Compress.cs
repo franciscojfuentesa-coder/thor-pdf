@@ -81,10 +81,17 @@ public sealed partial class OrganizerTests
         // Esc mientras busca el tamaño.
         w.AskCompress = _ => new CompressChoice(CompressPlan.Steps[0], 200_000, 5);
         w.ReviewCompressed = _ => throw new InvalidOperationException("Se había cancelado.");
+        // Con el primer avance que se vea: mirar cada tanto podía llegar tarde.
+        bool cancelled = false;
+        w.WorkBar.Bar.ValueChanged += (_, e) =>
+        {
+            if (cancelled || e.NewValue <= 0) return;
+            cancelled = true;
+            w.WorkBar.Cancel();
+        };
         var running = (Task)Call(w, "CompressAsync")!;
-        WpfThread.PumpUntil(() => w.WorkBar.Fraction > 0);
-        w.WorkBar.Cancel();
         WpfThread.Wait(running);
+        Assert.True(cancelled, "Terminó sin mostrar ningún avance.");
         Assert.Contains("cancelada", w.StatusText.Text, StringComparison.Ordinal);
         Assert.Equal(before, Directory.GetFiles(_dir));
         Assert.Equal(original, File.ReadAllBytes(path));

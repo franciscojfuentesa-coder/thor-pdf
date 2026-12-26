@@ -78,8 +78,9 @@ La planilla sigue en una segunda página. «Solo las tablas» entrega dos hojas,
 ## Validez y seguridad
 
 - **129 archivos, 0 errores:** 43 de Word, 65 de Excel y 21 de PowerPoint.
-- **Lo eliminado no vuelve.** Una prueba quita un dato de cinco maneras (corrigiéndolo, eliminando la página, ocultándolo, limpiando el documento, y dejándolo solo en autor, notas y adjuntos) y lo busca en los archivos de
-  Word, Excel, PowerPoint y texto. No aparece, aunque el PDF corregido todavía lo tenga más atrás, en su versión anterior.
+- **Palabras escritas letra debajo de letra** (beta.6): en Word van en un cuadro aparte y ya no se mezclan con los párrafos.
+- **Lo eliminado no vuelve.** Una prueba quita o tapa un dato de once maneras (cinco hasta la beta.5) y lo busca en los archivos de Word, Excel, PowerPoint y texto. No aparece, aunque el PDF corregido todavía lo tenga más atrás, en su
+  versión anterior. La lista: [resultados de la beta.6](resultados-1.3.9-beta6.md#privacidad-y-seguridad).
 - Lo tapado, invisible, del color del papel, en una capa apagada o fuera de la hoja tampoco pasa.
 - Ni macros, ni fórmulas, ni autor, ni ruta del equipo.
 

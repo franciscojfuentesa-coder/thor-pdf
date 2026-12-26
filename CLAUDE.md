@@ -11,6 +11,7 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 | Los 84 puntos y sus criterios de aceptación | [docs/criterios-1.3.6-a-1.4.0.md](docs/criterios-1.3.6-a-1.4.0.md) |
 | Herramientas, permisos y límites de una sesión de Claude | [docs/entorno-desarrollo.md](docs/entorno-desarrollo.md) |
 | Publicar en GitHub y en la Store | [docs/publicacion.md](docs/publicacion.md) |
+| Betas por el canal privado de la Store | [docs/distribucion-privada.md](docs/distribucion-privada.md) |
 | Seguridad, riesgos y contraseñas | [SECURITY.md](SECURITY.md), [docs/riesgos.md](docs/riesgos.md), [docs/contrasenas.md](docs/contrasenas.md) |
 | Dependencias y cómo actualizarlas | [docs/dependencias.md](docs/dependencias.md) |
 | Android: arquitectura, paridad y pendientes | [docs/android/](docs/android/) |
@@ -149,7 +150,8 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - El motor es `WinExe`: uno de consola necesita `conhost.exe` y el Job Object lo impide (0xC0000142).
 - Ninguna DLL de MinGW en la carpeta principal: qpdf y Tesseract traen las mismas con otras versiones, y en MSIX Windows busca primero ahí (error 127).
 - .NET admite **un solo** buscador de DLL por programa (`SetDllImportResolver`): con qpdf y Tesseract en el mismo motor, el segundo fallaba. Todos se registran en `NativeModules`.
-- La Store exige que el cuarto número sea 0 y que suba alguno de los tres primeros.
+- La Store exige que el cuarto número sea 0 y que suba alguno de los tres primeros. Cada paquete que se envía toma el siguiente número interno de `packaging/msix/versiones-store.json`, que no es la versión visible. Versión nueva sin su línea
+  ahí: la compilación se detiene al comienzo.
 
 **WPF**
 - Asignar una lista nueva en cada cambio deja miles de elementos vivos en las vistas de WPF. Usar una sola colección y avisar `Reset` (`CommentList`).

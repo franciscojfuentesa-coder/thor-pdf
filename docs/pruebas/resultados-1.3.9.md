@@ -3,6 +3,8 @@
 Fecha: 2026-12-25. Rama `claude/windows-1.3.9`, creada desde la última compilación satisfactoria de la 1.3.8. **Sin fusionar ni publicar: falta la revisión de Francisco.** Criterios:
 [criterios-1.3.6-a-1.4.0.md](../criterios-1.3.6-a-1.4.0.md). Conversiones, con sus mediciones: [conversiones-1.3.9.md](conversiones-1.3.9.md).
 
+**Lo de la beta.6, con las incidencias, la comparativa de compresión y la lista de pruebas manuales vigente, está en [resultados-1.3.9-beta6.md](resultados-1.3.9-beta6.md).** Aquí queda lo de las cinco primeras.
+
 ## Compilación
 
 [La de la beta.5](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51819596086), commit `8a09a10`: **1.070 de 1.070 pruebas** (lógica 436, motor 308 y ventana 326), sin vulnerabilidades conocidas en los paquetes, con su SBOM, el portable y los MSIX de prueba.
@@ -140,19 +142,4 @@ Los de conversión están en [conversiones-1.3.9.md](conversiones-1.3.9.md#lími
 
 ## Pruebas manuales pendientes
 
-En orden de importancia. Con documentos ficticios o suyos, sin subirlos.
-
-| # | Dónde | Qué hacer | Qué debería ver |
-|---|---|---|---|
-| 1 | Sandbox, sin Office | Convertir a Word, modalidad equilibrada, el PDF de 46 páginas que usó como referencia | Las imágenes están, también las seis páginas que son solo imagen. El informe dice qué revisar |
-| 2 | Windows 11 con Office 2021 | Abrir ese archivo en Word y corregir una frase | Word no avisa de errores. El párrafo se acomoda solo |
-| 3 | Windows 11 con Office 2021 | Convertir a Excel una planilla o un estado de cuenta, «solo las tablas», y sumar una columna | Los montos suman. Los códigos con ceros a la izquierda siguen completos |
-| 4 | Windows 11 | Doble clic en un cuadro de texto ya guardado, cambiarlo, Ctrl+Z y Ctrl+Y | Cambia, vuelve y se repite, sin moverse de lugar |
-| 5 | Windows 11 | OCR de las páginas `1,3` de un escaneo, y Cancelar en un segundo intento | Muestra palabras y tamaños antes de agregar. Al cancelar no cambia nada |
-| 6 | Windows 11 con Office 2021 | Con PowerPoint abierto, convertir otra presentación a PDF | La que tenía abierta sigue abierta |
-| 7 | Windows 11 con Office 2021 | Convertir a PDF un Word con contraseña | Avisa enseguida, no queda esperando |
-| 8 | Windows 11 | Traducir una página con dos columnas y montos | Las frases no se cortan por renglón y los montos son los mismos |
-| 9 | Edge | Abrir un PDF hecho con imágenes: una girada, hoja oficio y margen de 20 mm | Igual que en la vista previa |
-| 10 | Windows 11 | Exportar tres páginas a JPEG con calidad 60 y con 95 | El archivo de 60 pesa menos; los dos miden lo mismo |
-
-Después de estas, las de la [1.3.8](resultados-1.3.8.md#pruebas-manuales-pendientes) y la [1.3.7](resultados-1.3.7.md#pruebas-manuales-de-francisco) que falten.
+Reemplazadas por la [lista de la beta.6](resultados-1.3.9-beta6.md#pruebas-manuales-pendientes), que incluye estas y no repite lo ya aprobado.

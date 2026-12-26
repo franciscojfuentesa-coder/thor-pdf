@@ -14,9 +14,15 @@ Fecha: 2026-12-25. Rama `claude/windows-1.3.8`, creada desde la última compilac
 
 SHA-256 de `THOR-PDF-1.3.8-beta.3-win-x64-portable.zip`: `885ce28d3249013719f8e25ea140163c23c1b7a0aa1c39f51873cfb14172e57a`. Sin firma, como toda versión de prueba.
 
+## Resultados manuales de Francisco
+
+Las 53 pruebas manuales de la 1.3.7 y la 1.3.8 se hicieron juntas sobre la compilación acumulativa **1.3.8-beta.3**: 45 aprobadas, 7 con observaciones y 1 fallida. Las observaciones y dónde se resolvió cada una:
+[resultados-1.3.9-beta6.md](resultados-1.3.9-beta6.md#incidencias). El campo de recorte tapaba lo escrito, aunque el recorte se aplicaba bien. Imprimir con y sin comentarios se comprobó con PDF-XChange Lite. Los comentarios se vieron
+bien en Adobe Acrobat Reader, Foxit, PDF-XChange Editor y SumatraPDF; en Edge, con observaciones.
+
 ## Los 20 puntos
 
-«Verificado» quiere decir que una prueba automática lo comprueba en Windows, con la ventana y el motor de verdad. **Ninguno está validado a mano todavía.**
+«Verificado» quiere decir que una prueba automática lo comprueba en Windows, con la ventana y el motor de verdad. La validación manual está más arriba.
 
 | ID | Mejora | Beta | Estado | Cómo quedó |
 |---|---|---|---|---|
@@ -85,12 +91,13 @@ En un documento de 2.000 páginas, elegir las impares tomó entre 0,2 y 0,3 segu
 
 ## Límites
 
-- Una foto que se repite en varias páginas no se comprime: quedaría una copia por página.
-- Una foto con transparencia tampoco: el formato JPEG no la admite.
+- Las fotos repetidas o con transparencia no se comprimían. Resuelto en la 1.3.9-beta.6.
 - Recortar una imagen solo cambia lo que se ve. Para borrar información está Proteger › Marcar zonas.
 - De un PDF con contraseña no se copian imágenes, porque Editar › Imágenes no se abre en él.
 
-## Pruebas manuales pendientes
+## Pruebas manuales
+
+Hechas. Se conserva la lista como referencia.
 
 Con documentos ficticios. Conviene hacerlas después de las de la 1.3.7.
 
