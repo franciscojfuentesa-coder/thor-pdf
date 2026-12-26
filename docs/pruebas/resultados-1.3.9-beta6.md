@@ -122,6 +122,8 @@ Lo compartido (compresión, lectura de páginas y permisos de impresión) se lle
 
 ## Pruebas manuales pendientes
 
+**La 3, 6, 15 y 20 se reemplazaron por las de la [beta.7](resultados-1.3.9-beta7.md#pruebas-manuales).** Antes de empezar, confirme en «Acerca de» qué versión está abierta.
+
 Solo lo nuevo, lo que falló y lo que cambió. No repite ninguna de las 53 aprobadas, salvo donde esta beta tocó esa parte. Con documentos ficticios o suyos, sin subirlos.
 
 | # | Dónde | Qué hacer | Qué debería ver | Por qué está |

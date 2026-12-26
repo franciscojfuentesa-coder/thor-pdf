@@ -1,0 +1,34 @@
+# 1.3.9-beta.7: Office con contraseña, la pregunta de Word y deshacer en cuadros de texto
+
+Fecha: 2026-12-26. Rama `claude/windows-1.3.9`, a partir de la beta.6. **Sin fusionar ni publicar.** Corrige lo que Francisco observó al probar a mano la beta.6; lo demás sigue como en [resultados-1.3.9-beta6.md](resultados-1.3.9-beta6.md).
+
+## Compilación
+
+[La de la beta.7](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51883232859): **1.108 de 1.108 pruebas** (lógica 439, motor 321, ventana 348), cinco más que en la beta.6. Sin vulnerabilidades conocidas en los paquetes NuGet ni en los 28 componentes que revisa Grype.
+El portable pesa 137.872.654 bytes; SHA-256 `244d5f86467d8f20a0953d14d17878d7160a01d07c7f516eac0094361be1b693`.
+
+## Lo observado
+
+| Qué se observó | Causa | Cómo quedó | Comprobado |
+|---|---|---|---|
+| Un Word con contraseña mostraba un error técnico | THOR le pide a Office que falle en vez de preguntar la contraseña, pero trataba esa respuesta como una falla desconocida | Un aviso dice que tiene contraseña, qué hacer y que el original no cambió. El detalle, solo con «Copiar detalle». No se ofrece LibreOffice, que tampoco podría | Con archivos ficticios. Falta con Office de verdad |
+| La pregunta de Word quedaba debajo | Se la traía adelante una sola vez: si algo la volvía a tapar, ahí quedaba. Y si no se sabía qué Word abrió THOR (Windows puede tener uno preparado de antes), no se la buscaba | Se revisa varias veces por segundo y se la sube si THOR la tapa, sin quitar el teclado. Si no se sabe cuál es, se traen solo las preguntas nuevas, y no se cierra nada | Con la pregunta de otro programa. Falta con Office de verdad. **No se sabe cuál de las dos causas ocurría en el equipo de Francisco** |
+| Ctrl+Z y Ctrl+Y no hacían nada en un cuadro guardado | Hacer clic en un comentario no llevaba el teclado al documento: si estaba en el número de página o en la búsqueda, los recibía esa casilla. Al editar el cuadro, un Ctrl+Z de más lo dejaba vacío | El clic y la edición llevan el teclado al documento, y el cuadro vuelve hasta lo que tenía | Doble clic, escribir, Ctrl+Z y Ctrl+Y, dentro y después, simulados sobre la ventana real. El cuadro no se mueve |
+| No aparecía la calidad al exportar a JPEG | **No es una falla de la 1.3.9.** Tiene calidad de 40 a 100, que aparece al elegir JPEG, y resoluciones de 72, 150, 300, 600 u otra. La ventana de la captura, con tres resoluciones y sin calidad, es la de la 1.3.8 y anteriores | Sin cambios en el código. La guía pide ahora confirmar la versión | Lectura del código y de la captura |
+
+Los `.doc` y `.xls` antiguos con contraseña se reconocen por la respuesta de Word o Excel, así que hay que tener ese programa. Con LibreOffice, y con los `.odt`, `.ods` y `.odp`, sigue el mensaje general, que menciona la contraseña como causa posible.
+
+## Pruebas manuales
+
+**Antes de empezar:** cierre todas las ventanas de THOR, también la instalada desde la Store. Abra solo el portable y mire **Acerca de**: debe decir `1.3.9-beta.7`. Una versión instalada puede seguir abierta al mismo tiempo que la portable.
+
+Reemplazan a la 3, 6, 15 y 20 de la beta.6. Las otras 16 de esa lista no cambian.
+
+| # | Dónde | Qué hacer | Qué debería ver |
+|---|---|---|---|
+| 1 | Windows 11, Word | Convierta a PDF un Word con contraseña | «No se pudo convertir: el archivo tiene contraseña», sin texto técnico. El original sigue igual y no se crea un PDF |
+| 2 | Windows 11, Word | Exporte un PDF a Word y no toque nada | La ventana de Word con el botón Aceptar queda delante de THOR |
+| 3 | Windows 11, Word | Con esa ventana abierta, haga clic en THOR | La ventana de Word vuelve a quedar encima. «Cancelar» de THOR sigue funcionando |
+| 4 | Windows 11 | Haga clic en el número de página. Después, doble clic en un cuadro ya guardado, escriba algo y pulse Ctrl+Z y Ctrl+Y | Vuelve el texto que tenía, sin quedar vacío, y se repite |
+| 5 | Windows 11 | Pulse «Guardar cambios» y después Ctrl+Z y Ctrl+Y en la página | El texto vuelve y se repite. El cuadro no se mueve |
+| 6 | Windows 11 | Exporte páginas como imágenes, elija **JPEG** y compare calidad 60 y 95 | Aparece «Calidad». El de 60 pesa menos y los dos miden lo mismo |
