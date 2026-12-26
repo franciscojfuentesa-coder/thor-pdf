@@ -57,7 +57,7 @@ internal static class WpfThread
         var name = typeof(DispatcherOperation).GetProperty("Name", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
         DispatcherHookEventHandler count = (_, e) =>
         {
-            string what = $"{e.Operation.Priority} {name?.GetValue(e.Operation)}";
+            string what = $"{e.Operation.Priority} {(TimerOf(e.Operation) is { } timer ? Owner(timer) : name?.GetValue(e.Operation))}";
             ran[what] = ran.GetValueOrDefault(what) + 1;
         };
         string state = Ui.Value.Invoke(() =>
@@ -70,8 +70,22 @@ internal static class WpfThread
         });
         Thread.Sleep(2000);
         Ui.Value.Invoke(() => Ui.Value.Hooks.OperationStarted -= count);
+        state += Ui.Value.Invoke(() => $" Entrada pendiente: {GetQueueStatus(0x1CFF):X8}.");
         return $"{state} En dos segundos: {(ran.Count == 0 ? "nada" : string.Join("; ", ran.OrderByDescending(r => r.Value).Take(10).Select(r => $"{r.Value} × {r.Key}")))}.";
     }
+
+    /// <summary>Todos los temporizadores de WPF pasan por la misma operación: sin esto no se sabe de quién es el que se repite.</summary>
+    private static DispatcherTimer? TimerOf(DispatcherOperation operation) =>
+        typeof(DispatcherOperation).GetField("_args", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(operation) as DispatcherTimer;
+
+    private static string Owner(DispatcherTimer timer)
+    {
+        var ticks = typeof(DispatcherTimer).GetField("Tick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(timer) as Delegate;
+        return $"temporizador de {timer.Interval.TotalMilliseconds:0} ms: {string.Join(" + ", ticks?.GetInvocationList().Select(t => $"{t.Method.DeclaringType}.{t.Method.Name}") ?? ["nadie"])}";
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetQueueStatus(uint flags);
 
     private static string Describe(Window window)
     {
