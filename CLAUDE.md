@@ -232,7 +232,7 @@ Windows**: en la práctica, en GitHub. Antes de subir, usar las revisiones local
 **Fases, estándar permanente también para la 1.4 y las siguientes** ([detalle](docs/integracion-continua.md)). Cada una empieza solo si la anterior terminó bien:
 
 1. **Inicial:** versiones, motores, dependencias y compilación.
-2. **Prioritarias:** las que fallaron la última vez, las nuevas, las de errores recientes, las que a veces fallan y las relacionadas con lo que cambió. Se eligen solas; se detiene en el primer grupo que falle.
+2. **Prioritarias:** las que fallaron la última vez, las nuevas, las de errores recientes, las que a veces fallan y las relacionadas con lo que cambió. Se eligen solas; se detiene en la primera que falle.
 3. **Regresión:** la suite completa, siempre entera. Pasar la fase 2 no la reemplaza.
 4. **Seguridad y paquetes:** SBOM, vulnerabilidades, ZIP, MSIX y su comprobación.
 

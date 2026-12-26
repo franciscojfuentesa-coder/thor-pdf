@@ -81,7 +81,7 @@ jobs:
               Select-Object -Last 25 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
             throw
           }
-      - name: 'Fase 2: pruebas prioritarias (se detiene en el primer grupo que falle)'
+      - name: 'Fase 2: pruebas prioritarias (se detiene en la primera que falle)'
         shell: pwsh
         run: ./build.ps1 -Fase Prioritarias *>&1 | Tee-Object -FilePath prioritarias.log
       - name: 'Fase 3: regresión completa'

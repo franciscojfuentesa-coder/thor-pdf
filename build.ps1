@@ -6,7 +6,7 @@
 .DESCRIPTION
   Sin -Fase hace todo, en orden. GitHub llama a cada fase por separado, para detenerse en la primera que falle y medir cada una (docs/integracion-continua.md):
     Compilar      versiones, motores, paquetes, vulnerabilidades de NuGet y compilación
-    Prioritarias  primero las pruebas con más probabilidad de fallar; al primer grupo con un fallo, se detiene
+    Prioritarias  primero las pruebas con más probabilidad de fallar; a la primera que falle, se detiene
     Regresion     la suite completa, siempre entera
     Publicar      carpeta portable y SBOM
     Empaquetar    ZIP, SHA-256 y MSIX, y comprobación de lo que se va a entregar
@@ -42,13 +42,14 @@ function Phase([string]$phaseName, [scriptblock]$phaseWork) {
     finally { Save-Phase $phaseName $phaseStart $phaseOk }
 }
 
-# Ejecuta pruebas ya compiladas, sin volver a pasar por MSBuild. Devuelve si todas pasaron.
+# Ejecuta pruebas ya compiladas, sin volver a pasar por MSBuild. Devuelve si todas pasaron. Se corta en la primera que falle: las que siguen podrían quedarse esperando minutos por lo
+# que esa dejó a medias, y el aviso llegaría tarde.
 function Test-Assemblies([string]$folder, [System.Collections.IDictionary]$filters) {
     $passed = $true
     foreach ($project in $filters.Keys) {
         $dll = Join-Path $root "tests/$project/bin/$Configuration/$($testProjects[$project])/$project.dll"
         $expression = ($filters[$project] | ForEach-Object { "FullyQualifiedName=$_" }) -join '|'
-        & dotnet test $dll --filter $expression --logger "trx;LogFilePrefix=$project" --logger 'console;verbosity=normal' --results-directory (Join-Path $root "artifacts/test-results/$folder") | ForEach-Object { Write-Host $_ }
+        & dotnet test $dll --filter $expression --logger "trx;LogFilePrefix=$project" --logger 'console;verbosity=normal' --results-directory (Join-Path $root "artifacts/test-results/$folder") -- xUnit.StopOnFail=true | ForEach-Object { Write-Host $_ }
         if ($LASTEXITCODE -ne 0) { $passed = $false }
     }
     return $passed
