@@ -30,7 +30,7 @@ Lo hace `tools/ci/Select-PriorityTests.ps1`, solo, en unos segundos:
 | 5 | Las relacionadas con lo que cambió | Git: clases de prueba que nombran lo que se tocó en `src/` |
 
 - Ninguna se repite dentro de la fase.
-- Hay un tiempo previsto: 4 minutos en total, y 45 segundos para las relacionadas. Lo que no cabe espera a la suite completa. Lo que falló la última vez va siempre.
+- Hay un tiempo previsto: 4 minutos en total, y 45 segundos para las relacionadas. Lo que no cabe espera a la suite completa. Lo que falló la última vez y lo anotado a mano van siempre.
 - **`tests/prioridad.json`** es corto a propósito: solo lo que ni el historial ni git pueden saber. Si nombra una prueba que ya no existe, la compilación se detiene.
 - **El historial** guarda, por prueba, cuánto tarda y cómo le fue en las últimas ejecuciones. Vive en la caché de GitHub. Si se pierde o se daña, solo cambia el orden.
 
