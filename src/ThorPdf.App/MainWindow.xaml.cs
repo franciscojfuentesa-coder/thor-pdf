@@ -1062,8 +1062,8 @@ public partial class MainWindow : Window
         bool redo = (key == Key.Y && modifiers == ModifierKeys.Control) || (key == Key.Z && modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
         if (!(undo || redo) || !(InTextEdit || InImageEdit)) return false;
         if (focus is TextBox { DataContext: TextBlockOverlay }) return false;
-        if (undo && Current is { CanUndo: true } doc) _ = UndoLastAsync(doc);
-        else if (redo && Current is { CanRedo: true } again) _ = RedoLastAsync(again);
+        if (undo && MayUndo && Current is { } doc) _ = InTurnAsync(doc, undo: true);
+        else if (redo && MayRedo && Current is { } again) _ = InTurnAsync(again, undo: false);
         else StatusText.Text = undo ? L.T("No hay cambios para deshacer.") : L.T("No hay nada que rehacer.");
         return true;
     }
@@ -1625,7 +1625,7 @@ public partial class MainWindow : Window
     /// <param name="instead">Si el programa de oficina falla, otra forma de obtener el archivo que se le ofrece a la persona.</param>
     /// <param name="offer">La pregunta con que se ofrece.</param>
     /// <returns>True si el programa de oficina hizo el trabajo.</returns>
-    private async Task<bool> RunOfficeJobAsync(Func<Action<OfficeState>, CancellationToken, Task> job, string title, string status, string target, bool openResult, Func<Task>? instead = null, string offer = "")
+    private async Task<bool> RunOfficeJobAsync(Func<Action<OfficeState, OfficeWatch>, CancellationToken, Task> job, string title, string status, string target, bool openResult, Func<Task>? instead = null, string offer = "")
     {
         bool failed = false;
         _organizing = true;
@@ -1633,7 +1633,7 @@ public partial class MainWindow : Window
         {
             await WorkAsync(title, status + L.T(" (puede tardar un poco la primera vez)"), async (show, ct) =>
             {
-                await job(state => TellOffice(show, state, status), ct);
+                await job((state, watch) => TellOffice(show, state, status, watch.App, watch.Show), ct);
                 return true;
             });
             ShowDone(L.F($"Guardado: {target}"));
@@ -3155,12 +3155,48 @@ public partial class MainWindow : Window
     }
 
     private void UndoAnnotation_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = Current is { CanUndo: true };
+        e.CanExecute = MayUndo;
 
     private async void UndoAnnotation_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (NotePending) return; // se está escribiendo: Ctrl+Z es del cuadro
-        if (Current is { CanUndo: true } doc) await UndoLastAsync(doc);
+        if (MayUndo && Current is { } doc) await InTurnAsync(doc, undo: true);
+    }
+
+    // Lo que todavía se está deshaciendo o rehaciendo.
+    private Task _history = Task.CompletedTask;
+    private int _historyWaiting;
+
+    private bool MayUndo => Current is { } doc && (doc.CanUndo || doc.IsChanging || _historyWaiting > 0);
+    private bool MayRedo => Current is { } doc && (doc.CanRedo || doc.IsChanging || _historyWaiting > 0);
+
+    /// <summary>
+    /// Deshace o rehace de a uno, en el orden en que se pidió. Con una página pesada el motor puede tardar segundos en responder: antes, pulsar Ctrl+Z otra vez mientras tanto
+    /// pedía deshacer lo mismo dos veces, y eso borraba lo que se podía rehacer; y pulsar Ctrl+Y no hacía nada. Lo que se mira para decidir es cómo queda el documento al llegar el turno.
+    /// </summary>
+    private Task InTurnAsync(DocumentViewModel doc, bool undo)
+    {
+        var before = _history;
+        return _history = RunAsync();
+
+        async Task RunAsync()
+        {
+            _historyWaiting++;
+            try
+            {
+                if (!before.IsCompleted || doc.IsChanging || doc.IsDrawing) StatusText.Text = undo ? L.T("Deshaciendo…") : L.T("Rehaciendo…"); // que se note que se recibió
+                try { await before; } catch (Exception) when (before.IsFaulted || before.IsCanceled) { } // ese error ya lo recibió quien lo pidió
+                await doc.ChangesDoneAsync();
+                if (Current != doc) return;
+                if (undo ? !doc.CanUndo : !doc.CanRedo) StatusText.Text = undo ? L.T("No hay cambios para deshacer.") : L.T("No hay nada que rehacer.");
+                else await (undo ? UndoLastAsync(doc) : RedoLastAsync(doc));
+            }
+            finally
+            {
+                _historyWaiting--;
+                CommandManager.InvalidateRequerySuggested();
+            }
+        }
     }
 
     /// <summary>Deshace lo último que se hizo en el documento, sea un comentario o un cambio en la página.</summary>
@@ -3188,11 +3224,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Redo_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = Current is { CanRedo: true };
+    private void Redo_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = MayRedo;
 
     private async void Redo_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (!NotePending && Current is { CanRedo: true } doc) await RedoLastAsync(doc);
+        if (!NotePending && MayRedo && Current is { } doc) await InTurnAsync(doc, undo: false);
     }
 
     /// <summary>Vuelve a hacer lo último que se deshizo: un comentario, un texto o una imagen.</summary>

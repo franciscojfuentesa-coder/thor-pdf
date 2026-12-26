@@ -22,7 +22,12 @@ internal sealed class WorkReport(WorkIndicator view, int run)
     public void Finish(string text) => view.Post(run, () => view.ShowLast(text));
 
     /// <summary>El trabajo está detenido hasta que la persona responda algo en otra ventana.</summary>
-    public void NeedsAnswer(string text) => view.Post(run, () => view.Show(text, 0, 0, last: false, waiting: true));
+    /// <param name="open">El texto del botón que lleva a esa ventana, por si quedó detrás; null si no hay cómo.</param>
+    public void NeedsAnswer(string text, string? open = null, Action? show = null) => view.Post(run, () =>
+    {
+        view.Show(text, 0, 0, last: false, waiting: true);
+        view.Offer(open, show);
+    });
 }
 
 /// <summary>
@@ -37,6 +42,8 @@ public sealed class WorkIndicator : ContentControl
     private readonly TextBlock _text = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _times = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _cancel = new() { Content = L.T("Cancelar"), FontSize = 12, Padding = new Thickness(10, 0, 10, 0), Height = 22, MinHeight = 0, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _open = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Padding = new Thickness(10, 0, 10, 0), Height = 22, MinHeight = 0, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+    private Action? _opens;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly Stopwatch _elapsed = new();
     private CancellationTokenSource? _stop;
@@ -64,6 +71,7 @@ public sealed class WorkIndicator : ContentControl
         _percent.SetResourceReference(TextBlock.ForegroundProperty, "Thor.Text");
         _clock.Tick += (_, _) => UpdateTimes();
         _cancel.Click += (_, _) => Cancel();
+        _open.Click += (_, _) => _opens?.Invoke();
         if (inline)
         {
             (_bar.Width, _bar.Height, _bar.Margin) = (130, 6, new Thickness(0, 0, 8, 0));
@@ -71,9 +79,9 @@ public sealed class WorkIndicator : ContentControl
             _text.TextTrimming = TextTrimming.CharacterEllipsis;
             _times.Margin = new Thickness(10, 0, 0, 0);
             var row = new DockPanel { LastChildFill = true };
-            foreach (var part in new FrameworkElement[] { _bar, _percent, _cancel }) DockPanel.SetDock(part, Dock.Left);
+            foreach (var part in new FrameworkElement[] { _bar, _percent, _open, _cancel }) DockPanel.SetDock(part, Dock.Left);
             DockPanel.SetDock(_times, Dock.Right);
-            foreach (var part in new UIElement[] { _bar, _percent, _cancel, _times, _text }) row.Children.Add(part);
+            foreach (var part in new UIElement[] { _bar, _percent, _open, _cancel, _times, _text }) row.Children.Add(part);
             Content = row;
         }
         else
@@ -83,8 +91,9 @@ public sealed class WorkIndicator : ContentControl
             _times.Margin = new Thickness(0, 6, 0, 0);
             _percent.Margin = new Thickness(10, 0, 0, 0);
             DockPanel.SetDock(_percent, Dock.Right);
-            (_cancel.HorizontalAlignment, _cancel.Margin) = (HorizontalAlignment.Left, new Thickness(0, 8, 0, 0));
-            Content = new StackPanel { Children = { _text, new DockPanel { Children = { _percent, _bar } }, _times, _cancel } };
+            _cancel.Margin = new Thickness(0, 8, 0, 0);
+            _open.Margin = new Thickness(0, 8, 8, 0);
+            Content = new StackPanel { Children = { _text, new DockPanel { Children = { _percent, _bar } }, _times, new WrapPanel { Children = { _open, _cancel } } } };
         }
     }
 
@@ -95,6 +104,7 @@ public sealed class WorkIndicator : ContentControl
     internal double? Fraction => _count.Total > 0 ? (double)_count.Done / _count.Total : null;
     internal ProgressBar Bar => _bar;
     internal Button CancelButton => _cancel;
+    internal Button OpenButton => _open;
 
     /// <summary>Hace el trabajo mostrando su avance. Los errores, y la cancelación, llegan a quien lo pidió.</summary>
     /// <param name="canCancel">Falso si a medias no se puede dejar.</param>
@@ -131,6 +141,7 @@ public sealed class WorkIndicator : ContentControl
             _elapsed.Stop();
             _bar.IsIndeterminate = false; // escondida, la animación seguiría gastando
             Visibility = Visibility.Collapsed;
+            Offer(null, null);
             IsRunning = IsWaiting = false;
         }
     }
@@ -167,8 +178,18 @@ public sealed class WorkIndicator : ContentControl
         }
     }
 
+    /// <summary>El botón que lleva a la ventana que espera a la persona. Mientras está, la barra sobra: no hay avance que mostrar.</summary>
+    internal void Offer(string? text, Action? open)
+    {
+        _opens = open;
+        _open.Content = _open.ToolTip = text;
+        _open.Visibility = open is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_inline) _bar.Visibility = open is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     internal void Show(string text, int done, int total, bool last, bool waiting)
     {
+        if (_opens is not null) Offer(null, null);
         if (total != _count.Total || last != _count.Last || done < _count.Done) (_pace, _paceStart) = (new WorkPace(), _elapsed.Elapsed.TotalSeconds);
         _count = (Math.Clamp(done, 0, Math.Max(0, total)), total, last);
         if (total > 0) _pace.Add(_elapsed.Elapsed.TotalSeconds - _paceStart, done);

@@ -108,9 +108,10 @@ public partial class MainWindow
     }
 
     /// <summary>Lo que hace el programa de oficina, dicho para quien espera.</summary>
-    private static void TellOffice(WorkReport show, OfficeState state, string status)
+    /// <param name="open">Muestra la ventana que espera. Falso si ya no está.</param>
+    internal static void TellOffice(WorkReport show, OfficeState state, string status, OfficeApp app, Func<bool> open)
     {
-        if (state == OfficeState.NeedsAnswer) show.NeedsAnswer(L.T("Office espera su respuesta en otra ventana. Contéstela para continuar."));
+        if (state == OfficeState.NeedsAnswer) show.NeedsAnswer(L.F($"Microsoft {app} requiere una acción suya para continuar."), L.F($"Mostrar ventana de {app}"), () => open());
         else show.Say(state == OfficeState.Idle ? L.T("Office no da señales de avanzar. Puede esperar un poco más o cancelar.") : status);
     }
 

@@ -44,12 +44,25 @@ public sealed class WorkTests : ConversionWindow
         Assert.Equal(0.25, bar.Bar.Value);
         LookTests.Save(w, "139-avance-barra");
 
-        show.NeedsAnswer("Office espera su respuesta en otra ventana.");
+        int shown = 0;
+        MainWindow.TellOffice(show, OfficeState.NeedsAnswer, "convirtiendo…", OfficeApp.Word, () => ++shown > 0);
         WpfThread.Pump();
         Assert.True(bar.IsWaiting);
         Assert.False(bar.Bar.IsIndeterminate); // detenido no se anima
         Assert.Null(bar.Fraction);
+        Assert.Equal("Convertir: Microsoft Word requiere una acción suya para continuar.", bar.Text);
+        Assert.True(bar.OpenButton.IsVisible && bar.CancelButton.IsVisible); // también se puede cancelar
+        Assert.Equal("Mostrar ventana de Word", bar.OpenButton.Content);
+        Press(bar.OpenButton);
+        Press(bar.OpenButton); // las veces que haga falta
+        Assert.Equal(2, shown);
         LookTests.Save(w, "139-avance-espera");
+        MainWindow.TellOffice(show, OfficeState.Working, "convirtiendo…", OfficeApp.Word, () => ++shown > 0);
+        WpfThread.Pump();
+        Assert.False(bar.IsWaiting || bar.OpenButton.IsVisible); // contestada, el botón se va
+        Assert.True(bar.Bar.IsVisible);
+        MainWindow.TellOffice(show, OfficeState.NeedsAnswer, "", OfficeApp.Excel, () => true);
+        Assert.Equal("Mostrar ventana de Excel", bar.OpenButton.Content);
 
         show.Finish("guardando…");
         WpfThread.Pump();
@@ -253,8 +266,8 @@ public sealed class WorkTests : ConversionWindow
         {
             thor.Show();
             var handle = new System.Windows.Interop.WindowInteropHelper(thor).Handle;
-            WpfThread.PumpUntil(() => OfficeWatch.Questions("powershell").Count > 0);
-            var question = OfficeWatch.Questions("powershell").Single();
+            WpfThread.PumpUntil(() => OfficeWatch.OnScreen("powershell").Count > 0);
+            var question = OfficeWatch.OnScreen("powershell").Single();
             void Cover()
             {
                 foreach (int level in new[] { -1, -2 }) SetWindowPos(handle, level, 0, 0, 0, 0, 0x13);
@@ -278,6 +291,124 @@ public sealed class WorkTests : ConversionWindow
             if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
         }
     });
+
+    /// <summary>
+    /// Como en un equipo de verdad: THOR es el programa que se está usando, y la pregunta del otro es de un tipo de ventana que no se conoce. Hasta la beta.7 no se la veía, y por
+    /// eso tampoco se avisaba ni se la traía adelante.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(true, "minimizada")]
+    [InlineData(true, "fuera")]
+    [InlineData(false, "")]
+    public void AQuestionOfAnUnknownKind_ComesForward_WhileThorIsInUse(bool known, string where)
+    {
+        const string Script = "Add-Type -AssemblyName System.Windows.Forms; $o=New-Object System.Windows.Forms.Form; [void]$o.Handle; $d=New-Object System.Windows.Forms.Form; $d.Text='Microsoft Word'; "
+            + "$d.Width=360; $d.Height=220; $d.StartPosition='CenterScreen'; $d.ShowInTaskbar=$false; [void]$d.ShowDialog($o)";
+        using var other = Process.Start(new ProcessStartInfo("powershell", $"-NoProfile -Command \"{Script}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        Window thor = null!;
+        Point middle = default;
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            while (OfficeWatch.OnScreen("powershell").Count == 0)
+            {
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(40), "No apareció la pregunta.");
+                Thread.Sleep(50);
+            }
+            var question = OfficeWatch.OnScreen("powershell").Single();
+            WpfThread.Run(() =>
+            {
+                thor = new Window { Title = "THOR ficticio", Width = 900, Height = 650, WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                thor.Show();
+                WpfThread.Pump();
+                middle = thor.PointToScreen(new Point(60, 200));
+            });
+            void Use()
+            {
+                RealInput.Click(middle);
+                WaitFor(() => RealInput.ActiveProcess() == Environment.ProcessId, "THOR no quedó activo.");
+            }
+            void WaitFor(Func<bool> done, string what)
+            {
+                var since = Stopwatch.StartNew();
+                while (!done())
+                {
+                    Assert.True(since.Elapsed < TimeSpan.FromSeconds(10), what);
+                    Thread.Sleep(50);
+                }
+            }
+            var watch = known ? new OfficeWatch(other.Id, OfficeApp.Word) : new OfficeWatch(OfficeWatch.Unknown, OfficeApp.Word, new HashSet<IntPtr>(), "powershell");
+            OfficeState Look() { var state = OfficeState.Working; WpfThread.Run(() => state = watch.Look()); return state; }
+
+            Use();
+            Assert.True(OfficeWatch.IsCovered(question)); // lo que se veía en la beta.7
+            WaitFor(() => Look() == OfficeState.NeedsAnswer, "No se vio la pregunta.");
+            WaitFor(() => RealInput.ActiveProcess() == other.Id, "La pregunta no recibió el teclado la primera vez.");
+            Assert.False(OfficeWatch.IsCovered(question));
+
+            // Volver a THOR: la pregunta queda a la vista, pero no se le quita el teclado a nadie una y otra vez.
+            Use();
+            for (int i = 0; i < 4; i++)
+            {
+                Assert.Equal(OfficeState.NeedsAnswer, Look());
+                Assert.False(OfficeWatch.IsCovered(question));
+                Assert.Equal(Environment.ProcessId, RealInput.ActiveProcess());
+                Thread.Sleep(100);
+            }
+
+            if (where == "minimizada") ShowWindow(question, 6);
+            if (where == "fuera") SetWindowPos(question, 0, -20000, -20000, 0, 0, 0x15);
+            Use();
+            bool shown = false;
+            WpfThread.Run(() => shown = watch.Show()); // el botón «Mostrar ventana de Word»
+            Assert.True(shown);
+            WaitFor(() => RealInput.ActiveProcess() == other.Id, "El botón no llevó a la pregunta.");
+            Assert.False(OfficeWatch.IsCovered(question));
+            Assert.True(IsWindowOnScreen(question));
+
+            // Cancelar desde THOR la contesta, sin cerrar el programa a la fuerza.
+            Assert.False(watch.Close());
+            Assert.False(other.HasExited);
+            watch.DismissQuestions();
+            Assert.True(other.WaitForExit(20_000), "La pregunta sigue abierta.");
+            WpfThread.Run(() => shown = watch.Show());
+            Assert.False(shown); // ya no está
+        }
+        finally
+        {
+            WpfThread.Run(() => thor?.Close());
+            if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint otherwise);
+    private static bool IsWindowOnScreen(IntPtr window) => !IsIconic(window) && MonitorFromWindow(window, 0) != IntPtr.Zero;
+
+    /// <summary>Un diálogo que ya estaba al empezar es de la persona: no se lo trae ni se lo cierra.</summary>
+    [Fact]
+    public void AQuestionThatWasAlreadyThere_IsLeftAlone()
+    {
+        using var other = Process.Start(new ProcessStartInfo("powershell", "-NoProfile -Command \"(New-Object -ComObject WScript.Shell).Popup('Pregunta ficticia', 60, 'Microsoft Word')\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            while (OfficeWatch.OnScreen("powershell").Count == 0 && clock.Elapsed < TimeSpan.FromSeconds(40)) Thread.Sleep(50);
+            var before = OfficeWatch.OnScreen("powershell");
+            Assert.Single(before);
+            var watch = new OfficeWatch(OfficeWatch.Unknown, OfficeApp.Word, before, "powershell");
+            for (int i = 0; i < 3; i++) Assert.Equal(OfficeState.Working, watch.Look());
+            Assert.False(watch.Show());
+            watch.DismissQuestions();
+            Assert.False(other.WaitForExit(1500), "Se cerró un diálogo de la persona.");
+        }
+        finally
+        {
+            if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
+        }
+    }
 
     // ---------------------------------------------------------------- Imprimir
 

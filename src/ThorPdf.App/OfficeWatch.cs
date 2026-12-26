@@ -19,9 +19,11 @@ public enum OfficeState
 /// <summary>
 /// Vigila el programa de oficina que abrió THOR. Word pregunta siempre antes de convertir un PDF, aunque se le pida no preguntar, y Windows deja esa ventana detrás de la de
 /// THOR: parecía que nada pasaba. Aquí se la busca, se la trae adelante y se distingue trabajar, esperar una respuesta y estar detenido.
+/// No basta con conocer el tipo de cada ventana de Office, que cambia entre versiones: con uno desconocido no se avisaba ni se la traía. Office se abre sin ventana, así
+/// que cualquiera que quede en pantalla y no sea un documento necesita a la persona.
 /// </summary>
 /// <param name="process">Solo el que abrió THOR: los demás son de la persona y no se tocan. <see cref="Unknown"/> si no se sabe cuál es.</param>
-/// <param name="before">Las preguntas que ya estaban en pantalla al empezar. Solo importan si no se sabe cuál es el programa.</param>
+/// <param name="before">Las ventanas de ese programa que ya estaban en pantalla al empezar: son de la persona.</param>
 /// <param name="name">El nombre del programa, si no es el de <paramref name="app"/> (en las pruebas).</param>
 internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPtr>? before = null, string? name = null)
 {
@@ -46,31 +48,98 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
     /// <summary>Cuánto lleva sin dar señales de trabajo.</summary>
     public TimeSpan Quiet => Stopwatch.GetElapsedTime(_usedAt);
 
+    /// <summary>El programa de oficina, para decirlo por su nombre.</summary>
+    public OfficeApp App => app;
+
+    /// <summary>La pregunta que espera respuesta, si hay una.</summary>
+    private IntPtr _question;
+
+    /// <summary>Desde cuándo está en pantalla cada ventana de un tipo que no se conoce: una que aparece y se va sola no es una pregunta.</summary>
+    private readonly Dictionary<IntPtr, long> _since = [];
+    internal static readonly TimeSpan StaysFor = TimeSpan.FromSeconds(1);
+
     /// <summary>Si la ventana es una pregunta del programa, y no un documento de la persona.</summary>
     internal static bool IsQuestion(string className) => className is "#32770" or "NUIDialog" or "bosa_sdm_msword" or "bosa_sdm_XL9" or "bosa_sdm_Mso96";
 
     /// <summary>Una ventana donde la persona podría tener un documento suyo. Las que no se conocen cuentan como tales: ante la duda, no se cierra nada.</summary>
-    internal static bool IsDocument(string className) => !IsQuestion(className) && className is not ("MsoSplash" or "tooltips_class32" or "MsoCommandBarPopup" or "IME" or "MSCTFIME UI");
+    internal static bool IsDocument(string className) => !IsQuestion(className) && className is not ("MsoSplash" or "tooltips_class32" or "MsoCommandBarPopup" or "IME" or "MSCTFIME UI"
+        or "MSO_BORDEREFFECT_WINDOW_CLASS" or "SysShadow" or "Net UI Tool Window" or "Net UI Tool Window Layered");
+
+    /// <summary>Las ventanas principales, donde se ven los documentos.</summary>
+    private static bool IsMain(string className) => className is "OpusApp" or "XLMAIN" or "PPTFrameClass" or "PP12FrameClass" or "PPTFrame";
+
+    /// <summary>Deja detenida a la ventana de la que depende: es un diálogo, aunque no se conozca su tipo. Un documento nunca es así.</summary>
+    private static bool IsModal(IntPtr window) => GetWindow(window, GW_OWNER) is var owner && owner != IntPtr.Zero && !IsWindowEnabled(owner);
 
     public OfficeState Look(bool bringForward = true)
     {
         if (!Known)
         {
-            var asking = Questions(name ?? OfficeConverter.ProcessName(app)).FirstOrDefault(q => before?.Contains(q) != true);
-            if (asking == IntPtr.Zero) return OfficeState.Working;
-            if (bringForward) KeepForward(asking);
+            _question = Asking(WindowsOf(name ?? OfficeConverter.ProcessName(app)));
+            if (_question == IntPtr.Zero) return OfficeState.Working;
+            if (bringForward) KeepForward(_question);
             return OfficeState.NeedsAnswer;
         }
         var used = Cpu(process) + (Reflow is { } reflow ? Cpu(reflow) : TimeSpan.Zero);
         if (used > _used + TimeSpan.FromMilliseconds(30) || _used == TimeSpan.MinValue) (_used, _usedAt) = (used, Stopwatch.GetTimestamp());
 
-        if (Windows().FirstOrDefault(w => IsQuestion(w.Class)).Handle is var question && question != IntPtr.Zero)
+        _question = Asking(Windows());
+        // Si el que abrió THOR está quieto y no muestra nada, la pregunta puede haber quedado en otro del mismo programa.
+        if (_question == IntPtr.Zero && (_elsewhere || Quiet > LooksElsewhere))
+        {
+            _question = Asking(WindowsOf(name ?? OfficeConverter.ProcessName(app)));
+            _elsewhere |= _question != IntPtr.Zero;
+        }
+        if (_question != IntPtr.Zero)
         {
             _usedAt = Stopwatch.GetTimestamp(); // esperar a la persona no es estar detenido
-            if (bringForward) KeepForward(question);
+            if (bringForward) KeepForward(_question);
             return OfficeState.NeedsAnswer;
         }
         return Quiet > QuietFor ? OfficeState.Idle : OfficeState.Working;
+    }
+
+    private static readonly TimeSpan LooksElsewhere = TimeSpan.FromSeconds(3);
+    private bool _elsewhere;
+
+    /// <summary>La ventana que espera a la persona. Las de tipo conocido, enseguida; las demás, si siguen ahí un momento después.</summary>
+    private IntPtr Asking(List<(IntPtr Handle, string Class)> windows)
+    {
+        windows.RemoveAll(w => before?.Contains(w.Handle) == true);
+        if (windows.FirstOrDefault(w => IsQuestion(w.Class)).Handle is var known && known != IntPtr.Zero) return known;
+        long now = Stopwatch.GetTimestamp();
+        IntPtr found = IntPtr.Zero;
+        foreach (var (window, type) in windows)
+        {
+            // Sin saber cuál es el programa que abrió THOR, solo valen los diálogos: lo demás puede ser de la persona.
+            if (!IsDocument(type) || IsMain(type) || !IsReadable(window) || (!IsModal(window) && !(Known && OwnerOf(window) == process))) continue;
+            _since.TryAdd(window, now);
+            if (found == IntPtr.Zero && Stopwatch.GetElapsedTime(_since[window]) >= StaysFor) found = window;
+        }
+        return found;
+    }
+
+    /// <summary>Del tamaño de algo que se pueda leer y contestar. Minimizada no tiene su tamaño, pero sigue esperando.</summary>
+    private static bool IsReadable(IntPtr window) => IsIconic(window) || GetWindowRect(window, out var r) && r.Right - r.Left >= 160 && r.Bottom - r.Top >= 80;
+
+    /// <summary>
+    /// La persona pidió verla con un botón de THOR. Windows solo deja pasar el teclado a otro programa a quien acaba de recibir un clic: este es el momento. También se la
+    /// restaura si está minimizada y se la acerca si quedó fuera de las pantallas.
+    /// </summary>
+    /// <returns>Falso si ya no hay ninguna.</returns>
+    public bool Show()
+    {
+        if (!IsWindow(_question) || !IsWindowVisible(_question)) Look(bringForward: false);
+        if (_question == IntPtr.Zero) return false;
+        _raised.Add(_question);
+        if (IsIconic(_question)) ShowWindow(_question, SW_RESTORE);
+        if (MonitorFromWindow(_question, 0) == IntPtr.Zero && GetWindowRect(GetForegroundWindow(), out var here) && GetWindowRect(_question, out var r))
+        {
+            SetWindowPos(_question, IntPtr.Zero, (here.Left + here.Right - r.Right + r.Left) / 2, (here.Top + here.Bottom - r.Bottom + r.Top) / 2, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER);
+        }
+        Raise(_question);
+        if (!SetForegroundWindow(_question)) FlashWindow(_question, true);
+        return true;
     }
 
     /// <summary>
@@ -79,9 +148,17 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
     /// </summary>
     private void KeepForward(IntPtr question)
     {
+        // Solo queda fija encima si no bastó con subirla, y nunca sobre un programa que no sea THOR ni Office.
+        if (_fixed == question && OwnerOf(GetForegroundWindow()) is var active && active != Environment.ProcessId && active != OwnerOf(question))
+        {
+            SetWindowPos(question, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            _fixed = IntPtr.Zero;
+        }
         if (_raised.Add(question)) BringForward(question);
-        else if (IsCovered(question)) Raise(question);
+        else if (_fixed != question && IsCovered(question)) Raise(question);
     }
+
+    private IntPtr _fixed;
 
     /// <summary>Si alguna ventana de THOR está por encima. Las de Windows van de adelante hacia atrás.</summary>
     internal static bool IsCovered(IntPtr question)
@@ -98,27 +175,34 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
         return covered;
     }
 
-    /// <summary>Las preguntas que hay en pantalla de todos los programas con ese nombre.</summary>
-    internal static HashSet<IntPtr> Questions(string name)
+    /// <summary>Las ventanas que hay en pantalla de todos los programas con ese nombre.</summary>
+    internal static HashSet<IntPtr> OnScreen(string name) => [.. WindowsOf(name).Select(w => w.Handle)];
+
+    private static List<(IntPtr Handle, string Class)> WindowsOf(string name)
     {
-        var found = new HashSet<IntPtr>();
+        var found = new List<(IntPtr, string)>();
         foreach (var p in Process.GetProcessesByName(name))
         {
-            using (p) found.UnionWith(Windows(p.Id).Where(w => IsQuestion(w.Class)).Select(w => w.Handle));
+            using (p) found.AddRange(Windows(p.Id));
         }
         return found;
     }
 
-    /// <summary>Cierra la pregunta como si se hubiera pulsado Cancelar: así Word suelta el documento y termina por su cuenta.</summary>
+    /// <summary>
+    /// Cierra la pregunta como si se hubiera pulsado Cancelar: así Word suelta el documento y termina por su cuenta. Si no se sabe qué programa abrió THOR, solo la que se estaba
+    /// mostrando y si es un aviso del propio programa: los demás diálogos pueden ser de un documento de la persona.
+    /// </summary>
     public void DismissQuestions()
     {
-        foreach (var window in Windows().Where(w => IsQuestion(w.Class))) PostMessage(window.Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        if (_question != IntPtr.Zero && OwnerOf(_question) != process && TitleOf(_question) == $"Microsoft {app}") PostMessage(_question, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
+        if (!Known) return;
+        foreach (var window in Windows().Where(w => IsQuestion(w.Class) || (IsDocument(w.Class) && !IsMain(w.Class) && IsModal(w.Handle)))) PostMessage(window.Handle, WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
 
     /// <summary>Lo termina, salvo que muestre un documento: la persona pudo abrir el suyo en ese mismo programa.</summary>
     public bool Close()
     {
-        bool closed = !Windows().Any(w => IsDocument(w.Class)) && Kill(process, OfficeConverter.ProcessName(app));
+        bool closed = !Windows().Any(w => IsDocument(w.Class) && !(IsModal(w.Handle) && !IsMain(w.Class))) && Kill(process, OfficeConverter.ProcessName(app));
         if (closed && Reflow is { } reflow) Kill(reflow, ReflowProcess);
         return closed;
     }
@@ -174,23 +258,40 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
     /// Encima de THOR siempre. El teclado, solo si se estaba usando THOR: quien se fue a otro programa no quiere que una ventana le salte mientras escribe; a THOR se le
     /// enciende el botón de la barra de tareas.
     /// </summary>
-    private static void BringForward(IntPtr question)
+    private void BringForward(IntPtr question)
     {
-        _ = GetWindowThreadProcessId(GetForegroundWindow(), out uint active);
-        bool here = active == Environment.ProcessId;
+        // Si no hay ninguna activa (pasa un instante cuando Word abre), tampoco se le quita el teclado a nadie.
+        bool here = OwnerOf(GetForegroundWindow()) is var active && (active == Environment.ProcessId || active == 0);
         Raise(question);
         if (here) SetForegroundWindow(question);
         else FlashWindow(question, true);
     }
 
     /// <summary>Fija encima y se suelta: Windows no deja pasar adelante de otra forma una ventana de otro programa.</summary>
-    private static void Raise(IntPtr question)
+    private void Raise(IntPtr question)
     {
         SetWindowPos(question, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         SetWindowPos(question, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (!IsCovered(question)) return;
+        SetWindowPos(question, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        _fixed = question;
     }
 
-    private const uint WM_CLOSE = 0x0010, SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010;
+    private static string TitleOf(IntPtr window)
+    {
+        var title = new StringBuilder(128);
+        _ = GetWindowText(window, title, title.Capacity);
+        return title.ToString();
+    }
+
+    private static int OwnerOf(IntPtr window)
+    {
+        _ = GetWindowThreadProcessId(window, out uint owner);
+        return (int)owner;
+    }
+
+    private const uint WM_CLOSE = 0x0010, SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010, SWP_NOZORDER = 0x0004, GW_OWNER = 4;
+    private const int SW_RESTORE = 9;
     private const int GWL_EXSTYLE = -20, WS_EX_TOPMOST = 0x8;
     private static readonly IntPtr HWND_TOPMOST = -1, HWND_NOTOPMOST = -2;
 
@@ -204,11 +305,17 @@ internal sealed class OfficeWatch(int process, OfficeApp app, IReadOnlySet<IntPt
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowFound found, IntPtr state);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint which);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint otherwise);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int length);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder title, int length);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern bool FlashWindow(IntPtr window, bool invert);
