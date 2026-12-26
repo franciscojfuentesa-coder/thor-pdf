@@ -8,11 +8,11 @@ Actualizado el 2026-12-26. Actualizar al cerrar cada versión.
 | Rama y commit | `main`, etiqueta `v1.3.6`: fusión del pull request [#17](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/17) |
 | Compilación | La de `main` que creó la etiqueta. La revisada antes por Francisco: [51715028753](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51715028753), 543 de 543 pruebas |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
-| Microsoft Store | Pública: **1.3.6** (confirmado por Francisco el 2026-12-26). Hay un [canal privado](distribucion-privada.md) para betas: Francisco instaló y probó desde ahí la 1.3.9-beta.7 (`1.3.7.0`). La 1.3.9-beta.8 (`1.3.8.0`) está compilada y sin enviar. Lo envía Francisco |
+| Microsoft Store | Pública: **1.3.6** (confirmado por Francisco el 2026-12-26). Hay un [canal privado](distribucion-privada.md) para betas: Francisco instaló y probó desde ahí la 1.3.9-beta.7 (`1.3.7.0`). La 1.3.9-beta.8 (`1.3.8.0`) y la beta.9 (`1.3.9.0`) están compiladas; no consta que se hayan enviado. Lo envía Francisco |
 | Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas |
 | **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [667 de 667 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51768588852). |
 | **También en revisión** | **1.3.8-beta.3**, con sus tres betas, en el pull request [#20](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/20), rama `claude/windows-1.3.8`. Incluye la 1.3.7. Sin fusionar ni publicar. [813 de 813 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51770611764) |
-| **Y también en revisión** | **1.3.9-beta.8** en el pull request [#21](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/21), rama `claude/windows-1.3.9`. Incluye la 1.3.7 y la 1.3.8. Sin fusionar ni publicar. [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977426977): 1.124 de 1.124 pruebas. Faltan las [10 pruebas manuales](pruebas/resultados-1.3.9-beta8.md#pruebas-manuales). La 1.4 no está empezada |
+| **Y también en revisión** | **1.3.9-beta.9** en el pull request [#21](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/21), rama `claude/windows-1.3.9`. Incluye la 1.3.7 y la 1.3.8. Sin fusionar ni publicar. [Compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51989768734): 1.152 de 1.152 pruebas. Faltan las [7 pruebas manuales](pruebas/resultados-1.3.9-beta9.md#pruebas-manuales). La 1.4 no está empezada |
 | Android | Experimental, sin publicar: pull request [#19](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/19), rama `claude/android-experimental`. Versión `0.1.0-experimental.2`, con el código de la 1.3.9: se fusiona después de Windows |
 
 La 1.3.5 se probó como 1.3.1 (betas 1 a 5 y una rc.1 anterior a los comentarios) y salió como 1.3.5. No hubo una candidata final: entre la beta 5
@@ -27,7 +27,7 @@ comentarios, y comprimir hasta un tamaño comparando antes y después. Resultado
 **La 1.3.9** programa sus 14 puntos: editar cuadros de texto, avisar de fuentes que faltan, rehacer, conversiones a Word, Excel, PowerPoint, texto e imágenes rehechas, OCR por páginas con resultado previo, y traducción por párrafos.
 Resultados y límites: [resultados-1.3.9.md](pruebas/resultados-1.3.9.md) y [conversiones-1.3.9.md](pruebas/conversiones-1.3.9.md). La **beta.6** corrige lo observado a mano en la 1.3.8: compresión, ventanas de Office,
 avance de los trabajos, impresión por páginas y campos de números: [resultados-1.3.9-beta6.md](pruebas/resultados-1.3.9-beta6.md). La **beta.7**, tres fallas vistas al probarla: [resultados-1.3.9-beta7.md](pruebas/resultados-1.3.9-beta7.md).
-La **beta.8**, las que siguieron fallando: la ventana de Word y deshacer un cuadro guardado: [resultados-1.3.9-beta8.md](pruebas/resultados-1.3.9-beta8.md).
+La **beta.8**, las que siguieron fallando: la ventana de Word y deshacer un cuadro guardado: [resultados-1.3.9-beta8.md](pruebas/resultados-1.3.9-beta8.md). La **beta.9**, los rectángulos que quedaban al mover un cuadro, y la [compilación por fases](integracion-continua.md): [resultados-1.3.9-beta9.md](pruebas/resultados-1.3.9-beta9.md).
 
 ## Los 67 puntos, de la 1.3.6 a la 1.3.9
 
@@ -122,7 +122,8 @@ Defectos encontrados al preparar la 1.3.9, y desde cuándo: [resultados](pruebas
 
 ## Validaciones pendientes
 
-- [ ] La 1.3.9-beta.8: [10 pruebas](pruebas/resultados-1.3.9-beta8.md#pruebas-manuales) de lo corregido.
+- [ ] La 1.3.9-beta.9: [7 pruebas](pruebas/resultados-1.3.9-beta9.md#pruebas-manuales) de lo corregido.
+- [ ] De las [10 de la beta.8](pruebas/resultados-1.3.9-beta8.md#pruebas-manuales), Francisco informó la exportación a Word, aprobada, y los rectángulos, corregidos en la beta.9. Del resto no dijo nada: la ventana de Word delante de THOR, cancelar, Excel y PowerPoint.
 - [x] La 1.3.9-beta.7, en Windows 11 con Office 2021: [todo aprobado, salvo tres pruebas](pruebas/resultados-1.3.9-beta7.md#resultado-de-las-pruebas-manuales) que se corrigen en la beta.8. Francisco, 2026-12-26.
 - [x] La 1.3.7 y la 1.3.8, juntas en la 1.3.8-beta.3: 53 de 53 ejecutadas, 45 bien, 7 con observaciones y 1 fallida. [Qué pasó con cada una](pruebas/resultados-1.3.9-beta6.md#incidencias).
 - [x] Saber qué falló en la prueba `TheMode_IsAsked_AndRemembered`: las ventanas ya cerradas seguían recogiendo la memoria ([detalle](pruebas/resultados-1.3.9-beta8.md#3-las-pruebas-intermitentes)).

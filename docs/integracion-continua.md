@@ -75,4 +75,8 @@ En el resumen de la página de GitHub, falle o no: tiempo de cada fase y total, 
 | `tools/ci/Test-Package.ps1` | Comprueba el ZIP: huella, contenido y versión. Abre un PDF ficticio con el programa que lleva adentro |
 | `tests/prioridad.json` | Lo anotado a mano |
 
+**Lo que cuesta:** una compilación sin fallos tarda unos 5 minutos más, los de la fase 2. A cambio, un fallo entre las prioritarias se sabe en 2 o 3 minutos, y no en 20 o más.
+
+Una compilación no sirve para comparar velocidad con otra: la máquina de GitHub cambia, y la misma prueba puede tardar casi el doble. Para eso, las dos versiones en la misma máquina, alternadas.
+
 Mediciones de antes y después: [resultados de la beta.9](pruebas/resultados-1.3.9-beta9.md#tiempos-de-compilación).
