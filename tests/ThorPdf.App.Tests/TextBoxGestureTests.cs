@@ -53,7 +53,7 @@ public sealed class TextBoxGestureTests : ConversionWindow
             page.Undo();
             page.AssertClean($"Con Ctrl+Z número {i + 1}");
         }
-        Assert.Equal(empty, page.Look()); // la página, idéntica a como se abrió
+        LivePage.AssertSame(empty, page.Look(), "Al deshacer todo"); // la página, idéntica a como se abrió
     }
 
     [Theory]
@@ -209,13 +209,13 @@ public sealed class TextBoxGestureTests : ConversionWindow
             page.WaitFor(() => page.Doc.CanUndo && !page.Doc.IsChanging && !page.Doc.CanRedo, $"No se pudo {what}.");
             page.AssertClean($"Al {what}");
             var now = page.Look();
-            Assert.NotEqual(states[^1], now);
+            Assert.NotNull(LivePage.Difference(states[^1], now));
             page.Undo();
             page.AssertClean($"Al deshacer {what}");
-            Assert.Equal(states[^1], page.Look());
+            LivePage.AssertSame(states[^1], page.Look(), $"Al deshacer {what}");
             page.Redo();
             page.AssertClean($"Al rehacer {what}");
-            Assert.Equal(now, page.Look());
+            LivePage.AssertSame(now, page.Look(), $"Al rehacer {what}");
             states.Add(now);
         }
         LivePage.Box Only() => page.Boxes().Single();
@@ -242,7 +242,7 @@ public sealed class TextBoxGestureTests : ConversionWindow
         Assert.True(sized.W > moved.W + 0.03, $"{moved} → {sized}");
         Step("eliminar", () => WpfThread.Run(() => WpfThread.Wait(page.Doc.DeleteCommentAsync(page.Doc.PageAnnotations(page.Doc.Pages[0])!.Single()))));
         Assert.Empty(page.Boxes());
-        Assert.Equal(states[0].Seen, states[^1].Seen); // sin el cuadro, la página se ve como al abrirla
+        LivePage.AssertSame(states[0], states[^1], "Al eliminarlo"); // sin el cuadro, la página se ve como al abrirla
 
         // Hacia atrás y hacia adelante, dos veces, mirando cada estado.
         for (int round = 0; round < 2; round++)
@@ -250,13 +250,13 @@ public sealed class TextBoxGestureTests : ConversionWindow
             for (int i = states.Count - 2; i >= 0; i--)
             {
                 page.Undo();
-                Assert.Equal(states[i], page.Look());
+                LivePage.AssertSame(states[i], page.Look(), $"Vuelta {round + 1}, hacia atrás hasta {i}");
             }
             Assert.False(page.Ui(() => page.Doc.CanUndo));
             for (int i = 1; i < states.Count; i++)
             {
                 page.Redo();
-                Assert.Equal(states[i], page.Look());
+                LivePage.AssertSame(states[i], page.Look(), $"Vuelta {round + 1}, hacia adelante hasta {i}");
             }
             Assert.False(page.Ui(() => page.Doc.CanRedo));
             page.AssertClean("Después de recorrer todo");
@@ -265,10 +265,10 @@ public sealed class TextBoxGestureTests : ConversionWindow
         // Y sin esperar a ver el efecto de cada una.
         for (int i = 0; i < 5; i++) RealInput.WithControl(RealInput.Z);
         page.WaitFor(() => !page.Doc.CanUndo && page.Doc.CanRedo && !page.Doc.IsChanging, "No se deshizo todo.");
-        Assert.Equal(states[0], page.Look());
+        LivePage.AssertSame(states[0], page.Look(), "Al deshacer todo sin esperar");
         for (int i = 0; i < 4; i++) RealInput.WithControl(RealInput.Y);
         page.WaitFor(() => page.Doc.CanUndo && !page.Doc.IsChanging && page.Doc.PageAnnotations(page.Doc.Pages[0]) is [{ } box] && Math.Abs(box.Bounds.Width - sized.W) < 0.002, "No se rehízo todo menos eliminar.");
-        Assert.Equal(states[4], page.Look());
+        LivePage.AssertSame(states[4], page.Look(), "Al rehacer sin esperar");
         page.AssertClean("Al terminar");
 
         // En el archivo, solo el cuadro: ni copias ni nada provisional.
