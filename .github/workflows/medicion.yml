@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [todo-1, todo-2, todo-3, todo-4, todo-5, trad-1, trad-2]
+        parte: [todo-1, todo-2, todo-3, todo-4]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
