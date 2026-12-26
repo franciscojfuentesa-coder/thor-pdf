@@ -4,7 +4,19 @@ Fecha: 2026-12-26. Rama `claude/windows-1.3.9`, a partir de la beta.8. **Sin fus
 
 ## Compilación
 
-Pendiente: se completa con la compilación final de esta beta.
+[Compilación de GitHub](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51989768734), commit `93433bd`: **1.152 de 1.152 pruebas** (439 de lógica, 324 del motor y 389 de la ventana), más la autoprueba de aislamiento con el motor del paquete. Ninguna fallida ni omitida.
+
+Sin vulnerabilidades conocidas en los paquetes de NuGet ni en los componentes de la SBOM (Grype, base del 2026-12-26).
+
+| | Portable | Paquete de la Store |
+|---|---|---|
+| Descarga, con sesión de GitHub | [thor-pdf-portable](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51989768734/artifacts/17929251949) | [thor-pdf-store](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51989768734/artifacts/17929282150) |
+| Archivo que va adentro | `THOR-PDF-1.3.9-beta.9-win-x64-portable.zip` | `THOR-PDF-1.3.9-beta.9-store-1.3.9.0.msix`, 138.979.622 bytes |
+| SHA-256 de ese archivo | `f4555a97ec4f3fc030e974a6d3c357bad9bcd45df3000b3c140747e85f6e9b54` | `2d0755eb2f49b1f4dad647a18cf0ddaa0148cebb2d695d2150ccd19cce1bf6df` |
+| Interna y visible | — | `1.3.9.0` y `1.3.9-beta.9` |
+| Firma | Sin firma | Sin firma: la pone Microsoft. Identidad, editor y capacidad, los mismos de la beta.8 |
+
+El ZIP se descomprimió en GitHub y se abrió con él un PDF ficticio: 1,8 segundos hasta mostrarlo.
 
 ## 1. Los rectángulos azules
 

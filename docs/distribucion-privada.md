@@ -27,7 +27,7 @@ figura como pública.
 | **1.3.9.0** | **1.3.9-beta.9** | Privada |
 | 1.3.10.0, reservado | 1.3.9 definitiva. Si antes hay otra beta, lo toma ella y la definitiva usa el siguiente | Pública y privada |
 
-El de la 1.3.9-beta.7 está en [esta compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000), con su SHA-256 en [resultados](pruebas/resultados-1.3.9-beta7.md). El de la 1.3.9-beta.8, en [esta otra](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977426977), con el suyo en [sus resultados](pruebas/resultados-1.3.9-beta8.md). **No use un MSIX de la beta.6 o anterior:** también llevan `1.3.9.0`, que ahora es de la beta.9. Ninguno se envió a Microsoft, así que el número está libre.
+El de la 1.3.9-beta.7 está en [esta compilación](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51897596000), con su SHA-256 en [resultados](pruebas/resultados-1.3.9-beta7.md). El de la 1.3.9-beta.8, en [esta otra](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977426977), con el suyo en [sus resultados](pruebas/resultados-1.3.9-beta8.md). El de la 1.3.9-beta.9, en [esta](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51989768734), con el suyo en [sus resultados](pruebas/resultados-1.3.9-beta9.md#compilación). **No use un MSIX de la beta.6 o anterior:** también llevan `1.3.9.0`, que ahora es de la beta.9. Ninguno se envió a Microsoft, así que el número está libre.
 
 La definitiva saldrá como `1.3.10.0` y se seguirá viendo 1.3.9. Si hay más betas, sale con un número mayor. Quedan más de 65.000 números antes de la 1.4.0.
 
