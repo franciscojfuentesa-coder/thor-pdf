@@ -228,6 +228,8 @@ anterior, si lo había, queda como estaba.
 Si Office necesita que usted responda algo, su ventana pasa adelante y el avance de THOR dice que lo está esperando. Al convertir un PDF a Word, Word pregunta siempre si puede hacerlo: pulse Aceptar. En ese mismo mensaje puede
 marcar «No volver a mostrar».
 
+Un archivo con contraseña no se convierte: ábralo con su programa, quítele la contraseña, guárdelo y vuelva a convertirlo.
+
 ## Ver el avance
 
 Lo que toma un rato aparece abajo a la izquierda: qué se está haciendo, la página, el porcentaje, el tiempo y «Cancelar». Si la barra se mueve sin porcentaje es porque el otro programa no dice cuánto lleva. Al terminar lo confirma y

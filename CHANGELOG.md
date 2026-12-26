@@ -2,6 +2,21 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.7] — 2026-12-26
+
+Versión de prueba, sin publicar. Corrige lo que Francisco observó al probar la beta.6.
+
+### Corregido
+
+- **Office con contraseña a PDF:** en vez de un error técnico, un aviso dice que el archivo tiene contraseña, qué hacer y que el original no cambió. El detalle técnico solo se puede copiar. En los formatos actuales se sabe
+  antes de abrir Office; antes, PowerPoint podía quedarse preguntando.
+- **La pregunta de Word** podía volver a quedar debajo de THOR, y no pasaba adelante si Windows ya tenía un Word abierto de antes.
+- **Ctrl+Z y Ctrl+Y con cuadros de texto guardados:** si el teclado había quedado en el número de página o en la búsqueda, los recibía esa casilla y no el documento. Y al editar el cuadro, un Ctrl+Z de más lo dejaba vacío.
+
+### Cambiado
+
+- El detalle técnico de un error dice la versión completa, con el número de beta.
+
 ## [1.3.9-beta.6] — 2026-12-25
 
 Versión de prueba, sin publicar. Corrige lo observado por Francisco en las 53 pruebas manuales de la 1.3.8-beta.3.

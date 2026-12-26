@@ -20,6 +20,9 @@ public enum OfficeEngine
 
 public sealed class OfficeNotInstalledException(string app) : Exception(L.F($"No se encontró Microsoft {app} en este equipo."));
 
+/// <summary>El documento de Office pide contraseña para abrirse.</summary>
+public sealed class OfficePasswordException(Exception? inner = null) : Exception(L.T("El archivo de Office tiene contraseña para abrirlo."), inner);
+
 /// <summary>
 /// Conversiones con el Microsoft Office instalado (automatización COM). THOR no interpreta el documento de Office:
 /// lo abre la propia aplicación de Office, en una instancia nueva e invisible, con las macros forzadas a desactivadas
@@ -52,6 +55,44 @@ public static class OfficeConverter
         if (PowerPointExtensions.Contains(ext)) return OfficeApp.PowerPoint;
         return null;
     }
+
+    private static readonly string[] ZipExtensions = [".docx", ".docm", ".xlsx", ".xlsm", ".pptx", ".pptm"];
+
+    /// <summary>
+    /// Si un documento de Office actual está cifrado con contraseña. Sin ella es un ZIP; con ella, Office lo guarda dentro de un contenedor antiguo, en una parte llamada
+    /// «EncryptedPackage». Solo se mira si está ese nombre: así se avisa sin abrir Office, y PowerPoint, que no se puede probar con una contraseña, no la pregunta.
+    /// </summary>
+    internal static bool NeedsPassword(string path)
+    {
+        if (!ZipExtensions.Contains(Path.GetExtension(path).ToLowerInvariant())) return false;
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            byte[] name = System.Text.Encoding.Unicode.GetBytes("EncryptedPackage"), buffer = new byte[256 * 1024];
+            int kept = file.ReadAtLeast(buffer, 8, throwOnEndOfStream: false);
+            if (!buffer.AsSpan(0, kept).StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) return false;
+            while (true)
+            {
+                if (buffer.AsSpan(0, kept).IndexOf(name) >= 0) return true;
+                int tail = Math.Min(kept, name.Length - 1); // el nombre puede quedar partido entre dos lecturas
+                buffer.AsSpan(kept - tail, tail).CopyTo(buffer);
+                int read = file.Read(buffer, tail, buffer.Length - tail);
+                if (read == 0) return false;
+                kept = tail + read;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // si no se puede leer, lo dirá el programa que lo convierta
+        }
+    }
+
+    /// <summary>
+    /// Si Office rechazó la contraseña. Word tiene un número propio para eso; Excel usa el mismo para todo, así que se mira su mensaje. El de «Vista protegida» y otros parecidos no
+    /// hablan de contraseña.
+    /// </summary>
+    internal static bool IsWrongPassword(Exception ex) => ex is COMException com &&
+        (com.HResult == unchecked((int)0x800A1520) || com.Message.Contains("contraseña", StringComparison.OrdinalIgnoreCase) || com.Message.Contains("password", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Microsoft Office si está, porque conoce mejor sus propios archivos; si no, LibreOffice.</summary>
     internal static OfficeEngine Choose(bool microsoft, bool libreOffice) => microsoft ? OfficeEngine.Microsoft : libreOffice ? OfficeEngine.LibreOffice : OfficeEngine.None;
@@ -88,7 +129,11 @@ public static class OfficeConverter
     public static Task ToPdfAsync(string source, string target, Action<OfficeState>? tell = null, CancellationToken ct = default)
     {
         var app = AppFor(source) ?? throw new NotSupportedException(L.T("Tipo de archivo no admitido."));
-        return RunAsync(app, office => ExportPdf(app, office, Path.GetFullPath(source), Path.GetFullPath(target), ct), tell, ct);
+        return RunAsync(app, office =>
+        {
+            try { ExportPdf(app, office, Path.GetFullPath(source), Path.GetFullPath(target), ct); }
+            catch (COMException ex) when (IsWrongPassword(ex)) { throw new OfficePasswordException(ex); }
+        }, tell, ct);
     }
 
     /// <summary>Convierte un PDF a Word (.docx) con la conversión de PDF de Word («Reflow»).</summary>
@@ -210,6 +255,7 @@ public static class OfficeConverter
         var done = new TaskCompletionSource();
         var before = Running(ProcessName(app));
         var reflowBefore = Running(OfficeWatch.ReflowProcess);
+        var asked = OfficeWatch.Questions(ProcessName(app)); // las que ya estaban en pantalla son de la persona
         int ours = 0;
         // Office se automatiza desde un hilo STA propio, para no bloquear la ventana de THOR.
         var thread = new Thread(() =>
@@ -220,7 +266,7 @@ public static class OfficeConverter
             try
             {
                 office = Activator.CreateInstance(type)!;
-                Volatile.Write(ref ours, Started(before, Running(ProcessName(app))) ?? 0);
+                Volatile.Write(ref ours, Started(before, Running(ProcessName(app))) ?? OfficeWatch.Unknown);
                 // Sin este permiso, Windows no deja que una ventana suya se ponga delante de la que se está usando.
                 try { Marshal.ThrowExceptionForHR(CoAllowSetForegroundWindow((object)office, IntPtr.Zero)); } catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException) { }
                 // PowerPoint es uno solo por persona: si ya estaba abierto, este es el suyo y no hay que cerrarlo.
@@ -283,8 +329,8 @@ public static class OfficeConverter
             {
                 break;
             }
-            // Si no se sabe cuál abrió THOR, no se vigila ninguno: podría ser el de la persona.
-            if (watch is null && Volatile.Read(ref ours) is > 0 and var id) watch = new OfficeWatch(id, app);
+            // Si no se sabe cuál abrió THOR (Windows puede tener uno preparado de antes), solo se traen adelante las preguntas nuevas: cerrar algo podría ser cerrar lo de la persona.
+            if (watch is null && Volatile.Read(ref ours) is not 0 and var id) watch = new OfficeWatch(id, app, asked);
             if (watch is not null)
             {
                 if (app == OfficeApp.Word) watch.Reflow ??= Started(reflowBefore, Running(OfficeWatch.ReflowProcess));
@@ -297,7 +343,7 @@ public static class OfficeConverter
         }
 
         // Una llamada a Office no se puede interrumpir. Primero se cierra su pregunta, si la hay, y termina solo; si no, se cierra el programa que THOR abrió.
-        if (watch is not null)
+        if (watch is { Known: true })
         {
             if (watch.Look(bringForward: false) == OfficeState.NeedsAnswer)
             {

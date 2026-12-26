@@ -227,6 +227,8 @@ change and the previous PDF, if any, stays as it was.
 If Office needs an answer from you, its window comes to the front and THOR's progress says it is waiting. When converting a PDF to Word, Word always asks whether it may do so: press OK. You can tick
 “Don't show this message again” there.
 
+A file with a password is not converted: open it with its own program, remove the password, save it and convert it again.
+
 ## Following the progress
 
 Anything that takes a while appears at the bottom left: what is being done, the page, the percentage, the time and “Cancel”. If the bar moves without a percentage, the other program does not say how far it has got. When it ends, it

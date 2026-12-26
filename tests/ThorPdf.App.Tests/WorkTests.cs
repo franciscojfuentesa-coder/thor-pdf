@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using ThorPdf.App.Printing;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
@@ -153,6 +155,129 @@ public sealed class WorkTests : ConversionWindow
             if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
         }
     }
+
+    /// <summary>Un archivo como los que deja Office al poner una contraseña: un contenedor antiguo con una parte llamada «EncryptedPackage».</summary>
+    private static byte[] Locked(int nameAt, string name = "EncryptedPackage")
+    {
+        var file = new byte[nameAt + 400];
+        ((byte[])[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]).CopyTo(file, 0);
+        System.Text.Encoding.Unicode.GetBytes(name).CopyTo(file, nameAt);
+        return file;
+    }
+
+    [Fact]
+    public void AnOfficeFileWithPassword_IsKnownBeforeOpeningOffice()
+    {
+        string dir = Directory.CreateTempSubdirectory("thor-clave-").FullName;
+        try
+        {
+            string File_(string name, byte[] content)
+            {
+                string path = Path.Combine(dir, name);
+                File.WriteAllBytes(path, content);
+                return path;
+            }
+            foreach (string name in new[] { "a.docx", "a.DOCX", "a.docm", "a.xlsx", "a.xlsm", "a.pptx", "a.pptm" }) Assert.True(OfficeConverter.NeedsPassword(File_(name, Locked(1024))), name);
+            Assert.True(OfficeConverter.NeedsPassword(File_("b.docx", Locked(256 * 1024 - 11)))); // el nombre, partido entre dos lecturas
+            Assert.True(OfficeConverter.NeedsPassword(File_("c.docx", Locked(900_001))));
+            Assert.False(OfficeConverter.NeedsPassword(File_("d.docx", Locked(1024, "WordDocument")))); // uno antiguo con la extensión cambiada
+            Assert.False(OfficeConverter.NeedsPassword(File_("e.docx", [0x50, 0x4B, 3, 4, .. Locked(1024)])));
+            Assert.False(OfficeConverter.NeedsPassword(File_("f.docx", [])));
+            Assert.False(OfficeConverter.NeedsPassword(File_("g.doc", Locked(1024)))); // de los antiguos lo dice Word
+            Assert.False(OfficeConverter.NeedsPassword(Path.Combine(dir, "no existe.docx")));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+        static System.Runtime.InteropServices.COMException Com(string message, uint code) => new(message, unchecked((int)code));
+        Assert.True(OfficeConverter.IsWrongPassword(Com("Sin texto conocido", 0x800A1520))); // el de Word, en cualquier idioma
+        Assert.True(OfficeConverter.IsWrongPassword(Com("La contraseña que ha facilitado no es correcta.", 0x800A03EC)));
+        Assert.True(OfficeConverter.IsWrongPassword(Com("The password you supplied is not correct.", 0x800A03EC)));
+        Assert.False(OfficeConverter.IsWrongPassword(Com("El archivo está dañado.", 0x800A03EC)));
+        Assert.False(OfficeConverter.IsWrongPassword(new IOException("password")));
+    }
+
+    /// <summary>Dice qué pasa y qué hacer, sin mostrar un error técnico, y no toca el archivo ni crea otro.</summary>
+    [Fact]
+    public void AnOfficeFileWithPassword_IsExplainedWithoutTechnicalDetails() => With(Document(1), (w, _) =>
+    {
+        string dir = Directory.CreateTempSubdirectory("thor-clave-").FullName, path = Path.Combine(dir, "Ficticio.docx");
+        try
+        {
+            File.WriteAllBytes(path, Locked(1024));
+            byte[] before = File.ReadAllBytes(path);
+            bool seen = false;
+            w.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                var notice = w.OwnedWindows.Cast<Window>().Single(o => o.Title == "Convertir a PDF");
+                try
+                {
+                    string text = string.Join('\n', All<TextBlock>(notice).Select(t => t.Text));
+                    Assert.Contains("el archivo tiene contraseña", text, StringComparison.Ordinal);
+                    Assert.Contains("El archivo original no se modificó.", text, StringComparison.Ordinal);
+                    Assert.DoesNotContain("Exception", text, StringComparison.Ordinal);
+                    Assert.Empty(All<TextBox>(notice));
+                    Assert.Contains(All<Button>(notice), b => Equals(b.Content, "Copiar detalle"));
+                    LookTests.Save(notice, "139-office-con-contrasena");
+                    seen = true;
+                }
+                finally
+                {
+                    notice.Close();
+                }
+            });
+            WpfThread.Wait((Task)typeof(MainWindow).GetMethod("OfficeToPdfAsync", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(w, [path])!);
+            Assert.True(seen);
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Single(Directory.GetFiles(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    });
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    /// <summary>La pregunta de otro programa no queda debajo de THOR, aunque THOR vuelva a ponerse encima, y tampoco si no se sabe qué proceso la abrió.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AQuestionOfOffice_StaysAboveThor(bool known) => WpfThread.Run(() =>
+    {
+        using var other = Process.Start(new ProcessStartInfo("powershell", "-NoProfile -Command \"(New-Object -ComObject WScript.Shell).Popup('Pregunta ficticia', 60, 'Ficticio')\"") { CreateNoWindow = true, UseShellExecute = false })!;
+        var thor = new Window { Width = 500, Height = 400, ShowActivated = false };
+        try
+        {
+            thor.Show();
+            var handle = new System.Windows.Interop.WindowInteropHelper(thor).Handle;
+            WpfThread.PumpUntil(() => OfficeWatch.Questions("powershell").Count > 0);
+            var question = OfficeWatch.Questions("powershell").Single();
+            void Cover()
+            {
+                foreach (int level in new[] { -1, -2 }) SetWindowPos(handle, level, 0, 0, 0, 0, 0x13);
+                Assert.True(OfficeWatch.IsCovered(question));
+            }
+            var watch = known ? new OfficeWatch(other.Id, OfficeApp.Word) : new OfficeWatch(OfficeWatch.Unknown, OfficeApp.Word, new HashSet<IntPtr>(), "powershell");
+            for (int i = 0; i < 3; i++) // la primera vez pasa adelante; las otras, porque THOR la volvió a tapar
+            {
+                Cover();
+                Assert.Equal(OfficeState.NeedsAnswer, watch.Look(bringForward: false));
+                Assert.True(OfficeWatch.IsCovered(question));
+                Assert.Equal(OfficeState.NeedsAnswer, watch.Look());
+                Assert.False(OfficeWatch.IsCovered(question), $"Vuelta {i + 1}");
+            }
+            // Una que ya estaba antes de empezar es de la persona.
+            Assert.Equal(OfficeState.Working, new OfficeWatch(OfficeWatch.Unknown, OfficeApp.Word, new HashSet<IntPtr> { question }, "powershell").Look());
+        }
+        finally
+        {
+            thor.Close();
+            if (!other.HasExited) other.Kill(); // es el que abrió esta prueba
+        }
+    });
 
     // ---------------------------------------------------------------- Imprimir
 

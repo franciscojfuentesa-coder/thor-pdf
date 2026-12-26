@@ -2379,5 +2379,9 @@
  "Páginas que se imprimirán: {0}": "Pages to be printed: {0}",
  "Páginas que se imprimirán: {0}, más {1} de resumen": "Pages to be printed: {0}, plus {1} of summary",
  "Hoja {0} de {1}: página {2}": "Sheet {0} of {1}: page {2}",
- "Hoja {0} de {1}: resumen": "Sheet {0} of {1}: summary"
+ "Hoja {0} de {1}: resumen": "Sheet {0} of {1}: summary",
+ "El archivo de Office tiene contraseña para abrirlo.": "The Office file needs a password to be opened.",
+ "No se convirtió: el archivo tiene contraseña.": "Not converted: the file has a password.",
+ "No se pudo convertir: el archivo tiene contraseña": "Could not convert: the file has a password",
+ "Ábralo con su programa, quítele la contraseña y guárdelo. Después vuelva a convertirlo.\n\nEl archivo original no se modificó.": "Open it with its own program, remove the password and save it. Then convert it again.\n\nThe original file was not changed."
 }

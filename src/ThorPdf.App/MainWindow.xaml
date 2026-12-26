@@ -1603,7 +1603,7 @@
                             ToolTip="{local:T 'Primera página (Inicio)'}" AutomationProperties.Name="{local:T 'Primera página'}" />
                     <Button Style="{StaticResource Thor.IconButton}" local:Ui.Glyph="&#xE76B;" Command="NavigationCommands.PreviousPage"
                             ToolTip="{local:T 'Página anterior (←)'}" AutomationProperties.Name="{local:T 'Página anterior'}" />
-                    <TextBox x:Name="PageBox" Width="64" Height="28" TextWrapping="WrapWithOverflow" MaxLength="6" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+                    <TextBox x:Name="PageBox" Width="64" Height="28" IsUndoEnabled="False" TextWrapping="WrapWithOverflow" MaxLength="6" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                              KeyDown="PageBox_KeyDown" GotKeyboardFocus="PageBox_GotKeyboardFocus"
                              ToolTip="{local:T 'Número de página; Enter para ir (Ctrl+G)'}" AutomationProperties.Name="{local:T 'Número de página'}" />
                     <TextBlock x:Name="PageCountText" VerticalAlignment="Center" Margin="6,0" MinWidth="40" Foreground="{DynamicResource Thor.SubText}" />

@@ -243,6 +243,113 @@ public sealed class EditingTests : IDisposable
         Assert.False(doc.CanUndo);
     });
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetKeyboardState(byte[] keys);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    /// <summary>Ctrl y una letra en lo que tiene el teclado de esa ventana, por el mismo camino que una tecla de verdad: quien la reciba decide.</summary>
+    private static void Ctrl(Window window, Key key)
+    {
+        var focus = Assert.IsAssignableFrom<UIElement>(FocusManager.GetFocusedElement(window));
+        var keys = new byte[256];
+        keys[0x11] = keys[0xA2] = 0x80;
+        Assert.True(SetKeyboardState(keys));
+        try
+        {
+            Assert.Equal(ModifierKeys.Control, Keyboard.Modifiers);
+            var source = PresentationSource.FromVisual(window)!;
+            var press = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            focus.RaiseEvent(press);
+            if (!press.Handled) focus.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.KeyDownEvent });
+        }
+        finally
+        {
+            SetKeyboardState(new byte[256]);
+        }
+        WpfThread.Pump();
+    }
+
+    private static void Type(TextBox box, string text)
+    {
+        foreach (char c in text) TextCompositionManager.StartComposition(new TextComposition(InputManager.Current, box, c.ToString()));
+        WpfThread.Pump();
+    }
+
+    /// <summary>
+    /// Doble clic en un cuadro ya guardado, con el teclado puesto antes en el número de página. Ctrl+Z y Ctrl+Y valen dentro de la ventana, sin dejar el cuadro vacío, y después
+    /// en el documento, sin mover el cuadro.
+    /// </summary>
+    [Fact]
+    public void ATextBoxSaved_IsUndoneAndRedoneWithTheKeyboard_InsideAndAfter() => With(1, (w, open) =>
+    {
+        var doc = open[0];
+        WpfThread.Wait(doc.AddFreeTextAsync(doc.Pages[0], 0.2, 0.2, "Texto guardado", 14, 0x1F4FD8));
+        string target = Path.Combine(_dir, "Con cuadro.pdf");
+        File.WriteAllBytes(target, WpfThread.Wait(doc.SaveWithChangesAsync()));
+        WpfThread.Wait(w.OpenFileAsync(target));
+        doc = open[^1];
+        var page = doc.Pages[0];
+        AnnotationInfo Box() => WpfThread.Wait(doc.Client!.ListPageAnnotationsAsync(0, CancellationToken.None)).Items.Single();
+        var before = Box();
+        WpfThread.PumpUntil(() => doc.PageAnnotations(page) is not null);
+        var element = ((Dictionary<PageViewModel, FrameworkElement>)typeof(MainWindow).GetField("_pageElements", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(w)!)[page];
+        var pageBox = (TextBox)w.FindName("PageBox");
+        pageBox.Focus();
+        Assert.Same(pageBox, FocusManager.GetFocusedElement(w));
+
+        var at = element.PointToScreen(new Point((before.Bounds.X + before.Bounds.Width / 2) * element.ActualWidth, (before.Bounds.Y + before.Bounds.Height / 2) * element.ActualHeight));
+        Assert.True(SetCursorPos((int)at.X, (int)at.Y));
+        WpfThread.Pump();
+        void Mouse_(RoutedEvent what, int clicks)
+        {
+            var e = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = what };
+            typeof(MouseButtonEventArgs).GetProperty("ClickCount")!.GetSetMethod(nonPublic: true)!.Invoke(e, [clicks]);
+            element.RaiseEvent(e);
+        }
+        Mouse_(UIElement.MouseLeftButtonDownEvent, 1);
+        Mouse_(UIElement.MouseLeftButtonUpEvent, 1);
+        Assert.NotSame(pageBox, FocusManager.GetFocusedElement(w));
+
+        Answer<FreeTextDialog>(w, dialog =>
+        {
+            var text = All<TextBox>(dialog).Single();
+            Assert.Same(text, FocusManager.GetFocusedElement(dialog));
+            Ctrl(dialog, Key.Z); // todavía no hay nada que deshacer
+            Assert.Equal("Texto guardado", text.Text);
+            Type(text, " y cambiado");
+            Assert.Equal("Texto guardado y cambiado", text.Text);
+            for (int i = 0; i < 30; i++) Ctrl(dialog, Key.Z);
+            Assert.Equal("Texto guardado", text.Text);
+            for (int i = 0; i < 30; i++) Ctrl(dialog, Key.Y);
+            Assert.Equal("Texto guardado y cambiado", text.Text);
+            Assert.False(doc.CanUndo); // nada de eso tocó el documento
+            Click(dialog, "Guardar cambios");
+        });
+        Mouse_(UIElement.MouseLeftButtonDownEvent, 2); // vuelve cuando se cierra la ventana
+        WpfThread.PumpUntil(() => doc.CanUndo);
+        var after = Box();
+        Assert.Equal("Texto guardado y cambiado", after.Contents);
+        Assert.Equal((before.Bounds.X, before.Bounds.Y), (after.Bounds.X, after.Bounds.Y));
+
+        for (int round = 0; round < 2; round++)
+        {
+            Ctrl(w, Key.Z);
+            WpfThread.PumpUntil(() => doc.CanRedo);
+            Assert.Equal(before, Box());
+            Ctrl(w, Key.Y);
+            WpfThread.PumpUntil(() => doc.CanUndo);
+            Assert.Equal(after, Box());
+        }
+
+        // Desde el número de página también vale para el documento: ahí no hay nada escrito que deshacer.
+        pageBox.Focus();
+        Ctrl(w, Key.Z);
+        WpfThread.PumpUntil(() => doc.CanRedo);
+        Assert.Equal(before, Box());
+    });
+
     [Fact]
     public void BeforeReplacingAFont_ItSaysWhichLettersAreMissing() => With(1, (w, open) =>
     {
