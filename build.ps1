@@ -23,6 +23,13 @@ function Run([string]$exe, [string[]]$argList) {
     if ($LASTEXITCODE -ne 0) { throw "Falló: $exe $($argList -join ' ') (código $LASTEXITCODE)" }
 }
 
+# Antes que nada: enterarse al final de que falta un número costaría una compilación entera.
+Step 'Número interno para la Microsoft Store'
+[xml]$props = Get-Content (Join-Path $root 'Directory.Build.props')
+$version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
+$storeVersion = & (Join-Path $root 'tools\Get-StoreVersion.ps1') -Version $version
+Write-Host "  $version va a la Store como $storeVersion"
+
 Step 'Comprobando el SDK de .NET 10'
 $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
 $sdks = if ($dotnet) { & dotnet --list-sdks } else { @() }
@@ -75,8 +82,6 @@ if (-not $SkipTests) {
 }
 
 Step 'Publicando versión portable'
-[xml]$props = Get-Content (Join-Path $root 'Directory.Build.props')
-$version = ($props.Project.PropertyGroup | Where-Object { $_.Version } | Select-Object -First 1).Version
 $name = "THOR-PDF-$version-win-x64-portable"
 $out = Join-Path $root "artifacts\$name"
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -146,7 +151,7 @@ Copy-Item (Join-Path $root 'THIRD-PARTY-NOTICES.md') (Join-Path $root 'artifacts
 if (($IsWindows -or $env:OS -eq 'Windows_NT') -and $PSVersionTable.PSVersion.Major -ge 7) {
     Step 'Empaquetando MSIX (Microsoft Store y copias de prueba firmadas con certificado de prueba)'
     $msixDir = Join-Path $root 'artifacts\msix'
-    $msixArgs = @{ PublishDir = $out; Version = $version; OutputDir = $msixDir }
+    $msixArgs = @{ PublishDir = $out; Version = $version; StoreVersion = $storeVersion; OutputDir = $msixDir }
     if ($env:MSIX_IDENTITY_NAME) { $msixArgs.IdentityName = $env:MSIX_IDENTITY_NAME }
     if ($env:MSIX_PUBLISHER) { $msixArgs.Publisher = $env:MSIX_PUBLISHER }
     if ($env:MSIX_PUBLISHER_DISPLAY_NAME) { $msixArgs.PublisherDisplayName = $env:MSIX_PUBLISHER_DISPLAY_NAME }

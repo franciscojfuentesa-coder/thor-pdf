@@ -20,7 +20,10 @@ Los `.doc` y `.xls` antiguos con contraseña se reconocen por la respuesta de Wo
 
 ## Pruebas manuales
 
-**Antes de empezar:** cierre todas las ventanas de THOR, también la instalada desde la Store. Abra solo el portable y mire **Acerca de**: debe decir `1.3.9-beta.7`. Una versión instalada puede seguir abierta al mismo tiempo que la portable.
+**En el equipo de Francisco, el portable no arranca** (2026-12-26): el Control inteligente de aplicaciones bloquea `ThorPdf.Worker.dll` porque no tiene firma (evento 3077, `0x800711C7`, directiva `VerifiedAndReputableDesktop`). En Windows Sandbox funciona. No es una falla
+de la beta ni se desactiva ninguna protección: se prueba con el paquete del [canal privado de la Store](../distribucion-privada.md).
+
+**Antes de empezar:** mire **Acerca de**: debe decir `1.3.9-beta.7`. Si también abre un portable en el mismo equipo, cierre el otro: pueden estar abiertos los dos a la vez.
 
 Reemplazan a la 3, 6, 15 y 20 de la beta.6. Las otras 16 de esa lista no cambian.
 

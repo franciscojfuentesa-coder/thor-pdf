@@ -12,7 +12,8 @@
 #>
 param(
     [Parameter(Mandatory)] [string]$PublishDir,
-    [Parameter(Mandatory)] [string]$Version,          # 1.0.0, 1.0.0-rc.1 …
+    [Parameter(Mandatory)] [string]$Version,          # la visible: 1.0.0, 1.0.0-rc.1 …
+    [Parameter(Mandatory)] [string]$StoreVersion,     # la interna: 1.0.0.0 (tools\Get-StoreVersion.ps1)
     [Parameter(Mandatory)] [string]$OutputDir,
     [string]$IdentityName = 'THORPDF.Pruebas',
     [string]$Publisher = 'CN=THOR PDF Pruebas',
@@ -22,14 +23,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
 # MSIX exige cuatro números.
-# - Store: el cuarto número es de uso de la Store y debe ser 0 (si no, la Store rechaza el paquete): 1.0.0 → 1.0.0.0.
-#   Las versiones de la Store suben con los tres primeros números (1.0.0 → 1.0.1 …); las candidatas no se envían.
-# - Pruebas (instalación local con certificado de prueba): 1.0.0-rc.3 → 1.0.0.3; 1.0.0 → 1.0.0.100, para que la
-#   final quede por encima de sus candidatas al probar la actualización. Una corrección (beta.2.1) usa el número de su beta.
-if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]+\.?(\d+)(?:\.\d+)?)?$') { throw "Versión no reconocida: $Version" }
-$storeVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
-$revision = if ($Matches[4]) { [int]$Matches[4] } else { 100 }
-$msixVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).$revision"
+# - Store: el cuarto es de uso de la Store y debe ser 0; si no, rechaza el paquete.
+# - Pruebas (instalación local con certificado de prueba): el mismo número con 1 y 2 al final, para probar la actualización entre ellas.
+if ($StoreVersion -notmatch '^\d+\.\d+\.\d+\.0$') { throw "Versión interna no válida para la Store: $StoreVersion" }
+$testVersion = $StoreVersion -replace '0$', '1'
+$nextVersion = $StoreVersion -replace '0$', '2'
 
 $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
     Sort-Object { [version]($_.Directory.Parent.Name) } -Descending | Select-Object -First 1
@@ -85,15 +83,46 @@ function Pack([string]$layout, [string]$file) {
     if ($LASTEXITCODE -ne 0) { throw "makeappx falló ($LASTEXITCODE)." }
 }
 
+# Se mira el paquete ya cerrado, no lo que se quiso poner: identidad, números, permisos y que venga sin firma.
+function Assert-StorePackage([string]$file) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($file)
+    $exe = Join-Path $OutputDir "comprobar-$([guid]::NewGuid().ToString('N')).exe"
+    try {
+        $reader = [System.IO.StreamReader]::new($zip.GetEntry('AppxManifest.xml').Open())
+        try { [xml]$manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+        $id = $manifest.Package.Identity
+        $capabilities = @($manifest.Package.Capabilities.ChildNodes | ForEach-Object { $_.Name })
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('ThorPdf.exe'), $exe)
+        $visible = (Get-Item $exe).VersionInfo.ProductVersion.Split('+')[0]
+        $signed = $null -ne $zip.GetEntry('AppxSignature.p7x')
+        if ($id.Name -ne $IdentityName -or $id.Publisher -ne $Publisher) { throw "Identidad inesperada en el paquete: $($id.Name), $($id.Publisher)" }
+        if ($id.Version -ne $StoreVersion) { throw "Versión interna inesperada en el paquete: $($id.Version)" }
+        if ($visible -ne $Version) { throw "Versión visible inesperada en el paquete: $visible" }
+        if (($capabilities -join ',') -ne 'runFullTrust') { throw "Capacidades inesperadas en el paquete: $($capabilities -join ', ')" }
+        if ($signed) { throw 'El paquete para la Store no debe llevar firma: la pone Microsoft.' }
+        foreach ($needed in 'ThorPdf.Worker.exe', 'ThorPdf.Worker.dll') { if (-not $zip.GetEntry($needed)) { throw "Falta $needed en el paquete." } }
+    }
+    finally {
+        $zip.Dispose()
+        Remove-Item $exe -Force -ErrorAction SilentlyContinue
+    }
+    Write-Host "[STORE] Archivo: $(Split-Path $file -Leaf)"
+    Write-Host "[STORE] Versión interna: $($id.Version) · versión visible: $visible"
+    Write-Host "[STORE] Identidad: $($id.Name) · editor: $($id.Publisher) ($($manifest.Package.Properties.PublisherDisplayName)) · arquitectura: $($id.ProcessorArchitecture)"
+    Write-Host "[STORE] Capacidades: $($capabilities -join ', ') · firmado: no, lo firma Microsoft"
+    Write-Host "[STORE] $((Get-Item $file).Length) bytes · SHA-256: $((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant())"
+}
+
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
 $name = "THOR-PDF-$Version"
 
 # 1. Para la Store: sin firma.
-$layout = New-Layout $storeVersion
-$store = Join-Path $OutputDir "$name-store.msix"
+$layout = New-Layout $StoreVersion
+$store = Join-Path $OutputDir "$name-store-$StoreVersion.msix"
 Pack $layout $store
 Remove-Item $layout -Recurse -Force
-Write-Host "MSIX para la Store: $store (versión $storeVersion, identidad $IdentityName)"
+Assert-StorePackage $store
 
 # 2. Para pruebas: firmado con un certificado de prueba nuevo; versión N y N+1 (para probar la actualización).
 $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher -KeyUsage DigitalSignature -FriendlyName 'THOR PDF - solo pruebas' `
@@ -106,9 +135,7 @@ $securePwd = ConvertTo-SecureString $secret -AsPlainText -Force
 Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $securePwd | Out-Null
 Export-Certificate -Cert $cert -FilePath (Join-Path $OutputDir 'THOR-PDF-certificado-de-prueba.cer') | Out-Null
 try {
-    $parts = $msixVersion.Split('.')
-    $next = "$($parts[0]).$($parts[1]).$($parts[2]).$([int]$parts[3] + 1)"
-    foreach ($pair in @(@($msixVersion, "$name-prueba.msix"), @($next, "$name-prueba-actualizacion.msix"))) {
+    foreach ($pair in @(@($testVersion, "$name-prueba.msix"), @($nextVersion, "$name-prueba-actualizacion.msix"))) {
         $l = New-Layout $pair[0]
         $file = Join-Path $OutputDir $pair[1]
         Pack $l $file
@@ -121,4 +148,4 @@ finally {
     Remove-Item $pfx -Force -ErrorAction SilentlyContinue
     Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue  # la clave privada se descarta
 }
-Write-Host "MSIX de prueba firmados ($msixVersion y $next) y certificado de prueba en $OutputDir"
+Write-Host "MSIX de prueba firmados ($testVersion y $nextVersion) y certificado de prueba en $OutputDir"

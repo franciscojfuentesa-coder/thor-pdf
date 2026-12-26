@@ -104,13 +104,24 @@ jobs:
           name: mediciones
           path: artifacts/mediciones/*.txt
           if-no-files-found: ignore
-      # MSIX para la Store (sin firmar) y copias de prueba firmadas con un certificado de prueba: se descargan desde
-      # la página de la ejecución en GitHub Actions. No se publican en las versiones (no sirven para el público).
+      # MSIX para la Store, sin firmar: se descarga desde la página de la ejecución y lo envía Francisco. Va solo, para que no se confunda con las
+      # copias de prueba. Nada de esto se envía a Microsoft ni se publica en las versiones.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: success()
         with:
-          name: thor-pdf-msix
-          path: artifacts/msix/*.*
+          name: thor-pdf-store
+          path: artifacts/msix/*-store-*.msix
+          compression-level: 0 # un MSIX ya va comprimido
+          if-no-files-found: error
+      # Copias firmadas con un certificado de prueba, solo para Windows Sandbox.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: success()
+        with:
+          name: thor-pdf-msix-prueba
+          path: |
+            artifacts/msix/*-prueba*.msix
+            artifacts/msix/*.cer
+            artifacts/msix/SHA256SUMS-msix.txt
           if-no-files-found: error
 
   scan:

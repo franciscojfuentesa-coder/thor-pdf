@@ -16,6 +16,7 @@ Versión de prueba, sin publicar. Corrige lo que Francisco observó al probar la
 ### Cambiado
 
 - El detalle técnico de un error dice la versión completa, con el número de beta.
+- **Paquete para la Store:** lleva un número interno propio (`1.3.7.0` para esta beta), para probar por el canal privado sin gastar el de la versión definitiva. El programa es el mismo.
 
 ## [1.3.9-beta.6] — 2026-12-25
 

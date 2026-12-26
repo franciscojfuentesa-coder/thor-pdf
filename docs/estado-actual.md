@@ -8,7 +8,7 @@ Actualizado el 2026-12-25. Actualizar al cerrar cada versión.
 | Rama y commit | `main`, etiqueta `v1.3.6`: fusión del pull request [#17](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/17) |
 | Compilación | La de `main` que creó la etiqueta. La revisada antes por Francisco: [51715028753](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51715028753), 543 de 543 pruebas |
 | GitHub | [Publicada](https://github.com/franciscojfuentesa-coder/thor-pdf/releases/tag/v1.3.6) |
-| Microsoft Store | La 1.3.5 entró en certificación el 2026-12-24 a la 01:03; falta confirmar su aprobación. La 1.3.6 la envía Francisco |
+| Microsoft Store | Pública: **1.3.6** (confirmado por Francisco el 2026-12-26). Hay un [canal privado](distribucion-privada.md) para betas; el primer paquete es la 1.3.9-beta.7, con número interno `1.3.7.0`. Lo envía Francisco |
 | Betas de la 1.3.6 | Beta.1: #15, commit fd4b160. Beta.2: #16, commit 0d7409f. Beta.3 y 3.1: #17. Las tres, aprobadas |
 | **En revisión** | **1.3.7-beta.3**, con las tres betas, en el pull request [#18](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/18), rama `claude/serene-edison-1rd5g0`. Sin fusionar ni publicar: falta que Francisco la pruebe. [667 de 667 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51768588852). |
 | **También en revisión** | **1.3.8-beta.3**, con sus tres betas, en el pull request [#20](https://github.com/franciscojfuentesa-coder/thor-pdf/pull/20), rama `claude/windows-1.3.8`. Incluye la 1.3.7. Sin fusionar ni publicar. [813 de 813 pruebas](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51770611764) |
@@ -123,7 +123,7 @@ Defectos encontrados al preparar la 1.3.9, y desde cuándo: [resultados](pruebas
 
 - [ ] La 1.3.9-beta.7: [6 pruebas](pruebas/resultados-1.3.9-beta7.md#pruebas-manuales) de lo corregido, y las [16 restantes de la beta.6](pruebas/resultados-1.3.9-beta6.md#pruebas-manuales-pendientes).
 - [x] La 1.3.7 y la 1.3.8, juntas en la 1.3.8-beta.3: 53 de 53 ejecutadas, 45 bien, 7 con observaciones y 1 fallida. [Qué pasó con cada una](pruebas/resultados-1.3.9-beta6.md#incidencias).
-- [ ] La Store aprueba la 1.3.6 y muestra esa versión.
+- [ ] La 1.3.9-beta.7 por el [canal privado](distribucion-privada.md) arranca con el Control inteligente de aplicaciones activo, y conserva las preferencias de la 1.3.6.
 - [ ] Actualizar desde la Store en un equipo real: preferencias, recientes y firma guardada siguen. La última prueba de actualización fue la 1.0.0-rc.2.
 - [ ] Apagar o reiniciar Windows con cambios sin guardar. Está probado solo con el mensaje simulado.
 - [x] Un PDF real de más de 400 MB (426 MB, 200 páginas): beta.1 en Windows Sandbox, 2026-12-24.
