@@ -24,11 +24,18 @@ public sealed class PdfPaginator : DocumentPaginator
     private readonly IReadOnlyList<int> _indices;
     private readonly Action<int, int>? _progress;
     private readonly CommentView _comments;
+    private readonly IReadOnlyList<Drawing> _extra;
+    private readonly double _dpi;
     private Size _pageSize;
 
     /// <param name="comments">Imprimir los comentarios o no. No depende de si en pantalla están ocultos.</param>
-    public PdfPaginator(RenderClient client, IReadOnlyList<PageViewModel> pages, IReadOnlyList<int> indices, Size paperSize, Action<int, int>? progress, bool comments = true)
+    /// <param name="extra">Hojas ya dibujadas que van después de las páginas (el resumen de comentarios).</param>
+    /// <param name="dpi">Menos, si el autor solo permite imprimir en baja calidad.</param>
+    public PdfPaginator(RenderClient client, IReadOnlyList<PageViewModel> pages, IReadOnlyList<int> indices, Size paperSize, Action<int, int>? progress, bool comments = true,
+        IReadOnlyList<Drawing>? extra = null, double dpi = PrintDpi)
     {
+        _extra = extra ?? [];
+        _dpi = dpi;
         _comments = comments ? CommentView.AsInFile : CommentView.Hidden;
         _client = client;
         _pages = pages;
@@ -38,18 +45,22 @@ public sealed class PdfPaginator : DocumentPaginator
     }
 
     public override bool IsPageCountValid => true;
-    public override int PageCount => _indices.Count;
+    public override int PageCount => _indices.Count + _extra.Count;
     public override Size PageSize { get => _pageSize; set => _pageSize = value; }
     public override IDocumentPaginatorSource? Source => null;
 
     public override DocumentPage GetPage(int pageNumber)
     {
-        _progress?.Invoke(pageNumber + 1, _indices.Count);
-        // GetPage es síncrono por diseño de WPF. Nada de lo que se espera vuelve al hilo de la ventana, así que esperar aquí no bloquea al motor.
-        var (bitmap, target) = DrawAsync(pageNumber, PrintDpi).GetAwaiter().GetResult();
-        var source = BitmapFactory.Create(bitmap, PrintDpi, PrintDpi);
-
+        _progress?.Invoke(pageNumber + 1, PageCount);
         var visual = new DrawingVisual();
+        if (pageNumber >= _indices.Count)
+        {
+            using (var dc = visual.RenderOpen()) dc.DrawDrawing(_extra[pageNumber - _indices.Count]);
+            return new DocumentPage(visual, _pageSize, new Rect(_pageSize), new Rect(_pageSize));
+        }
+        // GetPage es síncrono por diseño de WPF. Nada de lo que se espera vuelve al hilo de la ventana, así que esperar aquí no bloquea al motor.
+        var (bitmap, target) = DrawAsync(pageNumber, _dpi).GetAwaiter().GetResult();
+        var source = BitmapFactory.Create(bitmap, _dpi, _dpi);
         using (var dc = visual.RenderOpen())
         {
             dc.DrawImage(source, target);
@@ -60,10 +71,17 @@ public sealed class PdfPaginator : DocumentPaginator
     /// <summary>La hoja como saldrá, con menos resolución: la dibuja lo mismo que imprime. Se llama desde el hilo de la ventana.</summary>
     public async Task<ImageSource> PreviewAsync(int pageNumber, double dpi)
     {
-        var (bitmap, target) = await DrawAsync(pageNumber, dpi);
         var sheet = new DrawingGroup();
-        using (var dc = sheet.Open())
+        if (pageNumber >= _indices.Count)
         {
+            using var dc = sheet.Open();
+            dc.DrawRectangle(Brushes.White, null, new Rect(_pageSize));
+            dc.DrawDrawing(_extra[pageNumber - _indices.Count]);
+        }
+        else
+        {
+            var (bitmap, target) = await DrawAsync(pageNumber, dpi);
+            using var dc = sheet.Open();
             dc.DrawRectangle(Brushes.White, null, new Rect(_pageSize));
             dc.DrawImage(BitmapFactory.Create(bitmap, dpi, dpi), target);
         }

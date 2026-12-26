@@ -459,11 +459,12 @@ public sealed class ImageToolsTests : IDisposable
                 dc.DrawRectangle(Brushes.White, null, new Rect(paper)); // el papel
                 dc.DrawDrawing(VisualTreeHelper.GetDrawing(page.Visual));
             }, paper);
-            var ask = new PrintCommentsWindow((with, n) => Paginator(with).PreviewAsync(n, PrintCommentsWindow.PreviewDpi), 1, 0, hiddenOnScreen) { ShowActivated = false };
+            var ask = new PrintWindow((choice, n) => Paginator(choice.Comments).PreviewAsync(n, PrintWindow.PreviewDpi), c => c.Pages.Length, 1, 0, hiddenOnScreen) { ShowActivated = false };
             ask.Show();
-            if (!comments) All<RadioButton>(ask).Last().IsChecked = true;
+            ask.ShowComments([0]);
+            ask.Choose(null, comments: comments);
             WpfThread.Wait(ask.Shown);
-            Assert.Equal(comments, ask.Comments);
+            Assert.Equal(comments, ask.Choice!.Comments);
             WpfThread.Pump();
             if (!hiddenOnScreen) SaveProblemDialogTests.Picture(ask, comments ? "imprimir-con-comentarios" : "imprimir-sin-comentarios");
             var preview = Draw(dc => dc.DrawImage(ask.Sheet, new Rect(paper)), paper);

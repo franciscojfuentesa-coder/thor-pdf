@@ -72,20 +72,20 @@ internal sealed partial class PdfEngine
             var style = request.StyleBlockId >= 0 && request.StyleBlockId < blocks.Count ? blocks[request.StyleBlockId] : null;
             float size = request.FontSize;
             IntPtr original = IntPtr.Zero;
-            HashSet<char> known = [' '];
+            float stretch = 1;
             if (style is not null)
             {
                 var byIndex = pieces.ToDictionary(p => p.Piece.Index);
                 var members = style.Pieces.Select(p => byIndex[p.Index]).ToList();
-                original = members.First(p => p.Piece.FontKey == style.FontKey).Font;
-                known = StyleChars(members, style);
+                var main = members.First(p => p.Piece.FontKey == style.FontKey);
+                (original, stretch) = (main.Font, main.Stretch);
             }
-            var (font, substitute) = ResolveFont(original, known, newText, request.FallbackName, request.FallbackFont);
+            var pen = MakePen(original, KnownLetters(pieces, original), newText, size, stretch, request.FallbackName, request.FallbackFont, request.OnlyMissing);
 
             var (left, top) = ToPage(page, request.X, request.Y);
             var (right, _) = ToPage(page, request.X + request.W, request.Y);
             double width = Math.Max(size * 2, right - left);
-            var lines = TextBlockBuilder.WrapWithBreaks(newText, width, 0, s => MeasureText(font, size, s));
+            var lines = TextBlockBuilder.WrapWithBreaks(newText, width, 0, pen.Measure);
             double gap = style is not null ? style.LineGap * size / style.Size : size * 1.2;
             double paragraphSpace = blocks.Count > 0 ? ParagraphSpacing(blocks, style ?? blocks[0]) : size * 0.5;
 
@@ -103,10 +103,10 @@ internal sealed partial class PdfEngine
                 : (0, false);
             for (int i = 0; i < lines.Count; i++)
             {
-                if (lines[i].Text.Length > 0) InsertTextLine(page, font, size, request.Rgb, lines[i].Text, left, baselines[i]);
+                if (lines[i].Text.Length > 0) InsertTextLine(page, pen, request.Rgb, lines[i].Text, left, baselines[i]);
             }
             WriteStep(page);
-            return new PlaceResult(true, moved, noRoom, false, substitute, CommitStep());
+            return new PlaceResult(true, moved, noRoom, false, pen.Substitute, CommitStep());
         }
         catch
         {

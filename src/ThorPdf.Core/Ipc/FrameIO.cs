@@ -128,6 +128,24 @@ public enum MessageType : byte
     /// <summary>Cuánto pesaría el documento comprimido así, sin comprimirlo (la carga es la de CompressDocument). Respuesta: CompressEstimate.</summary>
     EstimateCompression = 155,
     CompressEstimate = 156,
+    /// <summary>Cambiar un cuadro de texto ya puesto. Respuesta: Ok.</summary>
+    EditFreeText = 157,
+    /// <summary>Qué letras de un texto no tiene la fuente de un párrafo, antes de cambiarlo. Respuesta: LettersChecked.</summary>
+    CheckLetters = 158,
+    LettersChecked = 159,
+    /// <summary>Lo que se ve en una página, con estilos, líneas e imágenes, para convertirla (la carga es la de ExtractText). Respuesta: PageContent.</summary>
+    GetPageContent = 160,
+    PageContent = 161,
+    /// <summary>Dibuja una parte de la página, con o sin texto y sin fondo. Respuesta: PageBitmap.</summary>
+    RenderPart = 162,
+    /// <summary>
+    /// CompressDocument empieza el trabajo y cada ContinueCompression hace un trozo corto, para informar el avance y poder cancelar entre uno y otro.
+    /// Respuesta de los dos: CompressProgress, y al final CompressedDocument.
+    /// </summary>
+    ContinueCompression = 163,
+    CompressProgress = 164,
+    /// <summary>Abandona la compresión en curso. Respuesta: Ok.</summary>
+    CancelCompression = 165,
     // Respuestas genéricas en valores altos, separadas de las solicitudes (antes 90/99/100 chocaban con mensajes nuevos).
     Ok = 250,
     Error = 251,

@@ -11,16 +11,19 @@ Lea esto y [docs/estado-actual.md](docs/estado-actual.md) antes de tocar nada. L
 | Los 84 puntos y sus criterios de aceptación | [docs/criterios-1.3.6-a-1.4.0.md](docs/criterios-1.3.6-a-1.4.0.md) |
 | Herramientas, permisos y límites de una sesión de Claude | [docs/entorno-desarrollo.md](docs/entorno-desarrollo.md) |
 | Publicar en GitHub y en la Store | [docs/publicacion.md](docs/publicacion.md) |
+| Betas por el canal privado de la Store | [docs/distribucion-privada.md](docs/distribucion-privada.md) |
 | Seguridad, riesgos y contraseñas | [SECURITY.md](SECURITY.md), [docs/riesgos.md](docs/riesgos.md), [docs/contrasenas.md](docs/contrasenas.md) |
 | Dependencias y cómo actualizarlas | [docs/dependencias.md](docs/dependencias.md) |
 | Android: arquitectura, paridad y pendientes | [docs/android/](docs/android/) |
+| Fases de la compilación y orden de las pruebas | [docs/integracion-continua.md](docs/integracion-continua.md) |
 | Decisiones de arquitectura | [docs/adr/](docs/adr/) |
 | Mediciones y registros | [docs/pruebas/](docs/pruebas/) |
 
 ## Reglas que no se negocian
 
 1. **No publicar sin autorización expresa de Francisco.** Un push a `main` con un número de versión nuevo **publica solo** (ver «Compilación»).
-2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique. La 1.3.9 tampoco se empieza sin una autorización nueva.
+2. **No pasar a la siguiente etapa sin su visto bueno.** La 1.4 no se empieza, ni se analiza, hasta que lo indique. La 1.3.9 está autorizada con sus cinco betas (2026-12-25), sin fusionar ni
+   publicar.
 3. **Costo cero.** Sin servicios externos ni dependencias nuevas innecesarias. Una dependencia nueva exige licencia compatible (nada de GPL ni AGPL),
    versión y SHA-256 fijados, y registro en `docs/dependencias.md` antes de agregarla.
 4. **La integridad del PDF va primero.** Si una operación no se puede hacer de forma segura, se avisa y no se guarda.
@@ -137,6 +140,7 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - El guardado incremental vuelve a escribir **todo objeto que se haya leído**, no solo lo cambiado: ver veinte páginas con fotos y poner una nota sumaba 14 MB. Lo
   corrige `IncrementalTrim`.
 - Un dibujo de anotación con su `/BBox` lejos del origen no se ve en páginas giradas con MuPDF (SumatraPDF). THOR lo dibuja desde el origen (`DrawNote`).
+- Al incrustar una fuente anota un solo código por dibujo, el último: con Arial, los espacios quedaban como U+00A0 y los guiones como U+00AD. Lo evita `FontCodes`.
 - `FPDFText_GetFontSize` da el tamaño declarado, no el que se ve: hay que multiplicarlo por la escala de `FPDFText_GetMatrix`. Sin eso, las conversiones partían palabras.
 - Guardar purga lo eliminado y cambia la numeración de las anotaciones: no conservar índices después.
 - `FPDFPageObj_SetMatrix` no marca una imagen como cambiada: al deshacer volvía su recuadro, pero no ella. Después hay que llamar a `FPDFPageObj_Transform` sin mover nada.
@@ -146,18 +150,26 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 **Aislamiento y empaquetado**
 - El motor es `WinExe`: uno de consola necesita `conhost.exe` y el Job Object lo impide (0xC0000142).
 - Ninguna DLL de MinGW en la carpeta principal: qpdf y Tesseract traen las mismas con otras versiones, y en MSIX Windows busca primero ahí (error 127).
-- La Store exige que el cuarto número sea 0 y que suba alguno de los tres primeros.
+- .NET admite **un solo** buscador de DLL por programa (`SetDllImportResolver`): con qpdf y Tesseract en el mismo motor, el segundo fallaba. Todos se registran en `NativeModules`.
+- La Store exige que el cuarto número sea 0 y que suba alguno de los tres primeros. Cada paquete que se envía toma el siguiente número interno de `packaging/msix/versiones-store.json`, que no es la versión visible. Versión nueva sin su línea
+  ahí: la compilación se detiene al comienzo.
 
 **WPF**
+- Tomar o soltar el ratón (`CaptureMouse`, `ReleaseMouseCapture`) entrega **en el acto** un `MouseMove` con la posición real, antes de volver. Al terminar un arrastre: primero olvidar sus campos, después quitar la figura y al final soltar el ratón (`MainWindow.Gestures`). Si no, el arrastre empieza de nuevo y su figura queda sin dueño.
 - Asignar una lista nueva en cada cambio deja miles de elementos vivos en las vistas de WPF. Usar una sola colección y avisar `Reset` (`CommentList`).
 - `Measure` con las mismas medidas devuelve un tamaño viejo si solo cambió un hijo. Recolocar en `SizeChanged`.
 - Durante un apagado, WPF ignora «Cancelar»: se atiende `WM_QUERYENDSESSION`.
+- Lo que se pide con una tecla mientras el motor está ocupado se puede pedir dos veces. Deshacer y rehacer van por `InTurnAsync`, y un cambio nuevo del documento debe abrir `Changing()`: si no, Ctrl+Z puede pasar de largo.
 - El visor es uno solo para todas las pestañas, y al volver de Inicio se arma de nuevo: anotar el lugar **antes** de cambiar y restaurarlo cuando esté listo (`ShowLastPlace`).
 - La página actual se busca por la posición de las filas (`PageInView`), no por las páginas que avisaron `Loaded`: ese aviso llega después de moverse la vista.
 - Cambiar entre claro y oscuro devuelve la vista al comienzo, con el mismo visor y el mismo panel. Se detecta con un pincel del tema (`WatchTheme`) y se repone el lugar.
+- Escribir un texto de la ventana dentro de `ScrollChanged` obliga a distribuirla otra vez: las pausas al arrastrar la barra casi se duplicaban. Se escribe una vez, con prioridad `Background`.
 - `VirtualizingStackPanel` deja un momento las filas que ya no se ven colocadas a continuación de las visibles: su posición no sirve (`ShownRow`).
 - Un elemento con `Margin.Left` queda recortado si crece y no cabe: medir lo que piden sus hijos (`PlacePageBar`).
 - Las imágenes viven fuera de la memoria de .NET: sin una recolección explícita, cerrar pestañas no la devuelve.
+
+**Office**
+- No basta con conocer los tipos de ventana de Office para saber si pregunta algo: `OfficeWatch` cuenta cualquiera que quede esperando, y siempre hay un botón para mostrarla. En GitHub no hay Office: lo que dependa de él lo valida Francisco.
 
 **Archivos**
 - Si se generan varios intentos y se guarda uno que no es el último, la comprobación debe conocerlo: el motor recuerda las últimas copias (`_recentCopies`).
@@ -165,9 +177,21 @@ La aplicación no pide **ningún** permiso, tampoco internet: el CI lo comprueba
 - Windows deja cambiar de nombre un archivo de solo lectura: hay que mirar el atributo antes de reemplazar.
 - Agrandar un búfer nativo de cientos de MB exige el viejo y el nuevo a la vez: pedir el tamaño final desde el principio.
 
+**Motor y conversiones**
+- Cancelar un pedido de `RenderClient` a mitad deja ese motor detenido. Con el del documento abierto se termina el pedido y se mira la cancelación **entre páginas** (`ClientPages`); cortar de inmediato, solo en motores propios y
+  temporales (OCR, traducción, imágenes a PDF).
+- Dos `PdfEngine` abiertos a la vez en un mismo proceso hacen caer a PDFium: en las pruebas, de a uno.
+- Lo que una conversión entrega sale de `GetPageContent`, que descarta lo tapado, invisible, apagado o fuera de la hoja (`InkMap`). No convertir desde `GetPageLayout`, que lo trae todo.
+- Bergamot traduce cada renglón por separado: hay que darle párrafos enteros (`TranslationText`).
+- El conversor se mide con `tools/desarrollo/conversiones/`. Que el archivo abra no prueba nada: mirar validez, parecido y edición por separado.
+
 **Pruebas**
+- Un clic simulado con `RaiseEvent` no cierra los botones `IsCancel`: llamar a `OnClick` (`ConversionWindow.Click`).
 - Un diálogo que nadie cierra cuelga la prueba y arruina las siguientes. `WpfThread` dice cuál era y lo cierra.
-- Mover el cursor real (`SetCursorPos`), no eventos simulados.
+- Mover el cursor real (`SetCursorPos`), no eventos simulados, y esperar a que el clic llegue antes de moverlo otra vez. Para el foco entre programas y las teclas, `RealInput`.
+- Probar también con una página que tarde en dibujarse: con una liviana no se ven los problemas de orden.
+- Una ventana cerrada sigue viva y trabajando si dejó un `DispatcherTimer` en marcha o quedó suscrita a un evento estático: detenerlo y soltarlo en `Closed`. Las pruebas abren cientos de `MainWindow`, y se volvían cada vez más lentas.
+- Una prueba «intermitente» puede ser una que siempre tarda casi lo mismo que su límite: mirar cuánto demora cuando pasa (`--logger "console;verbosity=normal"`).
 - La memoria privada del proceso de pruebas depende de lo que corrió antes: medir después de una recolección agresiva.
 - Validar los PDF guardados con **otros** programas, no solo con THOR y PDFium.
 - Conservar una mejora de rendimiento solo si la medición lo demuestra. Varias ideas razonables se descartaron así (`docs/pruebas/`).
@@ -205,4 +229,13 @@ Windows**: en la práctica, en GitHub. Antes de subir, usar las revisiones local
 | Pull request que toca Android, el motor o `Core` | `android.yml`: APK de prueba, permisos y emulador. Aparte: no detiene a Windows |
 | Lunes | `vigilancia.yml`: vulnerabilidades y versiones nuevas de los motores |
 
-Dura entre 10 y 12 minutos. Las pruebas escriben mediciones en el registro (`[MEDICION]`).
+**Fases, estándar permanente también para la 1.4 y las siguientes** ([detalle](docs/integracion-continua.md)). Cada una empieza solo si la anterior terminó bien:
+
+1. **Inicial:** versiones, motores, dependencias y compilación.
+2. **Prioritarias:** las que fallaron la última vez, las nuevas, las de errores recientes, las que a veces fallan y las relacionadas con lo que cambió. Se eligen solas; se detiene en la primera que falle.
+3. **Regresión:** la suite completa, siempre entera. Pasar la fase 2 no la reemplaza.
+4. **Seguridad y paquetes:** SBOM, vulnerabilidades, ZIP, MSIX y su comprobación.
+
+No se repite una prueba para que pase, ni se entregan paquetes si algo falló. El artefacto `diagnostico` y el resumen con los tiempos quedan siempre. `build.ps1 -Fase <nombre>` ejecuta una sola.
+
+Dura entre 20 y 30 minutos, según la máquina que toque. Las pruebas escriben mediciones en el registro (`[MEDICION]`).

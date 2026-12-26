@@ -224,6 +224,10 @@ internal static class PdfiumNative
     [DllImport(Lib, ExactSpelling = true)]
     public static extern IntPtr FPDFText_GetTextObject(IntPtr textPage, int index);
 
+    /// <summary>1 si la fuente no dice qué letra es (el texto se ve, pero lo que se copia no sirve).</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_HasUnicodeMapError(IntPtr textPage, int index);
+
     public const int FPDF_TEXTRENDERMODE_INVISIBLE = 3;
 
     public const int FPDF_ANNOT_FREETEXT = 3;
@@ -319,6 +323,9 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFPage_GetAnnotIndex(IntPtr page, IntPtr annot);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFAnnot_GetNumberValue(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key, out float value);
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFAnnot_HasKey(IntPtr annot, [MarshalAs(UnmanagedType.LPStr)] string key);
@@ -750,4 +757,52 @@ internal static class PdfiumNative
 
     [DllImport(Lib, ExactSpelling = true)]
     public static extern int FPDFAttachment_GetFile(IntPtr attachment, IntPtr buffer, uint bufferLength, out uint outLength);
+
+    // ---- Leer lo que se ve, para convertir (fpdf_edit.h, fpdf_transformpage.h, fpdf_text.h) ----
+
+    public const int FPDF_PAGEOBJ_SHADING = 4;
+
+    /// <summary>Con falso el objeto no se dibuja. Solo vale para esta copia cargada de la página.</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_SetIsActive(IntPtr pageObject, int active);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_GetStrokeColor(IntPtr pageObject, out uint r, out uint g, out uint b, out uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPageObj_GetStrokeWidth(IntPtr pageObject, out float width);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFPath_CountSegments(IntPtr path);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPath_GetPathSegment(IntPtr path, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFPageObj_GetClipPath(IntPtr pageObject);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFClipPath_CountPaths(IntPtr clipPath);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFClipPath_CountPathSegments(IntPtr clipPath, int pathIndex);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern IntPtr FPDFClipPath_GetPathSegment(IntPtr clipPath, int pathIndex, int segmentIndex);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetFillColor(IntPtr textPage, int index, out uint r, out uint g, out uint b, out uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetStrokeColor(IntPtr textPage, int index, out uint r, out uint g, out uint b, out uint a);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_GetCharOrigin(IntPtr textPage, int index, out double x, out double y);
+
+    /// <summary>1 si el carácter lo agregó PDFium (un espacio o un salto de línea que el PDF no trae).</summary>
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFText_IsGenerated(IntPtr textPage, int index);
+
+    [DllImport(Lib, ExactSpelling = true)]
+    public static extern int FPDFFont_GetFlags(IntPtr font);
 }

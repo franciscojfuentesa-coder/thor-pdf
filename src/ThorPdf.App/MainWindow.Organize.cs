@@ -39,7 +39,6 @@ public partial class MainWindow
     /// <summary>Lo pegado en la ventana de organizar abierta: pegar otra vez lo mismo no lo carga de nuevo.</summary>
     private readonly Dictionary<CopiedPages, SourceInfo> _pasted = new(ReferenceEqualityComparer.Instance);
 
-    private CancellationTokenSource? _cancelWork;
 
     private static OutlineItem[] OutlineOf(DocumentViewModel doc) => [.. doc.Outline.Select(o => new OutlineItem(o.Level, o.Title, o.PageIndex))];
 
@@ -224,55 +223,53 @@ public partial class MainWindow
         }
 
         _organizing = true;
-        Mouse.OverrideCursor = Cursors.Wait;
         var written = new List<(string Name, long Bytes, SplitPart Part, bool TooBig)>();
-        using var cancel = _cancelWork = new CancellationTokenSource();
-        Task<byte[]> Build(SplitPart part)
+        Task<byte[]> Build(SplitPart part, WorkReport show, CancellationToken cancel)
         {
-            cancel.Token.ThrowIfCancellationRequested();
-            StatusText.Text = L.F($"Dividiendo: archivo {written.Count + 1}, desde la página {part.From + 1} de {doc.PageCount}… (Esc para cancelar)");
+            cancel.ThrowIfCancellationRequested();
+            // Lo terminado son las páginas que ya están en un archivo: también vale cuando no se sabe cuántos archivos serán.
+            show.Say(L.F($"archivo {written.Count + 1}, desde la página {part.From + 1} de {doc.PageCount}"), written.Sum(w => w.Part.Count), doc.PageCount);
             return client.BuildDocumentAsync(new BuildDocumentRequest([.. Enumerable.Range(part.From, part.Count).Select(i => new PagePick(0, i, 0))]), CancellationToken.None);
         }
-        async Task Write(SplitPart part, byte[] pdf, bool tooBig)
+        async Task Write(SplitPart part, byte[] pdf, bool tooBig, CancellationToken cancel)
         {
-            cancel.Token.ThrowIfCancellationRequested();
+            cancel.ThrowIfCancellationRequested();
             string target = Target(written.Count, part.Title);
             await WriteAtomicAsync(target, pdf, client, doc);
             written.Add((Path.GetFileName(target), pdf.Length, part, tooBig));
         }
         try
         {
-            if (split.MaxBytes > 0)
+            await WorkAsync(L.T("Dividir documento"), L.T("preparando…"), async (show, ct) =>
             {
-                long whole = doc.FileSize;
-                await OnWindowAsync(() => SplitPlan.BySizeAsync(doc.PageCount, whole, split.MaxBytes, p => Dispatcher.InvokeAsync(() => Build(p)).Task.Unwrap(),
-                    p => Dispatcher.InvokeAsync(() => Write(p.Part, p.Pdf, p.TooBig)).Task.Unwrap()));
-            }
-            else
-            {
-                foreach (var part in split.Parts) await Write(part, await Build(part), false);
-            }
-            Mouse.OverrideCursor = null;
-            StatusText.Text = L.F($"Documento dividido en {written.Count} archivos: {dir}");
+                if (split.MaxBytes > 0)
+                {
+                    long whole = doc.FileSize;
+                    await OnWindowAsync(() => SplitPlan.BySizeAsync(doc.PageCount, whole, split.MaxBytes, p => Dispatcher.InvokeAsync(() => Build(p, show, ct)).Task.Unwrap(),
+                        p => Dispatcher.InvokeAsync(() => Write(p.Part, p.Pdf, p.TooBig, ct)).Task.Unwrap()));
+                }
+                else
+                {
+                    foreach (var part in split.Parts) await Write(part, await Build(part, show, ct), false, ct);
+                }
+                return true;
+            });
+            ShowDone(L.F($"Documento dividido en {written.Count} archivos: {dir}"));
             string text = SplitSummary(written.Count, dir, [.. written.Select(w => (w.Name, w.Bytes))], [.. written.Where(w => w.TooBig).Select(w => w.Part.From + 1)], split.MaxBytes);
             if (Created is { } created) created(text);
             else MessageBox.Show(this, text, L.T("Dividir documento"), MessageBoxButton.OK, written.Any(w => w.TooBig) ? MessageBoxImage.Warning : MessageBoxImage.Information);
         }
         catch (OperationCanceledException)
         {
-            Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"División cancelada. El original no cambió. Archivos ya creados: {written.Count}.");
         }
         catch (Exception ex) when (ex is EngineErrorException or EngineFaultedException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Mouse.OverrideCursor = null;
             StatusText.Text = L.F($"La división se detuvo tras {written.Count} archivos.");
             ErrorDialog.Show(this, L.F($"No se pudo completar la división. Archivos ya creados: {written.Count}."), ex);
         }
         finally
         {
-            Mouse.OverrideCursor = null;
-            _cancelWork = null;
             _organizing = false;
         }
     }

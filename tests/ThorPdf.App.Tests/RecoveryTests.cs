@@ -292,16 +292,23 @@ public sealed partial class UnfinishedParagraphTests
         }
     }
 
-    /// <summary>Sigue a quien usa la ventana de OCR: elige «Todas las páginas» y pulsa «Reconocer texto».</summary>
+    /// <summary>Sigue a quien usa la ventana de OCR: elige todo el documento, pulsa «Reconocer texto» y, al ver el resultado, lo agrega.</summary>
     private static DispatcherTimer DriveOcr(Action opened)
     {
-        bool started = false;
+        bool started = false, added = false;
         return new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Normal, (_, _) =>
         {
-            if (started || Application.Current.Windows.OfType<OcrWindow>().FirstOrDefault() is not { IsLoaded: true } window) return;
+            if (Application.Current.Windows.OfType<OcrWindow>().FirstOrDefault() is not { IsLoaded: true } window) return;
+            if (started)
+            {
+                if (added || !window.State.CanAdd) return;
+                added = true;
+                All<Button>(window).Single(b => Equals(b.Content, "Agregar al documento")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                return;
+            }
             started = true;
             opened();
-            All<RadioButton>(window).Single(r => Equals(r.Content, "Todas las páginas")).IsChecked = true;
+            All<RadioButton>(window).Single(r => Equals(r.Content, "Todo el documento")).IsChecked = true;
             All<Button>(window).Single(b => Equals(b.Content, "Reconocer texto")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }, Dispatcher.CurrentDispatcher);
     }
@@ -319,9 +326,15 @@ public sealed partial class UnfinishedParagraphTests
     });
 
     [Fact]
-    public void Ocr_AppliesTheParagraph_AndItsResultSurvivesACrash() => WithParagraph(MessageBoxResult.Yes, s =>
+    public void Ocr_AppliesTheParagraph_AndItsResultSurvivesACrash()
     {
         if (!OcrReady) return;
+        EngineMemoryExperiment.WriteIllustrated(IOPath.Combine(_dir, "Dos.pdf"), 2, withText: true, EngineMemoryExperiment.ScannedSheet()); // la segunda página, solo escaneada
+        WithParagraph(MessageBoxResult.Yes, OcrThenCrash);
+    }
+
+    private static void OcrThenCrash(Scene s)
+    {
         int opened = 0;
         var driver = DriveOcr(() => opened++);
         Call(s, "Ocr_Click");
@@ -331,19 +344,22 @@ public sealed partial class UnfinishedParagraphTests
         Assert.Equal(1, s.Asked);
         Assert.True(s.Editing.HasUnsavedChanges);
         Assert.True(s.Editing.Changes.IsRebased);
-        string Text()
+        string Text(int page = 0)
         {
-            var read = s.Editing.Client!.ExtractTextAsync(0, CancellationToken.None);
+            var read = s.Editing.Client!.ExtractTextAsync(page, CancellationToken.None);
             WpfThread.Wait(read);
             return read.Result;
         }
         string text = Text();
-        Assert.Contains("se aplicó", text, StringComparison.Ordinal);
+        Assert.True(text.Contains("se aplicó", StringComparison.Ordinal), text);
+        string recognized = Text(1);
+        Assert.Contains("450000", recognized, StringComparison.Ordinal);
         Change(s.Editing);
         Crash(s.Editing);
         Assert.True(WaitFor(s.Window.ReopenDocumentAsync(s.Editing)));
         Assert.Equal(text, Text());
+        Assert.Equal(recognized, Text(1));
         Assert.Single(Comments(s.Editing));
         Assert.True(s.Editing.HasUnsavedChanges);
-    });
+    }
 }

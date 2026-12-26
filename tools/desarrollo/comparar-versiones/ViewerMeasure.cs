@@ -273,6 +273,10 @@ public sealed class ViewerMeasure
             Add("rueda_cpu_ventana_ms", Use(Environment.ProcessId).Cpu - uiCpu);
 
             var jumps = new List<double>();
+            var jumpFrames = new List<double>();
+            var zoomFrames = new List<double>();
+            Add("pausa_rueda_p95_ms", Percentile(frames, 0.95));
+            Add("pausa_rueda_max_ms", frames.Max());
             for (int i = 1; i <= 24; i++)
             {
                 int page = (int)((long)(doc.PageCount - 1) * (i * 11 % 25) / 24);
@@ -280,6 +284,7 @@ public sealed class ViewerMeasure
                 w.GoToPage(page + 1);
                 WpfThread.Pump();
                 frames.Add(clock.Elapsed.TotalMilliseconds);
+                jumpFrames.Add(clock.Elapsed.TotalMilliseconds);
                 Until(() => doc.Pages[page].IsRealized && AllReady(w, doc));
                 jumps.Add(clock.Elapsed.TotalMilliseconds);
             }
@@ -298,6 +303,7 @@ public sealed class ViewerMeasure
                     doc.SetZoom(doc.NextZoomStep(round % 2 == 0));
                     WpfThread.Pump();
                     frames.Add(clock.Elapsed.TotalMilliseconds);
+                    zoomFrames.Add(clock.Elapsed.TotalMilliseconds);
                     if (step < 2) Pause(40);
                 }
                 Until(() => AllReady(w, doc));
@@ -309,6 +315,10 @@ public sealed class ViewerMeasure
             Add("zoom_cpu_motor_ms", Use(pid).Cpu - engineCpu);
             peak = Math.Max(peak, Use(pid).Private + Use(Environment.ProcessId).Private);
 
+            Add("pausa_salto_p50_ms", Percentile(jumpFrames, 0.5));
+            Add("pausa_salto_max_ms", jumpFrames.Max());
+            Add("pausa_zoom_p50_ms", Percentile(zoomFrames, 0.5));
+            Add("pausa_zoom_max_ms", zoomFrames.Max());
             Add("pausa_p50_ms", Percentile(frames, 0.5));
             Add("pausa_p95_ms", Percentile(frames, 0.95));
             Add("pausa_p99_ms", Percentile(frames, 0.99));

@@ -1,0 +1,8 @@
+[
+  { "prueba": "UndoSequenceTests", "tipo": "corregida", "motivo": "1.3.9-beta.8: Ctrl+Y no hacía nada con una página lenta" },
+  { "prueba": "TheMode_IsAsked_AndRemembered", "tipo": "intermitente", "motivo": "1.3.9-beta.8: falló al minuto 22 de una ejecución completa" },
+  { "prueba": "Dragging_ReordersTheTabs_WithoutReloadingAnything", "tipo": "intermitente", "motivo": "1.3.9-beta.8: dos clics seguidos contaban como doble clic" },
+  { "prueba": "AClosedWindow_StopsWorking", "tipo": "corregida", "motivo": "1.3.9-beta.8: las ventanas cerradas seguían vivas por sus temporizadores" },
+  { "prueba": "AStalledProgram_OffersItsWindow_EvenIfItIsNotAQuestion", "tipo": "corregida", "motivo": "1.3.9-beta.8: Office esperaba con su ventana detrás" },
+  { "prueba": "AQuestionOfAnUnknownKind_ComesForward_WhileThorIsInUse", "tipo": "corregida", "motivo": "1.3.9-beta.8: la pregunta de Word no se veía" }
+]

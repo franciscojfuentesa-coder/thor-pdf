@@ -81,10 +81,17 @@ public sealed partial class OrganizerTests
         // Esc mientras busca el tamaño.
         w.AskCompress = _ => new CompressChoice(CompressPlan.Steps[0], 200_000, 5);
         w.ReviewCompressed = _ => throw new InvalidOperationException("Se había cancelado.");
+        // Con el primer avance que se vea: mirar cada tanto podía llegar tarde.
+        bool cancelled = false;
+        w.WorkBar.Bar.ValueChanged += (_, e) =>
+        {
+            if (cancelled || e.NewValue <= 0) return;
+            cancelled = true;
+            w.WorkBar.Cancel();
+        };
         var running = (Task)Call(w, "CompressAsync")!;
-        WpfThread.PumpUntil(() => w.StatusText.Text.StartsWith("Comprimiendo", StringComparison.Ordinal));
-        Get<CancellationTokenSource>(w, "_cancelWork").Cancel();
         WpfThread.Wait(running);
+        Assert.True(cancelled, "Terminó sin mostrar ningún avance.");
         Assert.Contains("cancelada", w.StatusText.Text, StringComparison.Ordinal);
         Assert.Equal(before, Directory.GetFiles(_dir));
         Assert.Equal(original, File.ReadAllBytes(path));
@@ -98,27 +105,78 @@ public sealed partial class OrganizerTests
         Open(w, path);
         w.ChooseTarget = _ => target;
         w.AskCompress = _ => new CompressChoice(CompressPlan.Steps[0], max, 5);
-        string? problem = null;
         w.ReviewCompressed = window =>
         {
-            problem = FindText(window, "No se pudo llegar");
             window.Close();
             return true;
         };
-        Compress(w); // el mejor intento puede no ser el último: igual se comprueba y se guarda
-        Assert.Null(problem);
+        w.AskTargetMissed = _ => throw new InvalidOperationException("Sí cabía.");
+        Compress(w);
         Assert.InRange(new FileInfo(target).Length, 1, max);
 
+        // No se puede: hay que decidir antes de guardar, con las cifras a la vista.
         File.Delete(target);
         w.AskCompress = _ => new CompressChoice(CompressPlan.Steps[0], 5_000, 1);
+        IReadOnlyList<string> lines = [];
+        w.AskTargetMissed = d =>
+        {
+            Assert.False(File.Exists(target));
+            Assert.True(d.CanSave);
+            lines = d.Lines;
+            return TargetMissed.Save;
+        };
         Compress(w);
-        Assert.NotNull(problem);
-        Assert.Contains($"({new FileInfo(target).Length:N0} bytes)", problem, StringComparison.Ordinal);
+        Assert.Contains($"({5_000:N0} bytes)", lines[0], StringComparison.Ordinal);
+        Assert.Contains($"({size:N0} bytes)", lines[1], StringComparison.Ordinal);
+        Assert.Contains($"({new FileInfo(target).Length:N0} bytes)", lines[2], StringComparison.Ordinal);
+        Assert.EndsWith(" %", lines[3], StringComparison.Ordinal);
     });
 
-    private static string? FindText(DependencyObject at, string start) =>
-        at is TextBlock text && text.Text.StartsWith(start, StringComparison.Ordinal) ? text.Text
-        : LogicalTreeHelper.GetChildren(at).OfType<DependencyObject>().Select(c => FindText(c, start)).FirstOrDefault(t => t is not null);
+    [Fact]
+    public void MissingTheTarget_NeverSavesByItself_AndCanGoBackToTheSettings() => Session(w =>
+    {
+        string path = Illustrated();
+        Open(w, path);
+        string[] before = Directory.GetFiles(_dir);
+        w.ChooseTarget = _ => throw new InvalidOperationException("No debía pedir dónde guardar.");
+        w.ReviewCompressed = _ => throw new InvalidOperationException("No se había aceptado.");
+        var answers = new Queue<TargetMissed>([TargetMissed.Adjust, TargetMissed.Cancel]);
+        int asked = 0;
+        w.AskCompress = _ =>
+        {
+            asked++;
+            return new CompressChoice(CompressPlan.Steps[0], 5_000, 1);
+        };
+        w.AskTargetMissed = _ => answers.Dequeue();
+        Compress(w);
+        Assert.Equal((2, 0), (asked, answers.Count)); // «Ajustar» vuelve a preguntar; «Cancelar», no
+        Assert.Contains("No se guardó nada", w.StatusText.Text, StringComparison.Ordinal);
+        Assert.Equal(before, Directory.GetFiles(_dir));
+    });
+
+    /// <summary>La ventana real: cada botón hace lo suyo, Enter no acepta solo, y sin nada útil que guardar no se ofrece.</summary>
+    [Fact]
+    public void TheMissedTargetDialog_AsksPlainly() => Session(w =>
+    {
+        foreach (var (useful, pick, expected) in new[] { (true, 0, TargetMissed.Save), (true, 1, TargetMissed.Adjust), (true, 2, TargetMissed.Cancel), (false, 1, TargetMissed.Adjust) })
+        {
+            var dialog = new TargetMissedDialog(1_048_576, 11_102_282, 9_036_939, useful) { Owner = w };
+            dialog.Loaded += (_, _) => dialog.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
+            {
+                var (save, adjust, cancel) = dialog.Choices;
+                Assert.Equal(useful, dialog.CanSave);
+                Assert.All(new[] { save, adjust, cancel }, b => Assert.False(b.IsDefault));
+                Assert.True(cancel.IsCancel);
+                if (useful && pick == 0) LookTests.Save(dialog, "139-tamano-no-alcanzado");
+                typeof(System.Windows.Controls.Primitives.ButtonBase).GetMethod("OnClick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .Invoke(new[] { save, adjust, cancel }[pick], null);
+            });
+            Assert.Equal(expected, dialog.Ask());
+            Assert.Equal(["Tamaño solicitado: " + Size(1_048_576), "Tamaño original: " + Size(11_102_282), "Mejor resultado obtenido: " + Size(9_036_939), $"Reducción conseguida: {18.6:0.0} %"], dialog.Lines);
+
+            static string Size(long bytes) => $"{MainWindow.FormatSize(bytes)} ({bytes:N0} bytes)";
+        }
+    });
 
     [Fact]
     public void ADocumentWithoutPhotos_SaysThereIsNothingToSave() => Session(w =>

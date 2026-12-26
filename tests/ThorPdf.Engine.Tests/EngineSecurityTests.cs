@@ -66,6 +66,46 @@ public class EngineSecurityTests
         Assert.Contains(MiniPdf.Secret, Encoding.Latin1.GetString(QpdfDump.Uncompressed(output, OwnerPassword)), StringComparison.Ordinal);
     }
 
+    /// <summary>De esto depende que se pueda convertir: solo lo impide un PDF protegido sin ese permiso, y no a quien tiene la contraseña de permisos.</summary>
+    [Fact]
+    public void CanCopy_FollowsTheAuthor_AndThePermissionsPassword()
+    {
+        bool CanCopy(byte[] pdf, string? password)
+        {
+            using var e = new PdfEngine();
+            return e.Open(new OpenDocumentRequest(pdf, password)).CanCopy;
+        }
+        byte[] Protect(string open, bool copy) => WithEngine(MiniPdf.SecretDocument(), e => e.Protect(
+            new ProtectRequest(open, OwnerPassword, AllowPrint: true, AllowCopy: copy, AllowModify: true, AllowAnnotate: true, AllowAssemble: true, AllowFillForms: true)));
+
+        Assert.True(CanCopy(MiniPdf.SecretDocument(), null));
+        byte[] forbidden = Protect(OpenPassword, copy: false);
+        Assert.False(CanCopy(forbidden, OpenPassword));
+        Assert.True(CanCopy(forbidden, OwnerPassword));
+        Assert.False(CanCopy(Protect("", copy: false), null)); // se abre sin contraseña, pero con restricciones
+        Assert.True(CanCopy(Protect(OpenPassword, copy: true), OpenPassword));
+    }
+
+    /// <summary>De esto depende que se pueda imprimir.</summary>
+    [Fact]
+    public void CanPrint_FollowsTheAuthor_AndThePermissionsPassword()
+    {
+        (bool, bool) CanPrint(byte[] pdf, string? password)
+        {
+            using var e = new PdfEngine();
+            var info = e.Open(new OpenDocumentRequest(pdf, password));
+            return (info.CanPrint, info.CanPrintSharp);
+        }
+        byte[] Protect(bool print) => WithEngine(MiniPdf.SecretDocument(), e => e.Protect(
+            new ProtectRequest(OpenPassword, OwnerPassword, AllowPrint: print, AllowCopy: true, AllowModify: true, AllowAnnotate: true, AllowAssemble: true, AllowFillForms: true)));
+
+        Assert.Equal((true, true), CanPrint(MiniPdf.SecretDocument(), null));
+        Assert.Equal((true, true), CanPrint(Protect(true), OpenPassword));
+        byte[] forbidden = Protect(false);
+        Assert.Equal((false, false), CanPrint(forbidden, OpenPassword));
+        Assert.Equal((true, true), CanPrint(forbidden, OwnerPassword));
+    }
+
     // ------------------------------------------------------------ Redacción
 
     private static readonly RedactArea FirstLine = new(0, 0.05f, 0.12f, 0.95f, 0.18f); // «Nombre: ANA-SECRETA-7731»

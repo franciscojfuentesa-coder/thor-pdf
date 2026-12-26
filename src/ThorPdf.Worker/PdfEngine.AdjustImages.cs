@@ -247,8 +247,7 @@ internal sealed partial class PdfEngine
     {
         RequireDocument();
         RequirePage(pageIndex);
-        const uint Copy = 1 << 4;
-        if ((FPDF_GetDocPermissions(_document) & Copy) == 0) throw new EngineException(WorkerErrorCode.InvalidRequest, "El autor de este PDF no permite copiar su contenido.");
+        if (!CopyAllowed(_document)) throw new EngineException(WorkerErrorCode.InvalidRequest, "El autor de este PDF no permite copiar su contenido.");
         var (page, owned) = ReadPage(pageIndex);
         try
         {

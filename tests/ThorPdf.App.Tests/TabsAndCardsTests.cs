@@ -113,6 +113,9 @@ public sealed class TabsAndCardsTests : IDisposable
     [DllImport("user32.dll")]
     private static extern void mouse_event(uint flags, int dx, int dy, uint data, nuint extra);
 
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
     private const uint LeftDown = 2, LeftUp = 4;
 
     private static ListBoxItem Tab(MainWindow w, DocumentViewModel doc) => (ListBoxItem)Named<ListBox>(w, "DocTabStrip").ItemContainerGenerator.ContainerFromItem(doc);
@@ -158,22 +161,37 @@ public sealed class TabsAndCardsTests : IDisposable
         }
 
         // Arrastrar «Dos» al principio, con el mouse de verdad.
+        long? pressed = null;
+        string heard = "no llegó ninguno";
+        Named<ListBox>(w, "DocTabStrip").AddHandler(UIElement.MouseLeftButtonDownEvent, new MouseButtonEventHandler((_, e) => heard = $"clic número {e.ClickCount} sobre {e.OriginalSource}"), handledEventsToo: true);
         void Drag(DocumentViewModel doc, double by)
         {
             var tab = Tab(w, doc);
             var strip = Named<ListBox>(w, "DocTabStrip");
             double start = tab.TranslatePoint(new Point(tab.ActualWidth / 3, 0), strip).X;
             MoveCursor(strip, start);
+            // Dos clics seguidos en el mismo lugar son un doble clic, que no arrastra: se deja pasar el plazo que tenga puesto Windows.
+            // Con el mismo reloj con que Windows anota la hora de cada clic, que avanza de a unos 16 ms: con uno más fino, a veces faltaba un instante.
+            while (Environment.TickCount64 - pressed <= GetDoubleClickTime()) Thread.Sleep(10);
+            heard = "no llegó ninguno";
             mouse_event(LeftDown, 0, 0, 0, 0);
-            WpfThread.Pump();
+            pressed = Environment.TickCount64;
+            // Windows entrega el clic cuando puede. Si el cursor se mueve antes, el arrastre empieza donde ya está, y no hay ninguno: a veces, con el equipo ocupado, fallaba por eso.
+            try { WpfThread.PumpUntil(() => Mouse.Captured == tab); }
+            catch (TimeoutException) { throw new TimeoutException($"La pestaña no recibió el clic: {heard}. Debajo del mouse: {Mouse.DirectlyOver}. Lo tiene: {Mouse.Captured}."); }
             foreach (double part in new[] { 0.1, 0.5, 1 }) MoveCursor(strip, start + by * part);
+            if (Math.Abs(by) > 10) WpfThread.PumpUntil(() => mark.IsVisible, "No se vio dónde quedaría.");
+        }
+        void Drop()
+        {
+            mouse_event(LeftUp, 0, 0, 0, 0);
+            WpfThread.PumpUntil(() => Mouse.LeftButton == MouseButtonState.Released && Mouse.Captured is null, "La pestaña no se soltó.");
         }
         Drag(two, -Tab(w, two).ActualWidth);
         bool marked = mark.IsVisible;
         double shifted = Tab(w, two).RenderTransform.Value.OffsetX;
         LookTests.Save(w, "pestana-arrastrada");
-        mouse_event(LeftUp, 0, 0, 0, 0);
-        WpfThread.Pump();
+        Drop();
         Assert.True(marked, "No se vio dónde quedaría.");
         Assert.True(shifted < -30, $"La pestaña no siguió al mouse ({shifted}).");
         Assert.Equal(["Dos", "Uno", "Tres"], Titles(w));
@@ -186,15 +204,13 @@ public sealed class TabsAndCardsTests : IDisposable
         w.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         WpfThread.Pump();
         Assert.False(mark.IsVisible);
-        mouse_event(LeftUp, 0, 0, 0, 0);
-        WpfThread.Pump();
+        Drop();
         Assert.Equal(["Dos", "Uno", "Tres"], Titles(w));
         Same();
 
         // Un clic con la mano temblorosa solo elige.
         Drag(two, 2);
-        mouse_event(LeftUp, 0, 0, 0, 0);
-        WpfThread.Pump();
+        Drop();
         Assert.Equal(["Dos", "Uno", "Tres"], Titles(w));
         Same();
     });
@@ -333,25 +349,25 @@ public sealed class TabsAndCardsTests : IDisposable
         Assert.True(Named<Border>(w, "NoteCard").IsVisible);
         Assert.Equal("Color de la nota: Azul", AutomationProperties.GetName(button));
 
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         WpfThread.Wait(doc.UndoAnnotationAsync());
         Assert.Equal(0xFFE600, Read(doc)[0].Rgb);
         WpfThread.Wait(doc.UndoAnnotationAsync());
         Assert.Equal(before, Read(doc));
-        Assert.True(doc.CanRedoAnnotation);
+        Assert.True(doc.CanRedo);
         var root = Named<Grid>(w, "RootGrid");
         ApplicationCommands.Redo.Execute(null, root);
-        WpfThread.PumpUntil(() => Read(doc)[0].Contents == "Revisar todo" && doc.CanRedoAnnotation); // el pedido terminó del todo
+        WpfThread.PumpUntil(() => Read(doc)[0].Contents == "Revisar todo" && doc.CanRedo); // el pedido terminó del todo
         ApplicationCommands.Redo.Execute(null, root);
         WpfThread.PumpUntil(() => Read(doc)[0].Rgb == 0x5AB4FF);
         Assert.Equal(after, Read(doc)); // con la misma fecha
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         // Otro cambio después de deshacer: ya no se puede rehacer.
         WpfThread.Wait(doc.UndoAnnotationAsync());
         WpfThread.Wait(doc.AddNoteAsync(doc.Pages[1], 0.5, 0.5, "Otra", 0xFFE600));
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         WpfThread.Wait(doc.UndoAnnotationAsync());
-        Assert.True(doc.CanRedoAnnotation);
+        Assert.True(doc.CanRedo);
         ApplicationCommands.Redo.Execute(null, root);
         WpfThread.PumpUntil(() => Read(doc, 1).Length == 1);
 
@@ -360,7 +376,7 @@ public sealed class TabsAndCardsTests : IDisposable
         w.ChooseTarget = _ => target;
         ApplicationCommands.Save.Execute(null, root);
         WpfThread.PumpUntil(() => File.Exists(target) && !doc.HasUnsavedChanges);
-        Assert.False(doc.CanRedoAnnotation);
+        Assert.False(doc.CanRedo);
         WpfThread.Wait(w.CloseSeveralAsync(keep: null));
         WpfThread.Wait(w.OpenFileAsync(target));
         var again = Documents(w).Single();

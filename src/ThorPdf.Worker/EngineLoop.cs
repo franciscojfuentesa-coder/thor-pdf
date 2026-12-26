@@ -73,6 +73,12 @@ internal static class EngineLoop
                         await FrameIO.WriteAsync(output, MessageType.PageLayout, MessageCodec.Encode(layout), ct);
                         break;
                     }
+                    case MessageType.GetPageContent:
+                        await FrameIO.WriteAsync(output, MessageType.PageContent, MessageCodec.Encode(engine.GetPageContent(MessageCodec.DecodeExtractText(payload))), ct);
+                        break;
+                    case MessageType.RenderPart:
+                        await FrameIO.WriteAsync(output, MessageType.PageBitmap, engine.RenderPart(MessageCodec.DecodeRenderPart(payload)), ct);
+                        break;
                     case MessageType.GetOutline:
                         MessageCodec.RequireEmpty(payload);
                         await FrameIO.WriteAsync(output, MessageType.Outline, MessageCodec.Encode(engine.GetOutline()), ct);
@@ -124,8 +130,22 @@ internal static class EngineLoop
                         break;
                     }
                     case MessageType.CompressDocument:
+                        await FrameIO.WriteAsync(output, MessageType.CompressProgress, MessageCodec.Encode(engine.StartCompression(MessageCodec.DecodeCompress(payload))), ct);
+                        break;
+                    case MessageType.CancelCompression:
+                        MessageCodec.RequireEmpty(payload);
+                        engine.CancelCompression();
+                        await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                        break;
+                    case MessageType.ContinueCompression:
                     {
-                        var result = engine.Compress(MessageCodec.DecodeCompress(payload));
+                        MessageCodec.RequireEmpty(payload);
+                        var (progress, result) = engine.ContinueCompression();
+                        if (result is null)
+                        {
+                            await FrameIO.WriteAsync(output, MessageType.CompressProgress, MessageCodec.Encode(progress), ct);
+                            break;
+                        }
                         engine.ExpectCopy();
                         await SendPdfAsync(output, engine, MessageType.CompressedDocument, MessageCodec.Encode(result), result.Pdf, ct);
                         break;
@@ -174,6 +194,10 @@ internal static class EngineLoop
                     }
                     case MessageType.AddFreeText:
                         engine.AddFreeText(MessageCodec.DecodeAddFreeText(payload));
+                        await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
+                        break;
+                    case MessageType.EditFreeText:
+                        engine.EditFreeText(MessageCodec.DecodeEditFreeText(payload));
                         await FrameIO.WriteAsync(output, MessageType.Ok, ReadOnlyMemory<byte>.Empty, ct);
                         break;
                     case MessageType.AddStamp:
@@ -271,6 +295,9 @@ internal static class EngineLoop
                     case MessageType.GetTextBlocks:
                         await FrameIO.WriteAsync(output, MessageType.TextBlocks,
                             MessageCodec.EncodeTextBlocks(engine.GetTextBlocks(MessageCodec.DecodeIndex(payload, Limits.MaxPages))), ct);
+                        break;
+                    case MessageType.CheckLetters:
+                        await FrameIO.WriteAsync(output, MessageType.LettersChecked, MessageCodec.Encode(engine.CheckLetters(MessageCodec.DecodeCheckLetters(payload))), ct);
                         break;
                     case MessageType.ReplaceTextBlock:
                         await FrameIO.WriteAsync(output, MessageType.TextReplaced,

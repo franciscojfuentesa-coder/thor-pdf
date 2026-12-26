@@ -31,7 +31,9 @@ internal sealed class PreferencesWindow : Window
     private readonly TextBlock _previewName = HintBlock();
     private readonly List<Action<ThorTheme.AccentTone>> _samples = [];
     private readonly CheckBox _smooth = new() { IsChecked = Preferences.SmoothScrolling, Margin = new Thickness(0, 12, 0, 0) };
-    private readonly CheckBox _noWord = new() { IsChecked = Preferences.NoWordNotice };
+    private readonly CheckBox _noWord = new() { IsChecked = Preferences.NoWordNotice, Margin = new Thickness(0, 12, 0, 0) };
+    private readonly LiveChoice[] _engines = [new LiveChoice("Automático"), new LiveChoice("THOR PDF"), new LiveChoice("Microsoft Word")];
+    private readonly ComboBox _engine;
     private readonly ComboBox _recentCount = new() { MinWidth = 88, VerticalAlignment = VerticalAlignment.Center };
 
     /// <param name="languageChanged">Pasa la ventana principal al idioma nuevo.</param>
@@ -53,11 +55,12 @@ internal sealed class PreferencesWindow : Window
         _language = LanguageBox();
         _theme = ThemeBox();
         _commentSize = CommentSizeBox();
+        _engine = EngineBox();
         _reset = new Button { HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 5, 12, 6), IsEnabled = !Preferences.AreDefaults };
         _reset.SetBinding(ContentProperty, new TExtension("Restablecer valores predeterminados"));
         _reset.Click += (_, _) =>
         {
-            if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales, al desplazamiento normal, a los comentarios de tamaño normal, al aviso de conversión sin Word y a 10 archivos recientes?\n\n" +
+            if (Confirm(L.T("¿Volver al idioma y tema de Windows, al color Azul Thor, a las páginas originales, al desplazamiento normal, a los comentarios de tamaño normal, a la conversión a Word normal y a 10 archivos recientes?\n\n" +
                     "La lista de recientes y sus documentos abiertos no cambian."), L.T("Restablecer preferencias"))) RestoreDefaults();
         };
         var close = new Button { IsCancel = true, IsDefault = true, MinWidth = 96 };
@@ -86,7 +89,7 @@ internal sealed class PreferencesWindow : Window
                 Card(new TExtension("Lectura del documento"), ReadingChoices(), Hint(new TExtension("Solo cambia lo que se ve en pantalla. El PDF, la impresión y lo que exporte quedan con sus colores originales; en oscuro, las fotografías no se invierten.")), SmoothPanel()),
                 Card(new TExtension("Color de acento"), AccentChoices(), Preview()),
                 Card(new TExtension("Comentarios"), AuthorPanel(), CommentSizePanel()),
-                Card(new TExtension("Conversión a Word"), NoWordPanel()),
+                Card(new TExtension("Conversión a Word"), EnginePanel(), NoWordPanel()),
                 Card(new TExtension("Archivos recientes"), RecentPanel()),
                 Hint(new TExtension("Las preferencias se guardan solo en este equipo.")),
             },
@@ -120,6 +123,7 @@ internal sealed class PreferencesWindow : Window
         _smooth.IsChecked = Preferences.SmoothScrolling;
         _commentSize.SelectedIndex = (int)Preferences.CommentSize;
         _noWord.IsChecked = Preferences.NoWordNotice;
+        _engine.SelectedIndex = (int)Preferences.WordEngine;
         Changed();
         if (focused) _language.Focus(); // el botón queda desactivado: el teclado sigue en la ventana
     }
@@ -128,7 +132,7 @@ internal sealed class PreferencesWindow : Window
     private void ApplyLanguage()
     {
         _languageChanged();
-        foreach (var choice in _themes.Concat(_sizes)) choice.Refresh();
+        foreach (var choice in _themes.Concat(_sizes).Concat(_engines)) choice.Refresh();
     }
 
     /// <summary>Lo que depende de varias preferencias a la vez.</summary>
@@ -406,6 +410,39 @@ internal sealed class PreferencesWindow : Window
         _smooth.Checked += Keep;
         _smooth.Unchecked += Keep;
         return new StackPanel { Children = { _smooth, Hint(new TExtension("La rueda del mouse, el panel táctil y las flechas deslizan la página en vez de saltar. Si Windows tiene apagadas las animaciones, no se usa.")) } };
+    }
+
+    private ComboBox EngineBox()
+    {
+        var text = new FrameworkElementFactory(typeof(TextBlock));
+        text.SetBinding(TextBlock.TextProperty, new Binding(nameof(LiveChoice.Text)));
+        var box = new ComboBox { ItemTemplate = new DataTemplate { VisualTree = text }, ItemsSource = _engines, MinWidth = 180, HorizontalAlignment = HorizontalAlignment.Left };
+        box.SetBinding(AutomationProperties.NameProperty, new TExtension("Convertir con"));
+        AutomationProperties.SetAutomationId(box, "motor-word");
+        box.SelectedIndex = (int)Preferences.WordEngine;
+        box.SelectionChanged += (_, _) =>
+        {
+            var engine = (WordEngine)box.SelectedIndex;
+            if (Preferences.WordEngine == engine) return;
+            Preferences.WordEngine = engine;
+            Changed();
+        };
+        return box;
+    }
+
+    private StackPanel EnginePanel()
+    {
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        label.SetBinding(TextBlock.TextProperty, new TExtension("Convertir con"));
+        DockPanel.SetDock(label, Dock.Left);
+        return new StackPanel
+        {
+            Children =
+            {
+                new DockPanel { Children = { label, _engine } },
+                Hint(new TExtension("«Automático» usa Microsoft Word si está instalado y puede abrir el documento; si no, THOR PDF. Con Word no se eligen modalidades ni se entrega un informe.")),
+            },
+        };
     }
 
     /// <summary>Para volver a ver el aviso que se pidió no mostrar más.</summary>

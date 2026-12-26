@@ -1,1 +1,3 @@
 *.pdf binary
+# Que «git diff» diga en qué método está cada cambio: lo usa tools/ci/Select-PriorityTests.ps1.
+*.cs diff=csharp

@@ -114,7 +114,7 @@ public sealed class ToolBarTests : IDisposable
         Refresh(w);
         var off = tools.Where(b => !b.IsEnabled).ToDictionary(b => ToolRow.Label(b) + Rows(w).FindIndex(r => r.Buttons.Contains(b)), b => (string)b.ToolTip);
         Assert.Equal(["Aplicar ocultación…4", "Deshacer1", "Deshacer2", "Marcar texto4", "Quitar contraseña4", "Quitar marcado2", "Quitar todas4",
-            "Quitar última4", "Rehacer2", "Resaltar2", "Subrayar2", "Tachar2"], off.Keys.Order(StringComparer.Ordinal));
+            "Quitar última4", "Rehacer1", "Rehacer2", "Resaltar2", "Subrayar2", "Tachar2"], off.Keys.Order(StringComparer.Ordinal));
         Assert.Contains("seleccione primero texto", off["Resaltar2"], StringComparison.Ordinal);
         Assert.Contains("no tiene contraseña", off["Quitar contraseña4"], StringComparison.Ordinal);
         Assert.Contains("no hay zonas marcadas", off["Quitar todas4"], StringComparison.Ordinal);

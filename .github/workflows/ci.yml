@@ -34,11 +34,16 @@ jobs:
       CMAKE_POLICY_VERSION_MINIMUM: '3.5'
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
+      THORPDF_DESCARGAS: ${{ github.workspace }}/artifacts/descargas
     steps:
+      - name: Hora de inicio
+        shell: pwsh
+        run: '"THOR_INICIO=$([datetime]::UtcNow.ToString("o"))" >> $env:GITHUB_ENV'
       # Cada acción está fijada por hash de commit (la etiqueta se anota al lado); Dependabot propone las actualizaciones.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+          fetch-depth: 0 # tools/ci mira qué cambió desde la versión anterior
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
@@ -49,34 +54,87 @@ jobs:
         with:
           path: native/bergamot/win-x64
           key: bergamot-${{ hashFiles('native/bergamot/*.cpp', 'native/bergamot/*.txt', 'native/bergamot/*.json', 'native/build-bergamot.ps1') }}
-      - name: Compilar, probar y empaquetar
+      # Lo que se descarga de otros servidores. Cada archivo se compara con su SHA-256 fijado también cuando sale de aquí (native/Descargar.ps1).
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ env.THORPDF_DESCARGAS }}
+          key: descargas-${{ hashFiles('native/pdfium/pdfium.lock.json', 'native/qpdf/qpdf.lock.json', 'native/tesseract/tesseract.lock.json') }}
+      # Cómo le fue a cada prueba en las ejecuciones anteriores. Solo sirve para decidir el orden: sin historial, o con uno alterado, igual se ejecutan todas.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: artifacts/historial
+          key: historial-pruebas-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: historial-pruebas-
+
+      # Fases 1 a 4 (docs/integracion-continua.md). Cada una empieza solo si la anterior terminó bien.
+      - name: 'Fase 1: versiones, motores, dependencias y compilación'
         shell: pwsh
         env:
-          # Solo lectura de la API pública de GitHub (versiones de qpdf/PDFium), para no chocar con el límite anónimo.
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }} # solo lectura de la API pública, para no chocar con el límite anónimo
+        run: |
+          $ErrorActionPreference = 'Stop'
+          try { ./build.ps1 -Fase Compilar *>&1 | Tee-Object -FilePath compilar.log }
+          catch {
+            # Los errores se publican como anotaciones (::error::), visibles sin iniciar sesión en GitHub.
+            Write-Output "::error title=Compilación fallida::$($_.Exception.Message)"
+            Get-Content compilar.log -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch 'warning' } | Select-String -Pattern 'error [A-Z]+[0-9]+|: error|Error:|Falló' |
+              Select-Object -Last 25 | ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
+            throw
+          }
+      - name: 'Fase 2: pruebas prioritarias (se detiene en la primera que falle)'
+        shell: pwsh
+        run: ./build.ps1 -Fase Prioritarias *>&1 | Tee-Object -FilePath prioritarias.log
+      - name: 'Fase 3: regresión completa'
+        shell: pwsh
+        run: ./build.ps1 -Fase Regresion *>&1 | Tee-Object -FilePath regresion.log
+      - name: 'Fase 4: carpeta portable y SBOM'
+        shell: pwsh
+        run: ./build.ps1 -Fase Publicar *>&1 | Tee-Object -FilePath publicar.log
+
+      # Vulnerabilidades conocidas en los componentes de la SBOM (Grype, base NVD y avisos de GitHub). Falla solo si hay una vulnerabilidad crítica con corrección disponible; el
+      # informe completo queda en el resumen. Antes era un trabajo aparte, y el portable ya se podía descargar cuando empezaba.
+      - name: Ubicar la SBOM
+        id: sbom
+        shell: pwsh
+        run: |
+          "THOR_GRYPE=$([datetime]::UtcNow.ToString('o'))" >> $env:GITHUB_ENV
+          "path=$((Get-ChildItem artifacts -Filter *-sbom.cdx.json).FullName)" >> $env:GITHUB_OUTPUT
+      - name: 'Fase 4: vulnerabilidades (informe completo)'
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          sbom: ${{ steps.sbom.outputs.path }}
+          fail-build: false
+          output-format: table
+          output-file: grype.txt
+      - name: 'Fase 4: vulnerabilidades (bloquea si hay críticas con corrección)'
+        id: grype
+        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        with:
+          sbom: ${{ steps.sbom.outputs.path }}
+          fail-build: true
+          severity-cutoff: critical
+          only-fixed: true
+          output-format: table
+      - name: Resumen de vulnerabilidades
+        if: always() && steps.sbom.outcome == 'success'
+        shell: pwsh
+        run: |
+          . ./tools/ci/Comun.ps1
+          Save-Phase 'Vulnerabilidades' ([datetime]::Parse($env:THOR_GRYPE).ToUniversalTime()) ('${{ steps.grype.outcome }}' -eq 'success')
+          $report = if ((Test-Path grype.txt) -and (Get-Item grype.txt).Length) { Get-Content grype.txt -Raw } else { 'Sin vulnerabilidades conocidas.' }
+          Write-Host "[GRYPE] $report"
+          "### Vulnerabilidades conocidas (Grype sobre la SBOM)`n```````n$report`n```````n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: 'Fase 4: ZIP, MSIX y comprobación de los paquetes'
+        shell: pwsh
+        env:
           # Identidad del paquete MSIX que entrega Partner Center al reservar el nombre (variables del repositorio;
           # no son secretos). Sin ellas, el MSIX usa una identidad de prueba.
           MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
-        run: |
-          # Los errores se publican como anotaciones (::error::), visibles sin iniciar sesión en GitHub.
-          $ErrorActionPreference = 'Stop'
-          try {
-            ./build.ps1 *>&1 | Tee-Object -FilePath build.log
-            if ($LASTEXITCODE -ne 0) { throw "build.ps1 terminó con código $LASTEXITCODE" }
-          }
-          catch {
-            Write-Output "::error title=Compilación fallida::$($_.Exception.Message)"
-            if (Test-Path build.log) {
-              Get-Content build.log |
-                Where-Object { $_ -notmatch 'warning' } |
-                Select-String -Pattern 'error [A-Z]+[0-9]+|: error|Error:|Falló|\[FAIL\]|Failed ' |
-                Select-Object -Last 25 |
-                ForEach-Object { Write-Output "::error::$($_.Line.Trim())" }
-            }
-            throw
-          }
+        run: ./build.ps1 -Fase Empaquetar *>&1 | Tee-Object -FilePath empaquetar.log
+
       - name: Archivos de bloqueo de NuGet modificados por la restauración (para fijarlos en el repositorio)
         if: always()
         shell: pwsh
@@ -84,8 +142,9 @@ jobs:
           git status --porcelain -- '*.lock.json'
           git diff -- '*.lock.json'
           Get-ChildItem -Recurse -Filter packages.lock.json | ForEach-Object { "===== $($_.FullName)"; Get-Content $_.FullName -Raw }
+
+      # Los paquetes, solo si todo lo anterior terminó bien: nunca queda uno a medias para descargar.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
         with:
           name: thor-pdf-portable
           path: |
@@ -94,70 +153,55 @@ jobs:
             artifacts/SHA256SUMS.txt
             artifacts/LICENSE.txt
             artifacts/THIRD-PARTY-NOTICES.md
-            artifacts/test-results/**
-            build.log
             native/pdfium/pdfium.lock.json
-      # Mediciones de memoria y tiempos del motor (pruebas automáticas), para comparar entre versiones.
+          if-no-files-found: error
+      # MSIX para la Store, sin firmar: se descarga desde la página de la ejecución y lo envía Francisco. Va solo, para que no se confunda con las
+      # copias de prueba. Nada de esto se envía a Microsoft ni se publica en las versiones.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
         with:
-          name: mediciones
-          path: artifacts/mediciones/*.txt
-          if-no-files-found: ignore
-      # MSIX para la Store (sin firmar) y copias de prueba firmadas con un certificado de prueba: se descargan desde
-      # la página de la ejecución en GitHub Actions. No se publican en las versiones (no sirven para el público).
+          name: thor-pdf-store
+          path: artifacts/msix/*-store-*.msix
+          compression-level: 0 # un MSIX ya va comprimido
+          if-no-files-found: error
+      # Copias firmadas con un certificado de prueba, solo para Windows Sandbox.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: success()
         with:
-          name: thor-pdf-msix
-          path: artifacts/msix/*.*
+          name: thor-pdf-msix-prueba
+          path: |
+            artifacts/msix/*-prueba*.msix
+            artifacts/msix/*.cer
+            artifacts/msix/SHA256SUMS-msix.txt
           if-no-files-found: error
 
-  scan:
-    # Vulnerabilidades conocidas en los componentes de la SBOM (Grype, base NVD y avisos de GitHub). Falla solo si hay
-    # una vulnerabilidad crítica con corrección disponible; el informe completo queda en el resumen del trabajo.
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: thor-pdf-portable
-          path: dist
-      - name: Ubicar la SBOM
-        id: sbom
-        run: echo "path=$(find dist -name '*-sbom.cdx.json' | head -n1)" >> "$GITHUB_OUTPUT"
-      - name: Grype (informe completo)
-        id: report
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
-        with:
-          sbom: ${{ steps.sbom.outputs.path }}
-          fail-build: false
-          output-format: table
-          output-file: grype.txt
-      - name: Resumen
+      # Siempre, también si algo falló: tiempos, conteos, qué prueba falló y por qué. Y el historial, para que la próxima vez esa prueba vaya primero.
+      - name: Resumen de tiempos y pruebas
+        id: resumen
         if: always()
-        run: |
-          {
-            echo '### Vulnerabilidades conocidas (Grype sobre la SBOM)'
-            echo '```'
-            if [ -s grype.txt ]; then cat grype.txt; else echo 'Sin vulnerabilidades conocidas.'; fi
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat grype.txt 2>/dev/null || true
-      - name: Grype (bloquea si hay críticas con corrección)
-        uses: anchore/scan-action@1638637db639e0ade3258b51db49a9a137574c3e # v6
+        shell: pwsh
+        run: ./tools/ci/Write-Report.ps1 -Start ([datetime]::Parse($env:THOR_INICIO))
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: always() && steps.resumen.outcome == 'success'
         with:
-          sbom: ${{ steps.sbom.outputs.path }}
-          fail-build: true
-          severity-cutoff: critical
-          only-fixed: true
-          output-format: table
+          path: artifacts/historial
+          key: historial-pruebas-${{ github.run_id }}-${{ github.run_attempt }}
+      # Los registros van aparte de los paquetes. Incluyen las mediciones de memoria y tiempos, para comparar entre versiones.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: diagnostico
+          path: |
+            *.log
+            grype.txt
+            artifacts/ci/**
+            artifacts/test-results/**
+            artifacts/mediciones/*.txt
+          if-no-files-found: ignore
 
   release:
     # Publica cada versión nueva (según Directory.Build.props) como descarga lista para abrir.
     # GitHub crea la etiqueta v<versión> si aún no existe; si ya existe, no hace nada.
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [build, scan]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write      # crear la versión

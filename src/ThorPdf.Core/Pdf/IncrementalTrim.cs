@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ThorPdf.Core.Pdf;
 
@@ -9,7 +10,7 @@ namespace ThorPdf.Core.Pdf;
 /// con fotos, una sola nota sumaba 14 MB. Aquí se quitan de lo agregado los objetos que ya están, idénticos, en el original.
 /// El original no se toca nunca. Ante cualquier duda el objeto se conserva, y si la estructura no es la esperada no se cambia nada.
 /// </summary>
-public static class IncrementalTrim
+public static partial class IncrementalTrim
 {
     private const int MaxTables = 256, MaxDepth = 64, MaxTable = 64 * 1024 * 1024, MaxText = 16 * 1024 * 1024;
 
@@ -35,7 +36,7 @@ public static class IncrementalTrim
         }
     }
 
-    private static bool IsUnreadable(Exception ex) => ex is FormatException or OverflowException or InvalidDataException or IOException;
+    internal static bool IsUnreadable(Exception ex) => ex is FormatException or OverflowException or InvalidDataException or IOException;
 
     /// <param name="Moves">Tramos que se conservan, en orden: dónde están, dónde quedan y cuánto miden.</param>
     /// <param name="Tail">La tabla de referencias nueva, que va a continuación.</param>
@@ -86,6 +87,7 @@ public static class IncrementalTrim
         int Length(int i) => (i + 1 < entries.Count ? entries[i + 1].Entry.Offset : start) - entries[i].Entry.Offset;
         if (entries.Count > FewObjects && Enumerable.Range(0, entries.Count).Sum(i => Length(i) >= Heavy ? (long)Length(i) : 0) < WorthIt) return null;
 
+        var unused = entries.Count <= FewObjects ? Unused(pdf, original, old, added, entries, start) : [];
         var moves = new List<(int From, int To, int Length)>();
         int target = entries[0].Entry.Offset;
         if (pdf[original..target].TrimStart(" \t\r\n"u8).Length > 0) return null; // hay algo más que objetos
@@ -94,6 +96,7 @@ public static class IncrementalTrim
             var (number, entry) = entries[i];
             int from = entry.Offset, length = Length(i);
             if (length <= 0) return null;
+            if (unused.Contains(number)) continue;
             if ((entries.Count <= FewObjects || length >= Heavy) && Unchanged(pdf, original, old, added, number, entry, length)) continue;
             moves.Add((from, target, length));
             kept.Add((number, entry with { Offset = target }));
@@ -101,7 +104,7 @@ public static class IncrementalTrim
         }
         if (moves.Count == entries.Count || moves.Count == 0) return null;
         kept.Sort((a, b) => a.Number.CompareTo(b.Number));
-        byte[] tail = added.IsStream ? StreamTail(pdf, start, added, kept, target) : ClassicTail(pdf, start, kept, target);
+        byte[] tail = added.IsStream ? StreamTail(pdf, start, added, kept, target) : ClassicTail(pdf, start, kept, target, Math.Max(Number(old[0].Dictionary, "Size") ?? 0, kept[^1].Number + 1));
         return target + (long)tail.Length < pdf.Length ? new TrimPlan(moves, target, tail) : null;
     }
 
@@ -124,6 +127,57 @@ public static class IncrementalTrim
             return false; // no se entiende: se conserva
         }
     }
+
+    /// <summary>
+    /// Objetos nuevos a los que nada lleva. PDFium los escribe igual: al cambiar un cuadro de texto quedaría, sin verse, el dibujo de lo que decía antes.
+    /// Un objeto del original no puede apuntar a uno nuevo, así que basta con seguir los enlaces de lo agregado. Si algo no se entiende, no se quita ninguno.
+    /// </summary>
+    private static HashSet<int> Unused(ReadOnlySpan<byte> pdf, int original, List<Table> old, Table added, List<(int Number, Entry Entry)> entries, int start)
+    {
+        var fresh = new Dictionary<int, List<int>>();
+        var pending = new Stack<int>();
+        try
+        {
+            foreach (var (_, value) in added.Dictionary) Links(value, pending.Push);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var (number, entry) = entries[i];
+                int end = i + 1 < entries.Count ? entries[i + 1].Entry.Offset : start;
+                var (value, _, _) = ReadObject(pdf[..end], entry.Offset, number, entry.Generation, pdf, [added, .. old], directLength: true);
+                if (Latest(pdf[..original], old, number) is { Kind: not EntryKind.Free })
+                {
+                    Links(value, pending.Push);
+                    continue;
+                }
+                var links = new List<int>();
+                Links(value, links.Add);
+                if (!fresh.TryAdd(number, links)) return [];
+            }
+        }
+        catch (Exception ex) when (IsUnreadable(ex))
+        {
+            return [];
+        }
+        var unused = fresh.Keys.ToHashSet();
+        while (pending.TryPop(out int number))
+        {
+            if (!unused.Remove(number)) continue;
+            foreach (int link in fresh[number]) pending.Push(link);
+        }
+        return unused;
+    }
+
+    /// <summary>Los objetos a los que apunta un valor. Uno que solo lo parece (dentro de un texto) también cuenta: el error es hacia conservar.</summary>
+    private static void Links(string value, Action<int> found)
+    {
+        foreach (Match m in Reference().Matches(value)) found(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+    }
+
+    [GeneratedRegex(@"/Size\s+\d+", RegexOptions.CultureInvariant)]
+    private static partial Regex Total();
+
+    [GeneratedRegex(@"(\d{1,9})\s+\d{1,5}\s+R", RegexOptions.CultureInvariant)]
+    private static partial Regex Reference();
 
     private static bool InflatesTo(ReadOnlySpan<byte> data, ReadOnlySpan<byte> expected)
     {
@@ -158,7 +212,7 @@ public static class IncrementalTrim
         }
     }
 
-    private static byte[] ClassicTail(ReadOnlySpan<byte> pdf, int start, List<(int Number, Entry Entry)> kept, int target)
+    private static byte[] ClassicTail(ReadOnlySpan<byte> pdf, int start, List<(int Number, Entry Entry)> kept, int target, int size)
     {
         int trailer = pdf[start..].IndexOf("trailer"u8), end = pdf[start..].LastIndexOf("startxref"u8);
         if (trailer < 0 || end < trailer) throw new FormatException();
@@ -171,7 +225,9 @@ public static class IncrementalTrim
                 text.Append(CultureInfo.InvariantCulture, $"{entry.Offset:D10} {entry.Generation:D5} {(entry.Kind == EntryKind.Free ? 'f' : 'n')}\r\n");
             }
         }
-        text.Append(Encoding.Latin1.GetString(pdf[(start + trailer)..(start + end)]));
+        // Si se quitó el último objeto, el total que anotó PDFium ya no calza: qpdf lo delata.
+        string rest = Encoding.Latin1.GetString(pdf[(start + trailer)..(start + end)]);
+        text.Append(Total().Count(rest) == 1 ? Total().Replace(rest, $"/Size {size.ToString(CultureInfo.InvariantCulture)}") : rest);
         text.Append(CultureInfo.InvariantCulture, $"startxref\r\n{target}\r\n%%EOF\r\n");
         return Encoding.Latin1.GetBytes(text.ToString());
     }
@@ -206,11 +262,11 @@ public static class IncrementalTrim
 
     // ---------------------------------------------------------------- Leer las tablas
 
-    private enum EntryKind { Free, InUse, Compressed }
+    internal enum EntryKind { Free, InUse, Compressed }
 
-    private readonly record struct Entry(EntryKind Kind, int Offset, int Generation);
+    internal readonly record struct Entry(EntryKind Kind, int Offset, int Generation);
 
-    private sealed class Table
+    internal sealed class Table
     {
         public List<(int First, int Count)> Sections { get; } = [];
         public List<int> Positions { get; } = [];
@@ -264,7 +320,7 @@ public static class IncrementalTrim
     private static int Digits(ReadOnlySpan<byte> text) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : throw new FormatException();
 
-    private static int StartXref(ReadOnlySpan<byte> pdf)
+    internal static int StartXref(ReadOnlySpan<byte> pdf)
     {
         int from = Math.Max(0, pdf.Length - 1024), at = pdf[from..].LastIndexOf("startxref"u8);
         if (at < 0) throw new FormatException();
@@ -272,7 +328,7 @@ public static class IncrementalTrim
         return reader.Integer();
     }
 
-    private static Table ReadTable(ReadOnlySpan<byte> pdf, int offset)
+    internal static Table ReadTable(ReadOnlySpan<byte> pdf, int offset)
     {
         if (offset <= 0 || offset >= pdf.Length) throw new FormatException();
         return pdf[offset..].StartsWith("xref"u8) ? ReadClassic(pdf, offset) : ReadStream(pdf, offset);
@@ -336,7 +392,7 @@ public static class IncrementalTrim
         return table;
     }
 
-    private static byte[] Inflate(ReadOnlySpan<byte> data)
+    internal static byte[] Inflate(ReadOnlySpan<byte> data)
     {
         using var zlib = new ZLibStream(new MemoryStream(data.ToArray()), CompressionMode.Decompress);
         using var result = new MemoryStream();
@@ -350,7 +406,7 @@ public static class IncrementalTrim
     }
 
     /// <summary>Deshace el predictor PNG, que es como se guardan casi todas estas tablas.</summary>
-    private static byte[] Unpredict(byte[] data, string? parameters, int width)
+    internal static byte[] Unpredict(byte[] data, string? parameters, int width)
     {
         if (parameters is null) return data;
         var reader = new Reader(Encoding.Latin1.GetBytes(parameters), 0);
@@ -381,7 +437,7 @@ public static class IncrementalTrim
 
     // ---------------------------------------------------------------- Leer los objetos
 
-    private static string? Value(List<KeyValuePair<string, string>> dictionary, string key)
+    internal static string? Value(List<KeyValuePair<string, string>> dictionary, string key)
     {
         foreach (var (name, value) in dictionary)
         {
@@ -390,7 +446,7 @@ public static class IncrementalTrim
         return null;
     }
 
-    private static int? Number(List<KeyValuePair<string, string>> dictionary, string key) =>
+    internal static int? Number(List<KeyValuePair<string, string>> dictionary, string key) =>
         Value(dictionary, key) is not { } text ? null : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : throw new FormatException();
 
     private static int[] Integers(string? list) => list is { Length: > 2 } && list[0] == '['
@@ -399,7 +455,8 @@ public static class IncrementalTrim
 
     /// <summary>El valor de un objeto en una forma única (claves ordenadas, sin /Length) y dónde están sus datos, si es un flujo.</summary>
     /// <param name="all">Todo lo que alcanzan <paramref name="tables"/>: el largo de un flujo puede estar en otro objeto.</param>
-    private static (string Value, Range Data, int End) ReadObject(ReadOnlySpan<byte> pdf, int offset, int number, int generation, ReadOnlySpan<byte> all, List<Table> tables)
+    internal static (string Value, Range Data, int End) ReadObject(ReadOnlySpan<byte> pdf, int offset, int number, int generation, ReadOnlySpan<byte> all, List<Table> tables,
+        bool directLength = false)
     {
         var reader = new Reader(pdf, offset);
         if (reader.Integer() != number || reader.Integer() != generation || !reader.Word("obj"u8)) throw new FormatException();
@@ -414,6 +471,7 @@ public static class IncrementalTrim
         string length = Value(dictionary, "Length") ?? throw new FormatException();
         if (length.EndsWith('R'))
         {
+            if (directLength) throw new FormatException(); // el largo aparte es otro enlace, y aquí no se ve
             string[] parts = length.Split(' ');
             int other = int.Parse(parts[0], CultureInfo.InvariantCulture);
             if (Latest(all, tables, other) is not { Kind: EntryKind.InUse } place) throw new FormatException();
@@ -428,7 +486,7 @@ public static class IncrementalTrim
     }
 
     /// <summary>Lector mínimo de la sintaxis PDF. Lanza <see cref="FormatException"/> ante todo lo que no reconoce.</summary>
-    private ref struct Reader(ReadOnlySpan<byte> pdf, int position)
+    internal ref struct Reader(ReadOnlySpan<byte> pdf, int position)
     {
         private readonly ReadOnlySpan<byte> _pdf = pdf;
         private int _budget = MaxText;

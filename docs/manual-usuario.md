@@ -47,7 +47,7 @@
 | F3 / Mayús+F3 | Resultado siguiente o anterior |
 | Ctrl+Mayús+T | Volver a abrir la última pestaña cerrada |
 | Ctrl+Mayús+RePág / AvPág | Mover la pestaña a la izquierda o a la derecha |
-| Ctrl+Y | Rehacer un comentario deshecho |
+| Ctrl+Y o Ctrl+Mayús+Z | Rehacer lo que se deshizo: comentarios, textos e imágenes |
 | Ctrl+W | Cerrar la pestaña (también con el botón central del mouse) |
 | Ctrl+F1 | Ver todos los atajos |
 | F4 | Contraer o desplegar el panel lateral |
@@ -96,6 +96,25 @@
   dibujos, textos, sellos y firmas manuscritas nuevos. No cambia el autor de lo que ya existe.
 - **Bloqueados:** se pueden leer y responder (salvo que sean de solo lectura), no cambiar ni eliminar. Si el PDF no permite comentar, solo se leen.
 
+## Cuadros de texto
+
+- **Poner uno:** Comentar › Texto, y clic en la página.
+- **Cambiarlo:** doble clic sobre el cuadro, también en un PDF que guardó antes. Se abre con el texto, el tamaño y el color que tiene. El autor y la fecha de creación no cambian.
+- **Agrandarlo o achicarlo:** elíjalo y arrastre una esquina. El texto se acomoda al ancho; las letras no se estiran.
+- **Arrepentirse mientras arrastra:** Esc deja todo como estaba. Vale para cuadros, notas, dibujos, párrafos e imágenes.
+- **Símbolos:** si la letra del cuadro no los tiene (Ω, ≤, →), THOR avisa mientras escribe y los dibuja con otra fuente de Windows.
+- **Hechos en otro programa:** se pueden cambiar, pero THOR los dibuja a su manera y lo avisa. Si tienen una línea de llamada o respuestas que se perderían, no los cambia.
+
+Un cuadro de texto es un comentario puesto sobre la página. Para corregir el texto propio del documento use Editar › Texto.
+
+## Cuando a la fuente le faltan letras
+
+Muchos PDF traen solo las letras que usaban. Si escribe una que falta, THOR lo dice **antes** de tocar el documento y muestra cómo se vería con otra fuente. Puede elegir:
+
+- **Solo esas letras** (recomendado): lo demás del párrafo conserva su fuente.
+- **Todo el párrafo:** queda parejo, pero cambia entero.
+- **Seguir editando:** vuelve al párrafo; el documento no cambia.
+
 ## Organizar páginas
 
 En **Organizar con miniaturas** nada cambia hasta pulsar «Guardar como nuevo PDF…», y el archivo original no se toca.
@@ -134,15 +153,98 @@ Convertir › Comprimir PDF, o la flecha de Guardar › Guardar una copia más l
 
 - **Tres niveles:** alta calidad (200 ppp), equilibrada (150) y máxima reducción (100).
 - **Personalizada:** escriba la resolución (50 a 600 ppp) y la calidad (20 a 95). Debajo aparece una **estimación**; el tamaño real se sabe al comprimir.
-- **Que pese menos de…:** escriba los MB. THOR prueba hasta tres calidades y se queda con la mejor que cabe. Si no cabe, dice cuánto pesa exactamente lo más pequeño que logró: nunca
-  convierte páginas en fotos para cumplir. Esc cancela al terminar el intento en curso.
+- **Que pese menos de…:** escriba los MB. THOR prueba varias calidades y se queda con la mejor que cabe. Si no cabe, muestra lo pedido, lo original y lo más pequeño que logró, y usted elige: guardarlo de
+  todas formas, ajustar la configuración o cancelar. Nunca convierte páginas en fotos para cumplir. Esc cancela.
 - **Antes y después:** se abre la página donde más se nota el cambio. Acérquela para mirar las letras pequeñas dentro de las fotos. «Descartar» no guarda nada.
 
-Las fotos que se repiten en varias páginas y las que tienen transparencia se dejan como están.
+Una foto que cambiaría demasiado se deja como estaba. Si el documento ya estaba bien comprimido, puede que no se logre bajar más.
+
+## Reconocer texto (OCR)
+
+Herramientas › Reconocer texto. Sirve para buscar, seleccionar y copiar en un documento escaneado. Todo ocurre en su equipo y el aspecto de las páginas no cambia.
+
+1. Elija el idioma y las páginas: todo el documento, la actual o las que escriba, por ejemplo `1,3,8-10`.
+2. Pulse «Reconocer texto». Verá la página en curso y cuánto falta. Cancelar detiene el trabajo de inmediato y no deja nada a medias.
+3. Al terminar verá cuántas palabras se reconocieron, qué páginas se omitieron, cuáles conviene revisar y el tamaño del PDF antes y después. Elija «Agregar al documento» o «Descartar».
+
+**Omitir las páginas que ya tienen texto** viene marcado. Un escaneo con un encabezado o un número de página digital se reconoce igual, y ese texto digital no se repite. Si la desmarca, el texto de
+un OCR anterior se reemplaza por el nuevo.
+
+**Lo que puede quedar sin reconocer:** en una página con texto digital y además una foto con letras, como una tabla pegada como imagen, la página se omite y esas letras no se buscan. Desmarque la
+casilla para esas páginas. El OCR se equivoca, sobre todo con escaneos borrosos o letra manuscrita: revise cifras y nombres.
+
+## Traducir
+
+Pestaña Traducir del panel lateral, inglés ↔ español, sin conexión. Traduce la selección o la página actual y conserva párrafos y columnas. Si una cifra, un correo o una dirección no quedó igual que en
+el original, se lo dice. Es una traducción automática: revísela antes de usarla.
+
+## Convertir a Word
+
+Convertir › Word, o Guardar como. Funciona sin Microsoft Word y el PDF no se modifica. THOR pregunta cómo debe quedar:
+
+- **Editable:** texto corrido, para seguir escribiendo. Las páginas pueden cortarse en otro lugar.
+- **Equilibrada (recomendada):** texto, tablas e imágenes editables, con cada página parecida a la original.
+- **Conservar diseño:** lo más parecido al original. El texto queda en cuadros y cuesta más editarlo. Las páginas escaneadas quedan como imagen.
+
+Al terminar, un informe dice qué se convirtió y qué conviene revisar: páginas que quedaron como imagen, texto leído por OCR (puede tener errores) y fuentes que su equipo no tiene.
+Un documento escaneado necesita primero el OCR. Cancelar no deja ningún archivo a medias.
+
+Lo que en el PDF está tapado, recortado o invisible **no pasa** al documento de Word.
+
+Si tiene Microsoft Word, en Preferencias › Convertir con puede elegir quién convierte: automático (usa Word si está), THOR PDF o Microsoft Word. Si Word falla, THOR se ofrece a hacerlo.
+Con Microsoft Word, lo que se obtiene depende de Word: revise que no aparezca texto que estaba tapado.
+
+
+**PDF que no permite copiar:** si su autor lo protegió así, THOR no lo convierte a Word, Excel, PowerPoint, texto ni imágenes, y lo explica. Si tiene la contraseña de permisos, use antes Proteger ›
+Quitar contraseña y convierta esa copia.
+
+## Convertir a Excel, PowerPoint o texto
+
+Convertir › Exportar. No hace falta tener Office. En todas verá el avance, podrá cancelar sin que quede nada a medias y, al terminar, un informe con lo que conviene revisar.
+
+**Excel** pregunta qué quiere llevar:
+
+- **Una hoja por página (recomendada):** todo el texto y las tablas.
+- **Solo las tablas:** cada una en su hoja. El resto del texto no se incluye.
+- **Solo las tablas, unidas:** la tabla que sigue en otra página queda completa en una sola hoja.
+- **Conservar diseño:** la imagen de cada página, para mirar o imprimir. No se puede calcular con ella.
+
+Los montos, porcentajes y fechas claros quedan como tales y se pueden sumar u ordenar. Los códigos (001234), los RUT y todo lo que admita dos lecturas, como 05/06/2026 sin más
+pistas, quedan como texto, tal como están escritos. Nunca se crean fórmulas ni vínculos.
+
+**PowerPoint:** una diapositiva por página, con su imagen exacta y su texto en las notas. **Texto:** en el orden en que se lee, con las columnas una después de la otra.
+
+## Páginas a imágenes, e imágenes a PDF
+
+- **Exportar imágenes:** elija páginas (3 · 1-5 · 1,3,8-10), PNG o JPEG con su calidad, y 72, 150, 300, 600 ppp u otra resolución de 36 a 1200. Antes de exportar dice cuántos
+  píxeles medirá. Si cancela, quedan las ya terminadas, todas completas.
+- **Crear un PDF desde imágenes:** ordénelas, gírelas y elija hoja (A4, carta, oficio o la de cada imagen), orientación y margen. A la derecha se ve cómo quedará la elegida. Nunca se
+  recortan ni se deforman, y las fotos JPEG no pierden calidad.
+
+## Convertir Office a PDF
+
+Convertir › Desde Office usa el Microsoft Office de su equipo o, si no está, LibreOffice. THOR no los descarga ni instala. Se puede cancelar: el documento original no cambia y el PDF
+anterior, si lo había, queda como estaba.
+
+Si Office necesita que usted responda algo, su ventana pasa adelante. Abajo a la izquierda THOR lo dice y ofrece «Mostrar ventana de Word» (o de Excel, o de PowerPoint): úselo si no la ve o si quedó detrás. Al lado sigue
+«Cancelar», que cierra esa pregunta sin tocar sus otros documentos. Al convertir un PDF a Word, Word pregunta siempre si puede hacerlo: pulse Aceptar. En ese mismo mensaje puede marcar «No volver a mostrar».
+
+Un archivo con contraseña no se convierte: ábralo con su programa, quítele la contraseña, guárdelo y vuelva a convertirlo.
+
+## Ver el avance
+
+Lo que toma un rato aparece abajo a la izquierda: qué se está haciendo, la página, el porcentaje, el tiempo y «Cancelar». Si la barra se mueve sin porcentaje es porque el otro programa no dice cuánto lleva. Al terminar lo confirma y
+se va solo.
 
 ## Imprimir
 
-Si el documento tiene comentarios, THOR pregunta si los imprime y muestra cómo queda la hoja. No depende de «Ocultar comentarios», que es solo para la pantalla.
+Ctrl+P abre la elección de páginas, con una vista previa de lo que saldrá. Después Windows pregunta la impresora, las copias y las caras.
+
+- **Páginas:** todas, la actual, las que escriba (`8,11` · `1-5` · `1-5,8,11`) o solo las que tienen comentarios. De esas, puede dejar solo las pares o las impares.
+- **Comentarios:** con ellos o sin ellos. No depende de «Ocultar comentarios», que es solo para la pantalla.
+- **Resumen:** agrega al final hojas con el texto de los comentarios, sus respuestas y su estado.
+
+Si el autor de un PDF protegido no permite imprimir, THOR no lo imprime. Con la contraseña de permisos se puede.
 
 ## Preferencias (Ctrl+,)
 
@@ -155,7 +257,7 @@ Se abren con el engranaje de la barra de título o en Herramientas › Preferenc
 - **Color de acento:** siete tonos, todos con contraste comprobado en claro y en oscuro.
 - **Desplazamiento suave:** la rueda, el panel táctil y las flechas deslizan la página. Viene apagado, y no se usa si Windows tiene apagadas las animaciones.
 - **Comentarios:** el nombre que llevarán los nuevos (opcional) y su tamaño en pantalla: normal, grande o muy grande. El PDF no cambia.
-- **Conversión a Word:** avisar o no antes de convertir en un equipo sin Microsoft Word.
+- **Conversión a Word:** con qué convertir, y si avisar antes de hacerlo en un equipo sin Microsoft Word.
 - **Archivos recientes:** recordarlos o no, cuántos mostrar (5, 10, 15 o 20) y borrar la lista.
 
 Se guardan solo en su equipo. «Restablecer valores predeterminados» vuelve a la configuración inicial.

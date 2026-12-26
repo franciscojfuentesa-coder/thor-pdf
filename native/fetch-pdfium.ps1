@@ -20,6 +20,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root 'Descargar.ps1')
 $lockPath = Join-Path $root 'pdfium\pdfium.lock.json'
 $targetDir = Join-Path $root 'pdfium\win-x64'
 $asset = 'pdfium-win-x64.tgz'
@@ -53,16 +54,8 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) ("thorpdf-pdfium-" + [guid]::NewGuid
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     $archive = Join-Path $tmp $asset
-    Write-Host "Descargando $url"
-    Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
-    $archiveHash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-
-    if ($lock -and $lock.tag -eq $Tag) {
-        if ($archiveHash -ne $lock.archiveSha256) {
-            throw "El hash SHA-256 del archivo descargado ($archiveHash) no coincide con el fijado ($($lock.archiveSha256)). Abortado."
-        }
-        Write-Host "Hash del archivo verificado."
-    }
+    $archiveHash = Get-Download $url $archive $(if ($lock -and $lock.tag -eq $Tag) { $lock.archiveSha256 })
+    if ($lock -and $lock.tag -eq $Tag) { Write-Host 'Hash del archivo verificado.' }
 
     # tar.exe viene con Windows 10 1803 y posteriores.
     $extract = Join-Path $tmp 'x'

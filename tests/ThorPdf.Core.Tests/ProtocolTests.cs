@@ -577,8 +577,8 @@ public class InteractionMessagesTests
     [Fact]
     public void Compression_RoundTrips_AndRejectsInvalidInput()
     {
-        foreach (var request in new[] { new CompressRequest(50, 20), new CompressRequest(600, 95, Again: true) }) Assert.Equal(request, MessageCodec.DecodeCompress(MessageCodec.Encode(request)));
-        foreach (var bad in new[] { new CompressRequest(49, 60), new CompressRequest(601, 60), new CompressRequest(100, 19), new CompressRequest(100, 96), new CompressRequest(int.MinValue, 60) })
+        foreach (var request in new[] { new CompressRequest(50, 20), new CompressRequest(600, 95, Again: true), new CompressRequest(72, 40, true, 1_048_576) }) Assert.Equal(request, MessageCodec.DecodeCompress(MessageCodec.Encode(request)));
+        foreach (var bad in new[] { new CompressRequest(49, 60), new CompressRequest(601, 60), new CompressRequest(100, 19), new CompressRequest(100, 96), new CompressRequest(int.MinValue, 60), new CompressRequest(100, 60, MaxBytes: -1) })
         {
             Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompress(MessageCodec.Encode(bad)));
         }
@@ -587,6 +587,12 @@ public class InteractionMessagesTests
         Assert.Equal([1, 2, 3], result.Pdf);
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressResult(MessageCodec.Encode(new CompressResult(3, 1, [1], -2))));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressResult(new byte[MessageCodec.CompressHeaderSize]));
+        var progress = new CompressProgress(CompressPhase.Images, 3, 9);
+        Assert.Equal(progress, MessageCodec.DecodeCompressProgress(MessageCodec.Encode(progress)));
+        foreach (var bad in new[] { progress with { Done = 10 }, progress with { Done = -1 }, progress with { Total = -1 }, progress with { Phase = (CompressPhase)9 } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressProgress(MessageCodec.Encode(bad)));
+        }
         var estimate = new CompressEstimate(123_456_789, 4);
         Assert.Equal(estimate, MessageCodec.DecodeCompressEstimate(MessageCodec.Encode(estimate)));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCompressEstimate(MessageCodec.Encode(new CompressEstimate(-1, 0))));
@@ -628,5 +634,85 @@ public class InteractionMessagesTests
         byte[] whole = MessageCodec.Encode(content);
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImageContent(whole[..^1]));
         Assert.Throws<ProtocolException>(() => MessageCodec.DecodeImageContent([.. whole, 0]));
+    }
+
+    [Fact]
+    public void TextBoxes_RoundTrip_AndRejectInvalidInput()
+    {
+        var edit = new EditFreeTextRequest(2, 5, 77, "Señor Ω\nuno", 12.5f, 0x1F4FD8, "D:20261225100000Z");
+        Assert.Equal(edit, MessageCodec.DecodeEditFreeText(MessageCodec.Encode(edit)));
+        Assert.Equal([1, 2, 3], MessageCodec.DecodeEditFreeText(MessageCodec.Encode(edit with { FallbackFont = [1, 2, 3] })).FallbackFont!);
+        Assert.Equal([1, 2, 3], MessageCodec.DecodeAddFreeText(MessageCodec.Encode(new AddFreeTextRequest(0, 0.1f, 0.2f, 0.4f, 12, 0, "Hola") { FallbackFont = [1, 2, 3] })).FallbackFont!);
+        foreach (var bad in new[] { edit with { PageIndex = -1 }, edit with { Index = -1 }, edit with { Text = " " }, edit with { Text = "a\0" }, edit with { FontSize = float.NaN }, edit with { FontSize = 73 },
+            edit with { Rgb = 0x1000000 }, edit with { Text = new string('a', Limits.MaxFreeTextChars + 1) } })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeEditFreeText(MessageCodec.Encode(bad)));
+        }
+        byte[] whole = MessageCodec.Encode(edit);
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeEditFreeText([.. whole, 0]));
+        BitConverter.GetBytes(1_000).CopyTo(whole, whole.Length - 4); // dice traer una fuente que no viene
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeEditFreeText(whole));
+
+        var box = new AnnotationInfo(0, 1, 3, 0, "Hola", new HitRect(0, 0.1f, 0.1f, 0.2f, 0.1f)) { FontSize = 14, ForeignDrawing = true };
+        Assert.Equal(box, MessageCodec.DecodeAnnotationList(MessageCodec.Encode(new AnnotationListResult([box], false))).Items.Single());
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeAnnotationList(MessageCodec.Encode(new AnnotationListResult([box with { FontSize = float.NaN }], false))));
+    }
+
+    [Fact]
+    public void PageContent_RoundTrips_AndRejectsInvalidInput()
+    {
+        var page = new PageContent(600, 800, [new ContentStyle("Arial", true, false, 0x102030, true)],
+            [new ContentWord("año", 10, 20, 30, 32, 30, 12, 0, ContentWordFlags.Joined, -90)], [new ContentShape(ContentShapeKind.Overlay, 1, 2, 3, 4, 0xFFFFFF, 150)],
+            [new ContentLink(1, 2, 3, 4, "https://ejemplo.invalid/")], 3, true);
+        var back = MessageCodec.DecodePageContent(MessageCodec.Encode(page));
+        Assert.Equal((page.Width, page.Height, page.Covered, page.Truncated), (back.Width, back.Height, back.Covered, back.Truncated));
+        Assert.Equal(page.Styles, back.Styles);
+        Assert.Equal(page.Words, back.Words);
+        Assert.Equal(page.Shapes, back.Shapes);
+        Assert.Equal(page.Links, back.Links);
+
+        var word = page.Words[0];
+        foreach (var bad in new[]
+        {
+            page with { Width = float.NaN }, page with { Height = 0 }, page with { Covered = -1 }, page with { Styles = [] },
+            page with { Words = [word with { Style = 1 }] }, page with { Words = [word with { X1 = 5 }] }, page with { Words = [word with { X1 = 900 }] },
+            page with { Words = [word with { Size = 0 }] }, page with { Words = [word with { Text = "" }] }, page with { Words = [word with { Baseline = float.PositiveInfinity }] },
+            page with { Shapes = [new ContentShape((ContentShapeKind)9, 1, 2, 3, 4)] }, page with { Shapes = [new ContentShape(ContentShapeKind.Fill, 1, 2, 3, 4, -1)] },
+            page with { Links = [new ContentLink(-1, 2, 3, 4, "a")] },
+        })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageContent(MessageCodec.Encode(bad)));
+        }
+        byte[] whole = MessageCodec.Encode(page);
+        for (int cut = 0; cut < whole.Length; cut++) Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageContent(whole[..cut]));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodePageContent([.. whole, 0]));
+    }
+
+    [Fact]
+    public void RenderPart_RoundTrips_AndRejectsInvalidInput()
+    {
+        var part = new RenderPartRequest(2, 0.1f, 0.2f, 0.9f, 1, 300, 200, true);
+        Assert.Equal(part, MessageCodec.DecodeRenderPart(MessageCodec.Encode(part)));
+        foreach (var bad in new[]
+        {
+            part with { PageIndex = -1 }, part with { X0 = -0.1f }, part with { X1 = 0.1f }, part with { Y1 = float.NaN }, part with { Y1 = 1.1f },
+            part with { PixelWidth = 0 }, part with { PixelHeight = -5 }, part with { PixelWidth = 100_000, PixelHeight = 100_000 },
+        })
+        {
+            Assert.Throws<ProtocolException>(() => MessageCodec.DecodeRenderPart(MessageCodec.Encode(bad)));
+        }
+    }
+
+    [Fact]
+    public void MissingLetters_RoundTrip_AndRejectInvalidInput()
+    {
+        var ask = new CheckLettersRequest(1, 4, "ñandú €");
+        Assert.Equal(ask, MessageCodec.DecodeCheckLetters(MessageCodec.Encode(ask)));
+        var answer = new CheckLettersResult("ñ€", true);
+        Assert.Equal(answer, MessageCodec.DecodeCheckLettersResult(MessageCodec.Encode(answer)));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCheckLetters(MessageCodec.Encode(ask with { BlockId = -1 })));
+        Assert.Throws<ProtocolException>(() => MessageCodec.DecodeCheckLetters(MessageCodec.Encode(ask with { PageIndex = Limits.MaxPages })));
+        Assert.True(MessageCodec.DecodeReplaceText(MessageCodec.Encode(new ReplaceTextRequest(0, 0, "a", "b", "Arial", [1]) { OnlyMissing = true })).OnlyMissing);
+        Assert.True(MessageCodec.DecodeAddText(MessageCodec.Encode(new AddTextRequest(0, 0.1f, 0.1f, 0.5f, "b", 12, 0) { OnlyMissing = true })).OnlyMissing);
     }
 }

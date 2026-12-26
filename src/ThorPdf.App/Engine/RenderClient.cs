@@ -119,6 +119,22 @@ public sealed class RenderClient : IAsyncDisposable
         return MessageCodec.DecodePageBitmap(payload, request);
     }
 
+    /// <summary>Lo que se ve en una página, con sus estilos, líneas e imágenes, para convertirla.</summary>
+    public async Task<PageContent> GetPageContentAsync(int pageIndex, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.GetPageContent, MessageCodec.Encode(new ExtractTextRequest(pageIndex)), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageContent);
+        return MessageCodec.DecodePageContent(payload);
+    }
+
+    /// <summary>Una parte de la página, con fondo transparente (BGRA).</summary>
+    public async Task<PageBitmap> RenderPartAsync(RenderPartRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.RenderPart, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.PageBitmap);
+        return MessageCodec.DecodePageBitmap(payload, new RenderPageRequest(request.PageIndex, request.PixelWidth, request.PixelHeight, 0));
+    }
+
     public async Task AddMarkupAsync(AddMarkupRequest request, CancellationToken ct)
     {
         var (type, _) = await ChangeAsync(MessageType.AddMarkup, () => MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
@@ -144,7 +160,18 @@ public sealed class RenderClient : IAsyncDisposable
 
     public Task AddSignatureAsync(AddSignatureRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddSignature, MessageCodec.Encode(request), ct);
 
-    public Task AddFreeTextAsync(AddFreeTextRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddFreeText, MessageCodec.Encode(request), ct);
+    // Con la fuente aparte: así todos los cambios que la usan comparten una sola copia en la memoria.
+    public async Task AddFreeTextAsync(AddFreeTextRequest request, CancellationToken ct)
+    {
+        var (reply, _) = await ChangeAsync(MessageType.AddFreeText, () => MessageCodec.Encode(request), Limits.RequestTimeout, ct, request.FallbackFont).ConfigureAwait(false);
+        Expect(reply, MessageType.Ok);
+    }
+
+    public async Task EditFreeTextAsync(EditFreeTextRequest request, CancellationToken ct)
+    {
+        var (reply, _) = await ChangeAsync(MessageType.EditFreeText, () => MessageCodec.Encode(request), Limits.RequestTimeout, ct, request.FallbackFont).ConfigureAwait(false);
+        Expect(reply, MessageType.Ok);
+    }
 
     public Task AddStampAsync(AddStampRequest request, CancellationToken ct) => SendOkAsync(MessageType.AddStamp, MessageCodec.Encode(request), ct);
 
@@ -252,10 +279,22 @@ public sealed class RenderClient : IAsyncDisposable
     }
 
     /// <summary>Hace otra vez un cambio que se deshizo: el documento está como cuando se hizo, así que el mismo pedido da lo mismo.</summary>
-    public async Task RedoAsync(ChangeStep step, CancellationToken ct)
+    /// <returns>Si fue un cambio en la página, cuántos se pueden deshacer; si no, 0.</returns>
+    public async Task<int> RedoAsync(ChangeStep step, CancellationToken ct)
     {
-        var (type, _) = await RequestAsync(step.Type, step.Encode(), Limits.BuildTimeout, ct, change: step).ConfigureAwait(false);
-        Expect(type, MessageType.Ok);
+        var (type, payload) = await RequestAsync(step.Type, step.Encode(), Limits.BuildTimeout, ct, change: step).ConfigureAwait(false);
+        switch (type)
+        {
+            case MessageType.TextReplaced:
+                return MessageCodec.DecodeTextEditResult(payload).UndoDepth;
+            case MessageType.Placed:
+                return MessageCodec.DecodePlaceResult(payload).UndoDepth;
+            case MessageType.ImageMoved:
+                return MessageCodec.DecodeIndex(payload, 31);
+            default:
+                Expect(type, MessageType.Ok);
+                return 0;
+        }
     }
 
     public Task DeleteAnnotationAsync(DeleteAnnotationRequest request, CancellationToken ct) =>
@@ -292,6 +331,14 @@ public sealed class RenderClient : IAsyncDisposable
         var (type, payload) = await RequestAsync(MessageType.GetTextBlocks, MessageCodec.EncodeIndex(pageIndex), Limits.RequestTimeout, ct).ConfigureAwait(false);
         Expect(type, MessageType.TextBlocks);
         return MessageCodec.DecodeTextBlocks(payload);
+    }
+
+    /// <summary>Qué letras del texto no tiene la fuente del párrafo. No cambia nada.</summary>
+    public async Task<CheckLettersResult> CheckLettersAsync(CheckLettersRequest request, CancellationToken ct)
+    {
+        var (type, payload) = await RequestAsync(MessageType.CheckLetters, MessageCodec.Encode(request), Limits.RequestTimeout, ct).ConfigureAwait(false);
+        Expect(type, MessageType.LettersChecked);
+        return MessageCodec.DecodeCheckLettersResult(payload);
     }
 
     /// <summary>Reemplaza el texto de un párrafo en el documento abierto (cambio pendiente hasta guardar).</summary>
@@ -436,11 +483,26 @@ public sealed class RenderClient : IAsyncDisposable
         Expect(type, MessageType.Ok);
     }
 
-    /// <summary>Comprime el documento abierto en el motor aislado y devuelve el PDF nuevo con sus estadísticas.</summary>
-    public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct)
+    /// <summary>
+    /// Comprime el documento abierto en el motor aislado y devuelve el PDF nuevo con sus estadísticas. El motor lo hace por trozos cortos: entre uno y otro se atienden las
+    /// páginas que se están leyendo, y ahí se mira la cancelación.
+    /// </summary>
+    public async Task<CompressResult> CompressAsync(CompressRequest request, CancellationToken ct, Action<CompressProgress>? progress = null)
     {
-        var (type, payload) = await RequestAsync(MessageType.CompressDocument, MessageCodec.Encode(request),
-            Limits.BuildTimeout, ct, Limits.MaxDocumentBytes + MessageCodec.CompressHeaderSize).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        var (type, payload) = await RequestAsync(MessageType.CompressDocument, MessageCodec.Encode(request), Limits.BuildTimeout, CancellationToken.None).ConfigureAwait(false);
+        while (type == MessageType.CompressProgress)
+        {
+            progress?.Invoke(MessageCodec.DecodeCompressProgress(payload));
+            if (ct.IsCancellationRequested)
+            {
+                var (ended, _) = await RequestAsync(MessageType.CancelCompression, ReadOnlyMemory<byte>.Empty, Limits.RequestTimeout, CancellationToken.None).ConfigureAwait(false);
+                Expect(ended, MessageType.Ok);
+                ct.ThrowIfCancellationRequested();
+            }
+            (type, payload) = await RequestAsync(MessageType.ContinueCompression, ReadOnlyMemory<byte>.Empty, Limits.BuildTimeout, CancellationToken.None,
+                Limits.MaxDocumentBytes + MessageCodec.CompressHeaderSize).ConfigureAwait(false);
+        }
         Expect(type, MessageType.CompressedDocument);
         return MessageCodec.DecodeCompressResult(payload);
     }

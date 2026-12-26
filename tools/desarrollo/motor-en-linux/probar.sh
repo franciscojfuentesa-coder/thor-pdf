@@ -20,6 +20,16 @@ text, b = re.subn(r'LoadLibraryExW\(file,[^;]*?\);', 'NativeLibrary.Load(file);'
 assert a == b == 1, 'QpdfNative.cs cambió: revise este reemplazo.'
 open(sys.argv[2], 'w', encoding='utf-8').write(text)
 P
+# Tesseract del sistema, si está (apt install tesseract-ocr tesseract-ocr-spa): sirve para probar el OCR, aunque no es la misma versión.
+python3 -I - "$root/src/ThorPdf.Worker/TesseractNative.cs" "$work/worker/TesseractNative.cs" <<'P'
+import re, sys
+text = open(sys.argv[1], encoding='utf-8-sig').read()
+text, a = re.subn(r'public static string DataFolder => [^;]*;', 'public static string DataFolder => "/usr/share/tesseract-ocr/5/tessdata";', text)
+text, b = re.subn(r'public static bool IsAvailable => [^;]*;', 'public static bool IsAvailable => File.Exists("/usr/lib/x86_64-linux-gnu/libtesseract.so.5");', text)
+text, c = re.subn(r'LoadLibraryExW\(Path[^;]*?\);', 'NativeLibrary.Load("/usr/lib/x86_64-linux-gnu/libtesseract.so.5");', text)
+assert a == b == c == 1, 'TesseractNative.cs cambió: revise este reemplazo.'
+open(sys.argv[2], 'w', encoding='utf-8').write(text)
+P
 cat > "$work/worker/SinWindows.cs" <<'C'
 using ThorPdf.Core.Ipc;
 namespace ThorPdf.Worker;
@@ -39,7 +49,7 @@ common='<TargetFramework>net10.0</TargetFramework><AllowUnsafeBlocks>true</Allow
 src="$root/src/ThorPdf.Worker"
 cat > "$work/worker/ThorPdf.Worker.csproj" <<X
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>$common<RootNamespace>ThorPdf.Worker</RootNamespace></PropertyGroup>
-<ItemGroup><Compile Include="$src/*.cs" Exclude="$src/Program.cs;$src/PdfEngine.Images.cs;$src/QpdfNative.cs" />
+<ItemGroup><Compile Include="$src/*.cs" Exclude="$src/Program.cs;$src/PdfEngine.Images.cs;$src/QpdfNative.cs;$src/TesseractNative.cs" />
 <ProjectReference Include="$root/src/ThorPdf.Core/ThorPdf.Core.csproj" /><InternalsVisibleTo Include="ThorPdf.Engine.Tests" /></ItemGroup></Project>
 X
 version() { grep -oP "Include=\"$1\" Version=\"\K[^\"]+" "$root/Directory.Packages.props"; }
@@ -54,7 +64,17 @@ X
 cd "$work/pruebas"
 # Dos motores con formulario abiertos a la vez hacen caer PDFium al cerrarlos (en THOR hay uno por proceso): el aviso va al final, porque el
 # resumen de dotnet cuenta solo las que alcanzaron a correr.
-out=$(dotnet test ${1:+--filter "$1"} 2>&1 | grep -v ' warning ') || failed=1
-echo "$out"
-if grep -q 'Test host process crashed' <<< "$out"; then echo "CAYÓ EL PROCESO DE PRUEBAS: el recuento de arriba está incompleto."; fi
-exit ${failed:-0}
+errors=$(dotnet build -v q 2>&1 | grep -E "error [A-Z]+[0-9]+" | sort -u || true)
+if [ -n "$errors" ]; then echo "$errors"; exit 1; fi
+if [ -n "${1:-}" ]; then filters=("$1"); else
+  # En cuatro procesos a la vez, repartidos por clase: tarda la cuarta parte y PDFium no comparte nada entre ellos.
+  mapfile -t classes < <(grep -hoP '^public (sealed )?(partial )?class \K\w+' "$tests"/*Tests*.cs | sort -u)
+  filters=("" "" "" "")
+  for i in "${!classes[@]}"; do filters[i%4]+="${filters[i%4]:+|}FullyQualifiedName~ThorPdf.Engine.Tests.${classes[i]}."; done
+fi
+rm -f "$work"/salida.*
+for i in "${!filters[@]}"; do dotnet test --no-build --filter "${filters[i]}" > "$work/salida.$i" 2>&1 & done
+wait
+cat "$work"/salida.* | grep -v ' warning '
+if grep -q 'Test host process crashed' "$work"/salida.*; then echo "CAYÓ EL PROCESO DE PRUEBAS: el recuento de arriba está incompleto."; fi
+! grep -qE '^Failed!|crashed|error MSB' "$work"/salida.*

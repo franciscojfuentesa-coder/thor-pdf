@@ -11,6 +11,7 @@ using ThorPdf.App.Engine;
 using ThorPdf.App.ViewModels;
 using ThorPdf.Core;
 using ThorPdf.Core.Ipc;
+using ThorPdf.Engine.Tests;
 using Xunit;
 
 namespace ThorPdf.App.Tests;
@@ -362,7 +363,8 @@ public sealed class RecoveryLimitsTests : IDisposable
     [Fact]
     public void OcrOfALargeDocument_StaysProtected() => WithWindow(w =>
     {
-        string path = Illustrated("Escaneo.pdf", 100);
+        string path = Path.Combine(_dir, "Escaneo.pdf");
+        EngineMemoryExperiment.WriteIllustrated(path, 100, scan: EngineMemoryExperiment.ScannedSheet());
         long size = new FileInfo(path).Length;
         Assert.True(size > ChangeLog.MaxBytes, $"El documento de prueba pesa {size}.");
         var doc = Open(w, path);
@@ -372,7 +374,7 @@ public sealed class RecoveryLimitsTests : IDisposable
         {
             await using var engine = await RenderClient.StartAsync(probeDirectory: null, CancellationToken.None);
             await engine.OpenAsync(current, null, CancellationToken.None);
-            var result = await engine.OcrPageAsync(new OcrPageRequest(1, "spa+eng", false), CancellationToken.None);
+            var result = await engine.OcrPageAsync(new OcrPageRequest(1, "spa+eng", true), CancellationToken.None);
             Assert.True(result.Words > 20);
             return await engine.SaveWithChangesAsync(CancellationToken.None);
         }));

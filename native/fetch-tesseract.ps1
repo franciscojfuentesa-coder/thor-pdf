@@ -14,6 +14,7 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $root 'Descargar.ps1')
 $lock = Get-Content (Join-Path $root 'tesseract\tesseract.lock.json') -Raw | ConvertFrom-Json
 $targetDir = Join-Path $root 'tesseract\win-x64'
 $marker = Join-Path $targetDir '.version'
@@ -28,27 +29,11 @@ $sevenZip = @("$env:ProgramFiles\7-Zip\7z.exe", "${env:ProgramFiles(x86)}\7-Zip\
 if (-not $sevenZip) { $sevenZip = (Get-Command 7z -ErrorAction SilentlyContinue).Source }
 if (-not $sevenZip) { throw 'Hace falta 7-Zip para abrir el instalador de Tesseract (winget install 7zip.7zip).' }
 
-function Get-Verified([string]$Url, [string]$Path, [string]$Sha256) {
-    for ($attempt = 1; $attempt -le 3; $attempt++) {
-        try {
-            Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -Headers @{ 'User-Agent' = 'thor-pdf-build' }
-            break
-        }
-        catch {
-            if ($attempt -eq 3) { throw }
-            Start-Sleep -Seconds (5 * $attempt)
-        }
-    }
-    $hash = (Get-FileHash $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($hash -ne $Sha256) { throw "Hash distinto del fijado para $Url : $hash ≠ $Sha256" }
-}
-
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("thorpdf-tess-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
     $setup = Join-Path $tmp 'setup.exe'
-    Write-Host "Descargando $($lock.installerUrl)"
-    Get-Verified $lock.installerUrl $setup $lock.installerSha256
+    [void](Get-Download $lock.installerUrl $setup $lock.installerSha256)
     $extract = Join-Path $tmp 'x'
     & $sevenZip x -y "-o$extract" $setup | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "7-Zip no pudo abrir el instalador (código $LASTEXITCODE)." }
@@ -65,8 +50,7 @@ try {
 
     foreach ($entry in $lock.tessdata.PSObject.Properties) {
         $url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/$($lock.tessdataCommit)/$($entry.Name)"
-        Write-Host "Descargando $url"
-        Get-Verified $url (Join-Path $targetDir "tessdata\$($entry.Name)") $entry.Value
+        [void](Get-Download $url (Join-Path $targetDir "tessdata\$($entry.Name)") $entry.Value)
     }
     Set-Content -Path $marker -Value $expected -Encoding ascii
     Write-Host "Tesseract $($lock.version) listo: $($lock.dlls.Count) DLL e idiomas $((($lock.tessdata.PSObject.Properties).Name -replace '\.traineddata','') -join ', ')."

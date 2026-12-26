@@ -2,6 +2,195 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); versionado semántico.
 
+## [1.3.9-beta.9] — 2026-12-26
+
+Versión de prueba, sin publicar. Corrige lo que Francisco encontró al probar la beta.8 y cambia el orden de las pruebas automáticas.
+
+### Corregido
+
+- **Rectángulos azules que quedaban en la página** después de mover un cuadro de texto, una nota, un dibujo o un sello. No estaban en el PDF. Ahora ninguno puede quedar: ni al soltar, ni al cancelar, ni al deshacer, acercar, girar, cambiar de herramienta, página o
+  pestaña, o cerrar.
+- **Esc cancela lo que se está arrastrando** y deja todo como estaba, también los párrafos. Antes el párrafo seguía pegado al ratón.
+- Si Windows quita el ratón a mitad de un arrastre, el cambio no se aplica a medias.
+
+### Cambiado
+
+- **Compilación en cuatro fases:** primero las pruebas con más probabilidad de fallar, y después la suite completa, siempre entera. Los paquetes solo se pueden descargar si todo terminó bien. [Detalle](docs/integracion-continua.md).
+- La autoprueba de aislamiento se hace también con el motor que va dentro del paquete.
+- El paquete para la Store lleva el número interno `1.3.9.0`.
+
+## [1.3.9-beta.8] — 2026-12-26
+
+Versión de prueba, sin publicar. Corrige las dos fallas que Francisco encontró en la beta.7, instalada por el canal privado de la Store.
+
+### Añadido
+
+- **«Mostrar ventana de Word»** (o de Excel, o de PowerPoint), junto al avance, cuando ese programa espera una respuesta. La muestra aunque esté detrás, minimizada o fuera de la pantalla.
+
+### Corregido
+
+- **La ventana de Word detrás de THOR:** solo se buscaban los tipos de ventana conocidos de Office. Ahora cuenta cualquiera que quede esperando, y también si la muestra otro proceso del mismo programa.
+- **Ctrl+Z y Ctrl+Y después de «Guardar cambios»:** en una página que tarda en dibujarse, pulsar Ctrl+Z otra vez antes de ver el resultado borraba lo que Ctrl+Y debía devolver. Ahora se atienden de a uno, en orden, y THOR
+  avisa que los recibió. Vale para todo lo que se deshace.
+- Una ventana principal cerrada deja de revisar la memoria y de atender avisos. No se notaba al usar THOR; frenaba sus pruebas automáticas.
+
+### Cambiado
+
+- El paquete para la Store lleva el número interno `1.3.8.0`.
+
+## [1.3.9-beta.7] — 2026-12-26
+
+Versión de prueba, sin publicar. Corrige lo que Francisco observó al probar la beta.6.
+
+### Corregido
+
+- **Office con contraseña a PDF:** en vez de un error técnico, un aviso dice que el archivo tiene contraseña, qué hacer y que el original no cambió. El detalle técnico solo se puede copiar. En los formatos actuales se sabe
+  antes de abrir Office; antes, PowerPoint podía quedarse preguntando.
+- **La pregunta de Word** podía volver a quedar debajo de THOR, y no pasaba adelante si Windows ya tenía un Word abierto de antes.
+- **Ctrl+Z y Ctrl+Y con cuadros de texto guardados:** si el teclado había quedado en el número de página o en la búsqueda, los recibía esa casilla y no el documento. Y al editar el cuadro, un Ctrl+Z de más lo dejaba vacío.
+
+### Cambiado
+
+- El detalle técnico de un error dice la versión completa, con el número de beta.
+- **Paquete para la Store:** lleva un número interno propio (`1.3.7.0` para esta beta), para probar por el canal privado sin gastar el de la versión definitiva. El programa es el mismo.
+
+## [1.3.9-beta.6] — 2026-12-25
+
+Versión de prueba, sin publicar. Corrige lo observado por Francisco en las 53 pruebas manuales de la 1.3.8-beta.3.
+
+### Añadido
+
+- **Avance de los trabajos**, abajo a la izquierda: qué se está haciendo, página, porcentaje, tiempo y cancelar. Es el mismo para conversiones, OCR, compresión, traducción, imágenes, dividir, combinar y guardar documentos
+  pesados. Si el otro programa no informa cuánto lleva, la barra solo se mueve: nunca un porcentaje inventado.
+- **Imprimir por páginas:** todas, la actual, las que se escriban (`1-5,8,11`), solo las que tienen comentarios, pares o impares, con vista previa. Y un resumen de los comentarios con su texto, al final.
+- **Tamaño no alcanzado:** al comprimir hasta un tamaño, un aviso aparte compara lo pedido, lo original y lo logrado, y hay que elegir entre guardar, ajustar o cancelar.
+- **Cancelar al último momento:** al comprimir, convertir o crear un PDF desde imágenes, se respeta aunque el resultado ya esté listo. Antes se ofrecía igual.
+
+### Cambiado
+
+- **Comprimir, rehecho.** Achica también las fotos repetidas y las que tienen transparencia. Más reducción nunca da un archivo más pesado, y el modo por tamaño busca entre muchas más calidades. Si una foto cambia demasiado, se
+  devuelve esa foto y no la página entera.
+- **Office:** si Word, Excel o PowerPoint preguntan algo, su ventana pasa adelante y THOR lo avisa. El tiempo máximo ya no corre mientras se espera una respuesta.
+- Imprimir respeta «no imprimir» de un PDF protegido, y «solo en baja calidad».
+
+### Corregido
+
+- Los campos de número angostos tapaban lo escrito con la «×» de borrar: barra de página, recorte, imágenes, compresión y otros.
+- Una palabra escrita hacia abajo, letra por letra, se metía entre los párrafos al convertir, o formaba una tabla falsa. Ahora va aparte, en su lugar.
+
+## [1.3.9-beta.5] — 2026-12-25
+
+Versión de prueba, sin publicar. Cierra la 1.3.9: sin funciones nuevas.
+
+### Cambiado
+
+- Si el autor de un PDF protegido no permite copiar su contenido, THOR ya no lo convierte a Word, Excel, PowerPoint, texto ni imágenes, y explica por qué.
+  Con la contraseña de permisos se puede, abriéndolo con ella o quitando antes la protección.
+
+### Comprobado
+
+- Ninguna conversión recupera lo que se corrigió, eliminó, ocultó o limpió en el PDF.
+- Convertir un documento largo con fotos devuelve la memoria al terminar.
+- Conversiones medidas otra vez con 21 documentos ficticios; rendimiento comparado con la 1.3.6 y la 1.3.8.
+
+### Corregido
+
+- Al arrastrar la barra de desplazamiento en documentos largos, las pausas más largas casi se habían duplicado desde la 1.3.7. Vuelven a ser parecidas
+  a las de la 1.3.6, sin perder la exactitud del número de página.
+- En inglés, con el equipo muy ocupado, un mensaje del motor podía quedar en español: buscar su traducción toma ahora mucho menos trabajo.
+- Al editar un párrafo o agregar texto con la fuente de reemplazo (Arial, Times o Courier), los espacios y guiones quedaban con otro código. Se veían
+  bien, pero un RUT o un correo con guion no se encontraba al buscarlo, y al copiarlo salía distinto. Pasaba desde antes de la 1.3.6.
+- En «Imágenes a PDF», la lista de tamaños cortaba su texto (beta.3).
+- En el resultado del OCR, la diferencia en KB no coincidía con los tamaños mostrados (beta.4).
+
+## [1.3.9-beta.4] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **OCR por páginas:** todo el documento, la actual o las que se escriban (`1,3,8-10`).
+- **OCR con avance real:** página en curso, cuánto falta y cancelar de inmediato.
+- **Resultado antes de agregar:** palabras, páginas omitidas, dudosas y con problemas, y tamaño del PDF antes y después. Se puede descartar.
+- **Traducción:** avisa si una cifra, un correo o una dirección no quedó igual que en el original.
+
+### Cambiado
+
+- **OCR: qué páginas se omiten.** Un escaneo con encabezado o número de página digital ya no se da por hecho, y uno ya reconocido no se reconoce otra vez.
+- **Traducción por párrafos.** Antes cada renglón se traducía suelto, con las frases cortadas. La página conserva párrafos, columnas y tablas.
+
+### Corregido
+
+- Repetir el OCR sobre una página ya reconocida dejaba su texto dos veces. Ahora lo reemplaza.
+- El OCR repetía el texto digital que tuviera la página, y podía incluir el de los comentarios y los campos.
+- Una página dañada detenía el OCR de todo el documento.
+- La traducción cortaba sin avisar los textos de más de 30.000 letras.
+
+## [1.3.9-beta.3] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Convertir a Excel, rehecho.** Encuentra las tablas, también sin líneas, y conserva filas, columnas, celdas unidas, anchos, bordes y colores. Montos, porcentajes, fechas y horas quedan como
+  tales; códigos, RUT y lo dudoso, como texto. Cuatro modalidades: una hoja por página, solo las tablas, tablas unidas entre páginas y conservar diseño.
+- **Texto plano en orden de lectura,** con columnas, tablas, encabezados y pies.
+- **Exportar imágenes:** calidad del JPEG, 600 ppp u otra resolución, tamaño en píxeles antes de exportar, avance y Cancelar.
+- **Imágenes a PDF:** vista de cómo quedará, giro de cada imagen, orientación de la hoja, oficio y margen en milímetros.
+- **Office a PDF:** se puede cancelar. Si Office falla y LibreOffice está instalado, se ofrece intentarlo con él.
+
+### Seguridad
+
+- El texto tapado o invisible ya no pasa a Excel, a las notas de PowerPoint ni al archivo de texto.
+
+### Corregido
+
+- Convertir una presentación con PowerPoint abierto podía cerrar la que estaba en uso.
+- Si Office no respondía, su proceso podía quedar abierto sin que se viera.
+- Un documento de Office con contraseña dejaba la conversión esperando hasta cuatro minutos.
+- Exportar páginas muy largas a mucha resolución fallaba; una imagen reducida decía una resolución que no tenía.
+
+## [1.3.9-beta.2] — 2026-12-25
+
+Versión de prueba, sin publicar.
+
+### Añadido
+
+- **Convertir a Word, rehecho.** Reconstruye párrafos, títulos, listas, tablas con y sin líneas, columnas, encabezados y pies, numeración, vínculos, imágenes y el tamaño de cada página.
+- **Tres modalidades:** editable, equilibrada y conservar diseño.
+- **Informe al terminar:** qué se convirtió y qué conviene revisar.
+- **Avance por página y Cancelar**, sin dejar archivos a medias.
+- **Con qué convertir**, en Preferencias: automático, THOR PDF o Microsoft Word.
+
+### Seguridad
+
+- El texto tapado, recortado, en capas apagadas o del color del fondo ya no pasa al documento de Word. Antes sí pasaba. Las imágenes tampoco recuperan lo tapado o recortado.
+- Solo se conservan vínculos a páginas web y correos.
+
+### Corregido
+
+- En el cuadro de texto, las listas de tamaño y color cortaban su contenido (beta.1).
+
+## [1.3.9-beta.1] — 2026-12-25
+
+Versión de prueba, sin publicar. Incluye todo lo de la 1.3.7 y la 1.3.8.
+
+### Añadido
+
+- **Editar un cuadro de texto ya puesto:** doble clic, también después de guardar, cerrar y volver a abrir. Conserva el lugar, el autor, el tamaño y el color. Con la herramienta Texto, un clic
+  sobre un cuadro lo edita en vez de poner otro encima.
+- **Símbolos en los cuadros de texto** (Ω, ≤, →…), dibujados con una fuente de Windows.
+- **Aviso antes de cambiar una fuente:** si a la del párrafo le faltan letras, THOR dice cuáles y muestra el reemplazo. Se puede cambiar solo esas letras o todo el párrafo.
+- **Rehacer (Ctrl+Y o Ctrl+Mayús+Z)** también para textos e imágenes. Antes, solo para comentarios.
+
+### Corregido
+
+- Al alternar textos y comentarios, el segundo Ctrl+Z podía deshacer algo que no era lo último.
+- Cada edición de un párrafo lo corría una fracción de punto a la derecha y podía cambiar apenas el tamaño de la letra. Venía de versiones anteriores.
+- Agrandar un cuadro de texto estiraba las letras. Ahora se acomoda el texto.
+- El dibujo anterior de un cuadro cambiado ya no queda oculto dentro del archivo guardado.
+- El panel perdía el color de los cuadros con mucho texto.
+
 ## [1.3.8-beta.3] — 2026-12-25
 
 Versión de prueba, sin publicar. Resultados de las tres betas: [docs/pruebas/resultados-1.3.8.md](docs/pruebas/resultados-1.3.8.md).
