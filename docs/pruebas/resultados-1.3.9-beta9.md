@@ -74,11 +74,42 @@ Se conservan posición, tamaño y formato; no hay cuadros repetidos. En el PDF g
 | Interrumpir el arrastre de un párrafo | 4 |
 | La secuencia completa de la tabla | 2 |
 
-## 3. Tiempos de compilación
+## Tiempos de compilación
 
-Pendiente: se completa con las mediciones de la compilación final.
+**Cuando algo falla,** que era el problema:
 
-## 4. Lo que no cambió
+| | Beta.8, [primera](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51965839003) | Beta.8, [segunda](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51970020171) | Beta.9, con un [error a propósito](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51984401066) |
+|---|---|---|---|
+| La prueba falla | 15 min 45 s | 23 min 59 s | **1 min 35 s** |
+| Se sabe, y se detiene | 22 min 13 s | 24 min 50 s | **2 min 52 s** |
+
+El error a propósito era que la figura no se quitara. No quedó ningún paquete para descargar; sí los registros. Vale para lo que está entre las prioritarias: un fallo que solo aparece en la suite completa se sabrá tan tarde como antes.
+
+**Cuando todo sale bien, tarda más:**
+
+| Fase | [Beta.8](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51977426977) | [Beta.9](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51989768734) |
+|---|---|---|
+| Compilación | unos 45 s | 1 min 10 s |
+| Prioritarias | — | 5 min 29 s |
+| Suite completa | 11 min 53 s, 1.124 pruebas | 18 min 40 s, 1.152 pruebas |
+| Portable, SBOM y paquetes | 1 min 6 s | 1 min 45 s, con la comprobación del paquete |
+| Análisis de vulnerabilidades | 1 min 31 s | 1 min 47 s |
+| **Total** | **unos 16 min** | **29 min 29 s** |
+
+De esos 13 minutos de más, 5 y medio son de la fase prioritaria y unos 3 de las pruebas nuevas dentro de la suite. El resto es la máquina, que cambia en cada compilación: las 324 pruebas del motor, que no cambió, tardaron 73 segundos contra 43.
+
+**¿THOR quedó más lento? No.** Como la suite tardó más y guardar 133 MB pasó de 2 a 11 segundos, se compararon las dos versiones [en la misma máquina](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51993441428), alternadas y cuatro veces cada una:
+
+| Medida | Beta.8 | Beta.9 |
+|---|---|---|
+| Las mismas pruebas: mediana | 111,6 s | 111,1 s |
+| Guardar documentos grandes, la prueba entera | 5, 5, 5 y 7 s | 6, 18, 6 y 6 s |
+| Convertir a Word 60 páginas con fotos, la prueba entera | 12, 8, 9 y 8 s | 9, 13, 8 y 9 s |
+
+Los dos valores altos de la beta.9 son de una misma vuelta, en que el disco de la máquina se puso lento: guardar una copia tardó 9,1 segundos, y entre 1,7 y 2,6 en las otras tres. Solo se cuentan las pruebas que pasaron en las dos copias: seis de comentarios no terminaron en la carpeta aparte donde se
+armó la beta.8. En su compilación habían pasado, y no se buscó el motivo.
+
+## Lo que no cambió
 
 El motor aislado, las conversiones, el OCR, la impresión, la compresión y Android. La observación de Francisco sobre el aviso de error de Word quedó [registrada](resultados-1.3.9-beta8.md#resultado-de-las-pruebas-manuales) sin atribuirle causa.
 

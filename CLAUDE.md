@@ -238,4 +238,4 @@ Windows**: en la práctica, en GitHub. Antes de subir, usar las revisiones local
 
 No se repite una prueba para que pase, ni se entregan paquetes si algo falló. El artefacto `diagnostico` y el resumen con los tiempos quedan siempre. `build.ps1 -Fase <nombre>` ejecuta una sola.
 
-Dura entre 15 y 20 minutos. Las pruebas escriben mediciones en el registro (`[MEDICION]`).
+Dura entre 20 y 30 minutos, según la máquina que toque. Las pruebas escriben mediciones en el registro (`[MEDICION]`).
