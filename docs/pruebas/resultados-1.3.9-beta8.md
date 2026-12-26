@@ -54,11 +54,12 @@ Compara posición, tamaño, estilo, cantidad de cuadros y los píxeles de la pá
 `TheMode_IsAsked_AndRemembered` (la pregunta de modalidad al exportar a Word) se detuvo cuatro minutos en dos compilaciones de la beta.7.
 
 - **Por qué se detenía:** al fallar algo, un temporizador de la propia prueba seguía repitiéndose cada 5 ms y no la dejaba cerrar. Está corregido desde la beta.7: ahora fallaría de inmediato y mostrando el error.
-- **Qué falló antes de eso: no se sabe.** No se pudo repetir en 32 vueltas de su grupo ni en tres del conjunto completo de la ventana (sin las pruebas de traducción). No se tocó la prueba ni se alargó ninguna espera.
+- **Qué falló antes de eso: no se sabe.** No se pudo repetir en 32 vueltas de su grupo, en seis del conjunto de la ventana (sin las pruebas de traducción) ni en [una compilación completa](https://github.com/franciscojfuentesa-coder/thor-pdf/actions/runs/51965839003). No se tocó la prueba ni se alargó ninguna espera.
 - **Descartado:** que quede una ventana de diálogo abierta, o un temporizador de otra prueba.
 
 Al repetir el conjunto apareció **otra intermitente**, `Dragging_ReordersTheTabs_WithoutReloadingAnything`, una vez de tres. Movía el cursor antes de que Windows entregara el clic, y entonces el arrastre empezaba donde ya terminaba. Ahora espera el clic, y no un
-tiempo. Es un defecto de la prueba, no del programa.
+tiempo. Al exigirlo quedó a la vista otro defecto suyo, que hizo fallar la primera compilación de la beta.8: dos arrastres seguidos en el mismo lugar eran un doble clic, que no arrastra. Ahora deja pasar el plazo que Windows tiene
+puesto. Con los dos arreglos, 10 de 10 vueltas. Son defectos de la prueba, no del programa.
 
 ## Pruebas manuales
 
