@@ -22,6 +22,7 @@ namespace ThorPdf.App.Tests;
 public abstract class ConversionWindow : IDisposable
 {
     protected readonly string _dir = Path.Combine(Path.GetTempPath(), $"thor-word-{Guid.NewGuid():N}");
+    private readonly List<DispatcherTimer> _waiting = [];
     private readonly string _previousPreferences = Preferences.FilePath, _previousRecent = RecentFiles.FilePath;
 
     protected ConversionWindow()
@@ -62,11 +63,15 @@ public abstract class ConversionWindow : IDisposable
             w.Show();
             WpfThread.Wait(w.OpenFileAsync(path));
             test(w, documents.Single());
+            Assert.Empty(_waiting); // todo diálogo que se esperaba apareció
             Assert.Equal(pdf, File.ReadAllBytes(path)); // el original no se toca nunca
             Assert.False(documents.Single().HasUnsavedChanges);
         }
         finally
         {
+            // Un temporizador tan seguido no deja terminar a Pump, que espera a que no quede nada pendiente: si algo falló antes, la prueba se detenía aquí y no se sabía qué fue.
+            foreach (var timer in _waiting) timer.Stop();
+            _waiting.Clear();
             foreach (var doc in documents.ToList()) WpfThread.Wait(doc.DisposeAsync().AsTask());
             documents.Clear();
             w.Close();
@@ -89,15 +94,17 @@ public abstract class ConversionWindow : IDisposable
         typeof(ButtonBase).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(All<Button>(dialog).Single(b => Equals(b.Content, text)), null);
 
     /// <summary>Espera a que aparezca esa ventana, esté donde esté el trabajo, y la responde una vez.</summary>
-    protected static void Answer<T>(MainWindow w, Action<T> answer) where T : Window
+    protected void Answer<T>(MainWindow w, Action<T> answer) where T : Window
     {
         var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(5) };
         timer.Tick += (_, _) =>
         {
             if (w.OwnedWindows.OfType<T>().FirstOrDefault(d => d.IsLoaded) is not { } dialog) return;
             timer.Stop();
+            _waiting.Remove(timer);
             answer(dialog);
         };
+        _waiting.Add(timer);
         timer.Start();
     }
 
